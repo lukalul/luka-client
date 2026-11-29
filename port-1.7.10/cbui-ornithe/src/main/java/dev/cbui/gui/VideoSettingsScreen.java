@@ -38,7 +38,7 @@ public final class VideoSettingsScreen extends GuiScreen implements GuiYesNoCall
       {"Animations", "Animation Settings", "Animations", "Particle types"},
       {"Other", "Other Settings", "Other"},
   };
-  private static final int DONE = 200, ALL_ON = 2, ALL_OFF = 3, RESET = 4, RESET_ASK = 5, PAGE = 100;
+  private static final int DONE = 200, ALL_ON = 2, ALL_OFF = 3, RESET = 4, RESET_ASK = 5, SHADERS = 6, PAGE = 100;
   /** OptiFine's grid: columns 150 wide at centre-155 and centre+5, rows 21 apart from height/6-12, Done at height/6+179. */
   private static final int LEFT = 155, COLUMN = 160, BUTTON = 150, ROW = 21, HOVER_MS = 500;
 
@@ -82,6 +82,7 @@ public final class VideoSettingsScreen extends GuiScreen implements GuiYesNoCall
     if (page == null) {
       if (cells.size() % 2 == 1) cells.add(null);
       for (int i = 0; i < PAGES.length; i++) cells.add(new GuiButton(PAGE + i, 0, 0, BUTTON, 20, PAGES[i][0] + "..."));
+      cells.add(new GuiButton(SHADERS, 0, 0, BUTTON, 20, "Shaders..."));
     }
     for (GuiButton cell : cells) if (cell != null) buttonList.add(cell);
     int footer = footerY();
@@ -155,6 +156,11 @@ public final class VideoSettingsScreen extends GuiScreen implements GuiYesNoCall
     } else if (button.id == RESET) {
       pending = () -> mc.displayGuiScreen(new GuiYesNo(this, "Reset video settings?",
           "Graphics, particles, render distance and frame rate go back to luka's optimal settings.", RESET_ASK));
+    } else if (button.id == SHADERS) {
+      pending = () -> {
+        commit();
+        mc.displayGuiScreen(new ShadersScreen(this));
+      };
     } else if (button.id >= PAGE) {
       String[] target = PAGES[button.id - PAGE];
       pending = () -> show(target);

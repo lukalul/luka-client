@@ -2,6 +2,11 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 1.8.0
+- New: shader packs on the Vulkan renderer, on 1.8.9 and 1.7.10 (Windows for now; Linux comes in a later update). Put an OptiFine shader pack (.zip or folder) in your shader pack folder, then pick it under Video Settings > Shaders... (the screen has a button that opens the folder). Tested with BSL, Complementary Reimagined and Sildur's Vibrant. Shaders also show in replays and in rendered replay videos.
+- With shaders off, nothing changes and you keep the same FPS. While a pack is on, the game runs slower, as with any shader. After turning a pack off, restart the game to get all your FPS back.
+- Shader packs need the Vulkan renderer: pick VULKAN under RENDERER in the launcher. On the Normal renderer the Shaders screen says so.
+
 ## 1.7.4
 - New: Instant Replay, the first card in the luka menu. While it is on, luka keeps the last moments of your game, and pressing its key (F9 until you change it on the card) saves them as a replay clip under Replays, ready to watch or render. Pick how long a clip is: 30 seconds to 3 minutes (1:30 by default). Turn the card off and nothing is kept. On 1.8.9 and 1.7.10.
 - The title screen and the launcher now show your real luka version instead of "1.0.0". Luka Online also sends the right version again.

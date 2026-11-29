@@ -23,7 +23,7 @@ import javax.imageio.ImageIO;
  * exist: PowerShell on Windows, wl-copy or xclip on Linux; Java's clipboard is the last resort. Blocking: call these
  * from a background thread.
  */
-final class ShotDesktop {
+public final class ShotDesktop {
   /** Puts the PNG named by the environment variable LUKA_SHOT_FILE on the Windows clipboard, as a bitmap and as PNG data. */
   private static final String WINDOWS_COPY =
       "$ErrorActionPreference = 'Stop'\n"
@@ -46,7 +46,7 @@ final class ShotDesktop {
   }
 
   /** Opens a file or folder with the system's default program. */
-  static void open(File target) throws IOException {
+  public static void open(File target) throws IOException {
     String os = os();
     if (os.contains("mac")) {
       new ProcessBuilder("open", target.getAbsolutePath()).start();
