@@ -68,11 +68,12 @@ public final class ShotDesktop {
   static void copyImage(File file) throws Exception {
     String os = os();
     if (os.contains("win")) {
-      // the game's own clipboard first: instant, where starting PowerShell took a second or two (2026-11-30)
+      // the running clipboard helper (instant); a one-off PowerShell if it cannot start. Java's own clipboard does not
+      // work here: the game runs headless (HeadlessException, 1.8.3)
       try {
-        javaClipboard(file);
+        ClipboardServer.copy(file);
         return;
-      } catch (Throwable javaFailed) {
+      } catch (Throwable helperFailed) {
         windows(file);
         return;
       }
@@ -120,10 +121,12 @@ public final class ShotDesktop {
     return false;
   }
 
-  /** Puts a picture still in memory on the clipboard (no file read, no waiting for the PNG to be written). */
-  static void copyImage(java.awt.image.RenderedImage image) {
-    Image picture = image instanceof Image ? (Image) image : toBuffered(image);
-    Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new PictureOnClipboard(picture), null);
+  /** Puts a picture still in memory on the clipboard: written to a temporary PNG at once (no waiting for the saved one). */
+  static void copyImage(java.awt.image.RenderedImage image) throws Exception {
+    File temp = File.createTempFile("luka-shot-", ".png");
+    temp.deleteOnExit();
+    if (!ImageIO.write(image, "png", temp)) throw new IOException("no png writer");
+    copyImage(temp);
   }
 
   private static BufferedImage toBuffered(java.awt.image.RenderedImage image) {

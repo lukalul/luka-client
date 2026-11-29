@@ -70,10 +70,10 @@ public final class ShotQueue {
     boolean copy = module != null && module.copyNew.get();
     RECENT.put(key(file), new java.lang.ref.SoftReference<RenderedImage>(image));
     if (!clipboardWarm) {
-      clipboardWarm = true; // the first clipboard use starts Java's desktop toolkit: done now, not on the first Copy
+      clipboardWarm = true; // starts the clipboard helper now, so the first Copy is fast too
       HELPERS.execute(() -> {
         try {
-          java.awt.Toolkit.getDefaultToolkit().getSystemClipboard();
+          if (ClipboardServer.windows()) ClipboardServer.warm();
         } catch (Throwable ignored) { }
       });
     }

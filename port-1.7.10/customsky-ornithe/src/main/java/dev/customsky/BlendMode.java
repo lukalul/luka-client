@@ -24,6 +24,26 @@ enum BlendMode {
         this.alphaFromBrightness = alphaFromBrightness;
     }
 
+    /** The colour value apply() uses for red, green and blue. */
+    float rgb(float brightness) {
+        return rgbFromBrightness ? brightness : 1.0F;
+    }
+
+    /** The alpha apply() uses. */
+    float alpha(float brightness) {
+        return alphaFromBrightness ? brightness : 1.0F;
+    }
+
+    /** True when this layer is blended over by its alpha (a fade must lower alpha only, not darken it). */
+    boolean alphaBlended() {
+        return source < 0 || destination == 771;
+    }
+
+    /** True for "replace" (no blending). */
+    boolean replaces() {
+        return source < 0;
+    }
+
     void apply(float brightness) {
         if (source < 0) {
             GlStateManager.disableBlend();

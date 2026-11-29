@@ -2,6 +2,10 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 1.8.4
+- Screenshots: Copy works again (1.8.3 broke it with "HeadlessException") and is now fast: a small helper starts with your first screenshot, so each Copy no longer waits for Windows to start one.
+- Custom skies: no more square when you look down. The lower part of the sky now fades smoothly into the sky below the horizon, with no edges.
+
 ## 1.8.3
 - Screenshots: Copy is now instant. It used to wait until the picture was fully saved and shrunk, which took a few seconds.
 - Custom skies: looking down into the void now shows the pack's sky instead of a box.
