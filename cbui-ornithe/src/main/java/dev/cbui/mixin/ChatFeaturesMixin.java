@@ -157,12 +157,26 @@ public abstract class ChatFeaturesMixin implements ChatAccess {
 
   // ---- stacking ----
 
+  /**
+   * What makes two messages "the same" for stacking: the text plus every click target in it. Screenshot lines read the
+   * same ("Screenshot taken [View] ...") but open different files, so two screenshots never stack, even in one second.
+   */
+  @Unique
+  private static String cbui$stackKey(IChatComponent message) {
+    StringBuilder key = new StringBuilder(message.getFormattedText());
+    for (Object part : message) {
+      net.minecraft.event.ClickEvent click = ((IChatComponent) part).getChatStyle().getChatClickEvent();
+      if (click != null) key.append('|').append(click.getValue());
+    }
+    return key.toString();
+  }
+
   @Inject(method = "printChatMessageWithOptionalDeletion", at = @At("HEAD"), cancellable = true, require = 0)
   private void cbui$stack(IChatComponent message, int id, CallbackInfo ci) {
     this.cbui$firstBefore = this.drawnChatLines.isEmpty() ? null : this.drawnChatLines.get(0);
     ChatModule module = ChatModule.active();
     if (module == null || !module.stack.get() || id != 0 || this.cbui$reprinting) return;
-    String text = message.getFormattedText();
+    String text = cbui$stackKey(message);
     if (text.equals(this.cbui$lastText)
         && this.cbui$lastLines > 0
         && this.drawnChatLines.size() >= this.cbui$lastLines

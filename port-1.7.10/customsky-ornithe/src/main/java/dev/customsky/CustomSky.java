@@ -162,7 +162,8 @@ public final class CustomSky implements IResourceManagerReloadListener {
     private static void drawCube() {
         Tessellator tessellator = Tessellator.instance;
         tessellator.startDrawingQuads();
-        face(tessellator, -100, -100, -100, -100, -100, 100, 100, -100, 100, 100, -100, -100, 0, 0);
+        // the bottom face is left out (2026-11-30, owner): packs mostly make it black, and seen from above the void it showed
+        // as a black square (with shader packs even more), the way OptiFine shows it unless sky is off
         face(tessellator, -100, 100, -100, -100, -100, -100, 100, -100, -100, 100, 100, -100, 1, 1);
         face(tessellator, 100, 100, 100, 100, -100, 100, -100, -100, 100, -100, 100, 100, 2, 0);
         face(tessellator, -100, 100, 100, -100, 100, -100, 100, 100, -100, 100, 100, 100, 1, 0);

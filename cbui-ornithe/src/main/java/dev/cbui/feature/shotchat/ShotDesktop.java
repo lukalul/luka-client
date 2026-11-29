@@ -68,8 +68,14 @@ public final class ShotDesktop {
   static void copyImage(File file) throws Exception {
     String os = os();
     if (os.contains("win")) {
-      windows(file);
-      return;
+      // the game's own clipboard first: instant, where starting PowerShell took a second or two (2026-11-30)
+      try {
+        javaClipboard(file);
+        return;
+      } catch (Throwable javaFailed) {
+        windows(file);
+        return;
+      }
     }
     if (!os.contains("mac") && linux(file)) return;
     javaClipboard(file);

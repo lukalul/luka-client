@@ -29,7 +29,7 @@ public final class LabelsModule extends FeatureModule {
   final Setting.Slider shift = add(new Setting.Slider("Vertical shift", 0, -10, 10, 0.25f, "Moves the label up (positive) or down"));
   final Setting.Toggle shadow = add(new Setting.Toggle("Shadow under letters", false, "Font shadow on the label text"));
   private final Setting.Toggle ownName = add(new Setting.Toggle("Show my own name", true, "Your name over your head in third person"));
-  final Setting.Toggle walls = add(new Setting.Toggle("Blocked by walls", true, "Blocks in front of a label hide it"));
+  final Setting.Toggle walls = add(new Setting.Toggle("Blocked by walls", false, "Blocks in front of a label hide it (off: a faint label shows through walls, as in vanilla)"));
   private final Setting.Toggle onModel = add(new Setting.Toggle("On inventory model", false,
       "Your name above the model in the inventory screen"));
 

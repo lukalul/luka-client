@@ -19,7 +19,7 @@ import org.lwjgl.input.Mouse;
  */
 public final class ShadersScreen extends GuiScreen {
   private static final String API = "yt.ren.astatine.shaderpack.ShaderpackApi";
-  private static final int DONE = 200, FOLDER = 201, PACK = 1000;
+  private static final int DONE = 200, FOLDER = 201, SETTINGS = 202, PACK = 1000;
   private static final int BUTTON = 310, ROW = 21;
 
   private final GuiScreen parent;
@@ -91,6 +91,9 @@ public final class ShadersScreen extends GuiScreen {
         rows.add(row);
         buttonList.add(row);
       }
+      GuiButton settings = new GuiButton(SETTINGS, width / 2 - 155, doneY() - 24, 310, 20, "Shader settings...");
+      settings.enabled = current() != null && ShaderOptionsScreen.available();
+      buttonList.add(settings);
       buttonList.add(new GuiButton(FOLDER, width / 2 - 155, doneY(), 150, 20, "Open shader pack folder"));
       buttonList.add(new GuiButton(DONE, width / 2 + 5, doneY(), 150, 20, I18n.format("gui.done")));
     } else {
@@ -104,7 +107,7 @@ public final class ShadersScreen extends GuiScreen {
 
   private int doneY() { return Math.min(height / 6 + 168 + 11, height - 25); }
 
-  private int visibleRows() { return Math.max(1, (doneY() - 30 - top()) / ROW); }
+  private int visibleRows() { return Math.max(1, (doneY() - 54 - top()) / ROW); }
 
   private void layout() {
     scroll = Math.max(0, Math.min(scroll, Math.max(0, rows.size() - visibleRows())));
@@ -132,6 +135,9 @@ public final class ShadersScreen extends GuiScreen {
     if (!button.enabled) return;
     if (button.id == DONE) {
       pending = () -> mc.displayGuiScreen(parent);
+    } else if (button.id == SETTINGS) {
+      String on = current();
+      pending = () -> mc.displayGuiScreen(new ShaderOptionsScreen(this, null, on == null ? "Shader settings" : shortName(on)));
     } else if (button.id == FOLDER) {
       pending = () -> {
         Object folder = call("folder");
@@ -187,6 +193,8 @@ public final class ShadersScreen extends GuiScreen {
       else {
         lastRefresh = System.currentTimeMillis();
         layout();
+        for (Object b : buttonList)
+          if (((GuiButton) b).id == SETTINGS) ((GuiButton) b).enabled = current() != null && ShaderOptionsScreen.available();
       }
     }
     drawDefaultBackground();

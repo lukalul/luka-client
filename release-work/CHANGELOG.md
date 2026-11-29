@@ -2,6 +2,12 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 1.8.2
+- Shaders: new Shader settings screen (Video Settings > Shaders... > Shader settings...). Change a pack's own options and pick its presets (Low, High, Ultra and so on), like in OptiFine. Changes apply when you press Apply or Done, and are kept for each pack.
+- Custom skies from resource packs no longer show a black square when you look down into the void.
+- Name tags show faintly through walls again, like in vanilla ("Blocked by walls" on the Labels card is now off by default).
+- Screenshots: several screenshots in a row no longer stack into one chat line, so each one keeps its own buttons. Copying a screenshot to the clipboard is now instant on Windows.
+
 ## 1.8.1
 - Shaders: name tags are no longer affected by shader packs. They look the same as without shaders, stay sharp, and still hide behind blocks.
 - Shaders: the flat dark-blue square some packs showed in the sky (below the horizon) is gone.
