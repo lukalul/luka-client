@@ -179,6 +179,19 @@ public final class ShotLinks {
   }
 
   private static void copy(File file) {
+    java.awt.image.RenderedImage inMemory = ShotQueue.recent(file);
+    if (inMemory != null) {
+      // instant: the picture is still in memory, no waiting for the PNG to be written and shrunk
+      ShotQueue.now(() -> {
+        try {
+          ShotDesktop.copyImage(inMemory);
+          say(line("Copied " + file.getName() + " to the clipboard.", EnumChatFormatting.GREEN));
+        } catch (Throwable error) {
+          say(line("Could not copy the picture: " + ShotQueue.reason(error), EnumChatFormatting.RED));
+        }
+      });
+      return;
+    }
     ShotQueue.afterWrites(file, () -> {
       if (!file.isFile()) {
         say(line("Screenshot not found: " + file.getName(), EnumChatFormatting.GOLD));

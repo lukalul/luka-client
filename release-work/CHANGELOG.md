@@ -2,6 +2,10 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 1.8.3
+- Screenshots: Copy is now instant. It used to wait until the picture was fully saved and shrunk, which took a few seconds.
+- Custom skies: looking down into the void now shows the pack's sky instead of a box.
+
 ## 1.8.2
 - Shaders: new Shader settings screen (Video Settings > Shaders... > Shader settings...). Change a pack's own options and pick its presets (Low, High, Ultra and so on), like in OptiFine. Changes apply when you press Apply or Done, and are kept for each pack.
 - Custom skies from resource packs no longer show a black square when you look down into the void.

@@ -26,6 +26,24 @@ public final class ShotQueue {
   private static final ExecutorService WRITER = Executors.newSingleThreadExecutor(r -> daemon(r, "luka screenshot writer"));
   private static final ExecutorService HELPERS = Executors.newCachedThreadPool(r -> daemon(r, "luka screenshot helper"));
   private static final Map<String, Future<?>> LAST_JOB = new ConcurrentHashMap<String, Future<?>>();
+  /** The last few pictures still in memory, so Copy does not wait for the file (writing + shrinking takes seconds). */
+  private static final Map<String, java.lang.ref.SoftReference<RenderedImage>> RECENT = java.util.Collections.synchronizedMap(
+      new java.util.LinkedHashMap<String, java.lang.ref.SoftReference<RenderedImage>>() {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, java.lang.ref.SoftReference<RenderedImage>> eldest) { return size() > 8; }
+      });
+
+  private static volatile boolean clipboardWarm;
+
+  /** The picture for this file if it is still in memory, else null. */
+  static RenderedImage recent(File file) {
+    java.lang.ref.SoftReference<RenderedImage> ref = RECENT.get(key(file));
+    return ref == null ? null : ref.get();
+  }
+
+  /** Runs a task on a helper thread right away. */
+  static void now(Runnable task) {
+    HELPERS.execute(task);
+  }
 
   private ShotQueue() {}
 
@@ -50,6 +68,15 @@ public final class ShotQueue {
     ShotChatModule module = ShotChatModule.active();
     boolean shrink = module != null && module.shrink.get();
     boolean copy = module != null && module.copyNew.get();
+    RECENT.put(key(file), new java.lang.ref.SoftReference<RenderedImage>(image));
+    if (!clipboardWarm) {
+      clipboardWarm = true; // the first clipboard use starts Java's desktop toolkit: done now, not on the first Copy
+      HELPERS.execute(() -> {
+        try {
+          java.awt.Toolkit.getDefaultToolkit().getSystemClipboard();
+        } catch (Throwable ignored) { }
+      });
+    }
     Future<?> job = WRITER.submit(() -> write(image, format, file, shrink, copy));
     remember(file, job);
     return true;
@@ -63,18 +90,18 @@ public final class ShotQueue {
       ShotLinks.say(ShotLinks.line("Could not save the screenshot " + file.getName() + ": " + reason(error), EnumChatFormatting.RED));
       return;
     }
+    if (copy) {
+      try {
+        ShotDesktop.copyImage(image);
+      } catch (Throwable error) {
+        ShotLinks.say(ShotLinks.line("Could not copy the screenshot: " + reason(error), EnumChatFormatting.RED));
+      }
+    }
     if (shrink) {
       try {
         PngRepack.shrink(file);
       } catch (Throwable error) {
         Cbui.reportOnce("Screenshot Message Enhancer shrink", error);
-      }
-    }
-    if (copy) {
-      try {
-        ShotDesktop.copyImage(file);
-      } catch (Throwable error) {
-        ShotLinks.say(ShotLinks.line("Could not copy the screenshot: " + reason(error), EnumChatFormatting.RED));
       }
     }
   }

@@ -165,9 +165,9 @@ public final class CustomSky implements IResourceManagerReloadListener {
         Tessellator tessellator = Tessellator.getInstance();
         WorldRenderer buffer = tessellator.getWorldRenderer();
         buffer.begin(7, DefaultVertexFormats.POSITION_TEX);
-        // the bottom face is left out (2026-11-30, owner): packs mostly make it black, and seen from above the void it showed
-        // as a black square (with shader packs even more), the way OptiFine shows it unless sky is off; the void below
-        // the horizon is drawn by the game instead
+        // bottom face: the pack's sky top picture, not its bottom one (2026-11-30, owner): packs mostly leave the bottom black,
+        // which showed as a black square (and with the face left out, as a box of plain sky colour) when looking down
+        face(buffer, -100, -100, -100, -100, -100, 100, 100, -100, 100, 100, -100, -100, 1, 0);
         face(buffer, -100, 100, -100, -100, -100, -100, 100, -100, -100, 100, 100, -100, 1, 1);
         face(buffer, 100, 100, 100, 100, -100, 100, -100, -100, 100, -100, 100, 100, 2, 0);
         face(buffer, -100, 100, 100, -100, 100, -100, 100, 100, -100, 100, 100, 100, 1, 0);

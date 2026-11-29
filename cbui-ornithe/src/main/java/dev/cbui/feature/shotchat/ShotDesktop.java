@@ -120,6 +120,18 @@ public final class ShotDesktop {
     return false;
   }
 
+  /** Puts a picture still in memory on the clipboard (no file read, no waiting for the PNG to be written). */
+  static void copyImage(java.awt.image.RenderedImage image) {
+    Image picture = image instanceof Image ? (Image) image : toBuffered(image);
+    Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new PictureOnClipboard(picture), null);
+  }
+
+  private static BufferedImage toBuffered(java.awt.image.RenderedImage image) {
+    BufferedImage copy = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_RGB);
+    copy.createGraphics().drawRenderedImage(image, new java.awt.geom.AffineTransform());
+    return copy;
+  }
+
   private static void javaClipboard(File file) throws IOException {
     BufferedImage picture = ImageIO.read(file);
     if (picture == null) throw new IOException("not a readable picture");
