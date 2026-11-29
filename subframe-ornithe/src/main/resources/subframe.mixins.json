@@ -18,11 +18,7 @@
     "GuiIngameMixin",
     "WorldMixin",
     "EntityRendererHandMixin",
-    "RenderPlayerFreecamMixin",
-    "LookLabelMixin",
-    "LookNameMixin",
-    "LookChatMixin",
-    "LookOptionsMixin"
+    "RenderPlayerFreecamMixin"
   ],
   "injectors": {
     "defaultRequire": 1

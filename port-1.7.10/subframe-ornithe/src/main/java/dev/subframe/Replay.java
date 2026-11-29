@@ -265,37 +265,6 @@ final class Replay {
         return f;
     }
 
-    /** How the last replay ended ("finished", "error", "closed", ...): read by RenderJob. */
-    static volatile String lastFinish;
-
-    /**
-     * Renders part of a recording into the given video (RenderJob, for the replay editor). The range is the job's own:
-     * the recording's saved viewer selection is neither used nor changed. False when it could not start.
-     */
-    static boolean startJob(File file, double startS, double endS, File out, double speed) {
-        jobSpeed = speed;
-        jobOut = out;
-        jobStart = startS;
-        jobEnd = endS;
-        try {
-            start(file, false, false);
-        } finally {
-            jobOut = null;
-        }
-        return active != null;
-    }
-
-    private static File jobOut;
-    private static double jobStart, jobEnd;
-    /** Recorded seconds per video second for a job clip: 0.5 is slow motion at half speed, 2 is double speed. */
-    private static double jobSpeed = 1;
-
-    /** Share of the range rendered so far, 0..1. */
-    double jobProgress() {
-        double len = rangeEndT - rangeStartT;
-        return len > 0 ? Math.max(0, Math.min(1, frameIndex * frameDur / len)) : 0;
-    }
-
     private static void start(File file, boolean diffMode, boolean preview) {
         Minecraft mc = Minecraft.getMinecraft();
         if (active != null) {
@@ -309,14 +278,7 @@ final class Replay {
         try {
             Recording rec = Recording.load(file);
             String base = file.getName().replaceAll("\\.sfr$", "");
-            r = new Replay(rec, file, jobOut != null ? jobOut : freeOutput(file.getParentFile(), base), diffMode, preview);
-            if (jobOut != null) {
-                r.range.start = Math.max(0, jobStart);
-                r.range.end = jobEnd > jobStart ? jobEnd : (rec.endTime() - rec.startTime()) / 1e9;
-                r.applyRange();
-                // slow motion / speed: each video frame covers speed times the usual stretch of recorded time
-                r.frameDur *= jobSpeed;
-            }
+            r = new Replay(rec, file, freeOutput(file.getParentFile(), base), diffMode, preview);
             r.begin();
             active = r;
         } catch (Throwable t) {
@@ -363,9 +325,6 @@ final class Replay {
             gs.viewBobbing = rec.viewBobbing;
         }
         gs.hideGUI = false; // true would also hide the first-person hand
-        if (RenderJob.active()) {
-            RenderLook.applySettings(gs);
-        }
         gs.limitFramerate = 260;
         gs.enableVsync = false;
         Display.setVSyncEnabled(false);
@@ -1788,9 +1747,6 @@ final class Replay {
         Timer timer = ((MinecraftAccessor) mc).subframe$getTimer();
         timer.renderPartialTicks = partial;
         mc.ingameGUI.prevVignetteBrightness = rec.vignetteAt(t);
-        if (RenderJob.active()) {
-            RenderLook.applyWorld(mc);
-        }
         // chunk meshes build on other threads: draw until none were pending at the start of the last draw
         boolean idleBefore = chunks.idle();
         long rd0 = System.nanoTime();
@@ -1863,14 +1819,20 @@ final class Replay {
             // Vulkan builds terrain while frames are drawn: each draw schedules the sections in view and its own threads
             // build them. Draw until nothing is being built and no new section got finished, twice in a row, then the
             // picture is complete; one more draw makes sure the last finished sections are in it
-            long deadline = System.nanoTime() + 2_000_000_000L;
+            // a slow builder gets longer: up to 20 s for a frame while sections keep finishing (a big first build on a
+            // slow machine took 12 s), 2 s otherwise
+            long started = System.nanoTime(), deadline = started + 2_000_000_000L, hardDeadline = started + 20_000_000_000L;
             int quiet = 0, draws = 0, building, lastCompiled = vulkanCompiledAfter; // what the last frame's wait ended on
+            chunks.vulkanWaitStart();
             int firstCompiled = -1;
             String why = "settled";
             while ((building = chunks.vulkanPending()) >= 0 && quiet < 2 && System.nanoTime() < deadline) {
                 int compiled = chunks.vulkanCompiled();
                 if (firstCompiled < 0) {
                     firstCompiled = compiled;
+                }
+                if (compiled != lastCompiled && deadline < hardDeadline) {
+                    deadline = Math.min(hardDeadline, System.nanoTime() + 2_000_000_000L); // still finishing sections: keep going
                 }
                 if (building == 0 && compiled == lastCompiled) {
                     quiet++;
@@ -1893,12 +1855,12 @@ final class Replay {
             if (frameIndex < 5 && rlog != null) {
                 rlog.line("frame " + frameIndex + ": Vulkan terrain wait: " + draws + " extra draws, sections finished " + firstCompiled + " -> "
                         + chunks.vulkanCompiled() + ", queued in view distance " + chunks.vulkanQueued() + ", "
-                        + (System.nanoTime() >= deadline ? "2 s limit" : why));
+                        + (System.nanoTime() >= deadline ? "time limit" : why));
             }
             if (quiet < 2 && System.nanoTime() >= deadline) {
-                boolean off = chunks.vulkanTimedOut();
+                boolean off = chunks.vulkanTimedOut(firstCompiled >= 0 && chunks.vulkanCompiled() != firstCompiled);
                 if (rlog != null) {
-                    rlog.important("frame " + frameIndex + ": Vulkan terrain still building after 2 s"
+                    rlog.important("frame " + frameIndex + ": Vulkan terrain still building after " + (System.nanoTime() - started) / 1_000_000L + " ms"
                             + (off ? "; not waiting for it any more in this render" : ""));
                 }
             }
@@ -2145,7 +2107,6 @@ final class Replay {
         }
         finished = true;
         active = null;
-        lastFinish = why;
         Determinism.active = false;
         DynamicFps.resume();
         SubFrameMod.LOG.info("Replay " + why + " after " + frameIndex + " frames");

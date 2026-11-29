@@ -127,14 +127,14 @@ public final class LukaMainMenu extends GuiMainMenu {
             drawLogo(now, slide);
 
             LukaFontRenderer small = Fonts.regular();
-            small.drawStringWithShadow("luka " + Cbui.VERSION, 5, height - 14, 0x70FFFFFF);
+            small.drawStringWithShadow("luka " + displayVersion(), 5, height - 14, 0x70FFFFFF);
             // SEND LOGS: the logs luka's team needs, the player picks what (SendLogsScreen)
             logsW = small.getStringWidth(SEND_LOGS) + 6;
             boolean overLogs = Draw.inside(mouseX, mouseY, 2, height - 30, logsW, 13);
             small.drawStringWithShadow(SEND_LOGS, 5, height - 27, overLogs ? 0xFFD9C2FF : 0x90FFFFFF);
             String legal = "luka is an independent client and is not affiliated with Mojang or Microsoft. Minecraft is a trademark of Mojang AB.";
             // a narrow window: the long line would run into the version on the left
-            if (small.getStringWidth(legal) + small.getStringWidth("luka " + Cbui.VERSION) + 20 > width) legal = "Not affiliated with Mojang or Microsoft.";
+            if (small.getStringWidth(legal) + small.getStringWidth("luka " + displayVersion()) + 20 > width) legal = "Not affiliated with Mojang or Microsoft.";
             small.drawStringWithShadow(legal, width - small.getStringWidth(legal) - 5, height - 14, 0x70FFFFFF);
 
             if (this.intro && now - openedAt < 400) drawRect(0, 0, width, height, ((int)(255 * (1f - (now - openedAt) / 400f)) << 24));
@@ -421,4 +421,10 @@ public final class LukaMainMenu extends GuiMainMenu {
             if (hover > 0.01f) Draw.rect(x + 4, y + 17, x + w - 4, y + 18, (((int)(255 * hover)) << 24) | (RED & 0xFFFFFF));
         }
     }
+
+  /** The luka release the launcher installed (its update list), else the number this build was made with. */
+  private static String displayVersion() {
+    String v = dev.cbui.report.LogSender.lukaVersion();
+    return v.isEmpty() ? Cbui.VERSION : v;
+  }
 }

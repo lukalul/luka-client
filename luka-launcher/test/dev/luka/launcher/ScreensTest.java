@@ -55,7 +55,7 @@ public final class ScreensTest {
       frame.setVisible(true);
     });
     Thread.sleep(2500);
-    String[] tabs = {"home", "servers", "settings", "about"};
+    String[] tabs = {"home", "settings", "about"};
     for (int i = 0; i < tabs.length; i++) {
       set("tab", i);
       Thread.sleep(150);
@@ -87,13 +87,13 @@ public final class ScreensTest {
     Thread.sleep(150);
     shot(out, "whats_new");
     set("overlay", 0);
-    set("tab", 3);
+    set("tab", 2);
     Thread.sleep(150);
     shot(out, "about_with_notes");
     set("tab", 0);
     if (args.length >= 4 && args[2].equals("play")) {
       call("chooseRenderer", new Class<?>[] {String.class}, args[3]);
-      call("play", new Class<?>[] {String.class}, new Object[] {null});
+      call("play", new Class<?>[0]);
       int frameNumber = 0;
       long started = System.currentTimeMillis();
       String last = "";

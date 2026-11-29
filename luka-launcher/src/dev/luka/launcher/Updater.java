@@ -22,6 +22,11 @@ final class Updater {
   static synchronized void check(File root, String manifestUrl, String currentVersion, Listener listener) throws Exception {
     if (manifestUrl == null || manifestUrl.trim().isEmpty()) { listener.status("Updates off"); return; }
     listener.status("Checking for updates...");
+    if (Dev.localFile(manifestUrl)) { // a test list from this PC (see Dev): checked, but the launcher never replaces itself from one
+      Manifests.open(Dev.readFile(manifestUrl), new File(root, "manifest.json"), manifestUrl.trim());
+      listener.status("Test update list: launcher updates off");
+      return;
+    }
     String json = Manifests.open(Http.get(manifestUrl.trim(), null), new File(root, "manifest.json"), manifestUrl.trim());
     Map<String,String> launcher = object(json, "launcher");
     String clientId = Http.str(json, "msClientId");

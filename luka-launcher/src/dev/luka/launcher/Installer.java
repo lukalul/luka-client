@@ -49,6 +49,7 @@ public final class Installer {
   public static void repair(File root, GameVersion v, Progress progress) throws Exception { install(root, v, progress, true); }
 
   private static void install(File root, GameVersion v, Progress p, boolean repair) throws Exception {
+    if (v.modern) { installModern(root, v, p, repair); return; }
     File home = v.home(root);
     root.mkdirs();
     home.mkdirs();
@@ -119,6 +120,7 @@ public final class Installer {
   public static boolean isInstalled(File root, GameVersion v) {
     try {
       if (findUsableRuntime(root, new Settings(new File(root, "launcher.properties"))) == null) return false;
+      if (v.modern) return isInstalledModern(root, v);
       File home = v.home(root);
       File client = new File(home, "libs/" + v.clientPath());
       if (!validJar(client)) return false;
@@ -579,6 +581,12 @@ public final class Installer {
     Settings settings = new Settings(new File(root, "launcher.properties"));
     File cached = new File(root, "manifest.json");
     String address = settings.updateUrl();
+    if (Dev.localFile(address)) { // a test list on this PC (see Dev); its signature is checked the same way
+      String text = Dev.readFile(address);
+      Map<String,Object> parsed = obj(Json.parse(Manifests.open(text, cached, address)));
+      writeAtomic(cached, text.getBytes(StandardCharsets.UTF_8));
+      return parsed;
+    }
     URL url = new URL(address);
     boolean local = "127.0.0.1".equals(url.getHost()) || "localhost".equals(url.getHost());
     if (!"https".equalsIgnoreCase(url.getProtocol()) && !local) throw new IOException("The download list must use HTTPS");
@@ -643,7 +651,12 @@ public final class Installer {
     if (!pool.awaitTermination(30, TimeUnit.MINUTES)) pool.shutdownNow();
     if (!errors.isEmpty()) throw new IOException(errors.size() + " download(s) failed: " + errors.get(0).getMessage(), errors.get(0));
     installDefaults(home, set);
-    writeFirstRunOptions(home);
+    if (v.modern) {
+      writeRendererArgs(home, set);
+      writeFirstRunOptionsModern(home);
+    } else {
+      writeFirstRunOptions(home);
+    }
   }
 
   /** Vanilla starts a new player at 120 FPS with VSync on; this client should not. Never touches an options file that already exists. */
@@ -772,6 +785,225 @@ public final class Installer {
     new File(config, ".luka-defaults").createNewFile();
   }
 
+  // ---- modern versions (26.3): set up from Mojang's version json and Fabric's loader profile, nothing embedded ----
+
+  private static final String FABRIC_META = "https://meta.fabricmc.net/v2/";
+  private static final String FABRIC_MAVEN = "https://maven.fabricmc.net/";
+  /** What a modern install leaves for GameRunner: main class, asset index, version type, world version. */
+  static final String LAUNCH_PROPERTIES = "launch.properties";
+
+  /**
+   * Installs a modern version into its own folder: Mojang's client and the libraries its version json lists for this
+   * system (LWJGL 3 with its natives as classifier jars, which LWJGL unpacks itself), Fabric Loader and its libraries from
+   * Fabric's profile, then the asset index and the mods of the update list. classpath.txt, jvmargs.txt and
+   * launch.properties are written fresh every time, from that metadata.
+   */
+  private static void installModern(File root, GameVersion v, Progress p, boolean repair) throws Exception {
+    File home = v.home(root);
+    root.mkdirs();
+    home.mkdirs();
+    File java = ensureRuntime(root, p);
+    // a version the update list has no mods for would be a plain game: say so before downloading it
+    Map<String,Object> set = section(manifest(root), v);
+    p.update(repair ? "Repairing Minecraft " + v.id + " and mods" : "Installing Minecraft " + v.id + " and mods (first run only)", .01);
+    String loader = str(set.get("fabricLoader"));
+    if (loader.isEmpty()) loader = v.fabricLoader;
+    if (!loader.matches("[0-9A-Za-z.+_-]+")) throw new IOException("Unusable Fabric Loader version: " + loader);
+    Map<String,Object> version = versionJson(v.id);
+    int javaNeeded = (int) longValue(obj(version.get("javaVersion")).get("majorVersion"));
+    if (javaNeeded > 0 && javaMajor(java) < javaNeeded) throw new IOException("Minecraft " + v.id + " needs Java " + javaNeeded);
+    Map<String,Object> fabric = obj(Json.parse(getText(FABRIC_META + "versions/loader/" + v.id + "/" + loader + "/profile/json")));
+    if (!v.id.equals(str(fabric.get("inheritsFrom")))) throw new IOException("Fabric's loader profile is not for Minecraft " + v.id);
+
+    File libs = new File(home, "libs");
+    Map<String,Job> libraries = new LinkedHashMap<String,Job>(); // group:artifact[:classifier] -> download, in class path order
+    for (Object value : arr(version.get("libraries"))) {
+      Map<String,Object> lib = obj(value);
+      if (!applies(arr(lib.get("rules")))) continue;
+      Map<String,Object> artifact = obj(obj(lib.get("downloads")).get("artifact"));
+      String path = str(artifact.get("path")), url = str(artifact.get("url"));
+      if (path.isEmpty() || url.isEmpty()) continue;
+      libraries.put(libraryKey(str(lib.get("name")), path), new Job(url, new File(libs, safePath(path)), str(artifact.get("sha1")), true));
+    }
+    for (Object value : arr(fabric.get("libraries"))) {
+      Map<String,Object> lib = obj(value);
+      String name = str(lib.get("name")), path = mavenPath(name);
+      String base = str(lib.get("url"));
+      if (base.isEmpty()) base = FABRIC_MAVEN;
+      if (!base.endsWith("/")) base += "/";
+      String sha1 = str(lib.get("sha1"));
+      if (sha1.isEmpty()) {
+        String text = optionalText(base + path + ".sha1");
+        sha1 = text == null ? "" : text.trim().split("\\s+")[0];
+      }
+      String key = libraryKey(name, path);
+      libraries.remove(key); // Fabric's copy of a library Mojang also lists is the one used
+      libraries.put(key, new Job(base + path, new File(libs, path), sha1, true));
+    }
+    Map<String,Object> client = obj(obj(version.get("downloads")).get("client"));
+    if (str(client.get("url")).isEmpty()) throw new IOException("Mojang's version json for " + v.id + " has no client download");
+    File clientJar = new File(libs, v.clientPath());
+    List<Job> jobs = new ArrayList<Job>(libraries.values());
+    jobs.add(new Job(str(client.get("url")), clientJar, str(client.get("sha1")), true));
+    runJobs(jobs, repair, p, .03, .62, "Downloading libraries");
+
+    StringBuilder classpath = new StringBuilder("# made by the launcher from Mojang's and Fabric's metadata; rewritten on every install\n");
+    for (Job job : libraries.values()) classpath.append(relative(libs, job.file)).append('\n');
+    classpath.append(v.clientPath()).append('\n'); // the game jar last, as Mojang's launcher has it
+    writeAtomic(new File(home, "classpath.txt"), classpath.toString().getBytes(StandardCharsets.UTF_8));
+
+    // Java flags: Mojang's (natives folders, native access) and Fabric's; ${...} are filled in by GameRunner, which adds the class path itself
+    StringBuilder jvm = new StringBuilder("# made by the launcher from Mojang's and Fabric's metadata; rewritten on every install\n");
+    List<String> flags = new ArrayList<String>(arguments(obj(version.get("arguments")).get("jvm")));
+    flags.addAll(arguments(obj(fabric.get("arguments")).get("jvm")));
+    for (int i = 0; i < flags.size(); i++) {
+      String flag = flags.get(i);
+      if (flag.equals("-cp") || flag.equals("-classpath")) { i++; continue; }
+      if (flag.contains("${classpath}")) continue;
+      jvm.append(flag).append('\n');
+    }
+    writeAtomic(new File(home, "jvmargs.txt"), jvm.toString().getBytes(StandardCharsets.UTF_8));
+    StringBuilder game = new StringBuilder();
+    for (String arg : arguments(obj(fabric.get("arguments")).get("game"))) game.append(arg).append('\n');
+    writeAtomic(new File(home, "gameargs.txt"), game.toString().getBytes(StandardCharsets.UTF_8));
+
+    Object main = fabric.get("mainClass");
+    String mainClass = main instanceof String ? (String) main : str(obj(main).get("client"));
+    if (mainClass.isEmpty()) throw new IOException("Fabric's loader profile names no main class");
+    Map<String,Object> index = obj(version.get("assetIndex"));
+    if (str(index.get("id")).isEmpty()) throw new IOException("Mojang's version json for " + v.id + " has no asset index");
+    Properties launch = new Properties();
+    launch.setProperty("minecraft", v.id);
+    launch.setProperty("fabricLoader", loader);
+    launch.setProperty("mainClass", mainClass);
+    launch.setProperty("assetIndex", str(index.get("id")));
+    launch.setProperty("assetIndexUrl", str(index.get("url")));
+    launch.setProperty("versionType", str(version.get("type")).isEmpty() ? "release" : str(version.get("type")));
+    launch.setProperty("worldVersion", worldVersion(clientJar));
+    if (javaNeeded > 0) launch.setProperty("javaMajor", Integer.toString(javaNeeded));
+    ByteArrayOutputStream props = new ByteArrayOutputStream();
+    launch.store(props, "luka launcher: how Minecraft " + v.id + " starts (made at install)");
+    writeAtomic(new File(home, LAUNCH_PROPERTIES), props.toByteArray());
+
+    installAssetIndex(root, version, repair);
+    syncMods(root, v, repair, p);
+    String stamp = "{\n  \"minecraft\": \"" + v.id + "\",\n  \"fabricLoader\": \"" + loader + "\",\n  \"launcher\": \"1.0\",\n  \"installedAt\": \"" +
+        new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX").format(new Date()) + "\"\n}\n";
+    writeAtomic(new File(home, "installed.json"), stamp.getBytes(StandardCharsets.UTF_8));
+    p.update(repair ? "Repair complete" : "Installation complete", 1);
+  }
+
+  private static boolean isInstalledModern(File root, GameVersion v) throws IOException {
+    File home = v.home(root);
+    if (!validJar(new File(home, "libs/" + v.clientPath()))) return false;
+    List<String> cp = lines(new File(home, "classpath.txt"));
+    if (cp.isEmpty()) return false;
+    for (String s : cp) if (!validJar(new File(home, "libs/" + s))) return false;
+    Properties launch = launchProperties(home);
+    String index = launch.getProperty("assetIndex", "");
+    if (index.isEmpty() || launch.getProperty("mainClass", "").isEmpty()) return false;
+    if (!new File(home, "jvmargs.txt").isFile() || !new File(root, "assets/indexes/" + index + ".json").isFile()) return false;
+    return new File(home, "installed.json").isFile();
+  }
+
+  /** A modern version's launch.properties (empty when it is not installed). */
+  static Properties launchProperties(File home) {
+    Properties out = new Properties();
+    File file = new File(home, LAUNCH_PROPERTIES);
+    if (file.isFile()) try (InputStream in = new FileInputStream(file)) { out.load(in); } catch (IOException unreadable) { out.clear(); }
+    return out;
+  }
+
+  /** The string arguments of a version json "arguments" list whose rules hold here (no optional features, like Mojang's own launcher without them). */
+  private static List<String> arguments(Object list) {
+    List<String> out = new ArrayList<String>();
+    for (Object item : arr(list)) {
+      if (item instanceof String) { out.add((String) item); continue; }
+      Map<String,Object> entry = obj(item);
+      if (!applies(arr(entry.get("rules")))) continue;
+      Object value = entry.get("value");
+      if (value instanceof String) out.add((String) value);
+      else for (Object part : arr(value)) if (part instanceof String) out.add((String) part);
+    }
+    return out;
+  }
+
+  /** group:artifact plus the classifier, so a library's natives jar and its main jar are told apart but versions are not. */
+  private static String libraryKey(String name, String path) {
+    String[] parts = name.split(":");
+    if (parts.length < 3) return path;
+    return parts[0] + ":" + parts[1] + (parts.length > 3 ? ":" + parts[3] : "");
+  }
+
+  /** The repository path of a Maven name (group:artifact:version[:classifier]). */
+  private static String mavenPath(String name) throws IOException {
+    String[] parts = name.split(":");
+    if (parts.length < 3 || parts.length > 4) throw new IOException("Unusable library name: " + name);
+    String file = parts[1] + "-" + parts[2] + (parts.length == 4 ? "-" + parts[3] : "") + ".jar";
+    return safePath(parts[0].replace('.', '/') + "/" + parts[1] + "/" + parts[2] + "/" + file);
+  }
+
+  private static String safePath(String path) throws IOException {
+    if (path.isEmpty() || path.contains("..") || path.startsWith("/") || path.contains("\\") || path.contains(":"))
+      throw new IOException("Unsafe library path: " + path);
+    return path;
+  }
+
+  /** The world (data) version in the client jar's version.json; options.txt needs it, or the game resets its settings. */
+  private static String worldVersion(File clientJar) {
+    try (ZipFile zip = new ZipFile(clientJar)) {
+      ZipEntry entry = zip.getEntry("version.json");
+      if (entry == null) return "";
+      try (InputStream in = zip.getInputStream(entry)) {
+        long world = longValue(obj(Json.parse(read(in))).get("world_version"));
+        return world > 0 ? Long.toString(world) : "";
+      }
+    } catch (IOException unreadable) {
+      return "";
+    }
+  }
+
+  /**
+   * "gameArgs": {"normal": [...], "vulkan": [...]} under a modern version in the update list: the game arguments each
+   * renderer starts with (26.3: --graphicsBackend opengl or vulkan). Kept as gameargs-normal.txt and gameargs-vulkan.txt.
+   */
+  private static void writeRendererArgs(File home, Map<String,Object> set) throws IOException {
+    Map<String,Object> all = obj(set.get("gameArgs"));
+    for (String renderer : new String[] {"normal", "vulkan"}) {
+      StringBuilder out = new StringBuilder();
+      for (Object arg : arr(all.get(renderer))) if (arg instanceof String && !((String) arg).trim().isEmpty()) out.append(((String) arg).trim()).append('\n');
+      writeAtomic(new File(home, "gameargs-" + renderer + ".txt"), out.toString().getBytes(StandardCharsets.UTF_8));
+    }
+  }
+
+  /** The same first-run options as the old versions, plus the options file version modern Minecraft wants on the first line. */
+  private static void writeFirstRunOptionsModern(File home) throws IOException {
+    File options = new File(gameDir(home), "options.txt");
+    if (options.exists()) return;
+    List<String> lines = new ArrayList<String>();
+    String world = launchProperties(home).getProperty("worldVersion", "");
+    if (!world.isEmpty()) lines.add("version:" + world);
+    lines.add("maxFps:260");
+    lines.add("enableVsync:false");
+    lines.add("");
+    writeAtomic(options, String.join(System.lineSeparator(), lines).getBytes(StandardCharsets.UTF_8));
+  }
+
+  /** A file: download (test lists only, see Dev): copied from this PC, its hash checked like a download's. */
+  private static void copyLocal(String url, File target, String expected, boolean jar, String algorithm) throws IOException {
+    File source = Dev.file(url);
+    if (!source.isFile()) throw new java.io.FileNotFoundException("Missing " + source);
+    target.getParentFile().mkdirs();
+    File part = new File(target.getPath() + ".part");
+    Files.copy(source.toPath(), part.toPath(), StandardCopyOption.REPLACE_EXISTING);
+    if (expected != null && !expected.isEmpty() && !expected.equalsIgnoreCase(hash(part, algorithm))) {
+      Files.deleteIfExists(part.toPath());
+      throw new IOException("Hash mismatch for " + target.getName());
+    }
+    if (jar) try (ZipFile z = new ZipFile(part)) { if (z.size() == 0) throw new IOException("Empty jar " + target.getName()); }
+    Files.move(part.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+  }
+
   private static void ensureClasspath(File root, GameVersion v) throws IOException {
     File target = new File(v.home(root), "classpath.txt"); if (target.isFile()) return;
     File external = new File(distributionDir(root), "classpath.txt");
@@ -803,6 +1035,7 @@ public final class Installer {
 
   private static void download(String url, File target, String hash, boolean jar) throws IOException { download(url,target,hash,jar,"SHA-1"); }
   private static void download(String url, File target, String expected, boolean jar, String algorithm) throws IOException {
+    if (Dev.localFile(url)) { copyLocal(url, target, expected, jar, algorithm); return; }
     IOException last = null;
     for (int attempt=0; attempt<ATTEMPTS; attempt++) try {
       target.getParentFile().mkdirs(); File part = new File(target.getPath()+".part");

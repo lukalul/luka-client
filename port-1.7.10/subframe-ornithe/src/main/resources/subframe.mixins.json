@@ -23,11 +23,7 @@
     "EntityFXAccessor",
     "EntityCrit2FXAccessor",
     "S26PacketMapChunkBulkAccessor",
-    "MinecraftServerMixin",
-    "LookLabelMixin",
-    "LookNameMixin",
-    "LookChatMixin",
-    "LookOptionsMixin"
+    "MinecraftServerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -11,7 +11,11 @@ import java.net.URL;
  *   <li>{@code -Dluka.devApi=http://127.0.0.1:PORT}: the luka API instead of
  *       api.luka.wtf. The local API must run with ALLOW_UNVERIFIED, since the test account cannot make a Mojang proof.</li>
  *   <li>{@code -Dluka.devManifestKey=<base64 Ed25519 public key>}: a test key the update list may be signed with
- *       instead of the release key, taken only while the list itself comes from a loopback address.</li>
+ *       instead of the release key, taken only while the list itself comes from a loopback address or a local file.</li>
+ *   <li>{@code -Dluka.manifest=file:///...}: an update list read from a file on this PC, so an install can be tried
+ *       offline from a test list (still signed, by the release key or the test key above). Downloads that list names
+ *       with a file: address are copied from this PC, their hash checked as usual. Use {@code -Dluka.home=...} for a
+ *       test launcher folder.</li>
  * </ul>
  */
 final class Dev {
@@ -54,8 +58,27 @@ final class Dev {
 
   /** The extra public key a loopback update list may be signed with, or null. */
   static String manifestKey(String manifestUrl) {
-    if (!allowed() || manifestUrl == null || !loopback(manifestUrl.trim())) return null;
+    if (!allowed() || manifestUrl == null || !(loopback(manifestUrl.trim()) || localFile(manifestUrl))) return null;
     String key = System.getProperty("luka.devManifestKey");
     return key == null || key.trim().isEmpty() ? null : key.trim();
+  }
+
+  /** True for a file: address in a launcher started by hand (a test update list or a download it names). */
+  static boolean localFile(String address) {
+    return allowed() && address != null && address.trim().regionMatches(true, 0, "file:", 0, 5);
+  }
+
+  /** The file a file: address names. */
+  static java.io.File file(String address) throws java.io.IOException {
+    try {
+      return new java.io.File(new java.net.URI(address.trim()));
+    } catch (java.net.URISyntaxException | IllegalArgumentException bad) {
+      throw new java.io.IOException("Not a usable file address: " + address, bad);
+    }
+  }
+
+  /** The text of a local test update list. */
+  static String readFile(String address) throws java.io.IOException {
+    return new String(java.nio.file.Files.readAllBytes(file(address).toPath()), java.nio.charset.StandardCharsets.UTF_8);
   }
 }

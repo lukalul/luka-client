@@ -57,6 +57,29 @@ public final class RankIcon {
    * Draws the icon in nametag space: its box ends 1 unit left of where the name text starts. {@code solid} is the depth-tested second pass of
    * the label (full colour); the first pass is the faint see-through one.
    */
+  /**
+   * True for the line a server's below-name objective puts under a player's name ("20 ❤", the score, a space and the
+   * objective's display name): vanilla draws it through the same label routine as the name, and the luka icon belongs on
+   * the name only (2026-11-28: on ArchMC the icon showed on both lines).
+   */
+  public static boolean isBelowNameScore(String text) {
+    try {
+      Minecraft mc = Minecraft.getMinecraft();
+      if (text == null || mc.theWorld == null) return false;
+      net.minecraft.scoreboard.ScoreObjective objective = mc.theWorld.getScoreboard().getObjectiveInDisplaySlot(2);
+      if (objective == null) return false;
+      String suffix = " " + objective.getDisplayName();
+      if (!text.endsWith(suffix) || text.length() == suffix.length()) return false;
+      String number = text.substring(0, text.length() - suffix.length());
+      for (int i = number.charAt(0) == '-' && number.length() > 1 ? 1 : 0; i < number.length(); i++) {
+        if (!Character.isDigit(number.charAt(i))) return false;
+      }
+      return true;
+    } catch (Throwable error) {
+      return false;
+    }
+  }
+
   public static void draw(Entity owner, float textX, float textY, boolean solid) {
     int rgb = colorFor(owner);
     if (rgb < 0) return;

@@ -191,7 +191,7 @@ final class ReplayManagerScreen extends GuiScreen {
                     Recording r = Recording.load(f);
                     double secs = (r.endTime() - r.startTime()) / 1e9;
                     text = String.format(Locale.ROOT, "%.1f s, %d frames recorded (%.0f per second), player %s",
-                            secs, r.frameCount, r.frameCount / Math.max(0.001, secs), r.playerName == null ? "?" : r.playerName);
+                            secs, r.liveFrameCount(), r.liveFrameCount() / Math.max(0.001, secs), r.playerName == null ? "?" : r.playerName);
                 } catch (Throwable e) {
                     text = "could not read: " + e.getMessage();
                 }

@@ -17,6 +17,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.TimeZone;
 import java.util.zip.ZipEntry;
@@ -29,8 +30,8 @@ import java.util.zip.ZipOutputStream;
  * <p>What goes in: report.json (luka and Minecraft version, renderer, operating system, Java, processor and graphics
  * card names, memory, the mod file names, the player's note), the game log of this and the two sessions before (lines
  * of game chat taken out), crash reports and Java crash files of the last week, the newest FPS profiler results,
- * replay render logs and the replay editor's render status, the launcher log, and the game's video options. No
- * account data, passwords or tokens (the launcher keeps those in other files, which are never read here).
+ * the in-game replay mod's render logs, the launcher log, and the game's video options. No account data, passwords
+ * or tokens (the launcher keeps those in other files, which are never read here).
  */
 final class LogReport {
   /** What the player can choose to send (all ticked to start with). report.json always goes, smaller without SYSTEM. */
@@ -38,7 +39,7 @@ final class LogReport {
     GAME_LOG("Game log (last 3 sessions, without chat)"),
     CRASHES("Crash reports (last week)"),
     PROFILER("FPS Profiler results"),
-    RENDERS("Replay render logs and the editor's last render"),
+    RENDERS("Replay render logs"),
     LAUNCHER_LOG("Launcher log"),
     SETTINGS("Video and replay settings"),
     SYSTEM("System and mod list (OS, Java, CPU and GPU names, memory, mod files)"),
@@ -102,9 +103,6 @@ final class LogReport {
       }
       if (parts.contains(Part.RENDERS)) {
         for (File f : newest(new File(game, "subframe/logs"), n -> n.endsWith(".log"), 5, 0)) addText(zip, "replay-renders/" + f.getName(), f, false);
-        addText(zip, "replay-editor/status.properties", new File(game, "subframe/.editor-job/status.properties"), false);
-        addText(zip, "replay-editor/job.properties", new File(game, "subframe/.editor-job/job.properties"), false);
-        addText(zip, "replay-editor/render-game.properties", new File(game, "subframe/.editor-job/server/server.properties"), false);
       }
       if (parts.contains(Part.SETTINGS)) {
         addText(zip, "settings/options.txt", new File(game, "options.txt"), false);
@@ -189,10 +187,26 @@ final class LogReport {
     return j.toString();
   }
 
-  /** The newest luka version in the installed update list's changelog ("## 1.6.5"), or "" when unknown. */
+  /**
+   * The newest luka version in the installed update list, or "" when unknown. The list is saved as
+   * {"manifest": "<JSON string>", "signature": ...}; the newest release is the first "changelog" entry's "version".
+   * Older lists had "## 1.6.5" headings, still accepted. (Until 2026-11-29 only those were looked for: always "".)
+   */
   static String lukaVersion(File root) {
     try {
       String m = new String(Files.readAllBytes(new File(root, "manifest.json").toPath()), StandardCharsets.UTF_8);
+      try {
+        Object outer = Installer.Json.parse(m);
+        Object inner = outer instanceof Map ? ((Map<?, ?>) outer).get("manifest") : null;
+        Object list = inner instanceof String ? Installer.Json.parse((String) inner) : (inner != null ? inner : outer);
+        Object changelog = list instanceof Map ? ((Map<?, ?>) list).get("changelog") : null;
+        if (changelog instanceof List && !((List<?>) changelog).isEmpty() && ((List<?>) changelog).get(0) instanceof Map) {
+          Object v = ((Map<?, ?>) ((List<?>) changelog).get(0)).get("version");
+          if (v instanceof String && ((String) v).matches("[0-9][0-9.]*")) return (String) v;
+        }
+      } catch (IOException | RuntimeException notTheJsonList) {
+        // fall through to the old text form
+      }
       java.util.regex.Matcher v = java.util.regex.Pattern.compile("## ([0-9][0-9.]*)").matcher(m);
       return v.find() ? v.group(1) : "";
     } catch (IOException | RuntimeException e) {

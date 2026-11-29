@@ -163,11 +163,44 @@ public final class LogSender {
     }
   }
 
-  /** The newest luka version in the launcher's update list ("## 1.6.5"), or "" without the launcher. */
-  private String lukaVersion() {
-    if (lukaHome == null) return "";
+  private static volatile String lukaVersion;
+
+  /**
+   * The newest luka version in the launcher's update list ("## 1.6.5"), or "" without the launcher. Read once per game
+   * and cached: SEND LOGS and the luka online heartbeat (every 30-60 s) both use it, so they always agree.
+   */
+  public static String lukaVersion() {
+    String v = lukaVersion;
+    if (v == null) {
+      v = readLukaVersion();
+      lukaVersion = v;
+    }
+    return v;
+  }
+
+  /**
+   * The launcher saves the update list as {"manifest": "<the list as a JSON string>", "signature": ...}; the newest release
+   * is the first entry of the list's "changelog" ({"version": "1.7.4", "notes": [...]}). Older lists had "## 1.6.5"
+   * headings in the text, still accepted. (Until 2026-11-29 only the headings were looked for, so this was always "".)
+   */
+  private static String readLukaVersion() {
+    String home = System.getProperty("luka.home");
+    if (home == null || home.isEmpty()) return "";
     try {
-      String m = new String(Files.readAllBytes(new File(lukaHome, "manifest.json").toPath()), StandardCharsets.UTF_8);
+      String m = new String(Files.readAllBytes(new File(home, "manifest.json").toPath()), StandardCharsets.UTF_8);
+      try {
+        com.google.gson.JsonObject outer = new com.google.gson.JsonParser().parse(m).getAsJsonObject();
+        com.google.gson.JsonElement inner = outer.has("manifest") ? outer.get("manifest") : outer;
+        com.google.gson.JsonObject list = inner.isJsonPrimitive()
+            ? new com.google.gson.JsonParser().parse(inner.getAsString()).getAsJsonObject() : inner.getAsJsonObject();
+        com.google.gson.JsonArray changelog = list.getAsJsonArray("changelog");
+        if (changelog != null && changelog.size() > 0) {
+          String v = changelog.get(0).getAsJsonObject().get("version").getAsString();
+          if (v.matches("[0-9][0-9.]*")) return v;
+        }
+      } catch (RuntimeException notTheJsonList) {
+        // fall through to the old text form
+      }
       java.util.regex.Matcher v = java.util.regex.Pattern.compile("## ([0-9][0-9.]*)").matcher(m);
       return v.find() ? v.group(1) : "";
     } catch (IOException | RuntimeException e) {

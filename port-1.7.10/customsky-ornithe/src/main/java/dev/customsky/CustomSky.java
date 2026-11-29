@@ -150,6 +150,14 @@ public final class CustomSky implements IResourceManagerReloadListener {
         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
     }
 
+    /**
+     * The cube is drawn at half the size packs are made for (100). Its corners are then 87 blocks away instead of 173, inside
+     * the 128-block clip distance the game uses for the sky at render distance 4; at the full size the corners were cut off
+     * and plain sky showed through as a wedge toward the horizon (2026-11-28 report, "! Blue 128x" pack). The sky is drawn
+     * without fog or depth writes, so the size does not change how it looks.
+     */
+    private static final double SCALE = 0.5;
+
     /** A 3x2 texture grid: top row bottom, top, south; bottom row west, north, east. */
     private static void drawCube() {
         Tessellator tessellator = Tessellator.instance;
@@ -166,9 +174,9 @@ public final class CustomSky implements IResourceManagerReloadListener {
     private static void face(Tessellator b, double ax, double ay, double az, double bx, double by, double bz, double cx, double cy,
                              double cz, double dx, double dy, double dz, int column, int row) {
         double u0 = column / 3.0, u1 = (column + 1) / 3.0, v0 = row * 0.5, v1 = (row + 1) * 0.5;
-        b.addVertexWithUV(ax, ay, az, u0, v0);
-        b.addVertexWithUV(bx, by, bz, u0, v1);
-        b.addVertexWithUV(cx, cy, cz, u1, v1);
-        b.addVertexWithUV(dx, dy, dz, u1, v0);
+        b.addVertexWithUV(ax * SCALE, ay * SCALE, az * SCALE, u0, v0);
+        b.addVertexWithUV(bx * SCALE, by * SCALE, bz * SCALE, u0, v1);
+        b.addVertexWithUV(cx * SCALE, cy * SCALE, cz * SCALE, u1, v1);
+        b.addVertexWithUV(dx * SCALE, dy * SCALE, dz * SCALE, u1, v0);
     }
 }

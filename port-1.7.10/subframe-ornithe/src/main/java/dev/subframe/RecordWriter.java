@@ -55,8 +55,31 @@ final class RecordWriter {
         thread.start();
     }
 
+    /**
+     * Records waiting for the disk, at most, before droppable ones (frames, particles) are left out. A slow disk at very high
+     * FPS must never fill the heap ("Java heap space"); ticks and packets are always kept. About 200 bytes per frame record,
+     * so the cap is roughly 20 MB.
+     */
+    private static final int DROP_ABOVE = 100_000;
+    private volatile int dropped;
+
     void add(byte[] record) {
         queue.add(record);
+    }
+
+    /** Like {@link #add}, but left out while the queue is longer than {@link #DROP_ABOVE}. */
+    void addDroppable(byte[] record) {
+        if (queue.size() > DROP_ABOVE) {
+            if (dropped++ == 0) {
+                SubFrameMod.LOG.warn("SubFrame: the disk is behind, leaving out some frame and particle records");
+            }
+            return;
+        }
+        queue.add(record);
+    }
+
+    int dropped() {
+        return dropped;
     }
 
     /** Blocks until everything added so far is flushed to disk, so the file can be read while still open. */

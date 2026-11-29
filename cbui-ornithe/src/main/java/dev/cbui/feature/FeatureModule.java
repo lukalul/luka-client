@@ -23,6 +23,11 @@ public abstract class FeatureModule extends AbstractHudModule {
   /** False hides the card from the mods menu (e.g. a staff card while not in staff mode). The module keeps working. */
   public boolean visible() { return true; }
 
+  /**
+   * Extra words the mods menu search finds this card by, never shown (other names players know a feature by).
+   */
+  public String searchWords() { return ""; }
+
   /** Menu tab the card is listed under: "UTILITY", "VISUALS" or "HUD". */
   public String category() { return "VISUALS"; }
 }

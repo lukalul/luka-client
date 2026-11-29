@@ -66,6 +66,7 @@ public final class Features {
     add(new dev.cbui.feature.fullbright.FullbrightModule());
     add(new dev.cbui.feature.chat.ChatModule());
     add(new dev.cbui.feature.chatmacros.ChatMacrosModule());
+    add(new dev.cbui.feature.instantreplay.InstantReplayModule());
     add(new dev.cbui.feature.nickhider.NickHiderModule());
     add(new dev.cbui.feature.tablist.TabListModule());
     if (dev.cbui.Release.SOCIAL) add(new dev.cbui.feature.online.LukaOnlineModule());

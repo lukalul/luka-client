@@ -51,6 +51,10 @@ final class Recorder {
     private File takeFile;
     private File finalFile;
     private Thread assembler;
+    /** Instant replay's rolling take while it is switched on (luka's Instant Replay card), else null. */
+    private volatile InstantRing ring;
+    private long lastRingFrameNs;
+    private final java.util.List<Thread> clipSavers = new java.util.ArrayList<Thread>();
 
     private volatile int tick;
     private boolean sawWorld;
@@ -90,6 +94,7 @@ final class Recorder {
         Minecraft mc = Minecraft.getMinecraft();
         File dir = new File(mc.mcDataDir, "subframe");
         dir.mkdirs();
+        InstantRing.cleanOld(dir);
         try {
             String ts = new SimpleDateFormat("yyyyMMdd-HHmmss").format(new Date());
             Recorder r = new Recorder(dir, new File(dir, ".spool-" + ts + ".tmp"));
@@ -114,12 +119,24 @@ final class Recorder {
         if (r.capturing) {
             r.stopCapture();
         }
+        java.util.List<Thread> waits = new java.util.ArrayList<Thread>();
         if (r.assembler != null) {
+            waits.add(r.assembler);
+        }
+        synchronized (r.clipSavers) {
+            waits.addAll(r.clipSavers);
+        }
+        for (Thread t : waits) {
             try {
-                r.assembler.join(60000);
+                t.join(60000);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
+        }
+        InstantRing ring = r.ring;
+        r.ring = null;
+        if (ring != null) {
+            ring.close();
         }
         r.spool.close();
         if (!r.spoolFile.delete()) {
@@ -327,10 +344,19 @@ final class Recorder {
         }
     }
 
-    /** Packets and the join marker describe the world, so they always go to the spool; everything else only during a take. */
+    /** True while client-only records are wanted: a take is running or instant replay keeps its rolling take. */
+    private boolean takeOn() {
+        return capturing || ring != null;
+    }
+
+    /**
+     * Packets and the join marker describe the world, so they always go to the spool; everything else only during a take
+     * and/or into instant replay's rolling take.
+     */
     private void emit(int type, Body body) {
         boolean world = type == REC_PACKET || type == REC_JOIN;
-        if (!world && !capturing) {
+        InstantRing r = ring;
+        if (!world && !capturing && r == null) {
             return;
         }
         try {
@@ -342,9 +368,17 @@ final class Recorder {
             if (world) {
                 spool.add(rec);
             } else {
+                boolean droppable = type == REC_FRAME || type == REC_PARTICLE;
                 RecordWriter t = take;
-                if (t != null) {
-                    t.add(rec);
+                if (t != null && capturing) {
+                    if (droppable) {
+                        t.addDroppable(rec);
+                    } else {
+                        t.add(rec);
+                    }
+                }
+                if (r != null) {
+                    r.add(rec, droppable);
                 }
             }
         } catch (IOException e) {
@@ -495,7 +529,7 @@ final class Recorder {
         }
         final long pseed = Determinism.mix(Determinism.mix(seed, tk), particleSeq++);
         ParticleState.reseed(fx, pseed);
-        if (!capturing) {
+        if (!takeOn()) {
             return;
         }
         particlesSaved++;
@@ -522,7 +556,7 @@ final class Recorder {
      * arrived before this instant was applied before this tick and one that arrived after it was applied after.
      */
     void onTickStart() {
-        if (!capturing) {
+        if (!takeOn()) {
             return;
         }
         final int n = tick + 1;
@@ -602,7 +636,8 @@ final class Recorder {
         if (p != null) {
             trackScreens(mc, p);
         }
-        if (p == null || !capturing) {
+        updateRing(n);
+        if (p == null || !takeOn()) {
             return;
         }
         final PlayerState s = PlayerState.capture(p);
@@ -617,11 +652,18 @@ final class Recorder {
     /** End of a rendered frame: the camera angles are applied by the mouse during the frame, so read them now. */
     void onFrame(float partial) {
         EntityPlayerSP p = Minecraft.getMinecraft().thePlayer;
-        if (p == null || !capturing) {
+        if (p == null || !takeOn()) {
             return;
         }
         long nowNs = System.nanoTime();
-        if (lastFrameNs != 0) {
+        if (!capturing) {
+            // instant replay only: at most one frame record per 0.25 ms (4,000 a second), as the loader keeps anyway
+            if (nowNs - lastRingFrameNs < 250_000L) {
+                return;
+            }
+            lastRingFrameNs = nowNs;
+        }
+        if (capturing && lastFrameNs != 0) {
             long gap = nowNs - lastFrameNs;
             maxGapNs = Math.max(maxGapNs, gap);
             if (gap > 33_000_000L) {
@@ -631,8 +673,10 @@ final class Recorder {
                 gapsOver100++;
             }
         }
-        lastFrameNs = nowNs;
-        takeFrames++;
+        if (capturing) {
+            lastFrameNs = nowNs;
+            takeFrames++;
+        }
         final long t = now();
         final double g = tick + partial;
         final float yaw = p.prevRotationYaw + (p.rotationYaw - p.prevRotationYaw) * partial;
@@ -654,9 +698,154 @@ final class Recorder {
                 }
             }
         });
-        int index = frameCount++;
-        if (SubFrameMod.captureLive) {
-            LiveCapture.capture(finalFile, index);
+        if (capturing) {
+            int index = frameCount++;
+            if (SubFrameMod.captureLive) {
+                LiveCapture.capture(finalFile, index);
+            }
         }
+    }
+
+    // ---- instant replay ----
+
+    /** End of client tick n: instant replay's rolling take follows the card's switch and length. */
+    private void updateRing(int n) {
+        boolean want = SubFrameMod.instantReplay && sawWorld && Replay.active == null;
+        InstantRing r = ring;
+        if (want && r == null) {
+            try {
+                ring = new InstantRing(dir, new SimpleDateFormat("yyyyMMdd-HHmmss").format(new Date()), n);
+                lastRingFrameNs = 0;
+                SubFrameMod.LOG.info("Instant replay is keeping the last " + SubFrameMod.instantSeconds + " s");
+            } catch (IOException e) {
+                SubFrameMod.LOG.error("Instant replay could not start", e);
+                SubFrameMod.instantReplay = false;
+            }
+        } else if (!want && r != null) {
+            ring = null;
+            r.close();
+        } else if (r != null) {
+            r.tick(n, SubFrameMod.instantSeconds * 20);
+        }
+    }
+
+    static boolean instantRunning() {
+        Recorder r = active;
+        return r != null && r.ring != null;
+    }
+
+    /** The save-clip key (from luka's Instant Replay card). Client thread. */
+    static void saveClipKey() {
+        Recorder r = active;
+        Minecraft mc = Minecraft.getMinecraft();
+        if (r == null || mc.theWorld == null || mc.thePlayer == null) {
+            chat("Join a world first: instant replay keeps the last moments of the world you are in.");
+        } else if (r.ring == null) {
+            chat("Instant replay is off. Turn on the Instant Replay card in the luka menu.");
+        } else {
+            r.saveClip();
+        }
+    }
+
+    /** Writes subframe/clip-<time>.sfr: the packets so far plus the last clip-length seconds of the rolling take. */
+    private void saveClip() {
+        final InstantRing r = ring;
+        Minecraft mc = Minecraft.getMinecraft();
+        final int now = tick;
+        final int from = Math.max(r.startTick(), now - SubFrameMod.instantSeconds * 20);
+        final java.util.List<InstantRing.Segment> used = r.cut(from, now);
+        if (used.isEmpty()) {
+            chat("Nothing to save yet.");
+            return;
+        }
+        GameSettings gs = mc.gameSettings;
+        final String name = mc.getSession().getProfile().getName();
+        final String id = mc.getSession().getProfile().getId() == null ? "" : mc.getSession().getProfile().getId().toString();
+        final float clipFov = gs.fovSetting;
+        final int clipDistance = gs.renderDistanceChunks;
+        final boolean clipBobbing = gs.viewBobbing;
+        final File out = new File(dir, "clip-" + new SimpleDateFormat("yyyyMMdd-HHmmss").format(new Date()) + ".sfr");
+        final int seconds = Math.max(1, (now - from + 10) / 20);
+        chat("Saving the last " + clipLength(seconds) + "...");
+        Thread saver = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    spool.flushAndWait();
+                    for (InstantRing.Segment s : used) {
+                        s.writer.close(); // already closed or closing: waits until it is all on disk
+                    }
+                    DataOutputStream o = new DataOutputStream(new BufferedOutputStream(
+                            new GZIPOutputStream(new FileOutputStream(out), 1 << 16), 1 << 16));
+                    try {
+                        o.writeInt(MAGIC);
+                        o.writeInt(VERSION);
+                        o.writeUTF(name);
+                        o.writeUTF(id);
+                        o.writeFloat(clipFov);
+                        o.writeInt(clipDistance);
+                        o.writeBoolean(clipBobbing);
+                        o.writeLong(seed);
+                        copyRecords(spoolFile, o);
+                        boolean started = false;
+                        for (InstantRing.Segment s : used) {
+                            started = copyClipRecords(s.file, o, from, started);
+                        }
+                    } finally {
+                        o.close();
+                    }
+                    chat("Saved " + out.getName() + " (" + clipLength(seconds) + "). Watch it from the Replays button on the main menu.");
+                } catch (Exception e) {
+                    SubFrameMod.LOG.error("Could not save the clip", e);
+                    chat("Could not save the clip: " + e);
+                    out.delete();
+                } finally {
+                    r.release(used);
+                    synchronized (clipSavers) {
+                        clipSavers.remove(Thread.currentThread());
+                    }
+                }
+            }
+        }, "SubFrame-Clip");
+        synchronized (clipSavers) {
+            clipSavers.add(saver);
+        }
+        saver.start();
+    }
+
+    static String clipLength(int seconds) {
+        return seconds >= 60 ? String.format("%d:%02d", seconds / 60, seconds % 60) : seconds + " s";
+    }
+
+    /**
+     * Copies a segment's records, starting at the first tick snapshot of tick {@code from} or later (a take starts with
+     * the player's state, like {@link #startCapture} writes it). Returns whether that start has been reached.
+     */
+    private static boolean copyClipRecords(File f, DataOutputStream out, int from, boolean started) throws IOException {
+        DataInputStream in = new DataInputStream(new BufferedInputStream(
+                new GZIPInputStream(new FileInputStream(f), 1 << 16), 1 << 16));
+        try {
+            while (true) {
+                int len = in.readInt();
+                byte[] rec = new byte[len];
+                in.readFully(rec);
+                if (!started) {
+                    if (len < 5 || rec[0] != REC_TICK) {
+                        continue;
+                    }
+                    int n = ((rec[1] & 0xFF) << 24) | ((rec[2] & 0xFF) << 16) | ((rec[3] & 0xFF) << 8) | (rec[4] & 0xFF);
+                    if (n < from) {
+                        continue;
+                    }
+                    started = true;
+                }
+                out.writeInt(len);
+                out.write(rec);
+            }
+        } catch (java.io.EOFException end) {
+            // end of the segment
+        } finally {
+            in.close();
+        }
+        return started;
     }
 }

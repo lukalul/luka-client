@@ -206,7 +206,7 @@ public class ModuleMenu extends GuiScreen {
 
   /** Most useful first for HCF: timers and status, then movement, then info readouts, then looks. */
   private static final String[] USEFULNESS = {
-    "Cooldowns", "Potion status", "Armour status", "Alerts", "Team HUD", "Potion counter", "Scoreboard", "Coordinates",
+    "Instant Replay", "Cooldowns", "Potion status", "Armour status", "Alerts", "Team HUD", "Potion counter", "Scoreboard", "Coordinates",
     "Toggle sprint", "Keystrokes", "CPS", "Combo", "Reach", "FPS", "Ping", "Direction",
     "Server address", "Clock", "Memory", "Resource packs", "Menu Blur"
   };
@@ -2676,6 +2676,7 @@ public class ModuleMenu extends GuiScreen {
       StringBuilder s = new StringBuilder(name);
       for (Setting<?> setting : module.settings())
         s.append(' ').append(setting.name()).append(' ').append(setting.tooltip());
+      if (module instanceof dev.cbui.feature.FeatureModule) s.append(' ').append(((dev.cbui.feature.FeatureModule) module).searchWords());
       search = s.toString();
       initials = initials(name);
     }

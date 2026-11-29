@@ -25,6 +25,7 @@ final class LabelPainter {
 
   static void paint(LabelsModule card, FontRenderer font, float viewPitch, float viewYaw, Entity owner, String raw,
       double x, double y, double z) {
+    boolean scoreLine = RankIcon.isBelowNameScore(raw); // no luka icon on the "20 ❤" line under a name
     boolean sneaking = owner.isSneaking();
     String text = card.forceColour.get() ? COLOUR_CODE.matcher(raw).replaceAll("") : raw;
     float scale = BASE_SCALE * card.size.get();
@@ -58,12 +59,12 @@ final class LabelPainter {
 
       // faint copy first (seen through blocks unless they block labels), then the solid text on top
       Compat.drawString(font, text, textX, lift, faint(colour, card.box.get()), false);
-      RankIcon.draw(owner, textX, lift, false);
+      if (!scoreLine) RankIcon.draw(owner, textX, lift, false);
       if (!sneaking) {
         GlStateManager.enableDepth();
         // still without depth writes: the shadow and the letters share one plane and must not fight over it
         Compat.drawString(font, text, textX, lift, colour, card.shadow.get());
-        RankIcon.draw(owner, textX, lift, true);
+        if (!scoreLine) RankIcon.draw(owner, textX, lift, true);
       }
     } finally {
       GlStateManager.depthMask(true);

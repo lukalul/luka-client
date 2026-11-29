@@ -13,12 +13,22 @@ final class GameVersion {
   static final GameVersion V1_7_10 = new GameVersion("1.7.10", "1.7.10",
       "https://launchermeta.mojang.com/v1/packages/1863782e33ce7b584fc45b037325a1964e095d3e/1.7.10.json",
       "classpath-1.7.10.txt", "jvmargs-1.7.10.txt");
+  /**
+   * A modern version: nothing about it is embedded. The install step builds its class path, Java flags, asset index
+   * and main class from Mojang's version json and Fabric's loader profile (see Installer.installModern) and keeps them
+   * in its folder (classpath.txt, jvmargs.txt, launch.properties).
+   */
+  static final GameVersion V26_3 = new GameVersion("26.3", "0.20.1");
 
   final String id;
-  /** Mojang's asset index for this version, and where it is downloaded when the install step has not done so. */
+  /** Mojang's asset index for this version, and where it is downloaded when the install step has not done so (null when modern). */
   final String assetIndex, assetIndexUrl;
-  /** The embedded class path and Java flags this version starts with. */
+  /** The embedded class path and Java flags this version starts with (null when modern). */
   final String classpathResource, jvmargsResource;
+  /** True for versions set up from Mojang's and Fabric's metadata at install time (LWJGL 3, Java 25, no embedded lists). */
+  final boolean modern;
+  /** The Fabric Loader a modern version installs unless the update list names another ("fabricLoader"). */
+  final String fabricLoader;
 
   private GameVersion(String id, String assetIndex, String assetIndexUrl, String classpathResource, String jvmargsResource) {
     this.id = id;
@@ -26,9 +36,22 @@ final class GameVersion {
     this.assetIndexUrl = assetIndexUrl;
     this.classpathResource = classpathResource;
     this.jvmargsResource = jvmargsResource;
+    this.modern = false;
+    this.fabricLoader = null;
+  }
+
+  private GameVersion(String id, String fabricLoader) {
+    this.id = id;
+    this.assetIndex = null;
+    this.assetIndexUrl = null;
+    this.classpathResource = null;
+    this.jvmargsResource = null;
+    this.modern = true;
+    this.fabricLoader = fabricLoader;
   }
 
   static GameVersion of(String id) {
+    if (V26_3.id.equals(id)) return V26_3;
     return V1_7_10.id.equals(id) ? V1_7_10 : V1_8_9;
   }
 

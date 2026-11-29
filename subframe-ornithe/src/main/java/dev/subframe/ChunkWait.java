@@ -182,20 +182,39 @@ final class ChunkWait {
         return vulkanQueued;
     }
 
-    /** True when the number of sections being built has not moved for half a second: something is stuck, stop waiting. */
+    private int stallCompiled = -1;
+
+    /** A frame's wait starts: what the stall check compares with is reset. */
+    void vulkanWaitStart() {
+        lastBuilding = -1;
+        stallCompiled = -1;
+        buildingSince = System.nanoTime();
+    }
+
+    /**
+     * True when neither the number of sections being built nor the number finished has moved for 2 s: something is
+     * stuck, stop waiting for this frame. (Before 2026-11-28 only the number being built was compared, for 0.5 s: on a
+     * slow machine every builder stays busy, that number stays the same while sections keep finishing, and the wait
+     * ended at once. A player's AMD/Linux render then drew frames before their blocks were built.)
+     */
     boolean vulkanStalled(int building) {
         long now = System.nanoTime();
-        if (building != lastBuilding) {
+        if (building != lastBuilding || vulkanCompiled != stallCompiled) {
             lastBuilding = building;
+            stallCompiled = vulkanCompiled;
             buildingSince = now;
             return false;
         }
-        return now - buildingSince > 500_000_000L;
+        return now - buildingSince > 2_000_000_000L;
     }
 
-    /** A frame's wait for Vulkan terrain timed out; after a few, stop waiting for it in this render. */
-    boolean vulkanTimedOut() {
-        if (++vulkanTimeouts >= 3) {
+    /**
+     * A frame's wait for Vulkan terrain ran out of time. Only waits that finished no section at all count towards giving
+     * up (three of them in a row); a slow builder that is still finishing sections is waited for every frame.
+     */
+    boolean vulkanTimedOut(boolean progressed) {
+        vulkanTimeouts = progressed ? 0 : vulkanTimeouts + 1;
+        if (vulkanTimeouts >= 3) {
             vulkanOff = true;
         }
         return vulkanOff;

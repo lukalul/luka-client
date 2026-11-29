@@ -120,13 +120,23 @@ public final class DebugRecorder {
     return m.find() ? m.group(1) : "";
   }
 
-  private static boolean vulkan() {
-    try {
-      Class.forName("yt.ren.astatine.Native", false, DebugRecorder.class.getClassLoader());
-      return true;
-    } catch (Throwable e) {
-      return false;
+  private static volatile Boolean vulkan;
+
+  /** True on the luka Vulkan renderer (Astatine). Checked once and cached; also sent with the luka online heartbeat. */
+  public static boolean vulkan() {
+    Boolean v = vulkan;
+    if (v == null) {
+      boolean found;
+      try {
+        Class.forName("yt.ren.astatine.Native", false, DebugRecorder.class.getClassLoader());
+        found = true;
+      } catch (Throwable e) {
+        found = false;
+      }
+      v = found;
+      vulkan = v;
     }
+    return v;
   }
 
   private static String fmt(double v) {

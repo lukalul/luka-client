@@ -787,6 +787,11 @@ public final class LukaNet {
     try {
       JsonObject body = new JsonObject();
       if (server != null) body.addProperty("server", server);
+      // which builds are in use (staff-only status in the luka Discord; friends never see these, see PRIVACY.md)
+      String luka = dev.cbui.report.LogSender.lukaVersion(); // "" without the launcher
+      if (!luka.isEmpty()) body.addProperty("luka", luka);
+      body.addProperty("minecraft", dev.cbui.report.LogSender.MINECRAFT);
+      body.addProperty("renderer", dev.cbui.report.DebugRecorder.vulkan() ? "vulkan" : "normal");
       call("POST", "/v1/presence", body);
       nextHeartbeat = System.currentTimeMillis() + heartbeatMs;
       status = "Connected";

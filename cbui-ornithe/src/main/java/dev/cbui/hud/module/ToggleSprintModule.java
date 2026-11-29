@@ -32,9 +32,9 @@ public final class ToggleSprintModule extends LabelModule {
       new Setting.Choice("Sprint", TOGGLE, TOGGLE, ALWAYS, OFF),
       "Toggle: tap the sprint key to keep sprinting. Always: sprints whenever you move forward, nothing to press. Off: vanilla sprinting")));
   private final Setting.Toggle toggleSneak = grouped("Sneak", add(new Setting.Toggle(
-      "Toggle sneak", true, "Tap the sneak key to keep sneaking, tap again to stop")));
+      "Toggle sneak", false, "Tap the sneak key to keep sneaking, tap again to stop")));
   private final Setting.Toggle inContainers = grouped("Sneak", add(new Setting.Toggle(
-      "Sneak in containers", true, "Sneak automatically while a chest, furnace, crafting table or inventory is open")));
+      "Sneak in containers", false, "Sneak automatically while a chest, furnace, crafting table or inventory is open")));
   private final Setting.Toggle showLabel = grouped("Display", add(new Setting.Toggle(
       "Show label", true, "Show the status text, like [Sprinting (Toggled)] (off: still works, nothing is drawn)")));
   private final Setting.Text sprintToggledText = line("Sprinting (toggled)", "[Sprinting (Toggled)]", "Shown while toggle sprint is on");

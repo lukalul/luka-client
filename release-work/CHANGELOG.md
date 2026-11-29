@@ -2,6 +2,35 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 1.7.4
+- New: Instant Replay, the first card in the luka menu. While it is on, luka keeps the last moments of your game, and pressing its key (F9 until you change it on the card) saves them as a replay clip under Replays, ready to watch or render. Pick how long a clip is: 30 seconds to 3 minutes (1:30 by default). Turn the card off and nothing is kept. On 1.8.9 and 1.7.10.
+- The title screen and the launcher now show your real luka version instead of "1.0.0". Luka Online also sends the right version again.
+
+## 1.7.3
+- Resource packs: packs you add to your pack folder while the game is running now load when you press Done. Before, they showed up in the list but nothing happened until you restarted.
+- New players now start with distance fog off. Fog in water and lava stays on, and your own setting is not changed.
+
+## 1.7.2
+- Luka Online now also sends your luka version, Minecraft version and renderer with its online signal, so the luka team can see which versions are in use. Only the team sees them, never your friends. The privacy page has the details.
+
+## 1.7.1
+- Custom skies from resource packs no longer show a wedge of plain blue sky toward the horizon at low render distance (4 chunks), on 1.8.9 and 1.7.10.
+- Nametags: the luka icon shows once, next to the player's name, and no longer also on the score line some servers put under names ("20 ❤"), on 1.8.9 and 1.7.10.
+- 26.3 (beta): typing works again in the luka menu's search, the friends list and messages.
+
+## 1.7.0
+- luka for Minecraft 26.3 (beta). Pick 26.3 under VERSION in the launcher. It has the luka menu (Right Shift), the HUD editor, the HUD mods, Luka Online and the replay mod, and runs on Vulkan or Normal with Sodium. It is a beta: tell us what breaks.
+- New players on 26.3 start with luka's optimized video settings, as on 1.8.9 and 1.7.10.
+- Toggle Sprint: "Toggle sneak" and "Sneak in containers" are now off until you turn them on, on every version. If you already use the card, your settings stay as they are.
+
+## 1.6.12
+- The launcher's replay editor has been removed. Replays are still recorded, watched and rendered in game (Replays on the title screen).
+- The launcher's SERVERS tab and Quick Connect are gone. Join servers from the game's own multiplayer list.
+
+## 1.6.11
+- Replays: long recordings made at very high FPS open again. A few minutes recorded at tens of thousands of FPS could fail with "Java heap space" in the replay list and the editor; such recordings now load using a small part of the memory, and the FPS counter in the replay still shows the FPS you really had.
+- Replay renders on the Vulkan renderer wait for the world to be built, even on PCs that build chunks slowly. Before, a render could give up waiting after a few slow frames and show missing blocks for the rest of the video.
+
 ## 1.6.10
 - Replay renders keep the game's colours. Videos are now converted with the HD colour standard (BT.709) and say so inside the file, so players, editors and frame-blending tools show them as the game drew them. Before, reds and greens came out slightly shifted in most players. Lossless renders keep the full colour range, so no shades are merged.
 

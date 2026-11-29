@@ -41,7 +41,6 @@ final class GameRunner {
   /** The identity the game starts with. */
   static final class Identity {
     String name, uuid, accessToken = "0", userType = "legacy";
-    String server = "";
   }
 
   private final File root; // the luka folder next to the launcher
@@ -52,7 +51,7 @@ final class GameRunner {
   private final Consumer<String> log;
   private final ProgressSink progress;
   private volatile Process process;
-  /** Extra JVM options, after luka's own (the replay editor's render job). */
+  /** Extra JVM options, after luka's own (debug mode, the Discord status file). */
   private final List<String> extraJvmArgs = new ArrayList<>();
 
   void addJvmArg(String arg) {
@@ -65,57 +64,6 @@ final class GameRunner {
   /** Called with the game's process once it started; several listeners run in the order added. */
   void onStart(Consumer<Process> listener) {
     onStart = onStart == null ? listener : onStart.andThen(listener);
-  }
-
-  /** Extra game arguments, after luka's own (the window size of a headless render game). */
-  private final List<String> extraGameArgs = new ArrayList<>();
-
-  /**
-   * The replay editor's render game with no window at all (Vulkan renderer, -Dluka.headless): nothing to hide. The
-   * window size it believes it has decides the GUI scale of the render, so it is the player's screen size.
-   */
-  void runHeadless(int width, int height) {
-    extraJvmArgs.add("-Dluka.headless=true");
-    extraGameArgs.add("--width");
-    extraGameArgs.add(Integer.toString(width));
-    extraGameArgs.add("--height");
-    extraGameArgs.add(Integer.toString(height));
-  }
-
-  /**
-   * The replay editor's renders run out of sight. Windows: on a hidden desktop (luka-hidden.exe), so no window shows.
-   * Linux has nothing like it: the replay mod minimises the game window as soon as it exists (subframe HiddenWindow).
-   */
-  private boolean hidden;
-
-  void runHidden() {
-    hidden = true;
-    if (Platform.linux()) extraJvmArgs.add("-Dsubframe.hideWindow=true");
-  }
-
-  /**
-   * luka-hidden.exe (exe/hidden.cpp, carried in this jar), unpacked into the luka folder when missing or different.
-   * It runs the game on its own desktop and ends it when it ends itself. Null when not on Windows or it cannot be unpacked.
-   */
-  private File hiddenHelper() {
-    if (!Platform.windows()) return null;
-    try (java.io.InputStream in = GameRunner.class.getResourceAsStream("/luka-hidden.exe")) {
-      if (in == null) return null;
-      java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
-      byte[] b = new byte[1 << 16];
-      for (int n; (n = in.read(b)) > 0; ) buf.write(b, 0, n);
-      byte[] exe = buf.toByteArray();
-      File target = new File(root, "luka-hidden.exe");
-      if (!target.isFile() || !java.util.Arrays.equals(java.nio.file.Files.readAllBytes(target.toPath()), exe)) {
-        File tmp = new File(root, "luka-hidden.exe.tmp");
-        java.nio.file.Files.write(tmp.toPath(), exe);
-        java.nio.file.Files.move(tmp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-      }
-      return target;
-    } catch (IOException e) {
-      log.accept("Could not unpack luka-hidden.exe, the game window will show: " + e.getMessage());
-      return null;
-    }
   }
 
   interface ProgressSink {
@@ -138,12 +86,6 @@ final class GameRunner {
 
   boolean isGameRunning() { return process != null && process.isAlive(); }
 
-  /** Ends the game (with luka-hidden.exe in front, ending the helper ends the game through its job object). */
-  void stop() {
-    Process p = process;
-    if (p != null) p.destroy();
-  }
-
   /** Runs the whole sequence and waits for the game to close. Returns the game's exit code. */
   int play() throws Exception {
     File libs = new File(home, "libs");
@@ -152,7 +94,7 @@ final class GameRunner {
     File assets = new File(root, "assets");
     ensureAssets(assets);
     progress.update("Unpacking natives", 0.9);
-    File natives = unpackNatives();
+    File natives = version.modern ? modernNatives() : unpackNatives();
     progress.update("Starting luka", 0.95);
     sweepOldLaunchTempDirs();
     List<String> command = command(libs, assets, natives);
@@ -161,15 +103,7 @@ final class GameRunner {
     gameDir().mkdirs();
     int scrubbed = LogScrub.scrubGameFolder(gameDir());
     if (scrubbed > 0) log.accept("Removed sign-in secrets from " + scrubbed + " old log file(s)");
-    List<String> launch = command;
-    File helper = hidden ? hiddenHelper() : null;
-    if (helper != null) {
-      launch = new ArrayList<>();
-      launch.add(helper.getAbsolutePath());
-      launch.addAll(command);
-      log.accept("Starting the game on a hidden desktop (no window)");
-    }
-    ProcessBuilder builder = new ProcessBuilder(launch).directory(gameDir()).redirectErrorStream(true);
+    ProcessBuilder builder = new ProcessBuilder(command).directory(gameDir()).redirectErrorStream(true);
     process = builder.start();
     if (onStart != null) onStart.accept(process);
     progress.update("Playing", 1.0);
@@ -244,7 +178,125 @@ final class GameRunner {
     }
   }
 
+  /**
+   * Tests only (test/.../DryRunInstall): the command play() would run, after the same preparation except the asset
+   * download. Nothing is started.
+   */
+  List<String> dryRunCommand() throws Exception {
+    File libs = new File(home, "libs");
+    if (!libs.isDirectory()) throw new IOException("Missing the game files (" + libs + ")");
+    File natives = version.modern ? modernNatives() : unpackNatives();
+    return command(libs, new File(root, "assets"), natives);
+  }
+
+  /** A modern version's asset index id (from its install), or the fixed one of the old versions. */
+  private String assetIndex() {
+    return version.modern ? Installer.launchProperties(home).getProperty("assetIndex", "") : version.assetIndex;
+  }
+
+  private String assetIndexUrl() {
+    return version.modern ? Installer.launchProperties(home).getProperty("assetIndexUrl", "") : version.assetIndexUrl;
+  }
+
+  /** LWJGL 3 unpacks its own natives (from the classifier jars on the class path) into the folder its flag names. */
+  private File modernNatives() {
+    File natives = new File(home, "natives");
+    natives.mkdirs();
+    return natives;
+  }
+
+  /**
+   * A modern version's command: Mojang's and Fabric's Java flags from the install (jvmargs.txt, ${...} filled in here),
+   * luka's own flags as for the old versions, the generated class path, Fabric's main class and the game arguments
+   * modern Minecraft takes (no --userType or --userProperties), then the
+   * arguments of the chosen renderer from the update list (gameargs-<renderer>.txt: --graphicsBackend).
+   */
+  private List<String> modernCommand(File libs, File assets, File natives) throws Exception {
+    java.util.Properties launch = Installer.launchProperties(home);
+    List<String> command = new ArrayList<>();
+    command.add(javaExecutable());
+    StringBuilder classpath = new StringBuilder();
+    for (String entry : lines(new File(home, "classpath.txt"))) {
+      if (classpath.length() > 0) classpath.append(File.pathSeparatorChar);
+      classpath.append(new File(libs, entry).getAbsolutePath());
+    }
+    java.util.Map<String, String> vars = new java.util.HashMap<>();
+    vars.put("natives_directory", natives.getAbsolutePath());
+    vars.put("launcher_name", "luka");
+    vars.put("launcher_version", LauncherFrame.VERSION);
+    vars.put("library_directory", libs.getAbsolutePath());
+    vars.put("classpath_separator", File.pathSeparator);
+    vars.put("version_name", "luka");
+    for (String arg : lines(new File(home, "jvmargs.txt"))) {
+      if (!Platform.windows() && arg.contains("sun.awt.windows")) continue;
+      String filled = fill(arg, vars);
+      command.add(filled);
+      // the folders Mojang's flags put under the natives folder (java, jna, lwjgl, netty) have to exist
+      int eq = filled.indexOf('=');
+      if (filled.startsWith("-D") && eq > 0 && filled.substring(eq + 1).startsWith(natives.getAbsolutePath())) new File(filled.substring(eq + 1)).mkdirs();
+    }
+    int ram = Math.max(1024, settings.ramMb());
+    command.add("-Xms" + ram + "m");
+    command.add("-Xmx" + ram + "m");
+    // Class metadata and compiled code grow fast while 26.x starts and loads a world; at the JVM's default thresholds each
+    // step is a GC pause (rig, 2026-11-28, JFR, two runs each: 21 pauses / ~370 ms in the first 25 s, 16 of them
+    // "Metadata/CodeCache GC Threshold"; with these two flags 7 pauses / ~215 ms, and steady pauses 3-4 ms instead of 9-11).
+    command.add("-XX:MetaspaceSize=256m");
+    command.add("-XX:ReservedCodeCacheSize=512m");
+    // jvmargs.txt carries Mojang's -XX:StackShadowPages=32: it must stay. Without it 26.3 dies natively at start in most
+    // starts (the JVM's stack check on a resource-loading thread hits uncommitted stack; no crash report). Tested 2026-11-28.
+    File launcherJar = Main.launcherJar();
+    if (launcherJar != null) command.add("-Dluka.launcher=" + launcherJar.getAbsolutePath());
+    command.add("-Dluka.home=" + root.getAbsolutePath());
+    command.add("-Dluka.accounts=" + new File(root, "accounts.properties").getAbsolutePath());
+    command.add("-Dluka.installId=" + installId());
+    File renderer = new File(home, "renderers/" + settings.renderer());
+    File mods = new File(gameDir(), "mods");
+    if (!encryptedJars(mods).isEmpty() || !encryptedJars(renderer).isEmpty())
+      throw new IOException("This luka download is from an older release. Press Play again in a few minutes, or use Repair.");
+    if (renderer.isDirectory()) command.add("-Dfabric.addMods=" + renderer.getAbsolutePath());
+    command.addAll(extraJvmArgs);
+    command.add("-cp");
+    command.add(classpath.toString());
+    command.add(launch.getProperty("mainClass", MAIN_CLASS));
+    command.add("--username");
+    command.add(identity.name);
+    command.add("--version");
+    command.add("luka");
+    command.add("--gameDir");
+    command.add(gameDir().getAbsolutePath());
+    command.add("--assetsDir");
+    command.add(assets.getAbsolutePath());
+    command.add("--assetIndex");
+    command.add(assetIndex());
+    command.add("--uuid");
+    command.add(identity.uuid);
+    command.add("--accessToken");
+    command.add(identity.accessToken);
+    command.add("--versionType");
+    command.add(launch.getProperty("versionType", "release"));
+    for (String arg : lines(new File(home, "gameargs.txt"))) command.add(fill(arg, vars));
+    command.addAll(lines(new File(home, "gameargs-" + settings.renderer() + ".txt")));
+    return command;
+  }
+
+  /** Fills in ${name} placeholders of version json arguments; unknown ones are left as they are. */
+  private static String fill(String arg, java.util.Map<String, String> vars) {
+    StringBuilder out = new StringBuilder();
+    int at = 0;
+    while (true) {
+      int start = arg.indexOf("${", at);
+      int end = start < 0 ? -1 : arg.indexOf('}', start);
+      if (end < 0) break;
+      String value = vars.get(arg.substring(start + 2, end));
+      out.append(arg, at, start).append(value != null ? value : arg.substring(start, end + 1));
+      at = end + 1;
+    }
+    return out.append(arg.substring(at)).toString();
+  }
+
   private List<String> command(File libs, File assets, File natives) throws Exception {
+    if (version.modern) return modernCommand(libs, assets, natives);
     List<String> command = new ArrayList<>();
     command.add(javaExecutable());
     for (String arg : lines(new File(home, "jvmargs.txt"))) {
@@ -303,20 +355,6 @@ final class GameRunner {
     command.add("{}");
     command.add("--userType");
     command.add(identity.userType);
-    if (!identity.server.isEmpty()) {
-      String host = identity.server;
-      String port = "25565";
-      int colon = host.lastIndexOf(':');
-      if (colon > 0) {
-        port = host.substring(colon + 1);
-        host = host.substring(0, colon);
-      }
-      command.add("--server");
-      command.add(host);
-      command.add("--port");
-      command.add(port);
-    }
-    command.addAll(extraGameArgs);
     return command;
   }
 
@@ -365,10 +403,10 @@ final class GameRunner {
   // ---- Minecraft assets (sounds, language files) ----
 
   private void ensureAssets(File assets) throws Exception {
-    File index = new File(assets, "indexes/" + version.assetIndex + ".json");
+    File index = new File(assets, "indexes/" + assetIndex() + ".json");
     if (!index.isFile()) {
       progress.update("Downloading asset index", 0.03);
-      download(version.assetIndexUrl, index);
+      download(assetIndexUrl(), index);
     }
     String json = new String(Files.readAllBytes(index.toPath()), StandardCharsets.UTF_8);
     List<String> hashes = new ArrayList<>();

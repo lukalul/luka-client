@@ -105,6 +105,26 @@ public final class SubFrameMod implements ClientModInitializer {
         }
     }
 
+    /** Instant replay (luka's Instant Replay card): keep the last {@link #instantSeconds} of play, saved by a key. */
+    static volatile boolean instantReplay;
+    static volatile int instantSeconds = 90;
+
+    /** Called by luka's Instant Replay card every tick: on or off, and how many seconds a clip keeps (10..600). */
+    public static void instantReplay(boolean on, int seconds) {
+        instantReplay = on;
+        instantSeconds = Math.max(10, Math.min(600, seconds));
+    }
+
+    /** Called by luka's Instant Replay card when its key is pressed: saves the last seconds as subframe/clip-<time>.sfr. */
+    public static void saveClip() {
+        Recorder.saveClipKey();
+    }
+
+    /** True while instant replay keeps a rolling take (for luka's card and tests). */
+    public static boolean instantReplayRunning() {
+        return Recorder.instantRunning();
+    }
+
     /**
      * While a replay is shown or rendered: the frame rate the player had when it was recorded, at the moment being shown
      * (luka's FPS counter shows this instead of the replay's own drawing speed). -1 otherwise.
@@ -158,8 +178,6 @@ public final class SubFrameMod implements ClientModInitializer {
             if (selfTest != null) {
                 selfTest.onTick();
             }
-            RenderJob.tick();
-            RenderServer.tick();
             Minecraft mc = Minecraft.getMinecraft();
             registerKeys(mc);
             if (mc.effectRenderer != null && !(mc.effectRenderer instanceof DeterministicEffectRenderer)) {
@@ -196,13 +214,7 @@ public final class SubFrameMod implements ClientModInitializer {
         }
     }
 
-    /** The loading screen is about to be drawn: the window exists (minimised at once for Linux renders). */
-    public static void onSplashScreen() {
-        HiddenWindow.poll();
-    }
-
     public static void onRenderStart() {
-        HiddenWindow.poll();
         try {
             if (selfTest != null) {
                 selfTest.onRenderStart();
@@ -262,35 +274,7 @@ public final class SubFrameMod implements ClientModInitializer {
     }
 
     public static boolean shouldCancelCrosshair() {
-        return CrosshairOverlay.shouldCancelVanilla() || lookHides("crosshair");
-    }
-
-    /** A replay editor render hides this (hud, hand, crosshair, chat, scoreboard, nametags): RenderLook, render jobs only. */
-    public static boolean lookHides(String what) {
-        if (!RenderJob.active()) {
-            return false;
-        }
-        switch (what) {
-            case "hud":
-                return RenderLook.hideHud;
-            case "hand":
-                return RenderLook.hideHand;
-            case "crosshair":
-                return RenderLook.hideCrosshair;
-            case "chat":
-                return RenderLook.hideChat;
-            case "scoreboard":
-                return RenderLook.hideScoreboard;
-            case "nametags":
-                return RenderLook.hideNametags;
-            default:
-                return false;
-        }
-    }
-
-    /** This game is a replay editor render (it must not save the player's options). */
-    public static boolean inRenderJob() {
-        return RenderJob.active();
+        return CrosshairOverlay.shouldCancelVanilla();
     }
 
     public static void onEntityJoined(Entity entity, World world) {
@@ -395,6 +379,9 @@ public final class SubFrameMod implements ClientModInitializer {
         captureLive = bool(p, "captureLive", captureLive) || Boolean.getBoolean("subframe.diff");
         ffmpegPath = p.getProperty("ffmpegPath", ffmpegPath);
         encoderArgs = System.getProperty("subframe.encoderArgs", p.getProperty("encoderArgs", encoderArgs)).replace('~', ' ');
+        if (Encoders.OLD_CPU_BLENDED.equals(encoderArgs)) {
+            encoderArgs = Encoders.CPU_BLENDED; // the old default (CRF 12) becomes the new one; a changed line is kept
+        }
         rawEncoderArgs = System.getProperty("subframe.rawEncoderArgs", p.getProperty("rawEncoderArgs", rawEncoderArgs)).replace('~', ' ');
         encoderMode = p.getProperty("encoder", encoderMode);
         vaapiDevice = p.getProperty("vaapiDevice", vaapiDevice);

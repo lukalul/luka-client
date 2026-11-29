@@ -19,13 +19,15 @@ final class ReplayMenuScreen extends GuiScreen {
     private static final double[] INTENSITIES = {0.25, 0.5, 0.75, 1.0, 1.5, 2.0};
 
     private static final int RESUME = 0, OPTIONS = 1, FPS_BTN = 2, SUB_BTN = 3, RENDER = 4, QUIT = 5, BLEND_BTN = 6, OUT_BTN = 7, ENC_BTN = 8, GAME_MENU_BTN = 9,
-            RES_BTN = 11, CONTAINERS_BTN = 12, WEIGHT_BTN = 13, INTENSITY_BTN = 14;
+            RES_BTN = 11, CONTAINERS_BTN = 12, WEIGHT_BTN = 13, INTENSITY_BTN = 14, LOSSLESS_BTN = 15;
+    /** Rows of render settings (the right column). */
+    private static final int RIGHT_ROWS = 8;
     /** Render size presets (0 x 0 = the window's size); any other size is typed into the box beside the button. */
     private static final int[][] SIZES = {{0, 0}, {1280, 720}, {1920, 1080}, {2560, 1440}, {3840, 2160}};
     /** Same bounds as renderWidth/renderHeight in subframe.properties. */
     static final int MIN_SIZE = 16, MAX_W = 7680, MAX_H = 4320;
 
-    private GuiButton fpsButton, subButton, blendButton, outButton, encButton, resButton, containersButton, weightButton, intensityButton;
+    private GuiButton fpsButton, subButton, blendButton, outButton, encButton, resButton, containersButton, weightButton, intensityButton, losslessButton;
     /** Layout: where the title, the two column headings and the hint line go (two columns when the screen is wide enough). */
     private int titleY, headY, hintY, leftX, rightX;
     private boolean twoColumns;
@@ -48,7 +50,7 @@ final class ReplayMenuScreen extends GuiScreen {
         // (426 x 240); one column is only used when the screen is narrower than that, with tighter rows.
         twoColumns = width >= 420;
         int pitch = twoColumns || height >= 330 ? 24 : 22;
-        int rightRows = 7;
+        int rightRows = RIGHT_ROWS;
         int block = rightRows * pitch - (pitch - 20);
         if (twoColumns) {
             leftX = width / 2 - 205;
@@ -104,6 +106,7 @@ final class ReplayMenuScreen extends GuiScreen {
         resField.setMaxStringLength(9);
         resetResField();
         containersButton = new GuiButton(CONTAINERS_BTN, x, y + 6 * pitch, 200, 20, "");
+        losslessButton = new GuiButton(LOSSLESS_BTN, x, y + 7 * pitch, 200, 20, "");
         buttonList.add(fpsButton);
         buttonList.add(blendButton);
         buttonList.add(subButton);
@@ -113,11 +116,12 @@ final class ReplayMenuScreen extends GuiScreen {
         buttonList.add(encButton);
         buttonList.add(resButton);
         buttonList.add(containersButton);
+        buttonList.add(losslessButton);
     }
 
     /** Self-test: the screen size, the layout and whether every row, box and the hint line stay on the screen. */
     String layoutReport() {
-        int bottom = Math.max(setY + 7 * setPitch - (setPitch - 20), twoColumns ? 0 : leftBottom());
+        int bottom = Math.max(setY + RIGHT_ROWS * setPitch - (setPitch - 20), twoColumns ? 0 : leftBottom());
         int left = Math.min(leftX, rightX);
         int right = Math.max(leftX, rightX) + 200;
         boolean fits = titleY >= 0 && bottom <= height && hintY + 9 <= height && left >= 0 && right <= width;
@@ -127,7 +131,7 @@ final class ReplayMenuScreen extends GuiScreen {
 
     private int leftBottom() {
         // Close replay: row 11 of the single column, which starts 3 rows and 6 px above the settings
-        return setY + 8 * setPitch + 24;
+        return setY + (RIGHT_ROWS + 1) * setPitch + 24;
     }
 
     /** Centres of the Intensity and Weighting buttons (self-test clicks). */
@@ -165,6 +169,7 @@ final class ReplayMenuScreen extends GuiScreen {
         encButton.displayString = "Enc: " + Encoders.label();
         outButton.displayString = "Output: " + (SubFrameMod.outputPng ? "PNG" : "video");
         containersButton.displayString = "Show opened chests: " + (SubFrameMod.showContainers ? "ON" : "OFF");
+        losslessButton.displayString = "Lossless: " + (SubFrameMod.hevcLossless ? "ON (big files)" : "OFF (smaller files)");
         resButton.displayString = "Size: " + (SubFrameMod.renderWidth > 0 ? SubFrameMod.renderWidth + "x" + SubFrameMod.renderHeight
                 : "window " + mc.displayWidth + "x" + mc.displayHeight);
     }
@@ -414,6 +419,10 @@ final class ReplayMenuScreen extends GuiScreen {
                 SubFrameMod.outputPng = !SubFrameMod.outputPng;
                 refreshLabels();
                 break;
+            case LOSSLESS_BTN:
+                SubFrameMod.hevcLossless = !SubFrameMod.hevcLossless;
+                refreshLabels();
+                break;
             case CONTAINERS_BTN:
                 SubFrameMod.showContainers = !SubFrameMod.showContainers;
                 refreshLabels();
@@ -568,6 +577,10 @@ final class ReplayMenuScreen extends GuiScreen {
         }
         if (mouseX >= boxX && mouseX < boxX + BOX_W && mouseY >= boxY && mouseY < boxY + BOX_H || fpsField.isFocused()) {
             return "Type any fps (" + MIN_FPS + "-" + MAX_FPS + "), Enter to set";
+        }
+        if (over(setX, setY + 7 * setPitch, 200, mouseX, mouseY)) {
+            return SubFrameMod.hevcLossless ? "Every pixel kept (NVIDIA): best for editing, very big files"
+                    : "Near-lossless at Quality " + SubFrameMod.gpuQp + " (lower = better): about 5x smaller";
         }
         if (SubFrameMod.blend && over(setX + 102, setY + 2 * setPitch, 98, mouseX, mouseY)) {
             return "Share of the gap to the next frame each frame blurs: 0.5 film, 1 smooth, 2 heavy";

@@ -11,7 +11,7 @@ import org.lwjgl.opengl.Display;
 
 /**
  * luka's optimal video settings. A new player (no config/cbui.json before this launch) gets them once; Video Settings > Other >
- * Reset video settings puts them back. FOV, GUI scale, brightness, view bobbing, mipmaps, fog, sky, weather, keys and the HUD are
+ * Reset video settings puts them back. FOV, GUI scale, brightness, view bobbing, mipmaps, liquid fog, sky, weather, keys and the HUD are
  * left alone.
  */
 public final class OptimalPreset {
@@ -65,6 +65,7 @@ public final class OptimalPreset {
     GlobalOptions.animationEnabled("item_block_break", false);
     GlobalOptions.animationEnabled("void_particles", false);
     GlobalOptions.animationEnabled("redstone_dust", false);
+    GlobalOptions.animationEnabled("terrain_fog", false); // distance fog off (owner, 2026-11-29); fog in water and lava stays
     GlobalOptions.fewerAmbientEffects = true;
     GlobalOptions.particleCollisions = false;
 

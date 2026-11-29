@@ -39,10 +39,10 @@ import javax.swing.text.DefaultCaret;
 
 /**
  * The luka launcher window. The layout follows a classic game launcher (borderless 1152x648 window, header
- * with logo/tabs/account, big launch button, News/Servers/Settings/About pages, side panels, footer, account and login
+ * with logo/tabs/account, big launch button, Home/Settings/About pages, side panel, footer, account and login
  * screens) in luka's purple and black. Everything is painted by hand, so every position below is in window pixels.
  */
-final class LauncherFrame extends JFrame implements ReplayEditor.Host {
+final class LauncherFrame extends JFrame {
   static final int W = 1152, H = 648;
   static final Color BG = new Color(0x0F0C14);
   static final Color PANEL = new Color(0x17121F);
@@ -54,24 +54,25 @@ final class LauncherFrame extends JFrame implements ReplayEditor.Host {
   static final Color MUTED = new Color(0x8C849A);
   static final Color FAINT = new Color(0x5B5368);
 
-  private static final String[] TABS = {"HOME", "SERVERS", "SETTINGS", "ABOUT"};
-  private static final String[][] SERVERS = {
-    {"ElevateMC", "play.elevatemc.com", "PotPvP and teamfights"},
-    {"MineMen", "eu.minemen.club", "Practice and more"},
-    {"Hypixel", "mc.hypixel.net", "The big network"}
-  };
+  private static final String[] TABS = {"HOME", "SETTINGS", "ABOUT"};
+  /** Indexes into TABS. */
+  private static final int TAB_HOME = 0, TAB_SETTINGS = 1, TAB_ABOUT = 2;
   private static final String[] LAUNCH_OPTIONS = {"keep", "hide", "close"};
   private static final String[] LAUNCH_LABELS = {"KEEP OPEN", "HIDE LAUNCHER", "CLOSE LAUNCHER"};
   /** Public source of the Vulkan renderer (AGPL-3.0-only); the About page links to it. */
   static final String VULKAN_SOURCE_URL = "https://github.com/lukalul/luka-vulkan";
-  static final String VERSION = "1.0.0"; // package-visible: GameRunner reports it with launch telemetry
+  static final String VERSION = "1.7.4"; // package-visible: GameRunner reports it with launch telemetry
+
+  /** "26.3 (beta)" for versions luka has just come out on, else the plain version. */
+  static String versionName(GameVersion v) {
+    return v == GameVersion.V26_3 ? v.id + " (beta)" : v.id;
+  }
 
   private final File root;
   private final Settings settings;
   private final Accounts accounts;
   private final BufferedImage logo = load("/logo.png"), logoInner = load("/logo_inner.png"), headerImage = load("/header.png");
   private final Font regular, bold;
-  private final ServerPing[] pings = new ServerPing[SERVERS.length];
 
   private int tab;
   private int overlay; // 0 none, 1 accounts, 2 sign in, 3 what's new
@@ -156,11 +157,6 @@ final class LauncherFrame extends JFrame implements ReplayEditor.Host {
     logScroll.setVisible(false);
     stage.add(logScroll);
 
-    for (int i = 0; i < pings.length; i++) {
-      final int index = i;
-      pings[i] = ServerPing.offline();
-      new Thread(() -> refreshPing(index), "ping-" + i).start();
-    }
     if (accountMode) overlay = 1;
     Thread hw = new Thread(LauncherFrame::loadHardware, "hardware-info");
     hw.setDaemon(true);
@@ -180,12 +176,6 @@ final class LauncherFrame extends JFrame implements ReplayEditor.Host {
   /** In account mode the game is waiting for the account file: quit as soon as the choice is saved. */
   private void done() {
     if (accountMode) SwingUtilities.invokeLater(() -> System.exit(0));
-  }
-
-  private void refreshPing(int index) {
-    String address = SERVERS[index][1];
-    pings[index] = ServerPing.query(address, 25565);
-    stage.repaint();
   }
 
   private void offlineSignIn() {
@@ -260,12 +250,7 @@ final class LauncherFrame extends JFrame implements ReplayEditor.Host {
         .start();
   }
 
-  private void play(String server) {
-    if (running && render.idle()) {
-      // the replay editor's render game is waiting for jobs: end it, then play
-      render.endThen(() -> play(server));
-      return;
-    }
+  private void play() {
     if (running) return;
     final Accounts.Account account = accounts.selected();
     if (account == null) {
@@ -282,7 +267,6 @@ final class LauncherFrame extends JFrame implements ReplayEditor.Host {
                 GameRunner.Identity id = new GameRunner.Identity();
                 id.name = account.name;
                 id.uuid = account.uuid;
-                id.server = server == null ? "" : server;
                 if (account.microsoft()) {
                   setStatus("Signing in", 0.01);
                   MicrosoftAuth auth = new MicrosoftAuth(settings.msClientId(), settings.msLiveFlow());
@@ -379,114 +363,6 @@ final class LauncherFrame extends JFrame implements ReplayEditor.Host {
     }
   }
 
-  // ---- replay editor ----
-
-  private ReplayEditor editor;
-
-  private void openReplayEditor() {
-    SwingUtilities.invokeLater(() -> {
-      if (editor == null || !editor.isDisplayable()) editor = new ReplayEditor(this);
-      editor.setVisible(true);
-      editor.toFront();
-    });
-  }
-
-  /** The game folder of the version picked in the launcher (recordings are in its subframe folder). */
-  public File gameDir() {
-    return new File(settings.version().home(root), "game");
-  }
-
-  /** luka's fonts (Roboto), for the replay editor. */
-  public Font font(boolean boldFace, float size) {
-    return (boldFace ? bold : regular).deriveFont(size);
-  }
-
-  public GameVersion gameVersion() {
-    return settings.version();
-  }
-
-  boolean gameBusy() {
-    return running;
-  }
-
-  /**
-   * For the replay editor: the same checks as Play, then the game with a render job (SubFrame renders the clips, joins
-   * them and quits). No sign-in, since a render joins no server; the launcher stays as it is (no hide or close on
-   * launch). onExit gets the game's exit code, or -1 and a message when it could not start. False while a game runs.
-   */
-  public boolean startRenderJob(File job, boolean hidden, java.util.function.BiConsumer<Integer, String> onExit) {
-    synchronized (renderLock) {
-      if (running && !render.alive()) return false; // the player's own game
-      settings.save();
-      running = true;
-      if (!render.start(job, new File(job.getParentFile(), "server"), hidden, onExit)) {
-        if (!render.alive()) running = false;
-        return false;
-      }
-    }
-    return true;
-  }
-
-  /** The replay editor's render game, kept running between its previews and renders (RenderSession). */
-  private final Object renderLock = new Object();
-  private final RenderSession render = new RenderSession(new RenderSession.Env() {
-    @Override public GameRunner newRunner() {
-      final Accounts.Account account = accounts.selected();
-      GameRunner.Identity id = new GameRunner.Identity();
-      id.name = account != null ? account.name : "luka";
-      id.uuid = account != null ? account.uuid : Accounts.offlineUuid(id.name);
-      GameRunner runner = new GameRunner(root, settings, id, LauncherFrame.this::appendLog,
-          (text, f) -> setStatus("Playing".equals(text) ? "Render game running" : text, f));
-      // a render joins no server: keep it off Luka Online (no second session flickering for friends) and out of crash reports
-      runner.addJvmArg("-Dluka.api=http://127.0.0.1:1");
-      activeRunner = runner;
-      return runner;
-    }
-
-    @Override public void prepareGame() throws Exception {
-      LauncherFrame.this.prepareGame();
-    }
-
-    @Override public void log(String line) {
-      appendLog(line);
-    }
-
-    @Override public void ended() {
-      synchronized (renderLock) {
-        activeRunner = null;
-        running = false;
-      }
-      setStatus("Render game closed", 0);
-    }
-  }, () -> LauncherFrame.this.settings);
-
-  @Override
-  public boolean renderGameReady() {
-    return render.ready();
-  }
-
-  /** The editor opened: its render game starts now (not while the player's own game runs). */
-  @Override
-  public void warmRenderGame(File queue, boolean hidden) {
-    synchronized (renderLock) {
-      if (running) return;
-      settings.save();
-      running = true;
-      render.warm(queue, hidden);
-    }
-  }
-
-  /** The editor closed: its render game quits. */
-  @Override
-  public void endRenderSession() {
-    if (render.alive()) render.quit();
-  }
-
-  /** The editor's close button during a render: ends that game (the next job starts a new one). */
-  public void stopRender() {
-    render.stop();
-  }
-
   private boolean gameGotGoing() {
     try {
       java.io.File log = new java.io.File(settings.version().home(root), "game/logs/latest.log");
@@ -513,7 +389,7 @@ final class LauncherFrame extends JFrame implements ReplayEditor.Host {
     return !anyFolder;
   }
 
-  /** 1.8.9 or 1.7.10. The other version's files stay where they are, so switching back needs no download. */
+  /** 1.8.9, 1.7.10 or 26.3. The other versions' files stay where they are, so switching back needs no download. */
   private void chooseVersion(GameVersion value) {
     if (running || value == settings.version()) return;
     // offered by the last list seen (fetched now or saved earlier), or already installed from an earlier run
@@ -524,7 +400,7 @@ final class LauncherFrame extends JFrame implements ReplayEditor.Host {
     }
     settings.set("mcVersion", value.id);
     settings.save();
-    status = "Minecraft " + value.id + " selected. Press PLAY to use it.";
+    status = "Minecraft " + versionName(value) + " selected. Press PLAY to use it.";
     fraction = 0;
   }
 
@@ -733,7 +609,7 @@ final class LauncherFrame extends JFrame implements ReplayEditor.Host {
   }
 
   /**
-   * Every 40 ms on the Swing thread. Status, progress, pings and friends change on other threads, so the window
+   * Every 40 ms on the Swing thread. Status and progress change on other threads, so the window
    * redraws on this clock, but only when someone can look at it: never while hidden or minimised, never while the game
    * runs and another window (the game) has focus, and 4 times a second when unfocused otherwise. Redrawing the whole
    * window 25 times a second while the game ran cost players hundreds of frames per second.
@@ -782,8 +658,10 @@ final class LauncherFrame extends JFrame implements ReplayEditor.Host {
   // ---- layout constants (window pixels) ----
 
   private static final int CENTER_X = 24, CENTER_Y = 222, CENTER_W = 744, CENTER_H = 361;
-  private static final int FRIENDS_X = 792, FRIENDS_W = 231, QUICK_X = 1047, QUICK_W = 81;
-  private static final int LAUNCH_X = 207, LAUNCH_Y = 104, LAUNCH_W = 378, LAUNCH_H = 66;
+  /** The right-hand column: the version/renderer panel above, YOUR GAME below; it ends 24 px from the window edge. */
+  private static final int SIDE_X = 792, SIDE_W = W - 24 - SIDE_X;
+  /** PLAY, centred over the page panel below it. */
+  private static final int LAUNCH_X = CENTER_X + (CENTER_W - 378) / 2, LAUNCH_Y = 104, LAUNCH_W = 378, LAUNCH_H = 66;
 
   private int[] tabBounds(int i, FontMetrics fm) {
     int x = 24 + 48 + 8;
@@ -814,7 +692,7 @@ final class LauncherFrame extends JFrame implements ReplayEditor.Host {
             @Override
             public void mousePressed(MouseEvent e) {
               dragStart = null; // the window stays where it opens (centred); it used to drag from the top bar
-              if (tab == 2 && overlay == 0 && !showLog && onSlider(e.getX(), e.getY())) {
+              if (tab == TAB_SETTINGS && overlay == 0 && !showLog && onSlider(e.getX(), e.getY())) {
                 draggingSlider = true;
                 setRam(e.getX());
               }
@@ -982,39 +860,9 @@ final class LauncherFrame extends JFrame implements ReplayEditor.Host {
       g.drawString(letter, x + (size - fm.stringWidth(letter)) / 2, y + size / 2 + fm.getAscent() / 2 - 1);
     }
 
-    /** REPLAY EDITOR, left of PLAY (on every tab): opens the replay editor window. */
-    private void drawEditorButton(Graphics2D g) {
-      int x = 24, y = LAUNCH_Y, w = LAUNCH_X - 24 - 16, h = LAUNCH_H;
-      int id = area(x, y, w, h, LauncherFrame.this::openReplayEditor);
-      boolean over = id == hover;
-      g.setPaint(new GradientPaint(x, y, over ? new Color(0x2C2238) : new Color(0x221B2C), x, y + h, over ? new Color(0x1E1727) : new Color(0x17121F)));
-      g.fillRoundRect(x, y, w, h, 16, 16);
-      g.setColor(over ? PURPLE : new Color(0x4A3A5E));
-      g.setStroke(new java.awt.BasicStroke(over ? 1.6f : 1.2f));
-      g.drawRoundRect(x, y, w - 1, h - 1, 16, 16);
-      g.setStroke(new java.awt.BasicStroke(1f));
-      // a film strip with a cut through it
-      int ix = x + 16, iy = y + 21;
-      g.setColor(over ? LIGHT : new Color(0xB9A3DA));
-      g.drawRoundRect(ix, iy, 26, 22, 4, 4);
-      for (int k = 0; k < 4; k++) {
-        g.fillRect(ix + 3 + k * 6, iy + 3, 3, 3);
-        g.fillRect(ix + 3 + k * 6, iy + 16, 3, 3);
-      }
-      g.setColor(PURPLE);
-      g.fillRect(ix + 12, iy - 4, 2, 30);
-      g.setFont(bold.deriveFont(13f));
-      g.setColor(Color.WHITE);
-      g.drawString("REPLAY EDITOR", ix + 38, y + 30);
-      g.setFont(regular.deriveFont(11f));
-      g.setColor(new Color(255, 255, 255, 150));
-      g.drawString("cut + render replays", ix + 38, y + 47);
-    }
-
     private void drawLaunch(Graphics2D g) {
-      drawEditorButton(g);
       int x = LAUNCH_X, y = LAUNCH_Y, w = LAUNCH_W, h = LAUNCH_H;
-      int id = area(x, y, w, h, () -> play(null));
+      int id = area(x, y, w, h, LauncherFrame.this::play);
       boolean over = id == hover && !running;
       // glow: stacked translucent rounded rects stand in for the blur
       Color glow = running ? new Color(0xAAAAAA) : PURPLE;
@@ -1029,9 +877,7 @@ final class LauncherFrame extends JFrame implements ReplayEditor.Host {
       g.setColor(new Color(255, 255, 255, over ? 90 : 55));
       g.drawRoundRect(x, y, w - 1, h - 1, 16, 16);
       boolean inGame = activeRunner != null && activeRunner.isGameRunning();
-      // the replay editor's render game: PLAY while it waits (pressing it ends that game first), RENDERING while it works
-      boolean renderGame = render.alive();
-      String title = !running || renderGame && render.idle() ? "PLAY" : renderGame ? "RENDERING" : inGame ? "PLAYING" : "GETTING READY";
+      String title = !running ? "PLAY" : inGame ? "PLAYING" : "GETTING READY";
       g.setFont(bold.deriveFont(25f));
       FontMetrics fm = g.getFontMetrics();
       int tx = x + (w - fm.stringWidth(title)) / 2;
@@ -1041,7 +887,7 @@ final class LauncherFrame extends JFrame implements ReplayEditor.Host {
       g.drawString(title, tx, y + 35);
       g.setFont(regular.deriveFont(12f));
       fm = g.getFontMetrics();
-      String sub = "Minecraft " + settings.version().id + "  -  " + ("vulkan".equals(settings.renderer()) ? "Vulkan" : "Normal");
+      String sub = "Minecraft " + versionName(settings.version()) + "  -  " + ("vulkan".equals(settings.renderer()) ? "Vulkan" : "Normal");
       g.setColor(new Color(255, 255, 255, 170));
       g.drawString(sub, x + (w - fm.stringWidth(sub)) / 2, y + 54);
       // progress
@@ -1064,9 +910,11 @@ final class LauncherFrame extends JFrame implements ReplayEditor.Host {
 
     /** Version and renderer: Normal or Vulkan. Only what the chosen ones need is downloaded, the next time Play is pressed. */
     private void drawRenderer(Graphics2D g) {
-      int x = FRIENDS_X, y = LAUNCH_Y, w = QUICK_X + QUICK_W - FRIENDS_X, h = LAUNCH_H;
+      int x = SIDE_X, y = LAUNCH_Y, w = SIDE_W, h = LAUNCH_H;
       panel(g, x, y, w, h);
-      int half = (w - 32 - 16) / 2, segW = (half - 6) / 2, segY = y + 28, segH = 30;
+      // three version buttons and two renderer buttons share the row: the version side gets the larger part
+      int inner = w - 32 - 16, verW = (inner * 9 / 16 - 12) / 3, half = verW * 3 + 12, rendW = (inner - half - 6) / 2;
+      int segY = y + 28, segH = 30;
       int left = x + 16, right = left + half + 16;
       g.setFont(bold.deriveFont(11f));
       g.setColor(MUTED);
@@ -1074,10 +922,12 @@ final class LauncherFrame extends JFrame implements ReplayEditor.Host {
       g.drawString("RENDERER", right, y + 19);
       GameVersion version = settings.version();
       boolean vulkan = "vulkan".equals(settings.renderer());
-      segmentButton(g, left, segY, segW, segH, "1.8.9", version == GameVersion.V1_8_9, () -> chooseVersion(GameVersion.V1_8_9));
-      segmentButton(g, left + segW + 6, segY, segW, segH, "1.7.10", version == GameVersion.V1_7_10, () -> chooseVersion(GameVersion.V1_7_10));
-      segmentButton(g, right, segY, segW, segH, "NORMAL", !vulkan, () -> chooseRenderer("normal"));
-      segmentButton(g, right + segW + 6, segY, segW, segH, "VULKAN", vulkan, () -> chooseRenderer("vulkan"));
+      segmentButton(g, left, segY, verW, segH, "1.8.9", version == GameVersion.V1_8_9, () -> chooseVersion(GameVersion.V1_8_9));
+      segmentButton(g, left + verW + 6, segY, verW, segH, "1.7.10", version == GameVersion.V1_7_10, () -> chooseVersion(GameVersion.V1_7_10));
+      segmentButton(g, left + 2 * (verW + 6), segY, verW, segH, "26.3", version == GameVersion.V26_3, () -> chooseVersion(GameVersion.V26_3));
+      betaBadge(g, left + 2 * (verW + 6) + verW, segY);
+      segmentButton(g, right, segY, rendW, segH, "NORMAL", !vulkan, () -> chooseRenderer("normal"));
+      segmentButton(g, right + rendW + 6, segY, rendW, segH, "VULKAN", vulkan, () -> chooseRenderer("vulkan"));
     }
 
     private void segmentButton(Graphics2D g, int x, int y, int w, int h, String label, boolean on, Runnable action) {
@@ -1093,6 +943,17 @@ final class LauncherFrame extends JFrame implements ReplayEditor.Host {
       g.setFont(bold.deriveFont(13f));
       g.setColor(on ? Color.WHITE : new Color(0xA79FB5));
       g.drawString(label, x + (w - g.getFontMetrics().stringWidth(label)) / 2, y + h / 2 + 5);
+    }
+
+    /** A small BETA tag over the top-right corner of a button whose right edge is at x. */
+    private void betaBadge(Graphics2D g, int right, int top) {
+      g.setFont(bold.deriveFont(8.5f));
+      String text = "BETA";
+      int tw = g.getFontMetrics().stringWidth(text), bw = tw + 8, bh = 12, bx = right - bw + 4, by = top - 7;
+      g.setColor(new Color(0xF2A93B));
+      g.fillRoundRect(bx, by, bw, bh, 6, 6);
+      g.setColor(new Color(0x1A1422));
+      g.drawString(text, bx + 4, by + 9);
     }
 
     private void panel(Graphics2D g, int x, int y, int w, int h) {
@@ -1112,9 +973,8 @@ final class LauncherFrame extends JFrame implements ReplayEditor.Host {
 
     private void drawPage(Graphics2D g) {
       panel(g, CENTER_X, CENTER_Y, CENTER_W, CENTER_H);
-      if (tab == 0) drawHome(g);
-      else if (tab == 1) drawServers(g);
-      else if (tab == 2) drawSettings(g);
+      if (tab == TAB_HOME) drawHome(g);
+      else if (tab == TAB_SETTINGS) drawSettings(g);
       else drawAbout(g);
     }
 
@@ -1144,7 +1004,7 @@ final class LauncherFrame extends JFrame implements ReplayEditor.Host {
       g.drawString("luka", x + 40, y + 43);
       g.setFont(regular.deriveFont(11f));
       g.setColor(MUTED);
-      g.drawString("Minecraft " + settings.version().id + "  -  client " + VERSION, x + 40, y + 57);
+      g.drawString("Minecraft " + versionName(settings.version()) + "  -  client " + clientVersion(), x + 40, y + 57);
       g.setColor(PANEL_LINE);
       g.fillRect(x, y + 72, CENTER_W - 48, 1);
       g.setFont(regular.deriveFont(13f));
@@ -1152,51 +1012,9 @@ final class LauncherFrame extends JFrame implements ReplayEditor.Host {
       wrapped(
           g,
           "luka is a 1.8.9 client built for HCF: cooldown timers, potion and armour status, a clean HUD editor, motion blur, "
-              + "custom sky packs and a long list of performance options. Press PLAY to start it, pick a server on the SERVERS tab to "
-              + "join it straight away, and tune memory under SETTINGS. In game, press Right Shift for the luka menu.",
+              + "custom sky packs and a long list of performance options. Press PLAY to start it and join a server from the game's "
+              + "multiplayer list, and tune memory under SETTINGS. In game, press Right Shift for the luka menu.",
           x, y + 100, CENTER_W - 48, 22);
-    }
-
-    private void drawServers(Graphics2D g) {
-      int x = CENTER_X + 24, y = CENTER_Y + 22;
-      header(g, x, y, "FEATURED SERVERS");
-      int top = y + 34, height = CENTER_H - 22 - 34 - 24;
-      serverCard(g, 0, x, top, 466, height, true);
-      int rightX = x + 466 + 12, rightW = CENTER_W - 48 - 466 - 12, each = (height - 12) / 2;
-      serverCard(g, 1, rightX, top, rightW, each, false);
-      serverCard(g, 2, rightX, top + each + 12, rightW, each, false);
-    }
-
-    private void serverCard(Graphics2D g, int index, int x, int y, int w, int h, boolean big) {
-      final String address = SERVERS[index][1];
-      int id = area(x, y, w, h, () -> play(address));
-      Color a = Color.getHSBColor((255 + index * 22) / 360f, 0.55f, id == hover ? 0.5f : 0.4f);
-      Color b = Color.getHSBColor((262 + index * 22) / 360f, 0.7f, 0.16f);
-      g.setPaint(new GradientPaint(x, y, a, x + w, y + h, b));
-      g.fillRoundRect(x, y, w, h, 8, 8);
-      g.setColor(new Color(255, 255, 255, id == hover ? 60 : 24));
-      g.drawRoundRect(x, y, w, h, 8, 8);
-      int pad = big ? 20 : 14;
-      if (big) {
-        g.setColor(new Color(0, 0, 0, 60));
-        g.fillRoundRect(x + pad, y + pad, 84, 84, 14, 14);
-        g.setColor(Color.WHITE);
-        g.setFont(bold.deriveFont(40f));
-        String letter = SERVERS[index][0].substring(0, 1).toUpperCase();
-        g.drawString(letter, x + pad + (84 - g.getFontMetrics().stringWidth(letter)) / 2, y + pad + 56);
-      }
-      int tx = big ? x + pad + 84 + 18 : x + pad;
-      g.setFont(bold.deriveFont(big ? 24f : 17f));
-      g.setColor(Color.WHITE);
-      g.drawString(SERVERS[index][0].toUpperCase(), tx, y + pad + (big ? 28 : 18));
-      g.setFont(regular.deriveFont(big ? 14f : 12f));
-      g.setColor(new Color(255, 255, 255, 190));
-      g.drawString(SERVERS[index][2], tx, y + pad + (big ? 52 : 36));
-      ServerPing ping = pings[index];
-      String text = ping.online ? ping.players + " online  -  " + ping.millis + " ms" : "offline / no answer";
-      g.setFont(bold.deriveFont(big ? 13f : 11f));
-      g.setColor(ping.online ? new Color(0xC9F5CF) : new Color(0xB8A9C9));
-      g.drawString(text, tx, y + h - pad);
     }
 
     private void drawSettings(Graphics2D g) {
@@ -1363,45 +1181,29 @@ final class LauncherFrame extends JFrame implements ReplayEditor.Host {
     }
 
     private void drawSide(Graphics2D g) {
-      panel(g, FRIENDS_X, CENTER_Y, FRIENDS_W, CENTER_H);
-      header(g, FRIENDS_X + 16, CENTER_Y + 18, "YOUR GAME");
+      panel(g, SIDE_X, CENTER_Y, SIDE_W, CENTER_H);
+      header(g, SIDE_X + 16, CENTER_Y + 18, "YOUR GAME");
       boolean vulkan = "vulkan".equals(settings.renderer());
       boolean installed = new File(settings.version().home(root), "installed.json").isFile();
       sideRow(g, CENTER_Y + 62, "Renderer", vulkan ? "Vulkan" : "Normal");
       sideRow(g, CENTER_Y + 96, "Memory", String.format("%.1f GB", settings.ramMb() / 1024.0));
-      sideRow(g, CENTER_Y + 130, "Version", settings.version().id);
+      sideRow(g, CENTER_Y + 130, "Version", versionName(settings.version()));
       sideRow(g, CENTER_Y + 164, "Status", installed ? "Installed" : "Not installed");
       g.setFont(regular.deriveFont(11f));
       g.setColor(FAINT);
       wrapped(g, installed ? "Updates are downloaded when you press Play." : "The first Play downloads the game, Java and the mods. After that it starts straight away.",
-          FRIENDS_X + 16, CENTER_Y + 212, FRIENDS_W - 32, 16);
-      panel(g, QUICK_X, CENTER_Y, QUICK_W, CENTER_H);
-      g.setFont(bold.deriveFont(11f));
-      g.setColor(new Color(0xE9DDFB));
-      g.drawString("QUICK", QUICK_X + 20, CENTER_Y + 28);
-      g.drawString("CONNECT", QUICK_X + 12, CENTER_Y + 44);
-      for (int i = 0; i < SERVERS.length; i++) {
-        final String address = SERVERS[i][1];
-        int bx = QUICK_X + 20, by = CENTER_Y + 62 + i * 52;
-        int id = area(bx, by, 40, 40, () -> play(address));
-        g.setPaint(new GradientPaint(bx, by, Color.getHSBColor((255 + i * 22) / 360f, 0.55f, id == hover ? 0.75f : 0.6f), bx, by + 40, PURPLE_DARK));
-        g.fillRoundRect(bx, by, 40, 40, 10, 10);
-        g.setColor(Color.WHITE);
-        g.setFont(bold.deriveFont(18f));
-        String letter = SERVERS[i][0].substring(0, 1).toUpperCase();
-        g.drawString(letter, bx + (40 - g.getFontMetrics().stringWidth(letter)) / 2, by + 27);
-      }
+          SIDE_X + 16, CENTER_Y + 212, SIDE_W - 32, 16);
     }
 
     private void sideRow(Graphics2D g, int y, String label, String value) {
       g.setFont(regular.deriveFont(12f));
       g.setColor(MUTED);
-      g.drawString(label, FRIENDS_X + 16, y);
+      g.drawString(label, SIDE_X + 16, y);
       g.setFont(bold.deriveFont(12f));
       g.setColor(TEXT);
-      g.drawString(value, FRIENDS_X + FRIENDS_W - 16 - g.getFontMetrics().stringWidth(value), y);
+      g.drawString(value, SIDE_X + SIDE_W - 16 - g.getFontMetrics().stringWidth(value), y);
       g.setColor(PANEL_LINE);
-      g.fillRect(FRIENDS_X + 16, y + 11, FRIENDS_W - 32, 1);
+      g.fillRect(SIDE_X + 16, y + 11, SIDE_W - 32, 1);
     }
 
     private void drawFooter(Graphics2D g) {
@@ -1410,7 +1212,7 @@ final class LauncherFrame extends JFrame implements ReplayEditor.Host {
       if (logo != null) g.drawImage(logo, 24, H - 41 + 14, 12, 12, null);
       g.setFont(regular.deriveFont(15f));
       g.setColor(new Color(1f, 1f, 1f, 0.16f));
-      g.drawString("luka  " + VERSION, 44, H - 41 + 26);
+      g.drawString("luka  " + clientVersion(), 44, H - 41 + 26);
       String copy = "Not affiliated with Mojang or Microsoft";
       g.drawString(copy, W - 16 - g.getFontMetrics().stringWidth(copy), H - 41 + 26);
     }
@@ -1676,5 +1478,19 @@ final class LauncherFrame extends JFrame implements ReplayEditor.Host {
     } catch (IOException | IllegalArgumentException e) {
       return null;
     }
+  }
+
+  private String clientVersionText;
+  private long clientVersionAt;
+
+  /** The luka release in the installed update list (read at most every 5 s; painting asks often), else this launcher's own. */
+  private String clientVersion() {
+    long now = System.currentTimeMillis();
+    if (clientVersionText == null || now - clientVersionAt > 5000) {
+      String v = LogReport.lukaVersion(root);
+      clientVersionText = v.isEmpty() ? VERSION : v;
+      clientVersionAt = now;
+    }
+    return clientVersionText;
   }
 }

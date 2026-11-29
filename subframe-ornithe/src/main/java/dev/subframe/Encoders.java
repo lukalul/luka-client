@@ -8,23 +8,28 @@ import java.util.concurrent.TimeUnit;
  * compete with the game for the CPU. Settings the user changed in the config always win.
  */
 final class Encoders {
-    static final String CPU_BLENDED = "-c:v libx264 -preset medium -crf 12 -pix_fmt yuv420p";
+    /** CRF 16: same 1080p test as below, 32 % smaller than CRF 12 at the quality the GPU path reaches. */
+    static final String CPU_BLENDED = "-c:v libx264 -preset medium -crf 16 -pix_fmt yuv420p";
+    /** Defaults of older versions, still written in players' subframe.properties: treated as "not changed". */
+    static final String OLD_CPU_BLENDED = "-c:v libx264 -preset medium -crf 12 -pix_fmt yuv420p";
     static final String CPU_RAW = "-c:v libx264 -preset veryfast -qp 0 -pix_fmt yuv444p";
     /**
-     * GPU encodes use constant QP (the same quantiser for every frame, like OBS's "CQP") plus NVENC's quality tuning:
-     * high-quality tuning, two-pass, look-ahead and adaptive quantisation. A constant-quality VBR target (-cq) spends far
-     * fewer bits for the same number: measured on real footage at 60 fps, -cq 8 gave 41 Mbit/s where QP 17 gave 65.
+     * GPU H.264 at constant quality: -cq with a -qmin/-qmax band around it and no bitrate cap (-b:v 0). Constant QP
+     * (-rc constqp) left look-ahead, multipass and adaptive quantisation nothing to decide, so those are not used either.
+     * Measured 2026-11-27 on 300 frames of real 1080p footage (RTX 3070): -cq 17 without them = QP 17 with them
+     * (4.6 vs 4.5 Mbit/s at 60 fps, SSIM 0.9795 vs 0.9792) and 16 % faster.
      */
-    private static final String TUNING = "-preset p5 -tune hq -multipass qres -rc-lookahead 20 -spatial-aq 1 -temporal-aq 1 -bf 2";
-    private static final String TUNING_PLAIN = "-preset p5";
+    static String cq(int q) {
+        return "-rc vbr -cq " + q + " -b:v 0 -qmin " + Math.max(0, q - 8) + " -qmax " + Math.min(51, q + 12);
+    }
 
     private static String gpuBlended(boolean tuned) {
-        return "-c:v h264_nvenc " + (tuned ? TUNING : TUNING_PLAIN) + " -rc constqp -qp " + SubFrameMod.gpuQp + " -pix_fmt yuv420p";
+        return "-c:v h264_nvenc -preset p5" + (tuned ? " -tune hq " + cq(SubFrameMod.gpuQp) : " -rc constqp -qp " + SubFrameMod.gpuQp) + " -pix_fmt yuv420p";
     }
 
     /** 4:4:4 keeps full colour resolution (sharp HUD text and crosshairs) and is what editors expect for raw high-fps frames. */
     private static String gpuRaw(boolean tuned) {
-        return "-c:v h264_nvenc " + (tuned ? TUNING : TUNING_PLAIN) + " -rc constqp -qp " + SubFrameMod.gpuQp
+        return "-c:v h264_nvenc -preset p5" + (tuned ? " -tune hq " + cq(SubFrameMod.gpuQp) : " -rc constqp -qp " + SubFrameMod.gpuQp)
                 + " -profile:v high444p -pix_fmt yuv444p";
     }
 
@@ -83,22 +88,32 @@ final class Encoders {
         return ok;
     }
 
-    /** HEVC on the GPU: its level limits allow far higher frame rates than H.264's (e.g. 960 fps at 1080p). Null when ffmpeg or the driver refuse it. */
+    /** HEVC on the GPU, lossless or not by the Lossless switch ({@link SubFrameMod#hevcLossless}). Null when ffmpeg or the driver refuse it. */
     static String hevcGpuArgs() {
-        // the same family of settings the "blur" tool's h265 preset and common high-quality NVENC setups use: slow preset, quality-targeted
-        // VBR with no bitrate cap, adaptive quantisation and 10-bit colour; the quality number is gpuQuality (lower = better)
-        if (SubFrameMod.hevcLossless) {
-            String lossless = "-c:v hevc_nvenc -preset p7 -tune lossless -profile:v rext -pix_fmt yuv444p -tag:v hvc1";
-            if (probe(lossless)) {
-                return lossless;
-            }
-        }
-        String best = "-c:v hevc_nvenc -preset p7 -tune hq -rc vbr -cq " + SubFrameMod.gpuQp + " -b:v 0 -spatial-aq 1 -aq-strength 8 -temporal-aq 1"
-                + " -rc-lookahead 32 -profile:v main10 -pix_fmt p010le -tag:v hvc1";
+        return SubFrameMod.hevcLossless ? hevcLosslessArgs() : hevcQualityArgs();
+    }
+
+    /**
+     * Lossless HEVC: every pixel kept, full colour (4:4:4). Preset p5: measured on 300 frames of real 1080p footage
+     * (2026-11-27, RTX 3070) it gives the same file size and speed as p7 (54 KB per frame, about 220 fps).
+     */
+    static String hevcLosslessArgs() {
+        String lossless = "-c:v hevc_nvenc -preset p5 -tune lossless -profile:v rext -pix_fmt yuv444p -tag:v hvc1";
+        return probe(lossless) ? lossless : hevcQualityArgs();
+    }
+
+    /**
+     * HEVC at constant quality (gpuQuality, lower = better), full colour (4:4:4) so HUD text stays sharp. -b:v 0 turns off
+     * NVENC's default bitrate cap so -cq alone decides the quality; qmin/qmax keep every frame near it. Same 1080p test:
+     * quality 18 = 11 KB per frame (44 dB), 25 = 5.6 KB (41 dB); p7 was 40 % slower than p5 for 0.3 dB.
+     */
+    static String hevcQualityArgs() {
+        int q = SubFrameMod.gpuQp;
+        String best = "-c:v hevc_nvenc -preset p5 -tune hq " + cq(q) + " -profile:v rext -pix_fmt yuv444p -tag:v hvc1";
         if (probe(best)) {
             return best;
         }
-        String plain = "-c:v hevc_nvenc -preset p5 -rc constqp -qp " + SubFrameMod.gpuQp + " -pix_fmt yuv420p -tag:v hvc1";
+        String plain = "-c:v hevc_nvenc -preset p5 -rc constqp -qp " + q + " -pix_fmt yuv420p -tag:v hvc1";
         return probe(plain) ? plain : null;
     }
 
@@ -300,7 +315,8 @@ final class Encoders {
     }
 
     private static boolean customised(boolean blended) {
-        return blended ? !CPU_BLENDED.equals(SubFrameMod.encoderArgs) : !CPU_RAW.equals(SubFrameMod.rawEncoderArgs);
+        return blended ? !CPU_BLENDED.equals(SubFrameMod.encoderArgs) && !OLD_CPU_BLENDED.equals(SubFrameMod.encoderArgs)
+                : !CPU_RAW.equals(SubFrameMod.rawEncoderArgs);
     }
 
     /** The ffmpeg output arguments for this render. */
@@ -320,11 +336,12 @@ final class Encoders {
             return blended ? CPU_BLENDED : CPU_RAW;
         }
         if (gpu) {
-            if (SubFrameMod.hevcLossless) {
-                // lossless HEVC for every GPU render (blended or raw), not only the very high frame rates
-                String lossless = hevcGpuArgs();
-                if (lossless != null) {
-                    return lossless;
+            // Lossless on: lossless HEVC for every GPU render (blended or raw). Off: raw renders use HEVC at constant
+            // quality (smaller, full colour), blended renders H.264 at constant QP (the finished video, plays everywhere)
+            if (SubFrameMod.hevcLossless || !blended) {
+                String hevc = hevcGpuArgs();
+                if (hevc != null) {
+                    return hevc;
                 }
             }
             String g = gpuArgs(blended);

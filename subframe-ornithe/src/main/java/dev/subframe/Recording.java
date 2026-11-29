@@ -57,6 +57,23 @@ final class Recording {
     float[] frameVignette = new float[0];
     double[] frameProbe = new double[0];
     int frameCount;
+    /**
+     * Live frame number of each kept frame. Players at tens of thousands of fps record that many frames a second (a
+     * 2026-11-28 report: 5.3 million frames in a 224 s take at 23,850 fps; the loader kept 25 probe values per frame and
+     * ran out of a 3 GB heap). Frames closer than {@link #MIN_FRAME_GAP_NS} to the last kept one, in the same tick, are
+     * left out on loading: the camera between kept frames is interpolated, packets wait at most that long.
+     */
+    int[] frameNo = new int[0];
+    private int liveFrames;
+    static final long MIN_FRAME_GAP_NS = 250_000L;
+    /** The live-diff tool compares every recorded frame with the live capture: it needs every frame and its probes. */
+    private static final boolean KEEP_ALL = Boolean.getBoolean("subframe.diff");
+    /** The last frame read and left out, so the recording's real last frame can still be kept. */
+    private boolean droppedPending;
+    private long dT, dStart;
+    private double dG;
+    private float dYaw, dPitch, dVig;
+    private int dNo;
 
     static Recording load(File f) throws IOException {
         Recording r = new Recording();
@@ -92,6 +109,10 @@ final class Recording {
         try {
             while (true) {
                 int len = in.readInt();
+                if (len <= 0 || len > (64 << 20)) {
+                    SubFrameMod.LOG.warn("Recording has a broken record (" + len + " bytes) after " + frameCount + " frames: reading stops there");
+                    break;
+                }
                 byte[] rec = new byte[len];
                 in.readFully(rec);
                 DataInputStream d = new DataInputStream(new java.io.ByteArrayInputStream(rec));
@@ -112,10 +133,31 @@ final class Recording {
                         break;
                     }
                     case Recorder.REC_FRAME: {
-                        addFrame(d.readLong(), d.readDouble(), d.readFloat(), d.readFloat(), d.readFloat());
-                        frameStart[frameCount - 1] = d.readLong();
-                        for (int i = 0; i < Probe.SIZE; i++) {
-                            frameProbe[(frameCount - 1) * Probe.SIZE + i] = d.readDouble();
+                        long ft = d.readLong();
+                        double fg = d.readDouble();
+                        float fy = d.readFloat(), fp = d.readFloat(), fv = d.readFloat();
+                        long fs = d.readLong();
+                        int no = liveFrames++;
+                        if (!KEEP_ALL && frameCount > 0 && ft - frameT[frameCount - 1] < MIN_FRAME_GAP_NS
+                                && Math.floor(fg) == Math.floor(frameG[frameCount - 1])) {
+                            droppedPending = true; // too close to the last kept frame: left out (see frameNo)
+                            dT = ft;
+                            dG = fg;
+                            dYaw = fy;
+                            dPitch = fp;
+                            dVig = fv;
+                            dStart = fs;
+                            dNo = no;
+                            break;
+                        }
+                        droppedPending = false;
+                        addFrame(ft, fg, fy, fp, fv);
+                        frameStart[frameCount - 1] = fs;
+                        frameNo[frameCount - 1] = no;
+                        if (KEEP_ALL) {
+                            for (int i = 0; i < Probe.SIZE; i++) {
+                                frameProbe[(frameCount - 1) * Probe.SIZE + i] = d.readDouble();
+                            }
                         }
                         break;
                     }
@@ -176,18 +218,27 @@ final class Recording {
         } catch (ZipException truncated) {
             SubFrameMod.LOG.warn("Recording ends abruptly: " + truncated.getMessage());
         }
+        if (droppedPending) {
+            addFrame(dT, dG, dYaw, dPitch, dVig); // the last frame always counts: it is where the recording ends
+            frameStart[frameCount - 1] = dStart;
+            frameNo[frameCount - 1] = dNo;
+            droppedPending = false;
+        }
     }
 
     private void addFrame(long t, double g, float yaw, float pitch, float vignette) {
         if (frameCount == frameT.length) {
-            int n = Math.max(1024, frameCount * 2);
+            int n = Math.max(1024, frameCount + (frameCount >> 1));
             frameT = java.util.Arrays.copyOf(frameT, n);
             frameG = java.util.Arrays.copyOf(frameG, n);
             frameYaw = java.util.Arrays.copyOf(frameYaw, n);
             framePitch = java.util.Arrays.copyOf(framePitch, n);
             frameVignette = java.util.Arrays.copyOf(frameVignette, n);
             frameStart = java.util.Arrays.copyOf(frameStart, n);
-            frameProbe = java.util.Arrays.copyOf(frameProbe, n * Probe.SIZE);
+            frameNo = java.util.Arrays.copyOf(frameNo, n);
+            if (KEEP_ALL) {
+                frameProbe = java.util.Arrays.copyOf(frameProbe, n * Probe.SIZE);
+            }
         }
         frameVignette[frameCount] = vignette;
         frameT[frameCount] = t;
@@ -231,7 +282,17 @@ final class Recording {
 
     /** Frames the live game drew in the second up to t: the frame rate the player had at that moment. */
     int fpsAt(long t) {
-        return frameCount < 2 ? 0 : framesUpTo(t) - framesUpTo(t - 1_000_000_000L);
+        return frameCount < 2 ? 0 : liveUpTo(framesUpTo(t)) - liveUpTo(framesUpTo(t - 1_000_000_000L));
+    }
+
+    /** Live frames up to and including kept frame (n - 1): the kept count turned back into the player's real count. */
+    private int liveUpTo(int n) {
+        return n <= 0 ? 0 : frameNo[n - 1] + 1;
+    }
+
+    /** Frames the player's game really drew during the take (more than {@link #frameCount} when some were left out). */
+    int liveFrameCount() {
+        return liveFrames;
     }
 
     /** How many recorded frames have frameT <= t. */

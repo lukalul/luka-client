@@ -55,13 +55,14 @@
         <li>Your Minecraft name and UUID, when you start the game.</li>
         <li>That you are online, about once a minute.</li>
         <li>The address of the multiplayer server you are on, so your friends can see it and join you. Untick <b>Show friends my server</b> (or turn on <b>Streamer mode</b>) and it is not sent.</li>
+        <li>Your luka version, Minecraft version and renderer (Vulkan or Normal), with that online signal. Only luka's team sees these, to know which versions are in use and who still needs to update; your friends don't. They are sent even when your server is not.</li>
         <li>The UUIDs of the players around you, to find out which of them use luka. The service only answers which of them are luka players.</li>
         <li>Your friend requests and your friends list.</li>
         <li>The messages you write to your friends.</li>
       </ul>
       <p><b>Messages:</b> only friends can write to each other. Messages are kept on api.luka.wtf for 30 days and then deleted; removing a friend deletes your conversation with them at once. They are not end-to-end encrypted: they travel over HTTPS, but the service stores them as text, so luka's team could read them. Do not send passwords or anything private. A player can send at most 20 messages a minute.</p>
       <p><b>How sign-in works:</b> your game asks Mojang for two things: its player certificate (the key Mojang gives every account for signed chat in newer Minecraft versions) and its own profile, which Mojang signs and which holds your name. It signs a one-time code from luka with that certificate and sends luka the certificate, the signature and the signed profile. luka checks Mojang's signatures with Mojang's published keys. Your Microsoft or Minecraft access token goes to Mojang only, never to luka, and the certificate's private key never leaves your PC.</p>
-      <p><b>Who sees what:</b> other players can see that you use luka (the icon) while you are online. Only your friends see that you are online and, if you allow it, which server you are on. luka's team can see who has signed in, who is online and the server they share with friends, to run the service.</p>
+      <p><b>Who sees what:</b> other players can see that you use luka (the icon) while you are online. Only your friends see that you are online and, if you allow it, which server you are on. luka's team can see who has signed in, who is online, the server they share with friends, and which luka version, Minecraft version and renderer they run, to run the service.</p>
       <p><b>What it does not do:</b> no logs of your game chat, no recordings, no ads, and nothing is sold to anyone.</p>
       <p><b>Turning it off:</b> open the luka menu and switch off the <b>Luka Online</b> card. The client then stops sending friends and presence data to api.luka.wtf (it still sends the crash reports described below, which are not part of Luka Online). To have your account removed from the service, ask in the luka Discord.</p>
     </section>
@@ -82,7 +83,7 @@
       <p>Only when you press <b>SEND LOGS</b> (on the launcher's Settings page, or at the bottom left of luka's title screen in the game) and then SEND, luka sends luka's team a zip of what they need to look into a problem. You choose what goes in; each of these can be unticked:</p>
       <ul>
         <li>The game log of your last three sessions, with every line of game chat taken out. The log still contains your Minecraft name and the servers you joined.</li>
-        <li>Crash reports and Java crash files from the last week, the FPS Profiler's results, replay render logs and the replay editor's last render job, the launcher's log, and your video and replay settings.</li>
+        <li>Crash reports and Java crash files from the last week, the FPS Profiler's results, replay render logs, the launcher's log, and your video and replay settings.</li>
         <li>Your operating system, Java version, processor and graphics card names, memory, and the mods you use.</li>
         <li>A debug session, if you recorded one. Only after you choose <b>Record a debug session first</b> in the launcher's SEND LOGS window and then play: while that one game runs, the launcher writes down once a second how busy your processor and graphics card are (in total and for the game), free memory, and on Nvidia cards the clock speed, power, temperature and slowdown reasons; once, your graphics cards and driver versions, screen resolution and refresh rate, and power plan; and when another program uses the graphics card heavily, that program's file name. The game writes down once a second its frame rate, frame times, memory and a few of its settings. It stays on your PC until you send it.</li>
       </ul>
