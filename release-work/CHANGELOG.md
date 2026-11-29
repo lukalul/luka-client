@@ -2,6 +2,10 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 1.8.1
+- Shaders: name tags are no longer affected by shader packs. They look the same as without shaders, stay sharp, and still hide behind blocks.
+- Shaders: the flat dark-blue square some packs showed in the sky (below the horizon) is gone.
+
 ## 1.8.0
 - New: shader packs on the Vulkan renderer, on 1.8.9 and 1.7.10 (Windows for now; Linux comes in a later update). Put an OptiFine shader pack (.zip or folder) in your shader pack folder, then pick it under Video Settings > Shaders... (the screen has a button that opens the folder). Tested with BSL, Complementary Reimagined and Sildur's Vibrant. Shaders also show in replays and in rendered replay videos.
 - With shaders off, nothing changes and you keep the same FPS. While a pack is on, the game runs slower, as with any shader. After turning a pack off, restart the game to get all your FPS back.
