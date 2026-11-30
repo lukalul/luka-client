@@ -2,6 +2,9 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 1.8.9
+- Launcher: if Windows (Smart App Control) blocks the Vulkan renderer, the launcher now tells you so and how to fix it, and switches you to the Normal renderer.
+
 ## 1.8.8
 - Replays show the game the way you saw it: blocks you place or break appear at once instead of one ping late, and your own mining cracks and block-break particles and sounds are recorded too (1.8.9).
 - Shader packs: Lumina's colored lighting (Advanced Color Tracing) no longer turns the world pink. Some shader packs leave values unset, and luka's Vulkan renderer now starts them at zero like OpenGL does.

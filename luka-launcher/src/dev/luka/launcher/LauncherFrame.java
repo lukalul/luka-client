@@ -61,7 +61,7 @@ final class LauncherFrame extends JFrame {
   private static final String[] LAUNCH_LABELS = {"KEEP OPEN", "HIDE LAUNCHER", "CLOSE LAUNCHER"};
   /** Public source of the Vulkan renderer (AGPL-3.0-only); the About page links to it. */
   static final String VULKAN_SOURCE_URL = "https://github.com/lukalul/luka-vulkan";
-  static final String VERSION = "1.8.6"; // package-visible: GameRunner reports it with launch telemetry
+  static final String VERSION = "1.8.9"; // package-visible: GameRunner reports it with launch telemetry
 
   /** "26.3 (beta)" for versions luka has just come out on, else the plain version. */
   static String versionName(GameVersion v) {
@@ -303,20 +303,26 @@ final class LauncherFrame extends JFrame {
                   setVisible(true);
                   sendLogs(true);
                 });
+                final boolean blocked = code != 0 && windowsBlocked(runner.gameDir(), started);
                 if (code != 0 && "vulkan".equals(settings.renderer()) && System.currentTimeMillis() - started < 45000 && !gameGotGoing()) {
                   settings.set("renderer", "normal");
                   settings.save();
                   activeRunner = null;
-                  SwingUtilities.invokeLater(() -> setVisible(true));
-                  setStatus("Vulkan could not start on this PC, so luka switched to Normal. Press PLAY.", 0);
+                  SwingUtilities.invokeLater(() -> {
+                    setVisible(true);
+                    if (blocked) showWindowsBlocked();
+                  });
+                  setStatus(blocked ? "Windows blocked the Vulkan renderer, so luka switched to Normal. Press PLAY."
+                      : "Vulkan could not start on this PC, so luka switched to Normal. Press PLAY.", 0);
                   showLog = true;
                   return;
                 }
                 activeRunner = null;
-                final String crash = debug == null ? crashOf(runner.gameDir(), code, started) : null;
+                final String crash = debug == null && !blocked ? crashOf(runner.gameDir(), code, started) : null;
                 SwingUtilities.invokeLater(() -> {
                   setVisible(true);
-                  if (crash != null) sendLogs(false, crash);
+                  if (blocked) showWindowsBlocked();
+                  else if (crash != null) sendLogs(false, crash);
                 });
                 if (crash != null) appendLog("The game crashed (" + crash + ")");
                 setStatus(code == 0 && crash == null ? "Game closed" : "Game exited (code " + code + ") - see the log", 0);
@@ -379,6 +385,39 @@ final class LauncherFrame extends JFrame {
     java.io.File[] java = gameDir.listFiles((d, n) -> n.startsWith("hs_err_pid") && n.endsWith(".log"));
     if (java != null) for (java.io.File f : java) if (f.lastModified() >= started - 2000) return "Java crashed, exit code " + code;
     return code != 0 ? "exit code " + code : null;
+  }
+
+  /** What Java says when Windows (Smart App Control or an admin's app control policy) refuses to load a DLL. */
+  static final String WINDOWS_BLOCK = "Application Control policy has blocked";
+
+  /**
+   * True when a crash report written since the start says Windows blocked one of the game's DLLs (2026-11-30 player
+   * report P3TD8W37: Smart App Control refused the Vulkan renderer's astatine.dll, which is not code-signed yet).
+   */
+  static boolean windowsBlocked(java.io.File gameDir, long started) {
+    java.io.File[] reports = new java.io.File(gameDir, "crash-reports").listFiles((d, n) -> n.endsWith(".txt"));
+    if (reports == null) return false;
+    for (java.io.File f : reports) {
+      if (f.lastModified() < started - 2000 || f.length() > 4_000_000) continue;
+      try {
+        if (new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8).contains(WINDOWS_BLOCK)) return true;
+      } catch (java.io.IOException unreadable) {
+        // not this one
+      }
+    }
+    return false;
+  }
+
+  private void showWindowsBlocked() {
+    javax.swing.JOptionPane.showMessageDialog(this, "<html><body style='width:360px'>"
+        + "<b>Windows blocked luka's Vulkan renderer.</b><br><br>"
+        + "Smart App Control (or a policy set by your school or work) only lets signed files run, and the Vulkan "
+        + "renderer's file is not signed yet. luka switched you to the <b>Normal</b> renderer, so you can press PLAY and play as usual."
+        + "<br><br>To use Vulkan anyway: open <b>Windows Security</b> &gt; <b>App &amp; browser control</b> &gt; "
+        + "<b>Smart App Control settings</b> and turn it <b>Off</b>, then pick VULKAN again under RENDERER. "
+        + "Note: on many Windows 11 PCs Smart App Control cannot be turned back on without resetting Windows. "
+        + "On a school or work PC only its admin can change this.</body></html>",
+        "luka - Windows blocked the renderer", javax.swing.JOptionPane.INFORMATION_MESSAGE);
   }
 
   private boolean gameGotGoing() {
