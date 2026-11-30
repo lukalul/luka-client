@@ -500,6 +500,25 @@ final class Recorder {
         });
     }
 
+    /**
+     * The player's own block change, recorded when the client makes it (2026-11-30 report: placed blocks showed up late in
+     * replays). 1.8.9 places and breaks blocks on the client at once and the server's block change only comes one ping
+     * later; the recording used to hold only that. Written as the same block change packet the server sends, so the
+     * server's own one later changes nothing (and a refused placement is undone in the replay as it was in the game).
+     */
+    void ownBlock(net.minecraft.world.World world, net.minecraft.util.BlockPos pos) {
+        ownPacket(new net.minecraft.network.play.server.S23PacketBlockChange(world, pos));
+    }
+
+    /** Another of the player's own changes the server does not send them (crack stages, break effect), as its packet. */
+    void ownPacket(Packet p) {
+        try {
+            packet(p);
+        } catch (Throwable t) {
+            packetFailed("own " + p.getClass().getSimpleName(), t);
+        }
+    }
+
     /** Start of a rendered frame, after this loop iteration's packets and ticks have run. */
     void onRenderStart() {
         renderStart = now();

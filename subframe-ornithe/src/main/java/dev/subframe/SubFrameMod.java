@@ -282,6 +282,28 @@ public final class SubFrameMod implements ClientModInitializer {
         Determinism.onEntityJoin(entity, world);
     }
 
+    /** The player placed or broke a block on the client (PlayerControllerMPMixin): recorded at once, see Recorder.ownBlock. */
+    public static void onOwnBlock(World world, net.minecraft.util.BlockPos pos) {
+        Recorder r = Recorder.active;
+        if (r != null && world != null && pos != null) r.ownBlock(world, pos);
+    }
+
+    /** The own block broke: its particles and sound, which the server sends to everyone but the breaker. */
+    public static void onOwnBlockBroken(World world, net.minecraft.util.BlockPos pos, net.minecraft.block.state.IBlockState was) {
+        Recorder r = Recorder.active;
+        if (r != null && pos != null && was != null && was.getBlock().getMaterial() != net.minecraft.block.material.Material.air)
+            r.ownPacket(new net.minecraft.network.play.server.S28PacketEffect(2001, pos, net.minecraft.block.Block.getStateId(was), false));
+    }
+
+    /** A crack stage on the client world; only the player's own ones are recorded (others' come as packets already). */
+    public static void onBreakProgress(World world, int breakerId, net.minecraft.util.BlockPos pos, int progress) {
+        Recorder r = Recorder.active;
+        if (r == null || world == null || !world.isRemote || pos == null) return;
+        net.minecraft.client.entity.EntityPlayerSP me = Minecraft.getMinecraft().thePlayer;
+        if (me == null || breakerId != me.getEntityId() || Minecraft.getMinecraft().theWorld != world) return;
+        r.ownPacket(new net.minecraft.network.play.server.S25PacketBlockBreakAnim(breakerId, pos, progress));
+    }
+
     public static void onWorldLoaded(World world) {
         Determinism.onWorldLoad(world);
     }

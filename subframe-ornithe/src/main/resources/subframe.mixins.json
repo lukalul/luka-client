@@ -18,7 +18,8 @@
     "GuiIngameMixin",
     "WorldMixin",
     "EntityRendererHandMixin",
-    "RenderPlayerFreecamMixin"
+    "RenderPlayerFreecamMixin",
+    "PlayerControllerMPMixin"
   ],
   "injectors": {
     "defaultRequire": 1
