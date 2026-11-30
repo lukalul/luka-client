@@ -54,8 +54,25 @@ public abstract class SkyHorizonRenderGlobalMixin {
     }
   }
 
+  private static java.lang.reflect.Method cbui$customSkyActive;
+  private static boolean cbui$customSkyMissing;
+
+  private static boolean cbui$customSky() {
+    if (cbui$customSkyMissing) return false;
+    try {
+      if (cbui$customSkyActive == null) cbui$customSkyActive = Class.forName("dev.customsky.CustomSky").getMethod("active");
+      return Boolean.TRUE.equals(cbui$customSkyActive.invoke(null));
+    } catch (Throwable missing) {
+      cbui$customSkyMissing = true;
+      return false;
+    }
+  }
+
   private static boolean cbui$hideLower() {
     try {
+      // a resource-pack custom sky (luka's customsky) is the whole sky, as with Skyboxify/OptiFine: vanilla's dark lower
+      // dome and black walls would cover its lower half as a dark square (2026-11-30, owner)
+      if (cbui$customSky()) return true;
       SkyHorizonModule module = SkyHorizonModule.active();
       return module != null && module.hidesLowerSky();
     } catch (Throwable error) {

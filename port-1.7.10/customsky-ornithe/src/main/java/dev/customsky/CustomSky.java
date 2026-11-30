@@ -137,17 +137,12 @@ public final class CustomSky implements IResourceManagerReloadListener {
             if (brightness < 1.0E-4F) continue;
             mc.getTextureManager().bindTexture(layer.texture);
             layer.blend.apply(brightness);
-            if (layer.blend.replaces()) {
-                // the fade below needs blending: by alpha, which looks like replace where alpha is 1
-                GlStateManager.enableBlend();
-                GlStateManager.blendFunc(770, 771);
-            }
             GlStateManager.pushMatrix();
             // The cube is laid out in world directions. Layer rotation is defined in the frame the sun rotates in.
             GlStateManager.rotate(-90.0F, 0.0F, 1.0F, 0.0F);
             if (layer.rotate) GlStateManager.rotate(angle * layer.speed, layer.axisX, layer.axisY, layer.axisZ);
             GlStateManager.rotate(90.0F, 0.0F, 1.0F, 0.0F);
-            drawCube(layer.blend.rgb(brightness), layer.blend.alpha(brightness), layer.blend.alphaBlended());
+            drawCube();
             GlStateManager.popMatrix();
         }
         GlStateManager.enableBlend();
@@ -164,51 +159,28 @@ public final class CustomSky implements IResourceManagerReloadListener {
     private static final double SCALE = 0.5;
 
     /**
-     * A 3x2 texture grid: top row bottom, top, south; bottom row west, north, east. The bottom face is not drawn and the
-     * lower half of each side fades out toward the bottom (2026-11-30, owner): packs leave the bottom black or empty, and
-     * any hard lower edge showed as a square when looking down into the void. With the fade, below the horizon the sky
-     * melts into the game's own sky colour, as with OptiFine.
+     * A 3x2 texture grid: top row bottom, top, south; bottom row west, north, east. All six faces, the pack's own pictures,
+     * as OptiFine and Skyboxify draw it; vanilla's lower sky is switched off while a custom sky is on (cbui
+     * SkyHorizonRenderGlobalMixin), so looking down shows the pack's sky, not a dark square.
      */
-    private static void drawCube(float rgb, float alpha, boolean alphaBlended) {
-        GlStateManager.shadeModel(7425);
+    private static void drawCube() {
         Tessellator tessellator = Tessellator.instance;
         tessellator.startDrawingQuads();
-        face(tessellator, -100, 100, -100, -100, -100, -100, 100, -100, -100, 100, 100, -100, 1, 1, rgb, alpha, alphaBlended, true);
-        face(tessellator, 100, 100, 100, 100, -100, 100, -100, -100, 100, -100, 100, 100, 2, 0, rgb, alpha, alphaBlended, true);
-        face(tessellator, -100, 100, 100, -100, 100, -100, 100, 100, -100, 100, 100, 100, 1, 0, rgb, alpha, alphaBlended, false);
-        face(tessellator, 100, 100, -100, 100, -100, -100, 100, -100, 100, 100, 100, 100, 2, 1, rgb, alpha, alphaBlended, true);
-        face(tessellator, -100, 100, 100, -100, -100, 100, -100, -100, -100, -100, 100, -100, 0, 1, rgb, alpha, alphaBlended, true);
+        face(tessellator, -100, -100, -100, -100, -100, 100, 100, -100, 100, 100, -100, -100, 0, 0);
+        face(tessellator, -100, 100, -100, -100, -100, -100, 100, -100, -100, 100, 100, -100, 1, 1);
+        face(tessellator, 100, 100, 100, 100, -100, 100, -100, -100, 100, -100, 100, 100, 2, 0);
+        face(tessellator, -100, 100, 100, -100, 100, -100, 100, 100, -100, 100, 100, 100, 1, 0);
+        face(tessellator, 100, 100, -100, 100, -100, -100, 100, -100, 100, 100, 100, 100, 2, 1);
+        face(tessellator, -100, 100, 100, -100, -100, 100, -100, -100, -100, -100, 100, -100, 0, 1);
         tessellator.draw();
-        GlStateManager.shadeModel(7424);
     }
 
     private static void face(Tessellator b, double ax, double ay, double az, double bx, double by, double bz, double cx, double cy,
-                             double cz, double dx, double dy, double dz, int column, int row, float rgb, float alpha,
-                             boolean alphaBlended, boolean side) {
+                             double cz, double dx, double dy, double dz, int column, int row) {
         double u0 = column / 3.0, u1 = (column + 1) / 3.0, v0 = row * 0.5, v1 = (row + 1) * 0.5;
-        if (!side) {
-            vertex(b, ax, ay, az, u0, v0, rgb, alpha);
-            vertex(b, bx, by, bz, u0, v1, rgb, alpha);
-            vertex(b, cx, cy, cz, u1, v1, rgb, alpha);
-            vertex(b, dx, dy, dz, u1, v0, rgb, alpha);
-            return;
-        }
-        // a (top) to b (bottom) and d (top) to c (bottom): the upper half as it is, the lower half fading to nothing
-        double vm = (v0 + v1) / 2;
-        double mx = (ax + bx) / 2, my = (ay + by) / 2, mz = (az + bz) / 2, nx = (dx + cx) / 2, ny = (dy + cy) / 2, nz = (dz + cz) / 2;
-        vertex(b, ax, ay, az, u0, v0, rgb, alpha);
-        vertex(b, mx, my, mz, u0, vm, rgb, alpha);
-        vertex(b, nx, ny, nz, u1, vm, rgb, alpha);
-        vertex(b, dx, dy, dz, u1, v0, rgb, alpha);
-        float goneRgb = alphaBlended ? rgb : 0.0F;
-        vertex(b, mx, my, mz, u0, vm, rgb, alpha);
-        vertex(b, bx, by, bz, u0, v1, goneRgb, 0.0F);
-        vertex(b, cx, cy, cz, u1, v1, goneRgb, 0.0F);
-        vertex(b, nx, ny, nz, u1, vm, rgb, alpha);
-    }
-
-    private static void vertex(Tessellator b, double x, double y, double z, double u, double v, float rgb, float alpha) {
-        b.setColorRGBA_F(rgb, rgb, rgb, alpha);
-        b.addVertexWithUV(x * SCALE, y * SCALE, z * SCALE, u, v);
+        b.addVertexWithUV(ax * SCALE, ay * SCALE, az * SCALE, u0, v0);
+        b.addVertexWithUV(bx * SCALE, by * SCALE, bz * SCALE, u0, v1);
+        b.addVertexWithUV(cx * SCALE, cy * SCALE, cz * SCALE, u1, v1);
+        b.addVertexWithUV(dx * SCALE, dy * SCALE, dz * SCALE, u1, v0);
     }
 }
