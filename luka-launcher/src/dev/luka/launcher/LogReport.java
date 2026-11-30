@@ -127,8 +127,22 @@ final class LogReport {
 
   /** Sends the zip; returns the report id the service answers with (to tell luka's team which one is yours). */
   static String send(String apiBase, String installId, String lukaVersion, byte[] zip) throws IOException {
+    return send(apiBase, installId, lukaVersion, zip, false, null);
+  }
+
+  /**
+   * As above; crash marks a report sent from the "your game crashed" prompt, and discord (from the Discord app, when it
+   * runs) names the player's Discord account so luka's team sees who to answer.
+   */
+  static String send(String apiBase, String installId, String lukaVersion, byte[] zip, boolean crash, DiscordIpc.User discord)
+      throws IOException {
     String query = "installId=" + URLEncoder.encode(installId, "UTF-8") + "&version=" + URLEncoder.encode(lukaVersion, "UTF-8")
-        + "&source=launcher";
+        + "&source=launcher" + (crash ? "&kind=crash" : "");
+    if (discord != null && discord.id != null) {
+      query += "&discordId=" + URLEncoder.encode(discord.id, "UTF-8");
+      String name = discord.username == null ? "" : discord.username;
+      if (!name.isEmpty()) query += "&discordName=" + URLEncoder.encode(name, "UTF-8");
+    }
     HttpURLConnection c = (HttpURLConnection) new URL(apiBase + "/v1/report/logs?" + query).openConnection();
     c.setRequestMethod("POST");
     c.setConnectTimeout(15_000);
@@ -274,7 +288,7 @@ final class LogReport {
   /** A gzipped older game log: unpacked, game chat and sign-in secrets taken out, packed again. */
   private void addFile(ZipOutputStream zip, String name, File f) throws IOException {
     if (!f.isFile() || f.length() > MAX_TEXT) return;
-    byte[] data = LogScrub.gzipText(Files.readAllBytes(f.toPath()), text -> LogScrub.clean(withoutChat(text)));
+    byte[] data = LogScrub.gzipText(Files.readAllBytes(f.toPath()), text -> personal(LogScrub.clean(withoutChat(text))));
     zip.putNextEntry(new ZipEntry(name));
     zip.write(data);
     zip.closeEntry();
@@ -282,10 +296,50 @@ final class LogReport {
   }
 
   private static void putText(ZipOutputStream zip, String name, String text) throws IOException {
-    text = LogScrub.clean(text);
+    text = personal(LogScrub.clean(text));
     zip.putNextEntry(new ZipEntry(name));
     zip.write(text.getBytes(StandardCharsets.UTF_8));
     zip.closeEntry();
+  }
+
+  // ---- personal details (2026-11-30, crash reports): on top of LogScrub's sign-in secrets ----
+
+  private static final String HOME_TAG = "<home>", USER_TAG = "<user>";
+  private static final java.util.regex.Pattern USER_DIR = java.util.regex.Pattern.compile(
+      "(?i)([A-Z]:(?:\\\\|/)+(?:Users|Documents and Settings)(?:\\\\|/)+|/home/|/Users/)(?!<)([^\\\\/:*?\"<>|\\r\\n]+)");
+  private static final java.util.regex.Pattern EMAIL = java.util.regex.Pattern.compile(
+      "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
+  private static final java.util.regex.Pattern IPV4 = java.util.regex.Pattern.compile(
+      "(?<![\\d.])(?:(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)\\.){3}(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)(?![\\d.])");
+  private static final java.util.regex.Pattern IPV6 = java.util.regex.Pattern.compile(
+      "(?i)(?<![0-9a-f:])(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}(?![0-9a-f:])");
+
+  /**
+   * Takes personal details out of a text that is about to be sent: the Windows/macOS/Linux user name in folder paths
+   * (and the account's user name and computer name anywhere), e-mail addresses and IP addresses (loopback kept). The
+   * Minecraft name stays: luka's team needs it to help, and it is public anyway.
+   */
+  static String personal(String text) {
+    if (text == null || text.isEmpty()) return text;
+    String s = text;
+    String home = System.getProperty("user.home", "");
+    if (home.length() > 3) {
+      s = s.replace(home, HOME_TAG).replace(home.replace('\\', '/'), HOME_TAG).replace(home.replace("\\", "\\\\"), HOME_TAG);
+    }
+    s = USER_DIR.matcher(s).replaceAll("$1" + java.util.regex.Matcher.quoteReplacement(USER_TAG));
+    for (String name : new String[] {System.getProperty("user.name", ""), System.getenv("USERNAME"), System.getenv("COMPUTERNAME")}) {
+      if (name != null && name.length() >= 3) s = s.replaceAll("(?i)(?<![A-Za-z0-9])" + java.util.regex.Pattern.quote(name) + "(?![A-Za-z0-9])", USER_TAG);
+    }
+    s = EMAIL.matcher(s).replaceAll("<email>");
+    java.util.regex.Matcher m = IPV4.matcher(s);
+    StringBuffer out = new StringBuffer();
+    while (m.find()) {
+      String ip = m.group();
+      boolean keep = ip.startsWith("127.") || ip.equals("0.0.0.0");
+      m.appendReplacement(out, keep ? ip : "<ip>");
+    }
+    m.appendTail(out);
+    return IPV6.matcher(out.toString()).replaceAll("<ip>");
   }
 
   /** Game chat (what players wrote) stays private: those log lines become a marker. */

@@ -61,7 +61,7 @@ final class LauncherFrame extends JFrame {
   private static final String[] LAUNCH_LABELS = {"KEEP OPEN", "HIDE LAUNCHER", "CLOSE LAUNCHER"};
   /** Public source of the Vulkan renderer (AGPL-3.0-only); the About page links to it. */
   static final String VULKAN_SOURCE_URL = "https://github.com/lukalul/luka-vulkan";
-  static final String VERSION = "1.7.4"; // package-visible: GameRunner reports it with launch telemetry
+  static final String VERSION = "1.8.6"; // package-visible: GameRunner reports it with launch telemetry
 
   /** "26.3 (beta)" for versions luka has just come out on, else the plain version. */
   static String versionName(GameVersion v) {
@@ -313,8 +313,13 @@ final class LauncherFrame extends JFrame {
                   return;
                 }
                 activeRunner = null;
-                SwingUtilities.invokeLater(() -> setVisible(true));
-                setStatus(code == 0 ? "Game closed" : "Game exited (code " + code + ") - see the log", 0);
+                final String crash = debug == null ? crashOf(runner.gameDir(), code, started) : null;
+                SwingUtilities.invokeLater(() -> {
+                  setVisible(true);
+                  if (crash != null) sendLogs(false, crash);
+                });
+                if (crash != null) appendLog("The game crashed (" + crash + ")");
+                setStatus(code == 0 && crash == null ? "Game closed" : "Game exited (code " + code + ") - see the log", 0);
                 if (code != 0) showLog = true;
               } catch (Throwable t) {
                 appendLog("ERROR: " + t);
@@ -361,6 +366,19 @@ final class LauncherFrame extends JFrame {
     } else {
       Installer.syncMods(root, version, false, this::setStatus);
     }
+  }
+
+  /**
+   * Why the game that just closed counts as crashed, or null for a normal close (2026-11-30): a crash report or a Java
+   * crash file written while it ran (Minecraft writes crash-reports/ for every caught crash; the JVM writes hs_err_pid*.log
+   * when it dies), or an exit code other than 0 (a normal quit, the window's close button included, exits with 0).
+   */
+  static String crashOf(java.io.File gameDir, int code, long started) {
+    java.io.File[] reports = new java.io.File(gameDir, "crash-reports").listFiles((d, n) -> n.endsWith(".txt"));
+    if (reports != null) for (java.io.File f : reports) if (f.lastModified() >= started - 2000) return "crash report " + f.getName();
+    java.io.File[] java = gameDir.listFiles((d, n) -> n.startsWith("hs_err_pid") && n.endsWith(".log"));
+    if (java != null) for (java.io.File f : java) if (f.lastModified() >= started - 2000) return "Java crashed, exit code " + code;
+    return code != 0 ? "exit code " + code : null;
   }
 
   private boolean gameGotGoing() {
@@ -426,15 +444,24 @@ final class LauncherFrame extends JFrame {
   }
 
   private void sendLogs(boolean afterDebug) {
+    sendLogs(afterDebug, null);
+  }
+
+  /** crash: why the game counts as crashed (crashOf), when this is the prompt shown after a crash; null otherwise. */
+  private void sendLogs(boolean afterDebug, String crash) {
     javax.swing.JTextArea note = new javax.swing.JTextArea(4, 42);
     note.setLineWrap(true);
     note.setWrapStyleWord(true);
     javax.swing.JPanel panel = new javax.swing.JPanel(new java.awt.BorderLayout(0, 8));
-    panel.add(new javax.swing.JLabel("<html><body style='width:330px'>" + (afterDebug
+    panel.add(new javax.swing.JLabel("<html><body style='width:330px'>" + (crash != null
+        ? "<b>Your game crashed.</b> Send the logs to luka's team so they can see what went wrong and help you? "
+            + "You get a report id to quote on luka's Discord. "
+        : afterDebug
         ? "The debug session is recorded. Send it now, with a few words on what went wrong. "
         : "Sends luka's team the logs they need to look into a problem. GPU usage or FPS problems: press <b>Record a debug "
             + "session first</b>, then PLAY and play until the problem shows. ")
-        + "Untick what you do not want to send. No account details, passwords or game chat are ever sent.</body></html>"), java.awt.BorderLayout.NORTH);
+        + "Untick what you do not want to send. No account details, passwords, game chat, IP or e-mail addresses or "
+        + "your PC's user name are ever sent.</body></html>"), java.awt.BorderLayout.NORTH);
     javax.swing.JPanel boxes = new javax.swing.JPanel(new java.awt.GridLayout(0, 1));
     java.util.Map<LogReport.Part, javax.swing.JCheckBox> picks = new java.util.EnumMap<>(LogReport.Part.class);
     for (LogReport.Part part : LogReport.Part.values()) {
@@ -444,11 +471,14 @@ final class LauncherFrame extends JFrame {
     }
     javax.swing.JPanel middle = new javax.swing.JPanel(new java.awt.BorderLayout(0, 6));
     middle.add(boxes, java.awt.BorderLayout.NORTH);
-    middle.add(new javax.swing.JLabel("What went wrong? (optional)"), java.awt.BorderLayout.CENTER);
+    middle.add(new javax.swing.JLabel(crash != null ? "What were you doing when it crashed? (optional)" : "What went wrong? (optional)"),
+        java.awt.BorderLayout.CENTER);
     panel.add(middle, java.awt.BorderLayout.CENTER);
     panel.add(new javax.swing.JScrollPane(note), java.awt.BorderLayout.SOUTH);
-    Object[] choices = afterDebug || running ? new Object[] {"SEND", "Cancel"} : new Object[] {"SEND", "Record a debug session first", "Cancel"};
-    int answer = javax.swing.JOptionPane.showOptionDialog(this, panel, "Send logs to luka", javax.swing.JOptionPane.DEFAULT_OPTION,
+    Object[] choices = crash != null ? new Object[] {"SEND LOGS", "Not now"}
+        : afterDebug || running ? new Object[] {"SEND", "Cancel"} : new Object[] {"SEND", "Record a debug session first", "Cancel"};
+    int answer = javax.swing.JOptionPane.showOptionDialog(this, panel, crash != null ? "luka - your game crashed" : "Send logs to luka",
+        javax.swing.JOptionPane.DEFAULT_OPTION,
         javax.swing.JOptionPane.PLAIN_MESSAGE, null, choices, choices[0]);
     if (answer == 1 && choices.length == 3) {
       debugArmed = true;
@@ -456,7 +486,7 @@ final class LauncherFrame extends JFrame {
       return;
     }
     if (answer != 0) return;
-    final String text = note.getText();
+    final String text = crash != null ? "[Game crashed: " + crash + "]\n" + note.getText() : note.getText();
     final java.util.Set<LogReport.Part> parts = java.util.EnumSet.noneOf(LogReport.Part.class);
     for (java.util.Map.Entry<LogReport.Part, javax.swing.JCheckBox> e : picks.entrySet()) if (e.getValue().isSelected()) parts.add(e.getKey());
     setStatus("Sending logs...", 0);
@@ -466,7 +496,7 @@ final class LauncherFrame extends JFrame {
         LogReport report = new LogReport(root, settings, VERSION, hw);
         byte[] zip = report.build(text, parts);
         String id = LogReport.send(System.getProperty("luka.api", "https://api.luka.wtf"), GameRunner.installId(root),
-            LogReport.lukaVersion(root), zip);
+            LogReport.lukaVersion(root), zip, crash != null, discord.user);
         appendLog("Logs sent as report " + id + " (" + report.included().size() + " files, " + (zip.length >> 10) + " KB)");
         setStatus("Logs sent: report " + id, 0);
         SwingUtilities.invokeLater(() -> javax.swing.JOptionPane.showMessageDialog(this,

@@ -41,6 +41,8 @@ final class DiscordPresence {
   private volatile Process game;
   private volatile long gameStart;
   private volatile String mcVersion = "";
+  /** The Discord account the Discord app last named (null until it has; kept after Discord closes). For log reports. */
+  volatile DiscordIpc.User user;
   private Thread worker;
 
   DiscordPresence(File root, Settings settings, Accounts accounts, Consumer<String> log) {
@@ -117,6 +119,7 @@ final class DiscordPresence {
           shown = want;
           lastSend = now;
         }
+        if (ipc.user != null && ipc.user.id != null) user = ipc.user;
         String key = shareKey(ipc.user);
         if (key != null && !key.equals(sharedFor)) {
           sharedFor = key;

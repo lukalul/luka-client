@@ -56,7 +56,7 @@ The launcher generates a random id once, when you first install luka, and keeps 
 ## Sending logs (api.luka.wtf)
 
 Only when you press **SEND LOGS** (on the launcher's Settings page, or at the bottom left of luka's title screen in the
-game) and then SEND, luka sends luka's team a zip of what they need to look into a problem. You choose what goes in;
+game, or in the window the launcher shows after your game crashed) and then SEND, luka sends luka's team a zip of what they need to look into a problem. You choose what goes in;
 each of these can be unticked:
 - The game log of your last three sessions, with every line of game chat taken out. The log still contains your
   Minecraft name and the servers you joined.
@@ -73,7 +73,9 @@ each of these can be unticked:
 Always sent with it: your luka and Minecraft versions, renderer, the install id described above, and the note you
 write (if any).
 
-No account details, passwords or tokens are sent. The zip goes through api.luka.wtf straight to a private channel of
+No account details, passwords or tokens are sent. The launcher also takes your PC's user name and computer name, e-mail
+addresses and IP addresses out of what it sends. If the Discord app runs with the launcher (or you shared your Discord
+account through Discord status), the report names your Discord account so the team can answer you. The zip goes through api.luka.wtf straight to a private channel of
 luka's team on Discord, where it is read. A helper of the team also sends the parts that matter (your note, the
 report details, error lines and the end of the logs, crash files, FPS Profiler and debug session results) to
 Anthropic's Claude API, which writes a short summary for the team. api.luka.wtf

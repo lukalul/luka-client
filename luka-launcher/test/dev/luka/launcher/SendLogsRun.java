@@ -13,7 +13,11 @@ public final class SendLogsRun {
     LogReport report = new LogReport(root, settings, LauncherFrame.VERSION, "test cpu | test gpu");
     byte[] zip = report.build(args.length > 3 ? args[3] : "");
     System.out.println("zip " + zip.length + " bytes, files: " + report.included());
-    String id = LogReport.send(args[1], args[2], "1.6.5", zip);
+    // LUKA_TEST_CRASH=1: sent as from the "your game crashed" prompt, with a test Discord user as the Discord app names one
+    boolean crash = "1".equals(System.getenv("LUKA_TEST_CRASH"));
+    String id = crash
+        ? LogReport.send(args[1], args[2], "1.6.5", zip, true, new DiscordIpc.User("345678901234567890", "crashtester", "Crash Tester"))
+        : LogReport.send(args[1], args[2], "1.6.5", zip);
     System.out.println("report " + id);
     System.exit(0);
   }
