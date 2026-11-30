@@ -2,6 +2,9 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 1.8.12
+- Hitboxes: "Eye line" (the red line) and "Look direction" (the blue line) are now in the module's main settings, so you can turn them off without opening the advanced options.
+
 ## 1.8.11
 - Replays show your inventory the way your game had it: moving items around no longer leaves the wrong item in your hand in the replay (1.8.9 and 1.7.10).
 

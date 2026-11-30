@@ -132,14 +132,14 @@ public final class HitboxesModule extends FeatureModule implements Features.Sync
     g.edgeHit = more(title, new Setting.Color(x + "Edge colour, hit cooldown", 0xFFFF5555,
         "Edge colour while it recovers from a hit"));
     g.edgeWidth = more(title, new Setting.Slider(x + "Edge width", 1F, .5F, 3F, .25F, "1 is about vanilla's line width"));
-    g.eye = more(title, new Setting.Toggle(x + "Eye line", true, "Mark the eye height"));
+    g.eye = (base ? main(title, new Setting.Toggle(x + "Eye line", true, "The red line at eye height")) : more(title, new Setting.Toggle(x + "Eye line", true, "Mark the eye height")));
     g.eyeColour = more(title, new Setting.Color(x + "Eye line colour", 0xFFFF0000, "Colour of the eye-height mark"));
     g.eyeAimed = more(title, new Setting.Color(x + "Eye line colour, aimed at", 0xFFFF0000,
         "Eye line colour while it is under the crosshair"));
     g.eyeHit = more(title, new Setting.Color(x + "Eye line colour, hit cooldown", 0xFFFF5555,
         "Eye line colour while it recovers from a hit"));
     g.eyeWidth = more(title, new Setting.Slider(x + "Eye line width", 1F, .5F, 3F, .25F, "Thickness of the eye-height mark"));
-    g.look = more(title, new Setting.Toggle(x + "Look direction", true, "Line showing where it faces"));
+    g.look = (base ? main(title, new Setting.Toggle(x + "Look direction", true, "The blue line showing where it faces")) : more(title, new Setting.Toggle(x + "Look direction", true, "Line showing where it faces")));
     g.lookColour = more(title, new Setting.Color(x + "Look line colour", 0xFF0000FF, "Colour of the facing line"));
     g.lookAimed = more(title, new Setting.Color(x + "Look line colour, aimed at", 0xFF0000FF,
         "Facing line colour while it is under the crosshair"));
