@@ -2,6 +2,9 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 1.8.7
+- Name tags: ice, stained glass and water behind a player are no longer drawn over their name tag.
+
 ## 1.8.6
 - Crash helper: when your game crashes, the launcher now notices and asks if you want to send the logs to luka's team so they can help you. You get a report id to quote on luka's Discord.
 - Logs you send no longer contain your PC's user name, computer name, e-mail or IP addresses (sign-in tokens and game chat were already taken out).

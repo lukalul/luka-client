@@ -65,6 +65,15 @@ final class LabelPainter {
         // still without depth writes: the shadow and the letters share one plane and must not fight over it
         Compat.drawString(font, text, textX, lift, colour, card.shadow.get());
         if (!scoreLine) RankIcon.draw(owner, textX, lift, true);
+        // Ice, stained glass and water are drawn after entities and their labels; without depth here they were blended
+        // over a label standing in front of them (2026-11-30 report). Mark the label's area in the depth buffer, drawing
+        // nothing: what lies behind it stays behind it, what is in front still covers it.
+        float padX = card.box.get() ? card.padSides.get() : 0f, padY = card.box.get() ? card.padEnds.get() : 0f;
+        GlStateManager.colorMask(false, false, false, false);
+        GlStateManager.depthMask(true);
+        box(-half - 1 - padX, -1 + lift - padY, half + 1 + padX, 8 + lift + padY, 0f, 0xFFFFFFFF);
+        GlStateManager.depthMask(false);
+        GlStateManager.colorMask(true, true, true, true);
       }
     } finally {
       GlStateManager.depthMask(true);
