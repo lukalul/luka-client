@@ -282,6 +282,19 @@ public final class SubFrameMod implements ClientModInitializer {
         Determinism.onEntityJoin(entity, world);
     }
 
+    /** A sound only this client plays for its own player (EntityPlayerSPSoundMixin, mining hits): recorded as a sound packet. */
+    public static void onOwnSound(String name, double x, double y, double z, float volume, float pitch) {
+        Recorder r = Recorder.active;
+        if (r != null && name != null && Replay.active == null) {
+            r.ownPacket(new net.minecraft.network.play.server.S29PacketSoundEffect(name, x, y, z, volume, pitch));
+        }
+    }
+
+    /** The game started a sound (SoundManagerMixin): noted for the sound track while a replay renders. */
+    public static void onSoundStarted(net.minecraft.client.audio.ISound sound) {
+        if (SoundTrack.current != null) SoundTrack.onSound(sound);
+    }
+
     /** The player placed or broke a block on the client (PlayerControllerMPMixin): recorded at once, see Recorder.ownBlock. */
     public static void onOwnBlock(World world, net.minecraft.util.BlockPos pos) {
         Recorder r = Recorder.active;

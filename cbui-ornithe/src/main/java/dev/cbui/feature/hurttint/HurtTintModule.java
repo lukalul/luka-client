@@ -53,6 +53,11 @@ public final class HurtTintModule extends FeatureModule {
     return "VISUALS";
   }
 
+  @Override
+  public String searchWords() {
+    return "hit color hit colour hurt color hurt colour red flash damage tint";
+  }
+
   /** The module when it exists and should act, else null. */
   public static HurtTintModule active() {
     HurtTintModule module = Features.get(HurtTintModule.class);

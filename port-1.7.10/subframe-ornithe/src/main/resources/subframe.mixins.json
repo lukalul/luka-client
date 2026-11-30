@@ -23,7 +23,10 @@
     "EntityFXAccessor",
     "EntityCrit2FXAccessor",
     "S26PacketMapChunkBulkAccessor",
-    "MinecraftServerMixin"
+    "MinecraftServerMixin",
+    "SoundManagerMixin",
+    "EntityPlayerSPSoundMixin",
+    "PlayerControllerMPMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -19,7 +19,9 @@
     "WorldMixin",
     "EntityRendererHandMixin",
     "RenderPlayerFreecamMixin",
-    "PlayerControllerMPMixin"
+    "PlayerControllerMPMixin",
+    "SoundManagerMixin",
+    "EntityPlayerSPSoundMixin"
   ],
   "injectors": {
     "defaultRequire": 1

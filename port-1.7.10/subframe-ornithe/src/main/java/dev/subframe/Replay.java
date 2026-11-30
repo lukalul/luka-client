@@ -1316,6 +1316,9 @@ final class Replay {
                     sink = new FfmpegSink(SubFrameMod.ffmpegPath, w, h, outFps, encodeFps, args, outFile, null);
                 }
             }
+            if (sink != null) {
+                SoundTrack.begin(rangeStartT);
+            }
         } catch (Throwable t) {
             SubFrameMod.LOG.error("Could not start offline renderer", t);
             finish("error");
@@ -1729,6 +1732,7 @@ final class Replay {
     }
 
     private void renderSubframe(long t) {
+        SoundTrack.at(t);
         shownT = t;
         double g = rec.gameTimeAt(t);
         int target = (int) Math.floor(g);
@@ -2124,6 +2128,12 @@ final class Replay {
         }
         if (sink != null) {
             sink.close();
+            boolean png = sink instanceof PngSink;
+            File frames = new File(outFile.getParentFile(), outFile.getName().replaceAll("\\.mp4$", "") + "-frames");
+            SoundTrack.end(png ? null : outFile, png ? new File(frames, "sound.wav") : null, frameIndex / (double) outFps,
+                    SubFrameMod.ffmpegPath);
+        } else {
+            SoundTrack.current = null;
         }
         if (acc != null) {
             acc.delete();

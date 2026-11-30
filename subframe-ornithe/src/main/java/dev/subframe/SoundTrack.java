@@ -1,0 +1,305 @@
+package dev.subframe;
+
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.audio.ISound;
+import net.minecraft.client.audio.SoundCategory;
+import net.minecraft.client.audio.SoundEventAccessorComposite;
+import net.minecraft.client.audio.SoundHandler;
+import net.minecraft.client.audio.SoundPoolEntry;
+import net.minecraft.entity.Entity;
+import net.minecraft.util.ResourceLocation;
+
+/**
+ * The game's sounds in rendered replays (2026-11-30, owner: "sound recording does not work"). A render runs slower or
+ * faster than real time, so the sound card's output cannot be recorded. Instead every sound the game starts during a
+ * render is noted with its place on the video timeline (the recorded time of the subframe it started in, minus the
+ * render's start, which is exactly where its frames land), its file, volume and pitch, and where it is relative to the
+ * camera. When the video is done, the files are decoded with ffmpeg, mixed into a 48 kHz stereo track (distance fade
+ * and left/right placement like the game's), and the track is added to the video as AAC without encoding the picture
+ * again. So the sound is in sync at any frame rate and with any number of subframes. The master volume slider is left
+ * out (players often mute while rendering); each category slider (players, blocks, ...) is kept.
+ */
+final class SoundTrack {
+    static final int RATE = 48000;
+
+    /** The track of the render in progress, or null. */
+    static volatile SoundTrack current;
+
+    private static final class Event {
+        double at;
+        ResourceLocation file;
+        float gain, pitch, range;
+        boolean positional;
+        double x, y, z, lx, ly, lz;
+        float yaw;
+    }
+
+    private final long startT;
+    private volatile long nowT;
+    private final List<Event> events = new ArrayList<Event>();
+
+    private SoundTrack(long startT) {
+        this.startT = startT;
+        this.nowT = startT;
+    }
+
+    /** A render starts at this recorded time (ns). */
+    static void begin(long startT) {
+        current = new SoundTrack(startT);
+    }
+
+    /** The render is about to draw (and tick up to) this recorded time. */
+    static void at(long t) {
+        SoundTrack s = current;
+        if (s != null) s.nowT = t;
+    }
+
+    /** SoundManager.playSound, at its start (before the master volume check, so a muted game still fills the track). */
+    static void onSound(ISound sound) {
+        SoundTrack s = current;
+        if (s == null || sound == null) return;
+        try {
+            s.add(sound);
+        } catch (Throwable t) {
+            SubFrameMod.LOG.warn("[sound] could not note a sound: " + t);
+        }
+    }
+
+    private void add(ISound sound) {
+        Minecraft mc = Minecraft.getMinecraft();
+        SoundHandler handler = mc.getSoundHandler();
+        SoundEventAccessorComposite accessor = handler.getSound(sound.getSoundLocation());
+        if (accessor == null) return;
+        SoundPoolEntry entry = accessor.cloneEntry();
+        if (entry == null || entry == SoundHandler.missing_sound) return;
+        SoundCategory category = accessor.getSoundCategory();
+        float level = category == null || category == SoundCategory.MASTER ? 1f : mc.gameSettings.getSoundLevel(category);
+        Event e = new Event();
+        e.at = (nowT - startT) / 1e9;
+        e.file = entry.getSoundPoolEntryLocation();
+        e.gain = clamp((float) (sound.getVolume() * entry.getVolume() * level), 0f, 1f);
+        e.pitch = clamp((float) (sound.getPitch() * entry.getPitch()), 0.5f, 2f);
+        e.range = 16f * Math.max(1f, sound.getVolume());
+        e.positional = sound.getAttenuationType() != ISound.AttenuationType.NONE;
+        e.x = sound.getXPosF();
+        e.y = sound.getYPosF();
+        e.z = sound.getZPosF();
+        Entity eye = mc.getRenderViewEntity();
+        if (eye != null) {
+            e.lx = eye.posX;
+            e.ly = eye.posY + eye.getEyeHeight();
+            e.lz = eye.posZ;
+            e.yaw = eye.rotationYaw;
+        } else {
+            e.positional = false;
+        }
+        if (e.gain <= 0f || e.at < 0) return;
+        synchronized (events) {
+            events.add(e);
+        }
+    }
+
+    /**
+     * The render ended: reads the sound files (here, on the game thread, through the resource packs), then mixes and adds
+     * the track on a background thread. video: the finished mp4, or null for a PNG render (the track goes to wav).
+     */
+    static void end(File video, File wavIfNoVideo, double seconds, String ffmpeg) {
+        SoundTrack s = current;
+        current = null;
+        if (s == null || seconds <= 0) return;
+        final List<Event> list;
+        synchronized (s.events) {
+            list = new ArrayList<Event>(s.events);
+        }
+        if (list.isEmpty()) {
+            SubFrameMod.LOG.info("[sound] no sounds in this render");
+            return;
+        }
+        final Map<ResourceLocation, byte[]> files = new HashMap<ResourceLocation, byte[]>();
+        for (Event e : list) {
+            if (files.containsKey(e.file)) continue;
+            try (InputStream in = Minecraft.getMinecraft().getResourceManager().getResource(e.file).getInputStream()) {
+                files.put(e.file, readAll(in));
+            } catch (Throwable t) {
+                files.put(e.file, null);
+                SubFrameMod.LOG.warn("[sound] could not read " + e.file + ": " + t);
+            }
+        }
+        Thread worker = new Thread(() -> {
+            try {
+                mixAndAdd(list, files, seconds, ffmpeg, video, wavIfNoVideo);
+            } catch (Throwable t) {
+                SubFrameMod.LOG.error("[sound] adding the sound to the render failed", t);
+            }
+        }, "SubFrame sound track");
+        worker.setDaemon(false);
+        worker.start();
+        if (Boolean.getBoolean("subframe.selftest")) {
+            // the self-test quits the game right after the render: wait for the track (rig renders)
+            try {
+                worker.join(300000);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    private static void mixAndAdd(List<Event> list, Map<ResourceLocation, byte[]> files, double seconds, String ffmpeg,
+                                  File video, File wavIfNoVideo) throws IOException, InterruptedException {
+        long t0 = System.nanoTime();
+        Map<ResourceLocation, float[]> pcm = new HashMap<ResourceLocation, float[]>();
+        for (Map.Entry<ResourceLocation, byte[]> f : files.entrySet()) {
+            if (f.getValue() != null) pcm.put(f.getKey(), decode(ffmpeg, f.getValue()));
+        }
+        int frames = (int) Math.ceil(seconds * RATE);
+        float[] mix = new float[frames * 2];
+        int used = 0;
+        for (Event e : list) {
+            float[] src = pcm.get(e.file);
+            if (src == null || src.length == 0) continue;
+            float left = e.gain, right = e.gain;
+            if (e.positional) {
+                double dx = e.x - e.lx, dy = e.y - e.ly, dz = e.z - e.lz;
+                double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                float fade = (float) Math.max(0, 1 - dist / e.range);
+                if (fade <= 0f) continue;
+                left *= fade;
+                right *= fade;
+                double flat = Math.sqrt(dx * dx + dz * dz);
+                if (flat > 1e-3) {
+                    double yaw = Math.toRadians(e.yaw);
+                    // the camera looks along (-sin yaw, cos yaw) in x/z; its right hand is (-cos yaw, -sin yaw)
+                    double side = (dx * -Math.cos(yaw) + dz * -Math.sin(yaw)) / flat;
+                    double amount = side * Math.min(1, flat / 2.0); // close sounds stay nearly centred
+                    if (amount > 0) left *= (float) (1 - 0.7 * amount);
+                    else right *= (float) (1 + 0.7 * amount);
+                }
+            }
+            int start = (int) Math.round(e.at * RATE);
+            double pos = 0;
+            for (int i = start; i < frames; i++) {
+                int a = (int) pos;
+                if (a + 1 >= src.length) break;
+                float f = (float) (pos - a);
+                float v = src[a] + (src[a + 1] - src[a]) * f;
+                mix[i * 2] += v * left;
+                mix[i * 2 + 1] += v * right;
+                pos += e.pitch;
+            }
+            used++;
+        }
+        // keep loud moments (many sounds at once) from clipping harshly: soft limit above 0.8
+        for (int i = 0; i < mix.length; i++) {
+            float v = mix[i], a = Math.abs(v);
+            if (a > 0.8f) mix[i] = Math.signum(v) * (0.8f + 0.2f * (float) Math.tanh((a - 0.8f) / 0.2f));
+        }
+        File wav = video != null ? new File(video.getPath() + ".sound.wav") : wavIfNoVideo;
+        writeWav(wav, mix);
+        SubFrameMod.LOG.info(String.format(java.util.Locale.ROOT, "[sound] mixed %d of %d sounds (%d files) into %.1f s in %.1f s",
+                used, list.size(), pcm.size(), seconds, (System.nanoTime() - t0) / 1e9));
+        if (video == null) {
+            SubFrameMod.LOG.info("[sound] the sound of this PNG render is in " + wav);
+            return;
+        }
+        File joined = new File(video.getPath() + ".sound.mp4");
+        List<String> cmd = new ArrayList<String>(Arrays.asList(ffmpeg, "-y", "-loglevel", "error", "-i", video.getAbsolutePath(),
+                "-i", wav.getAbsolutePath(), "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+                "-shortest", "-movflags", "+faststart", joined.getAbsolutePath()));
+        String log = run(cmd, null);
+        if (joined.length() > 0 && log != null) {
+            if (video.delete() && joined.renameTo(video)) {
+                wav.delete();
+                SubFrameMod.LOG.info("[sound] added the sound to " + video.getName());
+                return;
+            }
+            SubFrameMod.LOG.error("[sound] could not replace " + video + " with the version with sound; it is " + joined);
+        } else {
+            SubFrameMod.LOG.error("[sound] adding the sound failed: " + log + "; the track is kept at " + wav);
+            joined.delete();
+        }
+    }
+
+    /** An .ogg (or any file ffmpeg reads) as 48 kHz mono floats; empty when it cannot be decoded. */
+    private static float[] decode(String ffmpeg, byte[] file) throws IOException, InterruptedException {
+        List<String> cmd = Arrays.asList(ffmpeg, "-v", "error", "-i", "pipe:0", "-f", "f32le", "-ac", "1", "-ar",
+                String.valueOf(RATE), "pipe:1");
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        Process p = new ProcessBuilder(cmd)
+            .redirectError(ProcessBuilder.Redirect.to(new File(System.getProperty("java.io.tmpdir"), "subframe-sound-decode.log"))).start();
+        Thread feed = new Thread(() -> {
+            try (OutputStream o = p.getOutputStream()) {
+                o.write(file);
+            } catch (IOException ignored) {
+                // ffmpeg stopped reading early
+            }
+        });
+        feed.start();
+        try (InputStream in = p.getInputStream()) {
+            byte[] b = new byte[1 << 16];
+            int n;
+            while ((n = in.read(b)) > 0) out.write(b, 0, n);
+        }
+        feed.join();
+        p.waitFor();
+        ByteBuffer bb = ByteBuffer.wrap(out.toByteArray()).order(ByteOrder.LITTLE_ENDIAN);
+        float[] samples = new float[bb.remaining() / 4];
+        bb.asFloatBuffer().get(samples);
+        return samples;
+    }
+
+    private static void writeWav(File f, float[] stereo) throws IOException {
+        int bytes = stereo.length * 2;
+        try (DataOutputStream d = new DataOutputStream(new java.io.BufferedOutputStream(new FileOutputStream(f), 1 << 16))) {
+            d.writeBytes("RIFF");
+            d.writeInt(Integer.reverseBytes(36 + bytes));
+            d.writeBytes("WAVEfmt ");
+            d.writeInt(Integer.reverseBytes(16));
+            d.writeShort(Short.reverseBytes((short) 1));
+            d.writeShort(Short.reverseBytes((short) 2));
+            d.writeInt(Integer.reverseBytes(RATE));
+            d.writeInt(Integer.reverseBytes(RATE * 4));
+            d.writeShort(Short.reverseBytes((short) 4));
+            d.writeShort(Short.reverseBytes((short) 16));
+            d.writeBytes("data");
+            d.writeInt(Integer.reverseBytes(bytes));
+            for (float v : stereo) {
+                int s = Math.round(clamp(v, -1f, 1f) * 32767f);
+                d.writeShort(Short.reverseBytes((short) s));
+            }
+        }
+    }
+
+    /** Runs a command; its output, or null when it failed. */
+    private static String run(List<String> cmd, byte[] stdin) throws IOException, InterruptedException {
+        Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+        p.getOutputStream().close();
+        String out = new String(readAll(p.getInputStream()), java.nio.charset.StandardCharsets.UTF_8);
+        return p.waitFor() == 0 ? out : null;
+    }
+
+    private static byte[] readAll(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] b = new byte[1 << 15];
+        int n;
+        while ((n = in.read(b)) > 0) out.write(b, 0, n);
+        return out.toByteArray();
+    }
+
+    private static float clamp(float v, float lo, float hi) {
+        return v < lo ? lo : v > hi ? hi : v;
+    }
+}

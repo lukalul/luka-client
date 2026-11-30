@@ -34,6 +34,17 @@ abstract class PlayerControllerMPMixin {
         if (side != null) SubFrameMod.onOwnBlock(world, pos.offset(side));
     }
 
+    /** The hit sound every few ticks while mining: client only, so it is recorded as a sound packet too. */
+    @org.spongepowered.asm.mixin.injection.Redirect(method = "onPlayerDamageBlock", at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/client/audio/SoundHandler;playSound(Lnet/minecraft/client/audio/ISound;)V"))
+    private void subframe$digSound(net.minecraft.client.audio.SoundHandler handler, net.minecraft.client.audio.ISound sound) {
+        handler.playSound(sound);
+        if (sound != null) {
+            SubFrameMod.onOwnSound(sound.getSoundLocation().toString(), sound.getXPosF(), sound.getYPosF(), sound.getZPosF(),
+                sound.getVolume(), sound.getPitch());
+        }
+    }
+
     @Inject(method = "onPlayerDestroyBlock", at = @At("HEAD"))
     private void subframe$breakStart(BlockPos pos, EnumFacing side, CallbackInfoReturnable<Boolean> cir) {
         WorldClient world = Minecraft.getMinecraft().theWorld;

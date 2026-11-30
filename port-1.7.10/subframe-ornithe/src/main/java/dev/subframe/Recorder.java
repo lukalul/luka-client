@@ -545,6 +545,15 @@ final class Recorder {
         }
     }
 
+    /** One of the player's own changes the server does not send them (own sounds), as its packet (2026-11-30). */
+    void ownPacket(Packet p) {
+        try {
+            packet(p);
+        } catch (Throwable t) {
+            packetFailed("own " + p.getClass().getSimpleName(), t);
+        }
+    }
+
     /** Called on the netty thread, before the packet is processed, so the packet is still unmodified. */
     @SuppressWarnings({"unchecked", "rawtypes"})
     void packet(Packet p) throws IOException {
