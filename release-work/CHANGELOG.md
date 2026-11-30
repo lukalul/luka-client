@@ -2,6 +2,9 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 1.8.11
+- Replays show your inventory the way your game had it: moving items around no longer leaves the wrong item in your hand in the replay (1.8.9 and 1.7.10).
+
 ## 1.8.10
 - Replay renders now have sound: every sound the game plays during the replay is put into the video at the right moment, at any frame rate and with any number of subframes. Your own footsteps, mining, block breaking and hurt sounds are recorded too (1.8.9 and 1.7.10). The master volume slider does not affect it, so you can mute the game while rendering.
 - Hit colour: with a shader pack on, hurt mobs and players flash again (they showed no hit colour at all), and the DamageTint module's colour shows there too. Search "hit color" to find the module.

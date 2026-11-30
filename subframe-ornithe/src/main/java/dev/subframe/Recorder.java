@@ -624,6 +624,33 @@ final class Recorder {
         }
     }
 
+    /** The player's inventory slots (crafting grid left out) as last written into the recording. */
+    private final net.minecraft.item.ItemStack[] liveSlots = new net.minecraft.item.ItemStack[45];
+    private boolean slotsSeen;
+
+    /**
+     * The player's own inventory as the client has it (2026-11-30, owner: a moved pickaxe showed as blocks in the
+     * replay). Moving items in the own inventory changes the client at once and the server accepts the click without
+     * sending the slots back, so a recording kept the old layout and the replay held the wrong item. Every tick, each
+     * slot that differs from what the recording last got is written as the set-slot packet the server would send.
+     */
+    private void trackInventory(net.minecraft.entity.player.EntityPlayer p) {
+        try {
+            net.minecraft.inventory.Container c = p.inventoryContainer;
+            if (c == null) return;
+            int n = Math.min(liveSlots.length, c.inventorySlots.size());
+            for (int i = 5; i < n; i++) {
+                net.minecraft.item.ItemStack now = c.getSlot(i).getStack();
+                if (slotsSeen && net.minecraft.item.ItemStack.areItemStacksEqual(now, liveSlots[i])) continue;
+                liveSlots[i] = now == null ? null : now.copy();
+                packet(new net.minecraft.network.play.server.S2FPacketSetSlot(0, i, liveSlots[i]));
+            }
+            slotsSeen = true;
+        } catch (Throwable t) {
+            SubFrameMod.LOG.error("Recording an inventory change failed", t);
+        }
+    }
+
     /** End of a client tick: the state after tick n is stored as snapshot n. */
     void onTick() {
         Minecraft mc = Minecraft.getMinecraft();
@@ -654,6 +681,7 @@ final class Recorder {
         }
         if (p != null) {
             trackScreens(mc, p);
+            trackInventory(p);
         }
         updateRing(n);
         if (p == null || !takeOn()) {
