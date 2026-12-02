@@ -9,7 +9,7 @@ public final class ModuleSearch {
   public interface Entry {
     String searchText();
 
-    /** The module's own name; a search matches names first and only falls back to option text when no name matches. */
+    /** The module's own name; entries whose name matches come first, then the ones matched only by their option text. */
     default String name() {
       return searchText();
     }
@@ -25,10 +25,14 @@ public final class ModuleSearch {
       if (("ALL".equals(wanted) || wanted.equalsIgnoreCase(entry.category()))
           && (needle.isEmpty() || entry.name().toLowerCase(Locale.ROOT).contains(needle)))
         result.add(entry);
-    if (!result.isEmpty() || needle.isEmpty()) return result;
-    // nothing is called that: look inside the options (names, tooltips) instead
+    if (needle.isEmpty()) return result;
+    // then everything that has it in its options (names, tooltips), even when some names matched: "shadow" finds the
+    // Text shadow option as well as a module called Shadow
+    java.util.Set<T> named = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<T, Boolean>());
+    named.addAll(result);
     for (T entry : entries)
       if (("ALL".equals(wanted) || wanted.equalsIgnoreCase(entry.category()))
+          && !named.contains(entry)
           && entry.searchText().toLowerCase(Locale.ROOT).contains(needle))
         result.add(entry);
     return result;

@@ -7,6 +7,7 @@ import java.io.File;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.Arrays;
 import net.minecraft.client.settings.KeyBinding;
 import org.lwjgl.input.Keyboard;
 
@@ -14,8 +15,9 @@ import org.lwjgl.input.Keyboard;
  * Instant replay: while the card is on, SubFrame keeps the last moments of the world you are in, and the
  * key saves them as a replay clip ({@code subframe/clip-<time>.sfr}, listed under Replays like any recording, ready to
  * watch or render). The recording itself is SubFrame's ({@code dev.subframe.SubFrameMod.instantReplay / saveClip},
- * reached by reflection, so luka works without SubFrame too). Like the No Glint key, the key is not listed in Controls;
- * its code is kept in {@code config/cbui/instant-replay-key.txt} (F9 until changed).
+ * reached by reflection, so luka works without SubFrame too). The key "Save instant replay clip" is listed in Controls
+ * under luka (default F9) and saved in options.txt like the game's keys. A key changed before that was kept in
+ * {@code config/cbui/instant-replay-key.txt}; it is still read once as the starting key and kept up to date.
  */
 public final class InstantReplayModule extends FeatureModule implements Features.Synced {
   private static final String[] LENGTHS = {"30 s", "1 min", "1:30", "2 min", "3 min"};
@@ -26,8 +28,12 @@ public final class InstantReplayModule extends FeatureModule implements Features
   private final Setting.Key keyRow = grouped("Key", add(new Setting.Key("Save clip key", 0,
       "Click, then press a key; pressing it in game saves the last moments as a replay clip. Escape clears it")));
 
+  private static final String KEY_NAME = "Save instant replay clip";
+
+  /** The key code before the key is in Controls (from the old file, else F9); afterwards the binding holds it. */
   private int code;
   private KeyBinding key;
+  private boolean keyFailed;
   private Method push, save;
   private boolean noSubFrame;
 
@@ -35,14 +41,15 @@ public final class InstantReplayModule extends FeatureModule implements Features
     super("Instant Replay", true);
     code = loadCode();
     keyRow.bind(new Setting.Key.Binding() {
-      @Override public int get() { return code; }
+      @Override public int get() { return key != null ? key.getKeyCode() : code; }
 
       @Override public void set(int value) {
-        if (code == value) return;
+        if (get() == value) return;
         code = value;
         if (key != null) {
           key.setKeyCode(value);
           KeyBinding.resetKeyBindingArrayAndHash();
+          if (mc.gameSettings != null) mc.gameSettings.saveOptions();
         }
         saveCode();
       }
@@ -86,18 +93,43 @@ public final class InstantReplayModule extends FeatureModule implements Features
     } catch (Throwable error) {
       dev.cbui.Cbui.reportOnce("instant replay", error);
     }
-    if (key == null) {
-      if (mc.gameSettings == null) return;
-      key = new KeyBinding("Save instant replay clip", code, "luka");
-      KeyBinding.resetKeyBindingArrayAndHash();
-    }
+    if (key == null && !listKey()) return;
     boolean pressed = false;
     while (key.isPressed()) pressed = true;
-    if (!pressed || code == 0 || mc.thePlayer == null) return;
+    if (!pressed || key.getKeyCode() == 0 || mc.thePlayer == null) return;
     try {
       save.invoke(null);
     } catch (Throwable error) {
       dev.cbui.Cbui.reportOnce("instant replay clip", error);
+    }
+  }
+
+  /**
+   * Adds the key to the game's keys so Controls lists it (category luka, reset gives F9). Its code comes from
+   * options.txt when the game saved it there, else from the old key file (the key the player set before), else F9.
+   */
+  private boolean listKey() {
+    if (keyFailed || mc.gameSettings == null) return false;
+    try {
+      KeyBinding made = new KeyBinding(KEY_NAME, Keyboard.KEY_F9, "luka");
+      made.setKeyCode(code);
+      File options = new File(mc.mcDataDir, "options.txt");
+      if (options.isFile()) {
+        Integer saved = dev.cbui.config.CardRenames.savedKeyCode(
+            Files.readAllLines(options.toPath(), StandardCharsets.UTF_8), made.getKeyDescription());
+        if (saved != null) made.setKeyCode(saved);
+      }
+      KeyBinding[] old = mc.gameSettings.keyBindings;
+      KeyBinding[] all = Arrays.copyOf(old, old.length + 1);
+      all[old.length] = made;
+      mc.gameSettings.keyBindings = all;
+      KeyBinding.resetKeyBindingArrayAndHash();
+      key = made;
+      return true;
+    } catch (Throwable error) {
+      keyFailed = true;
+      dev.cbui.Cbui.reportOnce("instant replay key", error);
+      return false;
     }
   }
 

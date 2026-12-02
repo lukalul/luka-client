@@ -49,6 +49,8 @@ public final class FriendsScreen extends GuiScreen {
   private int tab;
   private int firstRow;
   private float px, py, pw, ph;
+  /** Removing a friend takes a second click within 3 s: the X turns into a red REMOVE? first. */
+  private final TwoStep removeConfirm = new TwoStep();
 
   public FriendsScreen(GuiScreen parent) {
     this.parent = parent;
@@ -172,8 +174,10 @@ public final class FriendsScreen extends GuiScreen {
       row(p, y, mx, my, p.online ? (p.server.isEmpty() ? "Online" : "Online  -  " + p.server) : "Offline", p.online);
       float right = px + pw - 12;
       final float rowY = y;
-      right = rowButton("X", right, rowY, 14, mx, my, true, new Runnable() {
-        @Override public void run() { LukaNet.remove(p); }
+      final String removeKey = "remove:" + p.uuid;
+      boolean armed = removeConfirm.armed(removeKey);
+      right = rowButton(armed ? "REMOVE?" : "X", right, rowY, armed ? 0 : 14, mx, my, true, armed, new Runnable() {
+        @Override public void run() { if (removeConfirm.click(removeKey)) LukaNet.remove(p); }
       });
       if (p.online && !p.server.isEmpty()) {
         right = rowButton("JOIN", right, rowY, 0, mx, my, false, new Runnable() {
@@ -258,15 +262,24 @@ public final class FriendsScreen extends GuiScreen {
 
   /** A small button at the right end of a row; returns the x it started at (the next one goes left of it). */
   private float rowButton(String label, float right, float rowY, float fixedWidth, int mx, int my, boolean subtle, Runnable action) {
+    return rowButton(label, right, rowY, fixedWidth, mx, my, subtle, false, action);
+  }
+
+  /** As above; a danger button is red (a REMOVE? waiting for its second click). */
+  private float rowButton(String label, float right, float rowY, float fixedWidth, int mx, int my, boolean subtle, boolean danger, Runnable action) {
     float w = fixedWidth > 0 ? fixedWidth : Fonts.regular().getStringWidth(label) + 12;
     float x = right - w;
-    button(label, x, rowY + 5, w, 14, mx, my, false, action);
+    button(label, x, rowY + 5, w, 14, mx, my, false, danger, action);
     return x - 3;
   }
 
   private void button(String label, float x, float y, float w, float h, int mx, int my, boolean active, Runnable action) {
+    button(label, x, y, w, h, mx, my, active, false, action);
+  }
+
+  private void button(String label, float x, float y, float w, float h, int mx, int my, boolean active, boolean danger, Runnable action) {
     boolean over = Draw.inside(mx, my, x, y, w, h);
-    int idle = active ? 0xFF4A3070 : 0xFF2A2A2A, hot = 0xFF7A55A5;
+    int idle = danger ? 0xFFA0303C : active ? 0xFF4A3070 : 0xFF2A2A2A, hot = danger ? 0xFFC8404E : 0xFF7A55A5;
     int c = over ? hot : idle;
     Draw.gradientH(x, y, x + w / 2f, y + h, Draw.lerpColor(c, 0xFF000000, .12f), c);
     Draw.gradientH(x + w / 2f, y, x + w, y + h, c, Draw.lerpColor(c, 0xFFFFFFFF, .06f));

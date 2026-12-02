@@ -31,7 +31,8 @@ abstract class ValueModule extends LabelModule {
     }
   }
 
-  private final String unit, sampleValue;
+  private final String unit;
+  private String sampleValue;
   private final Setting.Text format;
   private final Setting.Choice hideWhen;
   private final Setting.Slider hideValue;
@@ -59,15 +60,39 @@ abstract class ValueModule extends LabelModule {
     hideWhen = grouped("Hide", adv(Setting.tip(new Setting.Choice("Hide when", HIDE_OFF, HIDE_OFF, HIDE_AT, HIDE_ABOVE, HIDE_BELOW),
         "Hide the module when the number is at, above or below Hide value")));
     hideValue = grouped("Hide", adv(new Setting.Slider("Hide value", 0, 0, range.max, range.step, "The number Hide when compares with")));
-    colorByValue = grouped("Color by value", adv(new Setting.Toggle("Color by value", false,
-        "Colour the text by the number: one colour below a value, another at or above a second value")));
-    below = grouped("Color by value", adv(new Setting.Slider("Below", range.below, 0, range.max, range.step,
-        "Numbers under this use Below color")));
-    belowColor = grouped("Color by value", adv(new Setting.Color("Below color", range.belowColor, "Text colour for numbers under Below")));
-    atOrAbove = grouped("Color by value", adv(new Setting.Slider("At or above", range.atOrAbove, 0, range.max, range.step,
-        "Numbers from this up use At or above color")));
-    aboveColor = grouped("Color by value", adv(new Setting.Color("At or above color", range.aboveColor,
-        "Text colour for numbers at or above At or above")));
+    String colorTip = colorRuleTip();
+    colorByValue = grouped("Color by value", adv(new Setting.Toggle("Color by value", false, colorTip != null ? colorTip
+        : "Colour the text by the number: one colour below a value, another at or above a second value")));
+    // a module with its own colour rule (ping) keeps these rows saved but does not list them
+    java.util.function.BooleanSupplier ownRows = () -> colorRuleTip() == null;
+    below = Setting.showWhen(grouped("Color by value", adv(new Setting.Slider("Below", range.below, 0, range.max, range.step,
+        "Numbers under this use Below color"))), ownRows);
+    belowColor = Setting.showWhen(grouped("Color by value", adv(new Setting.Color("Below color", range.belowColor, "Text colour for numbers under Below"))), ownRows);
+    atOrAbove = Setting.showWhen(grouped("Color by value", adv(new Setting.Slider("At or above", range.atOrAbove, 0, range.max, range.step,
+        "Numbers from this up use At or above color"))), ownRows);
+    aboveColor = Setting.showWhen(grouped("Color by value", adv(new Setting.Color("At or above color", range.aboveColor,
+        "Text colour for numbers at or above At or above"))), ownRows);
+  }
+
+  /**
+   * Non-null when the module colours by its own rule ({@link #ruleColor}) instead of the Below / At or above rows: the
+   * tooltip of its Color by value switch. Called from the constructor, so it must return a constant.
+   */
+  protected String colorRuleTip() {
+    return null;
+  }
+
+  /** The text colour for {@code number} under the module's own rule (only used when {@link #colorRuleTip} is non-null). */
+  protected int ruleColor(double number) {
+    return textColor.get();
+  }
+
+  /** Replaces the typical number the box is sized for (e.g. when the module switches to a wider display). */
+  protected final void sampleValue(String sample) {
+    if (sample.equals(sampleValue)) return;
+    sampleValue = sample;
+    sampleFormat = null;
+    rebuild();
   }
 
   /** Shows a whole number. Cheap to call every tick: nothing is built unless the number or the format changed. */
@@ -133,6 +158,7 @@ abstract class ValueModule extends LabelModule {
   @Override
   protected int labelColor() {
     if (!colorByValue.get() || Double.isNaN(number)) return textColor.get();
+    if (colorRuleTip() != null) return ruleColor(number);
     if (number < below.get() - EPS) return belowColor.get();
     if (number >= atOrAbove.get() - EPS) return aboveColor.get();
     return textColor.get();

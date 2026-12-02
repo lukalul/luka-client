@@ -21,14 +21,27 @@ public final class HudManager {
   private int profileFrames, profileDrawn;
 
   public HudManager() {
-    modules.add(new KeystrokesModule()); modules.add(new CpsModule()); modules.add(new FpsModule()); modules.add(new CoordinatesModule());
-    modules.add(new ArmourModule()); modules.add(new PotionModule()); modules.add(new DirectionModule()); modules.add(new ToggleSprintModule()); modules.add(new PotionCounterModule()); modules.add(new ItemCounterModule()); modules.add(new PearlCooldownModule()); modules.add(new ResourcePacksModule()); modules.add(new PingModule()); modules.add(new MemoryModule()); modules.add(new ClockModule()); modules.add(new ComboModule()); modules.add(new ReachModule()); modules.add(new CooldownsModule()); modules.add(new ServerAddressModule()); modules.add(new ScoreboardModule()); modules.add(new BossBarModule()); modules.add(new GuiBlurModule()); modules.add(new TeamHudModule()); modules.add(new AlertsModule());
+    modules.add(new KeystrokesModule()); modules.add(new MouseMovementModule()); modules.add(new CpsModule()); modules.add(new FpsModule()); modules.add(new CoordinatesModule());
+    modules.add(new ArmourModule()); modules.add(new PotionModule()); modules.add(new DirectionModule()); modules.add(new ToggleSprintModule()); modules.add(new PotionCounterModule()); modules.add(new ItemCounterModule()); modules.add(new ResourcePacksModule()); modules.add(new PingModule()); modules.add(new MemoryModule()); modules.add(new ClockModule()); modules.add(new ComboModule()); modules.add(new ReachModule()); modules.add(new ServerAddressModule()); modules.add(new ScoreboardModule()); modules.add(new BossBarModule()); modules.add(new GuiBlurModule()); modules.add(new TeamHudModule()); modules.add(new AlertsModule());
     try { modules.addAll(dev.cbui.feature.Features.create()); } catch (Throwable error) { Cbui.reportOnce("feature modules", error); }
+    // the block being broken, for Block Break Progress and replays (InputTrack)
+    dev.cbui.input.InputTrack.setBreakSource(out -> {
+      net.minecraft.client.multiplayer.PlayerControllerMP pc = Minecraft.getMinecraft().playerController;
+      dev.cbui.mixin.BreakProgressControllerAccessor a = (dev.cbui.mixin.BreakProgressControllerAccessor) pc;
+      if (pc == null || !a.cbui$breaking() || a.cbui$breakPos() == null) { out[3] = -1; return; }
+      net.minecraft.util.BlockPos pos = a.cbui$breakPos();
+      out[0] = pos.getX();
+      out[1] = pos.getY();
+      out[2] = pos.getZ();
+      out[3] = a.cbui$breakProgress();
+    });
+    try { dev.cbui.feature.bridge.BridgeFeatures.mergeHud(modules); } catch (Throwable error) { Cbui.reportOnce("merge HUD cards", error); }
   }
 
+  /** One left click in the world: counted for the CPS box and keystrokes (right clicks: CpsKeyBindingMixin). */
   public void leftClick() {
-    AbstractHudModule cps = find("CPS");
-    if (cps instanceof CpsModule) ((CpsModule) cps).click();
+    CpsCounter.LEFT.click(System.currentTimeMillis());
+    dev.cbui.input.InputTrack.click(false);
   }
 
   public void tick() {

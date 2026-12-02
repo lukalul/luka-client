@@ -12,8 +12,10 @@ public final class CrashGuardModule extends FeatureModule {
   static final String SITE_HST = "hst.sh";
   static final String SITE_MCLOGS = "mclo.gs";
 
-  private final Setting.Toggle survive = add(new Setting.Toggle("Survive crashes in game", true,
-      "Show a recovery screen instead of closing when something breaks mid-game"));
+  /** Repeats the card's own switch, so it is listed only while it is off (a value saved by an older version). */
+  private final Setting.Toggle survive = Setting.showWhen(add(new Setting.Toggle("Survive crashes in game", true,
+      "Show a recovery screen instead of closing when something breaks mid-game. Turn this back on and use the card's switch instead")),
+      () -> !this.survive.get());
   private final Setting.Slider leaveFrom = add(new Setting.Slider("Leave the world from crash no.", 1, 1, 20, 1,
       "From this crash of the session on, the world is closed first; 1 = always. Out of memory and singleplayer crashes always close it"));
   private final Setting.Slider giveUpAt = add(new Setting.Slider("Give up at crash no.", 5, 1, 20, 1,

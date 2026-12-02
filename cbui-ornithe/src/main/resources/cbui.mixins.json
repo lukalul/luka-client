@@ -27,6 +27,7 @@
     "HideBlocksBakerMixin",
     "HideBlocksTileMixin",
     "MinecraftMixin",
+    "CpsKeyBindingMixin",
     "SessionLogMixin",
     "OptimalPresetMinecraftMixin",
     "MinecraftResizeInvoker",
@@ -74,6 +75,8 @@
     "NickHiderFontRendererMixin",
     "NickHiderSkinMixin",
     "TabListMixin",
+    "TabCacheBlendMixin",
+    "LabelBatchRenderGlobalMixin",
     "ChatFeaturesMixin",
     "AutoReconnectGuiDisconnectedMixin",
     "GuiChatMixin",
@@ -155,7 +158,13 @@
     "XRayTerrainRenderPassMixin",
     "XRayBlockLiquidMixin",
     "XRayChunkBuildContextMixin",
-    "XRayBlockEntityBakerMixin"
+    "XRayBlockEntityBakerMixin",
+    "ServerListEntryNormalMixin",
+    "ServerSelectionListAccessor",
+    "ServerGridMultiplayerMixin",
+    "MouseMovementMouseHelperMixin",
+    "BreakProgressControllerAccessor",
+    "BreakProgressRenderGlobalMixin"
   ],
   "injectors": {
     "defaultRequire": 1

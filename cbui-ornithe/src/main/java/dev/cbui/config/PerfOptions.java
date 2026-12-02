@@ -15,7 +15,6 @@ public final class PerfOptions {
   private PerfOptions() {}
 
   public static List<Setting<?>> build() {
-    GameSettings g = Minecraft.getMinecraft().gameSettings;
     List<Setting<?>> list = new ArrayList<>();
     // the picture settings are in the VIDEO tab (VideoOptions), this one is for what only trades look for speed
     list.add(grp("Frame rate", toggle("Limit FPS when unfocused", GlobalOptions.unfocusedLimit, true, "Drops to 30 FPS while the game window is in the background so it stops using your GPU")));
@@ -24,16 +23,18 @@ public final class PerfOptions {
     list.add(grp("Frame rate", choice("Container FPS", FpsContexts.index(GlobalOptions.containerFps), FpsContexts.CHOICES, 0, "Frame rate cap while a chest, furnace, crafting table or your inventory is open. Off: the normal limit")));
     list.add(grp("Frame rate", choice("HUD editor FPS", FpsContexts.index(GlobalOptions.hudEditorFps), FpsContexts.CHOICES, 0, "Frame rate cap while the HUD editor is open. Off: the normal limit")));
     list.add(grp("Frame rate", toggle("Above normal priority", GlobalOptions.highPriority, true, "Asks Windows to favour the game over ordinary background programs. Removes nearly all stutter over 4 ms in a crowd. Voice chat and recording keep working")));
+    if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("astatine"))
+      list.add(grp("Frame rate", toggle("Low latency", LowLatency.on(), false, "Waits for the graphics card to finish each frame before reading your mouse and keys, so what you do shows up sooner (like NVIDIA Reflex). Can cost FPS when the graphics card is the limit; with an FPS cap it usually costs nothing")));
     list.add(grp("Frame rate", slider("HUD refresh rate", GlobalOptions.hudRefresh, 30, 250, 10, "How many times a second the luka HUD boxes are redrawn; in between the last picture is reused, which saves a lot at high FPS. 250 redraws every frame. Default 120")));
-    list.add(grp("World", slider("Block entity distance", GlobalOptions.tileDistance, 8, 64, 4, "How far away chests, portals, spawners and other block entities are still drawn, in blocks. Lower is faster")));
+    list.add(grp("World", slider("Block entity distance", GlobalOptions.tileDistance, 8, 64, 4, "How far away chests, portals, spawners and other block entities are still drawn, in blocks. Lower is faster. Signs, chests, skulls, banners, beacon beams and spawner mobs also have shorter limits of their own that shrink with this one (at 64: signs 24, spawner mobs 16, the others 48)")));
     list.add(grp("World", slider("Entity detail distance", GlobalOptions.layerDistance, 16, 128, 8, "Players and mobs farther than this (in blocks) are drawn without armour, held items and capes. Their bodies stay. Lower is faster in crowds. 128 (default): no limit, armour shows as far as players are drawn")));
-    list.add(grp("World", slider("Dropped item distance", GlobalOptions.itemDistance, 8, 64, 4, "Dropped items and experience orbs farther than this (in blocks) are not drawn. Lower is faster when loot piles up. 64 is vanilla (off). Default 48")));
-    list.add(grp("World", slider("Nametag distance", GlobalOptions.nametagDistance, 8, 64, 4, "Names above players and mobs are drawn only within this many blocks. Lower is faster in crowds. 64 (default): no extra limit, names show as far as vanilla draws them")));
+    list.add(grp("World", slider("Dropped item distance", GlobalOptions.itemDistance, 8, 64, 4, "Dropped items and experience orbs farther than this (in blocks) are not drawn. Lower is faster when loot piles up. Lower also draws fewer of the far items in a big pile (at most 256 at 64, 64 at 32). 64 is vanilla (off). Default 48")));
+    list.add(grp("World", slider("Nametag distance", GlobalOptions.nametagDistance, 8, 64, 4, "Names above players and mobs are drawn only within this many blocks, with or without the Nametags card, and the server's (Apollo) tags too. Lower is faster in crowds. 64 (default): no extra limit, names show as far as vanilla draws them")));
     list.add(grp("World", slider("Glint distance", GlobalOptions.glintDistance, 0, 64, 8, "The enchantment shine on other players, mobs and dropped items is drawn only within this many blocks. Worth up to 20% in a crowd. Your own hand and inventory always keep it. 0 removes it. 64 (default): no limit, as far as players are drawn")));
     list.add(grp("World", choice("Lazy chunk loading", GlobalOptions.chunkPace, new String[] {"Off", "Low", "Medium", "High"}, 0, "Spreads the work of loading new chunks over more frames. Higher keeps FPS steadier when you join a server, teleport or fly fast, but chunks appear a little slower. Block changes near you are never delayed")));
     list.add(grp("World", toggle("Entity culling", GlobalOptions.entityCulling, true, "Players, mobs and dropped items completely behind solid blocks are not drawn, which saves a lot when a base or wall hides a crowd or loot. Names still show through walls as usual")));
     list.add(grp("World", toggle("Hide foliage", GlobalOptions.hideFoliage, false, "Does not draw tall grass, ferns, flowers, dead bushes, vines or mushrooms. Fewer things to draw, and it is easier to see players and items. Leaves stay (they follow Graphics in Video Settings)")));
-    list.add(grp("World", toggle("Entity shadows", g.entityShadows, true, "The round shadow under players, mobs and items. Off saves a little in crowds")));
+    // Entity shadows is on Video Settings > Details only (one place per setting)
     list.add(grp("World", toggle("Hide stuck arrows", GlobalOptions.hideStuckArrows, false, "Arrows stuck in players and mobs are not drawn. Lots of them on one player cost FPS in fights")));
     list.add(grp("World", toggle("Hide arrows in the ground", GlobalOptions.hideGroundArrows, false, "Arrows lying in blocks are not drawn. Bow fights leave many of them around")));
     list.add(grp("World", toggle("Hide arrows in flight", GlobalOptions.hideFlyingArrows, false, "Arrows in the air are not drawn. They still hit; you only stop seeing them coming")));
@@ -71,6 +72,7 @@ public final class PerfOptions {
     String n = s.name();
     if (VideoOptions.applyAnimation(s)) return;
     if (VideoOptions.applyParticle(s)) return;
+    if (VideoOptions.applyAstatine(s)) return;
     if (VideoOptions.applyCera(s)) return;
     if (VideoOptions.applyExtras(s)) return;
     int engine = VideoOptions.applyEngine(s);
@@ -86,6 +88,8 @@ public final class PerfOptions {
       Display.setVSyncEnabled(g.enableVsync);
     } else if (n.equals("Fullscreen")) {
       if (mc.isFullScreen() != (Boolean) s.get()) mc.toggleFullscreen();
+    } else if (n.equals("Borderless fullscreen")) {
+      VideoOptions.applyBorderless((Boolean) s.get());
     } else if (n.equals("Resolution")) {
       Resolution.choose(String.valueOf(s.get()));
     } else if (n.equals("GUI scale")) {
@@ -95,6 +99,7 @@ public final class PerfOptions {
     } else if (n.equals("Brightness")) g.gammaSetting = (Float) s.get() / 100f;
     else if (n.equals("FOV")) g.fovSetting = (Float) s.get();
     else if (n.equals("View bobbing")) g.viewBobbing = (Boolean) s.get();
+    else if (n.equals("Dynamic FOV")) dev.cbui.feature.viewangle.ViewAngleModule.videoOn((Boolean) s.get());
     else if (n.equals("Leaves")) {
       GlobalOptions.leavesMode = ((Setting.Choice) s).choices().indexOf(s.get());
       reload = true;
@@ -132,6 +137,8 @@ public final class PerfOptions {
     } else if (n.equals("Hide foliage")) {
       GlobalOptions.hideFoliage = (Boolean) s.get();
       reload = true;
+    } else if (n.equals("Low latency")) {
+      LowLatency.set((Boolean) s.get());
     } else if (n.equals("Above normal priority")) {
       GlobalOptions.highPriority = (Boolean) s.get();
       dev.cbui.render.GamePriority.apply(GlobalOptions.highPriority);

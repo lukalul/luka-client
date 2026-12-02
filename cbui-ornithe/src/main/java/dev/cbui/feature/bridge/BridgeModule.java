@@ -2,6 +2,7 @@ package dev.cbui.feature.bridge;
 
 import dev.cbui.feature.FeatureModule;
 import dev.cbui.feature.Features;
+import dev.cbui.hud.AbstractHudModule;
 import dev.cbui.hud.Setting;
 import java.io.File;
 import java.lang.reflect.Field;
@@ -19,7 +20,7 @@ import net.minecraft.client.settings.KeyBinding;
  * If the other mod is not installed the card quietly does nothing.
  */
 public final class BridgeModule extends FeatureModule implements Features.Synced {
-  private enum Kind { TOGGLE, SLIDER, CHOICE, COLOR, KEY }
+  private enum Kind { TOGGLE, SLIDER, CHOICE, COLOR, KEY, FOLLOW }
 
   private static final class Bind {
     final Kind kind;
@@ -29,6 +30,8 @@ public final class BridgeModule extends FeatureModule implements Features.Synced
     Field target;
     KeyBinding key;
     Object applied;
+    /** FOLLOW: where the value comes from (no row of its own). */
+    java.util.function.Supplier<?> source;
 
     Bind(Kind kind, Setting<?> setting, String owner, String field, int keyDefault) {
       this.kind = kind;
@@ -43,6 +46,8 @@ public final class BridgeModule extends FeatureModule implements Features.Synced
   private final List<Bind> binds = new ArrayList<>();
   private final List<String[]> after = new ArrayList<>();
   private Field enabledTarget;
+  /** The other mod's own on/off field, read back each tick (the enabled field itself, or a static "enabled" next to a setter). */
+  private Field stateTarget;
   private Boolean enabledApplied;
   private boolean resolved, unavailable;
   private long lastAfter;
@@ -79,12 +84,13 @@ public final class BridgeModule extends FeatureModule implements Features.Synced
    * Moves this module's settings onto another card (under headings starting with {@code prefix}) and hides this module's own card;
    * the card's on/off for the other mod becomes a toggle inside the host card.
    */
-  public BridgeModule embedInto(FeatureModule host, String prefix, String toggleLabel, boolean toggleDefault, String toggleTip) {
+  public BridgeModule embedInto(AbstractHudModule host, String prefix, String toggleLabel, boolean toggleDefault, String toggleTip) {
     hostToggle = new Setting.Toggle(toggleLabel, toggleDefault, toggleTip);
     hostToggle.setGroup(prefix);
     host.adopt(hostToggle);
     for (Setting<?> s : new ArrayList<Setting<?>>(settings())) {
-      if (s == hostToggle) continue;
+      // the shared HUD box rows (hold key, background...) mean nothing on the host card and clashed with its own (2026-12-02)
+      if (s == hostToggle || isCommon(s)) continue;
       s.setGroup(s.group().isEmpty() ? prefix : prefix + ": " + s.group());
       host.adopt(s);
     }
@@ -142,6 +148,16 @@ public final class BridgeModule extends FeatureModule implements Features.Synced
     return bind(Kind.KEY, null, settingsClass, field, defaultKey).keyLabel(label);
   }
 
+  /**
+   * A field with no row on the card: it always gets {@code source}'s value (e.g. a luka option that is the one control for it),
+   * pushed like any other row when the value changes.
+   */
+  public BridgeModule follow(String field, java.util.function.Supplier<?> source) {
+    bind(Kind.FOLLOW, null, settingsClass, field, 0);
+    binds.get(binds.size() - 1).source = source;
+    return this;
+  }
+
   private BridgeModule keyLabel(String label) { keyLabels.add(label); return this; }
 
   private final List<String> keyLabels = new ArrayList<>();
@@ -164,6 +180,16 @@ public final class BridgeModule extends FeatureModule implements Features.Synced
       if (!resolved) resolve();
       if (unavailable) return;
       boolean changed = false;
+      // the other mod switched itself (its own key, e.g. motion blur): the card follows instead of switching it back
+      // at the next start (2026-12-02)
+      if (stateTarget != null && enabledApplied != null) {
+        boolean theirs = stateTarget.getBoolean(null);
+        if (theirs != enabledApplied) {
+          if (hostToggle != null) hostToggle.set(theirs);
+          else enabled(theirs);
+          enabledApplied = theirs;
+        }
+      }
       boolean on = hostToggle != null ? hostToggle.get() : enabled();
       if (enabledApplied == null || enabledApplied != on) {
         if (enabledTarget != null) enabledTarget.setBoolean(null, on);
@@ -200,6 +226,15 @@ public final class BridgeModule extends FeatureModule implements Features.Synced
       return;
     }
     if (enabledField != null) enabledTarget = field(settings, enabledField);
+    stateTarget = enabledTarget;
+    if (stateTarget == null) {
+      try {
+        Field f = field(settings, "enabled");
+        if (f.getType() == boolean.class && java.lang.reflect.Modifier.isStatic(f.getModifiers())) stateTarget = f;
+      } catch (Exception none) {
+        // no readable state: the card stays the only switch
+      }
+    }
     for (Bind b : binds) {
       Class<?> owner = b.owner.equals(settingsClass) ? settings : Class.forName(b.owner, true, getClass().getClassLoader());
       b.target = field(owner, b.field);
@@ -218,6 +253,7 @@ public final class BridgeModule extends FeatureModule implements Features.Synced
       case SLIDER: return ((Setting.Slider) b.setting).get();
       case CHOICE: return ((Setting.Choice) b.setting).get();
       case COLOR: return ((Setting.Color) b.setting).get();
+      case FOLLOW: return b.source.get();
       default: return keyCode(b);
     }
   }

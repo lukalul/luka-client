@@ -26,7 +26,8 @@ public abstract class TileEntityBeaconRendererMixin {
     private void bakeplus$staticBeam(TileEntityBeacon beacon, double x, double y, double z,
                                      float partialTicks, int destroyStage, CallbackInfo ci) {
         if (!BakePlusConfig.staticBeacons) return;
-        if (x * x + y * y + z * z > 48.0D * 48.0D) {
+        double limit = BakePlusConfig.beaconDistance;
+        if (x * x + y * y + z * z > limit * limit) {
             ci.cancel();
             return;
         }

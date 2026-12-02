@@ -58,10 +58,13 @@ final class LauncherFrame extends JFrame {
   /** Indexes into TABS. */
   private static final int TAB_HOME = 0, TAB_SETTINGS = 1, TAB_ABOUT = 2;
   private static final String[] LAUNCH_OPTIONS = {"keep", "hide", "close"};
-  private static final String[] LAUNCH_LABELS = {"KEEP OPEN", "HIDE LAUNCHER", "CLOSE LAUNCHER"};
+  /** The ON LAUNCH choices as the SETTINGS page's LAUNCHER box shows them (the box is narrow). */
+  private static final String[] LAUNCH_SHORT = {"KEEP OPEN", "HIDE", "CLOSE"};
+  /** Warnings on the SETTINGS page (RAM above 75 % of the PC's memory, ignored Java options). */
+  static final Color WARN = new Color(0xF2A93B);
   /** Public source of the Vulkan renderer (AGPL-3.0-only); the About page links to it. */
   static final String VULKAN_SOURCE_URL = "https://github.com/lukalul/luka-vulkan";
-  static final String VERSION = "1.8.9"; // package-visible: GameRunner reports it with launch telemetry
+  static final String VERSION = "1.9.0"; // package-visible: GameRunner reports it with launch telemetry
 
   /** "26.3 (beta)" for versions luka has just come out on, else the plain version. */
   static String versionName(GameVersion v) {
@@ -76,6 +79,8 @@ final class LauncherFrame extends JFrame {
 
   private int tab;
   private int overlay; // 0 none, 1 accounts, 2 sign in, 3 what's new
+  /** WHAT'S NEW: how far the notes are scrolled, and how far they can be (pixels). */
+  private int notesScroll, notesMax;
   private int hover = -1;
   private volatile String status = "Ready";
   private volatile double fraction;
@@ -92,6 +97,8 @@ final class LauncherFrame extends JFrame {
 
   private final Stage stage = new Stage();
   private final JTextField nameField = new JTextField();
+  /** SETTINGS > JAVA ARGUMENTS: extra Java options, saved as "javaArgs" in launcher.properties as the player types. */
+  private final JTextField javaArgsField = new JTextField();
   private final JTextArea logArea = new JTextArea();
   private final JScrollPane logScroll;
   private boolean showLog;
@@ -145,6 +152,23 @@ final class LauncherFrame extends JFrame {
     nameField.setVisible(false);
     stage.add(nameField);
     nameField.addActionListener(e -> offlineSignIn());
+
+    javaArgsField.setBounds(CENTER_X + 24, CENTER_Y + 22 + 123, 432, 26);
+    javaArgsField.setBackground(new Color(0x1B1524));
+    javaArgsField.setForeground(Color.WHITE);
+    javaArgsField.setCaretColor(LIGHT);
+    javaArgsField.setFont(regular.deriveFont(12f));
+    javaArgsField.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(new Color(0x3A2C52), 1), new EmptyBorder(2, 8, 2, 8)));
+    javaArgsField.setToolTipText("Extra Java options for the game, separated by spaces, e.g. -XX:+UseG1GC. Memory is set with the RAM slider.");
+    javaArgsField.setText(settings.javaArgsText());
+    javaArgsField.setVisible(false);
+    javaArgsField.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+      public void insertUpdate(javax.swing.event.DocumentEvent e) { saveJavaArgs(); }
+      public void removeUpdate(javax.swing.event.DocumentEvent e) { saveJavaArgs(); }
+      public void changedUpdate(javax.swing.event.DocumentEvent e) { saveJavaArgs(); }
+    });
+    javaArgsField.addActionListener(e -> stage.requestFocusInWindow());
+    stage.add(javaArgsField);
 
     logArea.setEditable(false);
     logArea.setBackground(new Color(0x0B0910));
@@ -325,7 +349,11 @@ final class LauncherFrame extends JFrame {
                   else if (crash != null) sendLogs(false, crash);
                 });
                 if (crash != null) appendLog("The game crashed (" + crash + ")");
-                setStatus(code == 0 && crash == null ? "Game closed" : "Game exited (code " + code + ") - see the log", 0);
+                // with Java arguments typed under SETTINGS, those are the first thing to suspect
+                boolean ownArgs = !settings.javaArgsText().isEmpty();
+                setStatus(code == 0 && crash == null ? "Game closed" : "Game exited (code " + code + ") - see the log"
+                    + (ownArgs ? "; try clearing SETTINGS > Java arguments" : ""), 0);
+                if (code != 0 && ownArgs) appendLog("The game stopped with Java arguments from SETTINGS in use: clear them if it keeps happening.");
                 if (code != 0) showLog = true;
               } catch (Throwable t) {
                 appendLog("ERROR: " + t);
@@ -568,6 +596,90 @@ final class LauncherFrame extends JFrame {
     }, "luka-repair").start();
   }
 
+  /** True while OPTIMIZE RESOURCE PACK works; one pack at a time. */
+  private volatile boolean packBusy;
+
+  /**
+   * OPTIMIZE RESOURCE PACK (YOUR GAME panel): picks one pack from the chosen version's game/resourcepacks and writes a
+   * smaller copy beside it with PackSquash (see PackSquash.java). Optional; nothing is downloaded or run before the
+   * player confirms here. It does not block PLAY.
+   */
+  private void optimizePack() {
+    final String title = "Optimize resource packs";
+    if (!Platform.windows()) {
+      JOptionPane.showMessageDialog(this, "Optimizing resource packs uses PackSquash, which the luka launcher can only run on Windows for now.",
+          title, JOptionPane.INFORMATION_MESSAGE);
+      return;
+    }
+    if (packBusy) {
+      JOptionPane.showMessageDialog(this, "A resource pack is already being optimized. Wait for it to finish.", title, JOptionPane.INFORMATION_MESSAGE);
+      return;
+    }
+    final File folder = new File(settings.version().home(root), "game" + File.separator + "resourcepacks");
+    final List<File> packs = PackSquash.packs(folder);
+    if (packs.isEmpty()) {
+      Object[] choices = {"OPEN FOLDER", "OK"};
+      if (JOptionPane.showOptionDialog(this, "There are no resource packs in " + folder + ".\nPut a pack (a .zip or a folder) there first.",
+          title, JOptionPane.DEFAULT_OPTION, JOptionPane.INFORMATION_MESSAGE, null, choices, choices[1]) == 0) open(folder);
+      return;
+    }
+    String[] names = new String[packs.size()];
+    for (int i = 0; i < names.length; i++) names[i] = packs.get(i).getName() + (packs.get(i).isDirectory() ? "  (folder)" : "");
+    javax.swing.JComboBox<String> pick = new javax.swing.JComboBox<>(names);
+    javax.swing.JPanel panel = new javax.swing.JPanel(new java.awt.BorderLayout(0, 10));
+    // PackSquash's credit and licence are shown here, where it is offered (luka only runs it as a separate program)
+    panel.add(new javax.swing.JLabel("<html><body style='width:360px'>"
+        + "Writes a smaller copy of a resource pack, named <b>&lt;pack&gt; (optimized).zip</b>, next to it. The original pack "
+        + "is not changed. Smaller packs load faster and use less memory while loading; this does not raise your FPS. "
+        + "Textures are recompressed without any loss, so the pack looks the same.<br><br>"
+        + "This uses <b>PackSquash " + PackSquash.VERSION + "</b> by ComunidadAylas, free software under the GNU AGPL v3 "
+        + "(source: " + PackSquash.SOURCE_URL.replace("https://", "") + "). luka runs it as a separate program and does not "
+        + "include its code."
+        + (PackSquash.installed(root) ? "" : String.format(java.util.Locale.ROOT,
+            " The first time, luka downloads it from PackSquash's GitHub release (%.1f MB, checked before use).", PackSquash.SIZE / 1048576.0))
+        + "</body></html>"), java.awt.BorderLayout.NORTH);
+    panel.add(pick, java.awt.BorderLayout.CENTER);
+    Object[] choices = {"OPTIMIZE", "Cancel"};
+    if (JOptionPane.showOptionDialog(this, panel, title, JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, choices, choices[0]) != 0) return;
+    final File pack = packs.get(pick.getSelectedIndex());
+    final File target = PackSquash.target(pack);
+    if (target.exists() && JOptionPane.showConfirmDialog(this, target.getName() + " already exists. Replace it with a new optimized copy?",
+        title, JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+    packBusy = true;
+    new Thread(() -> {
+      try {
+        long before = PackSquash.size(pack);
+        File done = PackSquash.optimize(root, pack, this::setStatus, this::appendLog);
+        long after = done.length();
+        String sizes = String.format(java.util.Locale.ROOT, "%.1f MB, was %.1f MB", after / 1048576.0, before / 1048576.0);
+        appendLog("Optimized " + pack.getName() + " -> " + done.getName() + " (" + sizes + ")");
+        setStatus("Optimized " + pack.getName() + " (" + sizes + ")", 0);
+        SwingUtilities.invokeLater(() -> {
+          Object[] buttons = {"OPEN FOLDER", "OK"};
+          if (JOptionPane.showOptionDialog(this, "Saved as " + done.getName() + " (" + sizes + ").\n"
+              + "Choose it in the game under Options > Resource Packs. The original pack is unchanged.",
+              title, JOptionPane.DEFAULT_OPTION, JOptionPane.INFORMATION_MESSAGE, null, buttons, buttons[1]) == 0) open(folder);
+        });
+      } catch (Throwable t) {
+        String raw = t.getMessage() == null ? t.toString() : t.getMessage();
+        // Smart App Control (or a school/work policy) refuses unsigned programs; PackSquash's is not signed
+        // (2026-12-01: checked, the official build carries no signature). Java only says "CreateProcess error=4551".
+        boolean blocked = raw.contains(WINDOWS_BLOCK) || raw.contains("error=4551") || raw.contains("error=1260");
+        String why = blocked
+            ? "Windows did not let PackSquash run. Smart App Control (or a policy set by your school or work) only lets "
+                + "signed programs run, and PackSquash's program is not signed by its makers."
+            : raw;
+        appendLog("Could not optimize " + pack.getName() + ": " + raw);
+        setStatus("Could not optimize " + pack.getName(), 0);
+        SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(this, "Could not optimize " + pack.getName() + ":\n" + why
+            + "\n\nThe original pack is unchanged. SHOW GAME LOG (Settings) has PackSquash's full output.",
+            title, JOptionPane.WARNING_MESSAGE));
+      } finally {
+        packBusy = false;
+      }
+    }, "luka-packsquash").start();
+  }
+
   private void backUpNow() {
     new Thread(() -> {
       try { syncStatus = "Backed up to " + SettingsBackup.create(root).getName(); }
@@ -670,7 +782,7 @@ final class LauncherFrame extends JFrame {
     if (newest.equals(seen)) return;
     settings.set("seenChangelog", newest);
     settings.save();
-    if (!seen.isEmpty() && overlay == 0) overlay = 3;
+    if (!seen.isEmpty() && overlay == 0) { notesScroll = 0; overlay = 3; }
   }
 
   private void appendLog(String line) {
@@ -732,10 +844,13 @@ final class LauncherFrame extends JFrame {
   /** PLAY, centred over the page panel below it. */
   private static final int LAUNCH_X = CENTER_X + (CENTER_W - 378) / 2, LAUNCH_Y = 104, LAUNCH_W = 378, LAUNCH_H = 66;
 
+  /** HOME / SETTINGS / ABOUT, centred across the window (2026-12-02, players: the tab bar was not centred). */
   private int[] tabBounds(int i, FontMetrics fm) {
-    int x = 24 + 48 + 8;
+    int total = 0;
+    for (int k = 0; k < TABS.length; k++) total += fm.stringWidth(TABS[k]) + (k > 0 ? 24 : 0);
+    int x = (W - total) / 2;
     for (int k = 0; k < i; k++) x += 24 + fm.stringWidth(TABS[k]);
-    return new int[] {x + 24, 22, fm.stringWidth(TABS[i]), 48};
+    return new int[] {x, 22, fm.stringWidth(TABS[i]), 48};
   }
 
   // ---- painting and input ----
@@ -791,6 +906,12 @@ final class LauncherFrame extends JFrame {
           };
       addMouseListener(mouse);
       addMouseMotionListener(mouse);
+      // WHAT'S NEW scrolls (1.9.0 has more notes than fit)
+      addMouseWheelListener(e -> {
+        if (overlay != 3) return;
+        notesScroll = Math.max(0, Math.min(notesMax, notesScroll + e.getWheelRotation() * 40));
+        repaint();
+      });
     }
 
     private int hit(int x, int y) {
@@ -828,6 +949,7 @@ final class LauncherFrame extends JFrame {
       drawFooter(g);
       if (overlay != 0) drawOverlay(g);
       nameField.setVisible(overlay == 2);
+      javaArgsField.setVisible(tab == TAB_SETTINGS && overlay == 0 && !showLog);
       g.dispose();
     }
 
@@ -862,8 +984,10 @@ final class LauncherFrame extends JFrame {
     }
 
     private void drawHeader(Graphics2D g) {
-      if (logo != null) g.drawImage(logo, 24, 22, 48, 48, null);
-      if (logoInner != null) g.drawImage(logoInner, 24 + 24 - 10, 22 + 24 - 10, 20, 20, null);
+      // the logo sits on the tab row: its centre lines up with the tabs and their underline (2026-12-02, owner)
+      int logoY = 28;
+      if (logo != null) g.drawImage(logo, 24, logoY, 48, 48, null);
+      if (logoInner != null) g.drawImage(logoInner, 24 + 24 - 10, logoY + 24 - 10, 20, 20, null);
       g.setFont(bold.deriveFont(15f));
       FontMetrics fm = g.getFontMetrics();
       for (int i = 0; i < TABS.length; i++) {
@@ -991,10 +1115,17 @@ final class LauncherFrame extends JFrame {
       g.drawString("RENDERER", right, y + 19);
       GameVersion version = settings.version();
       boolean vulkan = "vulkan".equals(settings.renderer());
-      segmentButton(g, left, segY, verW, segH, "1.8.9", version == GameVersion.V1_8_9, () -> chooseVersion(GameVersion.V1_8_9));
-      segmentButton(g, left + verW + 6, segY, verW, segH, "1.7.10", version == GameVersion.V1_7_10, () -> chooseVersion(GameVersion.V1_7_10));
-      segmentButton(g, left + 2 * (verW + 6), segY, verW, segH, "26.3", version == GameVersion.V26_3, () -> chooseVersion(GameVersion.V26_3));
-      betaBadge(g, left + 2 * (verW + 6) + verW, segY);
+      if (GameVersion.OFFER_26_3) {
+        segmentButton(g, left, segY, verW, segH, "1.8.9", version == GameVersion.V1_8_9, () -> chooseVersion(GameVersion.V1_8_9));
+        segmentButton(g, left + verW + 6, segY, verW, segH, "1.7.10", version == GameVersion.V1_7_10, () -> chooseVersion(GameVersion.V1_7_10));
+        segmentButton(g, left + 2 * (verW + 6), segY, verW, segH, "26.3", version == GameVersion.V26_3, () -> chooseVersion(GameVersion.V26_3));
+        betaBadge(g, left + 2 * (verW + 6) + verW, segY);
+      } else {
+        // two versions share the same width
+        int w2 = (half - 6) / 2;
+        segmentButton(g, left, segY, w2, segH, "1.8.9", version == GameVersion.V1_8_9, () -> chooseVersion(GameVersion.V1_8_9));
+        segmentButton(g, left + w2 + 6, segY, w2, segH, "1.7.10", version == GameVersion.V1_7_10, () -> chooseVersion(GameVersion.V1_7_10));
+      }
       segmentButton(g, right, segY, rendW, segH, "NORMAL", !vulkan, () -> chooseRenderer("normal"));
       segmentButton(g, right + rendW + 6, segY, rendW, segH, "VULKAN", vulkan, () -> chooseRenderer("vulkan"));
     }
@@ -1049,6 +1180,10 @@ final class LauncherFrame extends JFrame {
 
     private int wrapped(Graphics2D g, String text, int x, int y, int width, int lineHeight) {
       FontMetrics fm = g.getFontMetrics();
+      // tighter paragraphs (2026-12-02, players: "divide the line height by 2"): half the gap above the font size, never
+      // so tight that a line's descenders touch the next line
+      float size = g.getFont().getSize2D();
+      lineHeight = Math.max(Math.round(size * 1.15f), Math.round(size + (lineHeight - size) / 2f));
       StringBuilder line = new StringBuilder();
       for (String word : text.split(" ")) {
         String next = line.length() == 0 ? word : line + " " + word;
@@ -1089,13 +1224,14 @@ final class LauncherFrame extends JFrame {
     private void drawSettings(Graphics2D g) {
       int x = CENTER_X + 24, y = CENTER_Y + 22;
       header(g, x, y, "SETTINGS");
+      // ---- left column: how the game starts (memory, Java options, Nvidia), tools, backup and sync ----
       g.setFont(bold.deriveFont(12f));
       g.setColor(MUTED);
       g.drawString("RAM ALLOCATION", x, y + 52);
       int sx = x, sy = y + 70, sw = 360;
       g.setColor(new Color(0x2B2338));
       g.fillRoundRect(sx, sy, sw, 6, 6, 6);
-      float p = (settings.ramMb() - 1024) / 7168f;
+      float p = Math.max(0f, Math.min(1f, (settings.ramMb() - 1024) / 7168f)); // a hand-edited ramMb above 8 GB stays on the track
       g.setPaint(new GradientPaint(sx, 0, PURPLE, sx + sw, 0, new Color(0xB57BFF)));
       g.fillRoundRect(sx, sy, (int) (sw * p), 6, 6, 6);
       g.setColor(Color.WHITE);
@@ -1103,27 +1239,65 @@ final class LauncherFrame extends JFrame {
       g.setFont(regular.deriveFont(14f));
       g.setColor(new Color(1f, 1f, 1f, 0.6f));
       g.drawString(String.format("%.1f GB", settings.ramMb() / 1024.0), sx + sw + 18, sy + 8);
+      String ramWarning = ramWarning(settings.ramMb());
+      if (!ramWarning.isEmpty()) {
+        g.setFont(regular.deriveFont(10.5f));
+        g.setColor(WARN);
+        g.drawString(ellipsize(g, ramWarning, 432), x, y + 94);
+      }
 
       g.setFont(bold.deriveFont(12f));
       g.setColor(MUTED);
-      g.drawString("ON LAUNCH", x, y + 116);
-      for (int i = 0; i < LAUNCH_OPTIONS.length; i++) {
-        final String mode = LAUNCH_OPTIONS[i];
-        int bx = x + i * 124, by = y + 128, bw = 116, bh = 28;
-        area(bx, by, bw, bh, () -> {
-          settings.set("onLaunch", mode);
-          settings.save();
-        });
-        boolean on = settings.onLaunch().equals(mode);
-        g.setColor(on ? PURPLE : new Color(0x241B33));
-        g.fillRoundRect(bx, by, bw, bh, 8, 8);
-        g.setFont(bold.deriveFont(10f));
-        g.setColor(on ? Color.WHITE : new Color(0xA79FB5));
-        FontMetrics fm = g.getFontMetrics();
-        g.drawString(LAUNCH_LABELS[i], bx + (bw - fm.stringWidth(LAUNCH_LABELS[i])) / 2, by + 18);
+      g.drawString("JAVA ARGUMENTS", x, y + 116);
+      // the text box itself is javaArgsField (a real field over the page, at y + 123, see placeJavaArgsField)
+      String argsWarning = Settings.javaArgsWarning(settings.javaArgsText());
+      g.setFont(regular.deriveFont(10f));
+      g.setColor(argsWarning.isEmpty() ? FAINT : WARN);
+      g.drawString(ellipsize(g, argsWarning.isEmpty() ? "Extra Java options, added at the next Play. Memory is set with the slider above." : argsWarning, 432),
+          x, y + 162);
+
+      final boolean nvOn = settings.nvOptimize();
+      area(x, y + 170, 432, 34, () -> {
+        settings.set("nvOptimize", String.valueOf(!nvOn));
+        settings.save();
+      });
+      g.setColor(nvOn ? PURPLE : new Color(0x241B33));
+      g.fillRoundRect(x, y + 174, 16, 16, 5, 5);
+      if (nvOn) {
+        g.setColor(Color.WHITE);
+        g.fillRoundRect(x + 5, y + 179, 6, 6, 3, 3);
       }
-      // system information
-      int ix = x + 456, iy = y + 40, iw = CENTER_W - 48 - 456, ih = CENTER_H - 22 - 40 - 24;
+      g.setFont(bold.deriveFont(10f));
+      g.setColor(new Color(0xCFC6DB));
+      g.drawString("OPTIMIZE NVIDIA SETTINGS", x + 24, y + 183);
+      g.setFont(regular.deriveFont(10f));
+      g.setColor(FAINT);
+      g.drawString("Changes Nvidia's present method for luka only. Untick to undo. Applies on the next Play.", x + 24, y + 197);
+
+      // game log toggle
+      int lid = area(x, y + 218, 140, 26, () -> showLog = !showLog);
+      g.setColor(new Color(1f, 1f, 1f, lid == hover ? 0.12f : 0.06f));
+      g.fillRoundRect(x, y + 218, 140, 26, 8, 8);
+      g.setFont(bold.deriveFont(10f));
+      g.setColor(new Color(0xCFC6DB));
+      g.drawString("SHOW GAME LOG", x + 26, y + 235);
+      linkButton(g, x + 150, y + 216, 150, "REPAIR GAME FILES", LauncherFrame.this::repair);
+      linkButton(g, x + 310, y + 216, 122, "SEND LOGS", LauncherFrame.this::sendLogs);
+
+      g.setFont(bold.deriveFont(10f));
+      g.setColor(MUTED);
+      g.drawString("BACKUP AND SYNC", x, y + 264);
+      linkButton(g, x, y + 272, 112, "BACK UP NOW", LauncherFrame.this::backUpNow);
+      linkButton(g, x + 120, y + 272, 92, "RESTORE...", LauncherFrame.this::restoreBackup);
+      linkButton(g, x + 220, y + 272, 92, "SYNC NOW", () -> startSync(true));
+      linkButton(g, x + 320, y + 272, 112, "SYNC FOLDER", LauncherFrame.this::chooseSyncFolder);
+      g.setFont(regular.deriveFont(10f));
+      g.setColor(FAINT);
+      String syncLine = syncStatus.isEmpty() ? (settings.syncFolder().isEmpty() ? "Sync folder not set" : settings.syncFolder()) : syncStatus;
+      g.drawString(ellipsize(g, syncLine, 432), x, y + 318);
+
+      // ---- right column: SYSTEM INFORMATION (read only), then LAUNCHER (on launch, updates, Discord status) ----
+      int ix = x + 456, iy = y, iw = CENTER_W - 48 - 456, ih = 110;
       g.setColor(new Color(0x1E1729));
       g.fillRoundRect(ix, iy, iw, ih, 10, 10);
       g.setFont(bold.deriveFont(12f));
@@ -1132,73 +1306,58 @@ final class LauncherFrame extends JFrame {
       g.setFont(regular.deriveFont(Font.ITALIC, 12f));
       g.setColor(MUTED);
       String cpu = hardware[0].isEmpty() ? System.getenv("PROCESSOR_IDENTIFIER") : hardware[0];
-      wrapped(g, cpu == null ? System.getProperty("os.name", "") : cpu, ix + 16, iy + 50, iw - 32, 16);
-      g.drawString(System.getProperty("os.arch", "") + "  -  " + System.getProperty("os.name", ""), ix + 16, iy + 90);
-      g.drawString(totalMemory() + " installed", ix + 16, iy + 108);
-      g.drawString("Java " + System.getProperty("java.version"), ix + 16, iy + 126);
-      if (!hardware[1].isEmpty()) wrapped(g, hardware[1], ix + 16, iy + 144, iw - 32, 16);
-      // game log toggle
-      int lid = area(x, y + 176, 140, 26, () -> showLog = !showLog);
-      g.setColor(new Color(1f, 1f, 1f, lid == hover ? 0.12f : 0.06f));
-      g.fillRoundRect(x, y + 176, 140, 26, 8, 8);
-      g.setFont(bold.deriveFont(10f));
-      g.setColor(new Color(0xCFC6DB));
-      g.drawString("SHOW GAME LOG", x + 26, y + 193);
-      linkButton(g, x + 150, y + 174, 150, "REPAIR GAME FILES", LauncherFrame.this::repair);
-      linkButton(g, x + 310, y + 174, 122, "SEND LOGS", LauncherFrame.this::sendLogs);
+      g.drawString(ellipsize(g, cpu == null ? System.getProperty("os.name", "") : cpu, iw - 32), ix + 16, iy + 46);
+      g.drawString(ellipsize(g, System.getProperty("os.arch", "") + "  -  " + System.getProperty("os.name", ""), iw - 32), ix + 16, iy + 64);
+      g.drawString(ellipsize(g, totalMemory() + " installed  -  Java " + System.getProperty("java.version"), iw - 32), ix + 16, iy + 82);
+      if (!hardware[1].isEmpty()) g.drawString(ellipsize(g, hardware[1], iw - 32), ix + 16, iy + 100);
 
-      g.setFont(bold.deriveFont(10f));
+      int ly = iy + ih + 8, lh = CENTER_H - 22 - 24 - ih - 8;
+      g.setColor(new Color(0x1E1729));
+      g.fillRoundRect(ix, ly, iw, lh, 10, 10);
+      g.setFont(bold.deriveFont(12f));
+      g.setColor(new Color(0xE9DDFB));
+      g.drawString("LAUNCHER", ix + 16, ly + 24);
+      g.setFont(bold.deriveFont(9.5f));
       g.setColor(MUTED);
-      g.drawString("BACKUP AND SYNC", x, y + 220);
-      linkButton(g, x, y + 228, 112, "BACK UP NOW", LauncherFrame.this::backUpNow);
-      linkButton(g, x + 120, y + 228, 92, "RESTORE...", LauncherFrame.this::restoreBackup);
-      linkButton(g, x + 220, y + 228, 92, "SYNC NOW", () -> startSync(true));
-      linkButton(g, x + 320, y + 228, 112, "SYNC FOLDER", LauncherFrame.this::chooseSyncFolder);
-      g.setFont(regular.deriveFont(10f));
-      g.setColor(FAINT);
-      String syncLine = syncStatus.isEmpty() ? (settings.syncFolder().isEmpty() ? "Sync folder not set" : settings.syncFolder()) : syncStatus;
-      g.drawString(ellipsize(g, syncLine, 432), x, y + 274);
-
-      final boolean nvOn = settings.nvOptimize();
-      area(x, y + 286, 432, 34, () -> {
-        settings.set("nvOptimize", String.valueOf(!nvOn));
-        settings.save();
-      });
-      g.setColor(nvOn ? PURPLE : new Color(0x241B33));
-      g.fillRoundRect(x, y + 290, 16, 16, 5, 5);
-      if (nvOn) {
-        g.setColor(Color.WHITE);
-        g.fillRoundRect(x + 5, y + 295, 6, 6, 3, 3);
+      g.drawString("WHEN THE GAME STARTS", ix + 16, ly + 44);
+      int bw = (iw - 32 - 12) / 3;
+      for (int i = 0; i < LAUNCH_OPTIONS.length; i++) {
+        final String mode = LAUNCH_OPTIONS[i];
+        int bx = ix + 16 + i * (bw + 6), by = ly + 50, bh = 24;
+        area(bx, by, bw, bh, () -> {
+          settings.set("onLaunch", mode);
+          settings.save();
+        });
+        boolean on = settings.onLaunch().equals(mode);
+        g.setColor(on ? PURPLE : new Color(0x241B33));
+        g.fillRoundRect(bx, by, bw, bh, 8, 8);
+        g.setFont(bold.deriveFont(9.5f));
+        g.setColor(on ? Color.WHITE : new Color(0xA79FB5));
+        FontMetrics fm = g.getFontMetrics();
+        g.drawString(LAUNCH_SHORT[i], bx + (bw - fm.stringWidth(LAUNCH_SHORT[i])) / 2, by + 16);
       }
-      g.setFont(bold.deriveFont(10f));
-      g.setColor(new Color(0xCFC6DB));
-      g.drawString("OPTIMIZE NVIDIA SETTINGS", x + 24, y + 299);
       g.setFont(regular.deriveFont(10f));
       g.setColor(FAINT);
-      g.drawString("Changes Nvidia's present method for luka only. Untick to undo. Applies on the next Play.", x + 24, y + 313);
-
-      g.setFont(regular.deriveFont(10f));
-      g.setColor(FAINT);
-      g.drawString(ellipsize(g, updateStatus, iw - 32), ix + 16, iy + 174);
-      linkButton(g, ix + 16, iy + 182, iw - 32, "CHECK FOR UPDATES", LauncherFrame.this::checkUpdates);
+      g.drawString(ellipsize(g, updateStatus, iw - 32), ix + 16, ly + 92);
+      linkButton(g, ix + 16, ly + 98, iw - 32, "CHECK FOR UPDATES", LauncherFrame.this::checkUpdates);
       // Discord status (DiscordPresence): on unless turned off here
       final boolean dcOn = DiscordPresence.enabled(settings);
-      area(ix + 12, iy + 220, iw - 24, 48, () -> {
+      area(ix + 12, ly + 136, iw - 24, 58, () -> {
         settings.set("discordStatus", String.valueOf(!dcOn));
         settings.save();
       });
       g.setColor(dcOn ? PURPLE : new Color(0x241B33));
-      g.fillRoundRect(ix + 16, iy + 224, 16, 16, 5, 5);
+      g.fillRoundRect(ix + 16, ly + 140, 16, 16, 5, 5);
       if (dcOn) {
         g.setColor(Color.WHITE);
-        g.fillRoundRect(ix + 21, iy + 229, 6, 6, 3, 3);
+        g.fillRoundRect(ix + 21, ly + 145, 6, 6, 3, 3);
       }
       g.setFont(bold.deriveFont(10f));
       g.setColor(new Color(0xCFC6DB));
-      g.drawString("DISCORD STATUS", ix + 40, iy + 236);
+      g.drawString("DISCORD STATUS", ix + 40, ly + 152);
       g.setFont(regular.deriveFont(10f));
       g.setColor(FAINT);
-      wrapped(g, "Shows luka on your Discord profile and shares your Discord name with luka.", ix + 40, iy + 250, iw - 56, 12);
+      wrapped(g, "Shows luka on your Discord profile and shares your Discord name with luka.", ix + 40, ly + 166, iw - 56, 12);
     }
 
     private String ellipsize(Graphics2D g, String text, int width) {
@@ -1237,7 +1396,7 @@ final class LauncherFrame extends JFrame {
       linkButton(g, x, row + 48, 240, "VULKAN RENDERER SOURCE", () -> openBrowser(VULKAN_SOURCE_URL));
       linkButton(g, x + 430, row - 16, 240, "OPEN GAME FOLDER", () -> open(new File(settings.version().home(root), "game")));
       linkButton(g, x + 430, row + 22, 240, "OPEN LAUNCHER FOLDER", () -> open(root));
-      if (!Manifests.changelog().isEmpty()) linkButton(g, x + 430, row + 60, 240, "WHAT'S NEW", () -> overlay = 3);
+      if (!Manifests.changelog().isEmpty()) linkButton(g, x + 430, row + 60, 240, "WHAT'S NEW", () -> { notesScroll = 0; overlay = 3; });
     }
 
     private void linkButton(Graphics2D g, int x, int y, int w, String text, Runnable action) {
@@ -1262,6 +1421,15 @@ final class LauncherFrame extends JFrame {
       g.setColor(FAINT);
       wrapped(g, installed ? "Updates are downloaded when you press Play." : "The first Play downloads the game, Java and the mods. After that it starts straight away.",
           SIDE_X + 16, CENTER_Y + 212, SIDE_W - 32, 16);
+      // optional: a smaller copy of one resource pack (PackSquash, asks first; see optimizePack). Held back by the owner
+      // (2026-12-01: "don't add that yet"): PackSquash.SHOWN stays false until they say so.
+      if (PackSquash.SHOWN) {
+        g.setFont(regular.deriveFont(10f));
+        g.setColor(FAINT);
+        g.drawString("Optional: smaller packs load faster (PackSquash)", SIDE_X + 16, CENTER_Y + CENTER_H - 56);
+        linkButton(g, SIDE_X + 16, CENTER_Y + CENTER_H - 46, SIDE_W - 32, packBusy ? "OPTIMIZING RESOURCE PACK..." : "OPTIMIZE RESOURCE PACK",
+            LauncherFrame.this::optimizePack);
+      }
     }
 
     private void sideRow(Graphics2D g, int y, String label, String value) {
@@ -1278,12 +1446,20 @@ final class LauncherFrame extends JFrame {
     private void drawFooter(Graphics2D g) {
       g.setColor(new Color(0x0A0810));
       g.fillRect(0, H - 41, W, 41);
-      if (logo != null) g.drawImage(logo, 24, H - 41 + 14, 12, 12, null);
+      // one centred line (2026-12-02, players: the bottom bar was not centred)
       g.setFont(regular.deriveFont(15f));
       g.setColor(new Color(1f, 1f, 1f, 0.16f));
-      g.drawString("luka  " + clientVersion(), 44, H - 41 + 26);
-      String copy = "Not affiliated with Mojang or Microsoft";
-      g.drawString(copy, W - 16 - g.getFontMetrics().stringWidth(copy), H - 41 + 26);
+      FontMetrics fm = g.getFontMetrics();
+      String name = "luka  " + clientVersion(), sep = "    ·    ", copy = "Not affiliated with Mojang or Microsoft";
+      int logoW = logo != null ? 20 : 0;
+      int x = (W - (logoW + fm.stringWidth(name) + fm.stringWidth(sep) + fm.stringWidth(copy))) / 2;
+      if (logo != null) g.drawImage(logo, x, H - 41 + 14, 12, 12, null);
+      x += logoW;
+      g.drawString(name, x, H - 41 + 26);
+      x += fm.stringWidth(name);
+      g.drawString(sep, x, H - 41 + 26);
+      x += fm.stringWidth(sep);
+      g.drawString(copy, x, H - 41 + 26);
     }
 
     private void drawOverlay(Graphics2D g) {
@@ -1298,20 +1474,27 @@ final class LauncherFrame extends JFrame {
       if (overlay == 3) {
         String title = "WHAT'S NEW";
         g.drawString(title, (W - g.getFontMetrics().stringWidth(title)) / 2, 242);
-        int x = W / 2 - 280, y = 276, bottom = H - 110;
+        int x = W / 2 - 280, top = 258, bottom = H - 110, y = 276 - notesScroll;
+        java.awt.Shape clip = g.getClip();
+        g.clipRect(0, top, W, bottom - top);
         for (List<String> release : Manifests.changelog()) {
-          if (y + 44 > bottom) break;
           g.setFont(bold.deriveFont(14f));
           g.setColor(Color.WHITE);
           g.drawString(release.get(0), x, y);
           y += 24;
           g.setFont(regular.deriveFont(13f));
           g.setColor(new Color(0xB9B0C6));
-          for (String note : release.subList(1, release.size())) {
-            if (y + 20 > bottom) break;
-            y = wrapped(g, "-  " + note, x, y, 560, 20);
-          }
+          for (String note : release.subList(1, release.size())) y = wrapped(g, "-  " + note, x, y, 560, 20);
           y += 14;
+        }
+        g.setClip(clip);
+        // how far the wheel may scroll: the notes' full height past the visible area
+        notesMax = Math.max(0, y + notesScroll - bottom);
+        if (notesMax > 0) {
+          g.setFont(regular.deriveFont(10f));
+          g.setColor(FAINT);
+          String hint = notesScroll < notesMax ? "Scroll for more" : "";
+          g.drawString(hint, (W - g.getFontMetrics().stringWidth(hint)) / 2, bottom + 14);
         }
         bigButton(g, W / 2 - 80, H - 86, 160, "CLOSE", () -> overlay = 0);
       } else if (overlay == 1) {
@@ -1503,6 +1686,35 @@ final class LauncherFrame extends JFrame {
     } catch (Throwable ignored) {
       // lspci is not installed: no graphics line
     }
+  }
+
+  private void saveJavaArgs() {
+    settings.set("javaArgs", javaArgsField.getText().trim());
+    settings.save();
+  }
+
+  /** This PC's physical memory in bytes, or 0 when Java cannot tell (read once; painting asks often). */
+  private static long physicalMemory = -1;
+
+  private static long physicalMemory() {
+    if (physicalMemory < 0) {
+      try {
+        java.lang.management.OperatingSystemMXBean os = java.lang.management.ManagementFactory.getOperatingSystemMXBean();
+        physicalMemory = os instanceof com.sun.management.OperatingSystemMXBean
+            ? Math.max(0, ((com.sun.management.OperatingSystemMXBean) os).getTotalPhysicalMemorySize()) : 0;
+      } catch (Throwable t) {
+        physicalMemory = 0;
+      }
+    }
+    return physicalMemory;
+  }
+
+  /** A warning when the RAM slider gives the game more than 75 % of this PC's memory, else "". */
+  static String ramWarning(int ramMb) {
+    long total = physicalMemory();
+    if (total <= 0 || ramMb * 1048576L <= total * 3 / 4) return "";
+    return String.format("Over 75%% of this PC's %.1f GB: other programs may run short and the game can stutter.",
+        total / 1073741824.0);
   }
 
   private static String totalMemory() {

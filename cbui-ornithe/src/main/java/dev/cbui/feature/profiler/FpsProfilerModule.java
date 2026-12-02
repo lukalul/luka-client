@@ -45,4 +45,14 @@ public final class FpsProfilerModule extends FeatureModule {
   }
 
   @Override public String category() { return "UTILITY"; }
+
+  /** Whether the red PROFILING line is drawn while recording ("Show recording message"); true when the card is missing. */
+  public static boolean showsIndicator() {
+    try {
+      FpsProfilerModule module = dev.cbui.feature.Features.get(FpsProfilerModule.class);
+      return module == null || module.showIndicator.get();
+    } catch (Throwable error) {
+      return true;
+    }
+  }
 }

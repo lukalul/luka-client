@@ -38,7 +38,7 @@ public final class GuiFastResourcePacks extends GuiScreen {
         int q=Math.max(38,(layout.nav.width()-12)/4),x=layout.nav.left;
         buttonList.add(new GuiButton(3,x,layout.nav.top,q,20,"Back"));x+=q+4;buttonList.add(new GuiButton(4,x,layout.nav.top,q,20,"New folder"));
         buttonList.add(new GuiButton(6,layout.nav.right-2*q-4,layout.nav.top,q,20,backgroundLabel()));buttonList.add(new GuiButton(7,layout.nav.right-q,layout.nav.top,q,20,previewLabel()));
-        addButton(5,layout.move,"Move pack...");if(clearGlass()>=0)addButton(8,layout.background,clearGlassLabel());addButton(0,layout.done,"Done");addButton(1,layout.refresh,"Refresh");addButton(2,layout.cancel,"Cancel");
+        addButton(5,layout.move,"Move pack...");if(clearGlass()>=0)addButton(8,layout.background,clearGlassLabel());addButton(9,layout.openFolder,"Open pack folder");addButton(0,layout.done,"Done");addButton(1,layout.refresh,"Refresh");addButton(2,layout.cancel,"Cancel");
         File root=mc.getResourcePackRepository().getDirResourcepacks();if(index==null){index=new PackIndex(root);index.refresh(false).thenRun(this::restoreSelection);}else index.refresh(false);
     }catch(Throwable t){fail("screen initialization",t);}}
     private void addButton(int id,FastPacksLayout.Rect r,String text){buttonList.add(new GuiButton(id,r.left,r.top,r.width(),r.height(),text));}
@@ -46,6 +46,22 @@ public final class GuiFastResourcePacks extends GuiScreen {
     private static int clearGlass(){try{return Class.forName("dev.cbui.config.GlobalOptions").getField("clearGlass").getInt(null);}catch(Throwable t){return -1;}}
     private static String clearGlassLabel(){int m=clearGlass();return "Clear glass: "+(m==2?"All":m==1?"Regular":"Off");}
     private static void cycleClearGlass(){try{Class.forName("dev.cbui.config.PerfOptions").getMethod("setClearGlass",int.class).invoke(null,(clearGlass()+1)%3);}catch(Throwable t){FastPacks.reportOnce("clear glass",t);}}
+    /**
+     * Opens the folder being browsed (the resource pack folder itself at the top level) in the system file manager, the way vanilla's
+     * "Open resource pack folder" button does: open on macOS, "cmd /C start" on Windows, else java.awt.Desktop, else LWJGL's Sys.openURL.
+     */
+    private void openPackFolder(){
+        File root=mc.getResourcePackRepository().getDirResourcepacks();File dir=folder.isEmpty()?root:new File(root,folder);if(!dir.isDirectory())dir=root;
+        if(!dir.isDirectory())dir.mkdirs();
+        String path=dir.getAbsolutePath(),os=System.getProperty("os.name","").toLowerCase(Locale.ROOT);
+        try{
+            if(os.contains("mac")){Runtime.getRuntime().exec(new String[]{"/usr/bin/open",path});return;}
+            if(os.contains("win")){Runtime.getRuntime().exec(String.format("cmd.exe /C start \"Open file\" \"%s\"",path));return;}
+        }catch(Throwable t){FastPacks.reportOnce("open pack folder",t);}
+        boolean failed=false;
+        try{Class<?> desktop=Class.forName("java.awt.Desktop");Object d=desktop.getMethod("getDesktop").invoke(null);desktop.getMethod("browse",java.net.URI.class).invoke(d,dir.toURI());}catch(Throwable t){failed=true;}
+        if(failed)try{org.lwjgl.Sys.openURL("file://"+path);}catch(Throwable t){FastPacks.reportOnce("open pack folder",t);}
+    }
     private String backgroundLabel(){return "Background: "+(config!=null&&config.transparentBackground?"Transparent":"Dirt");}
     private String previewLabel(){return "Previews: "+(config==null||config.previews?"On":"Off");}
     private void updateButton(int id,String text){for(Object o:buttonList){GuiButton b=(GuiButton)o;if(b.id==id){b.displayString=text;return;}}}
@@ -61,7 +77,7 @@ public final class GuiFastResourcePacks extends GuiScreen {
     }
     private List<Object> buildAvailableRows(){ArrayList<Object> rows=new ArrayList<>();String q=search==null?"":search.getText().trim();if(!q.isEmpty())rows.addAll(index.search(q));else{for(String f:index.folders())if(parentOf(f).equals(folder))rows.add(new FolderRow(f));for(PackRecord p:index.snapshot())if(p.folderPath.equals(folder))rows.add(p);}synchronized(selected){rows.removeAll(selected);}rows.sort((a,b)->{if(a instanceof FolderRow&&!(b instanceof FolderRow))return-1;if(b instanceof FolderRow&&!(a instanceof FolderRow))return 1;return label(a).compareToIgnoreCase(label(b));});return rows;}
     @Override protected void actionPerformed(GuiButton b){try{
-        if(b.id==0&&!applying)applyAndClose();else if(b.id==1){folderCounts.clear();index.refresh(true);}else if(b.id==2){leaving=true;mc.displayGuiScreen(parent);}else if(b.id==3&&!folder.isEmpty())setFolder(parentOf(folder));else if(b.id==4)mc.displayGuiScreen(new GuiFolderName(this,index,folder));else if(b.id==5&&availableChoice>=0){List<Object>a=availableRows();if(availableChoice<a.size()&&a.get(availableChoice)instanceof PackRecord)mc.displayGuiScreen(new GuiMovePack(this,index,(PackRecord)a.get(availableChoice)));}else if(b.id==6){config.transparentBackground=!config.transparentBackground;updateButton(6,backgroundLabel());saveConfig();}else if(b.id==7){config.previews=!config.previews;updateButton(7,previewLabel());clearHover();saveConfig();}else if(b.id==8){cycleClearGlass();updateButton(8,clearGlassLabel());}
+        if(b.id==0&&!applying)applyAndClose();else if(b.id==1){folderCounts.clear();index.refresh(true);}else if(b.id==2){leaving=true;mc.displayGuiScreen(parent);}else if(b.id==3&&!folder.isEmpty())setFolder(parentOf(folder));else if(b.id==4)mc.displayGuiScreen(new GuiFolderName(this,index,folder));else if(b.id==5&&availableChoice>=0){List<Object>a=availableRows();if(availableChoice<a.size()&&a.get(availableChoice)instanceof PackRecord)mc.displayGuiScreen(new GuiMovePack(this,index,(PackRecord)a.get(availableChoice)));}else if(b.id==6){config.transparentBackground=!config.transparentBackground;updateButton(6,backgroundLabel());saveConfig();}else if(b.id==7){config.previews=!config.previews;updateButton(7,previewLabel());clearHover();saveConfig();}else if(b.id==8){cycleClearGlass();updateButton(8,clearGlassLabel());}else if(b.id==9)openPackFolder();
     }catch(Throwable t){fail("button",t);}}
     @Override protected void mouseClicked(int x,int y,int button){try{super.mouseClicked(x,y,button);search.mouseClicked(x,y,button);if(button==1){nextPreviewGroup();return;}if(button!=0)return;List<Object> rows=availableRows();
         if(layout.availableList.contains(x,y)){int choice=availableScroll+(y-layout.availableList.top)/FastPacksLayout.ROW_HEIGHT;if(choice<rows.size()){availableChoice=choice;selectedChoice=-1;Object row=rows.get(choice);if(x>=layout.availableList.right-20)activateAvailable(row);else doubleActivate(choice,row);}}

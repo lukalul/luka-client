@@ -137,7 +137,7 @@ public final class HcfOptHooks {
             else if (tile instanceof TileEntityChest || tile instanceof TileEntityEnderChest) distance = c.chestRenderDistance;
             else if (tile instanceof TileEntitySkull) distance = c.skullRenderDistance;
             else if (tile instanceof TileEntityBanner) distance = c.bannerRenderDistance;
-            return distance >= 0.0 && farFromTile(tile, distance);
+            return distance >= 0.0 && farFromTile(tile, distance * HcfOptApi.tileScale());
         } catch (Throwable t) {
             HcfOptMod.problemOnce("tile-render-distance", t);
             return false;
@@ -149,7 +149,8 @@ public final class HcfOptHooks {
             HcfOptConfig c = HcfOptMod.config();
             if (!active(c.itemRenderCap) || admitAllItems) return true;
             Entity camera = Minecraft.getMinecraft().getRenderViewEntity();
-            if (camera != null && squared(item, camera) <= c.itemRenderNearExemptionDistance * c.itemRenderNearExemptionDistance) return true;
+            double near = HcfOptApi.itemExemption(c.itemRenderNearExemptionDistance);
+            if (camera != null && squared(item, camera) <= near * near) return true;
             return Arrays.binarySearch(admittedItemIds, item.getEntityId()) >= 0;
         } catch (Throwable t) {
             HcfOptMod.problemOnce("item-render-cap", t);
@@ -214,7 +215,8 @@ public final class HcfOptHooks {
         List<Entity> all = mc.theWorld.loadedEntityList;
         int total = 0;
         for (int i = 0, n = all.size(); i < n; i++) if (all.get(i) instanceof EntityItem) total++;
-        if (total <= c.maxRenderedItems) {
+        int cap = HcfOptApi.itemCap(c.maxRenderedItems);
+        if (total <= cap) {
             admittedItemIds = new int[0];
             admitAllItems = true;
             return;
@@ -229,7 +231,7 @@ public final class HcfOptHooks {
             Entity e = all.get(i);
             if (e instanceof EntityItem) { dist[k] = sorted[k] = squared(e, camera); k++; }
         }
-        int limit = Math.min(c.maxRenderedItems, k);
+        int limit = Math.min(cap, k);
         int[] ids = new int[limit];
         if (limit > 0) {
             Arrays.sort(sorted, 0, k);

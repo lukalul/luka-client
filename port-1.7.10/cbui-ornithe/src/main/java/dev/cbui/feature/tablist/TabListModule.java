@@ -18,14 +18,16 @@ public final class TabListModule extends FeatureModule {
   /** The colours vanilla draws the list with: the dark background and each row's light box. */
   public static final int VANILLA_BACKGROUND = 0x80000000, VANILLA_ROW = 0x20FFFFFF;
   private static final int GOOD = 0xFF55FF55, OK = 0xFFFFFF55, BAD = 0xFFFF5555, UNKNOWN = 0xFFAAAAAA;
+  /** Default ping thresholds; the sliders below are the one source of the thresholds for the tab list and the Ping box. */
+  private static final int DEFAULT_GOOD = 80, DEFAULT_BAD = 200;
   private static volatile TabListModule instance;
 
   public final Setting.Toggle pingNumber = grouped("Ping", add(new Setting.Toggle(
       "Ping as number", true, "Show each player's ping in ms instead of the signal bars")));
   public final Setting.Slider goodPing = grouped("Ping", add(new Setting.Slider(
-      "Good ping", 80, 10, 300, 10, "Ping up to this is green")));
+      "Good ping", DEFAULT_GOOD, 10, 300, 10, "Ping up to this is green (here and in the Ping box)")));
   public final Setting.Slider badPing = grouped("Ping", add(new Setting.Slider(
-      "Bad ping", 200, 50, 1000, 10, "Ping above this is red; between good and bad it is yellow")));
+      "Bad ping", DEFAULT_BAD, 50, 1000, 10, "Ping above this is red; between good and bad it is yellow (here and in the Ping box)")));
   public final Setting.Toggle tintRows = grouped("Rows", add(new Setting.Toggle(
       "Tint rows by ping", false, "Colour each row lightly green, yellow or red by its ping")));
   public final Setting.Toggle highlightMe = grouped("Rows", add(new Setting.Toggle(
@@ -95,9 +97,22 @@ public final class TabListModule extends FeatureModule {
   }
 
   private int pingColor(int ms) {
+    return color(ms, goodPing.get(), badPing.get());
+  }
+
+  /**
+   * Green up to Good ping, red above Bad ping, yellow between, grey for unknown (negative). Uses this card's sliders even
+   * while the tab list options are off, so the Ping box colours ping the same way as the list.
+   */
+  public static int pingColorFor(int ms) {
+    TabListModule m = instance;
+    return m == null ? color(ms, DEFAULT_GOOD, DEFAULT_BAD) : m.pingColor(ms);
+  }
+
+  private static int color(int ms, float good, float bad) {
     if (ms < 0) return UNKNOWN;
-    if (ms <= goodPing.get()) return GOOD;
-    return ms > badPing.get() ? BAD : OK;
+    if (ms <= good) return GOOD;
+    return ms > bad ? BAD : OK;
   }
 
   /** 1.7.10's list only carries names: the row whose name is the player's own. */

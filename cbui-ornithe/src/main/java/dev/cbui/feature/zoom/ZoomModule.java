@@ -29,24 +29,24 @@ public final class ZoomModule extends FeatureModule implements Features.Synced {
       "Seconds to reach full magnification; 0 snaps")));
   private final Setting.Slider outSeconds = grouped("Main zoom", add(new Setting.Slider("Ease-out time", 0.5f, 0, 5, 0.05f,
       "Seconds to return to the normal view; 0 snaps")));
-  private final Setting.Choice inCurve = grouped("Main zoom", add(Setting.tip(
+  private final Setting.Choice inCurve = grouped("Main zoom", adv(Setting.tip(
       new Setting.Choice("Ease-in curve", "Expo out", ZoomRamp.CURVES), "Shape of the zoom-in motion")));
-  private final Setting.Choice outCurve = grouped("Main zoom", add(Setting.tip(
+  private final Setting.Choice outCurve = grouped("Main zoom", adv(Setting.tip(
       new Setting.Choice("Ease-out curve", "Expo out", ZoomRamp.CURVES), "Shape of the zoom-out motion")));
   private final Setting.Toggle bigHand = grouped("Main zoom", add(new Setting.Toggle("Magnify held item", true,
       "Scale the hand and held item with the world")));
 
   private final Setting.Toggle wheel = grouped("Wheel steps", add(new Setting.Toggle("Mouse wheel refines zoom", true,
       "Scroll while zoomed to go closer or further")));
-  private final Setting.Toggle keysOnly = grouped("Wheel steps", add(new Setting.Toggle("Refine with keys only", false,
+  private final Setting.Toggle keysOnly = grouped("Wheel steps", adv(new Setting.Toggle("Refine with keys only", false,
       "Leave the wheel alone and use the step keys instead")));
-  private final Setting.Toggle keepSteps = grouped("Wheel steps", add(new Setting.Toggle("Keep wheel steps", false,
+  private final Setting.Toggle keepSteps = grouped("Wheel steps", adv(new Setting.Toggle("Keep wheel steps", false,
       "Start the next zoom at the last stepped magnification")));
-  private final Setting.Slider maxSteps = grouped("Wheel steps", add(new Setting.Slider("Max wheel steps", 10, 0, 50, 1,
+  private final Setting.Slider maxSteps = grouped("Wheel steps", adv(new Setting.Slider("Max wheel steps", 10, 0, 50, 1,
       "How many steps closer than the base magnification you can go")));
-  private final Setting.Slider stepPercent = grouped("Wheel steps", add(new Setting.Slider("Step factor (%)", 150, 100, 500, 1,
+  private final Setting.Slider stepPercent = grouped("Wheel steps", adv(new Setting.Slider("Step factor (%)", 150, 100, 500, 1,
       "How much each step multiplies the magnification")));
-  private final Setting.Slider glide = grouped("Wheel steps", add(new Setting.Slider("Step glide speed", 70, 0, 100, 1,
+  private final Setting.Slider glide = grouped("Wheel steps", adv(new Setting.Slider("Step glide speed", 70, 0, 100, 1,
       "How fast a step settles; 100 jumps straight there")));
 
   private final Setting.Slider slowAim = grouped("Aim and camera", add(new Setting.Slider("Slow aim when magnified (%)", 100, 0, 100, 1,

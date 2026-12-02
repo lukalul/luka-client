@@ -36,7 +36,8 @@ public final class VideoOptions {
     add(list, "Main", choice("Smooth lighting", g.ambientOcclusion, new String[] {"Off", "Minimum", "Maximum"}, 2, "Soft shadows in block corners. Off is fastest"));
     add(list, "Main", slider("Max FPS", g.limitFramerate, 10, 260, 10, "Frame rate cap. 260 means unlimited"));
     add(list, "Main", toggle("VSync", g.enableVsync, false, "Matches the monitor refresh rate. Stops tearing but adds input delay"));
-    add(list, "Main", toggle("View bobbing", g.viewBobbing, true, "The camera sways as you walk"));
+    // View bobbing is on the Camera card since 2026-12-02 (same game value, feature/steadycam)
+    add(list, "Main", toggle("Dynamic FOV", dev.cbui.feature.viewangle.ViewAngleModule.videoOn(), true, "Sprinting, speed effects, flying, drawing a bow and water widen or narrow your view. Off keeps it still. The FOVChanger mod can set each one apart"));
     add(list, "Main", choice("GUI scale", g.guiScale, new String[] {"Auto", "Small", "Normal", "Large"}, 0, "Size of menus and the hotbar"));
     add(list, "Main", slider("Brightness", Math.round(g.gammaSetting * 100f), 0, 100, 5, "Vanilla gamma. The Fullbright mod goes further"));
     add(list, "Main", toggle("Block alternatives", g.allowBlockAlternatives, true, "Random rotated block variants from resource packs"));
@@ -72,17 +73,23 @@ public final class VideoOptions {
     add(list, "Details", toggle("Held item names", g.heldItemTooltips, true, "The item name above the hotbar when you switch"));
     add(list, "Details", toggle("Entity shadows", g.entityShadows, true, "The round shadow under players, mobs and items. Off saves a little in crowds"));
     extras(list, "Shadow distance");
+    if (PACK_ROWS && AstatineBridge.has(AstatineBridge.SHADOW_DISTANCE))
+      add(list, "Details", slider("Shader shadow distance", AstatineBridge.get(AstatineBridge.SHADOW_DISTANCE, 32), 0, 32, 1, "How far the shadows of a shader pack reach, in chunks. Lower is faster. 0 turns them off. Some packs set their own distance. Only with a shader pack on"));
     add(list, "Details", toggle("Vignette", GlobalOptions.vignette && ArgentumExtrasBridge.on("vignette"), true, "The dark edges of the screen on Fancy graphics"));
     extras(list, "Leashes");
     extras(list, "Portal distortion");
 
     for (Setting<?> row : ArgentumEngineBridge.rows()) add(list, "Engine", row);
 
+    if (PACK_ROWS && AstatineBridge.has(AstatineBridge.CHUNK_THREADS))
+      add(list, "Engine", slider("Chunk update threads", AstatineBridge.get(AstatineBridge.CHUNK_THREADS, 0), 0, AstatineBridge.maxChunkThreads(), 1, "How many threads build chunks. More loads chunks faster but leaves less for everything else. 0 (Auto): half your processor cores, at most 8"));
+
     for (String key : ANIMATION_KEYS) add(list, "Animations", animationRow(key));
     for (EnumParticleTypes type : EnumParticleTypes.values())
-      add(list, "Particle types", toggle(AnimationOptions.readable(type), GlobalOptions.animationEnabled(AnimationOptions.particleKey(type)), true, "Turn off to stop this particle from appearing"));
+      add(list, "Particle types", toggle(particleName(type), GlobalOptions.animationEnabled(AnimationOptions.particleKey(type)), true, particleTip(type)));
 
-    add(list, "Other", toggle("Fullscreen", mc.isFullScreen(), false, "Exclusive fullscreen. Borderless is in the General tab of the luka menu"));
+    add(list, "Other", toggle("Fullscreen", mc.isFullScreen(), false, "Exclusive fullscreen, also F11. While Borderless fullscreen is on, this switch and F11 move between the borderless window and a normal window instead"));
+    add(list, "Other", toggle("Borderless fullscreen", GlobalOptions.borderless, false, "A window without a frame that covers the whole screen. Alt-tab and other windows keep working and the screen does not flicker when you switch"));
     if (Resolution.supported()) {
       String[] sizes = Resolution.choices();
       add(list, "Other", choice("Resolution", Resolution.index(sizes), sizes, 0, "Fullscreen: the monitor switches to this resolution. Borderless: the game is drawn at this resolution and stretched over the screen, so it looks the same. Native is your monitor's own"));
@@ -111,12 +118,94 @@ public final class VideoOptions {
   static boolean applyParticle(Setting<?> s) {
     if (!(s instanceof Setting.Toggle) || !"Particle types".equals(s.group())) return false;
     for (EnumParticleTypes type : EnumParticleTypes.values()) {
-      if (AnimationOptions.readable(type).equals(s.name())) {
+      if (particleName(type).equals(s.name())) {
         GlobalOptions.animationEnabled(AnimationOptions.particleKey(type), (Boolean) s.get());
         return true;
       }
     }
     return false;
+  }
+
+  /**
+   * Plain names and one-line tips for the per-type particle rows, by particle type (lower case). Only the row text: the switch
+   * is saved under {@link AnimationOptions#particleKey}, so renaming a row keeps every saved setting.
+   */
+  private static final String[][] PARTICLE_TEXT = {
+      {"explosion_normal", "Smoke puffs", "The white puffs when a mob dies and around small explosions"},
+      {"explosion_large", "Explosions", "The grey balls of an explosion"},
+      {"explosion_huge", "Big explosions", "The big burst of a TNT or creeper explosion"},
+      {"fireworks_spark", "Firework sparks", "The sparks and trails of fireworks"},
+      {"water_bubble", "Bubbles", "Air bubbles under water"},
+      {"water_splash", "Water splashes", "Splashes when something falls into water or swims"},
+      {"water_wake", "Boat wake", "The ripples behind boats and around a fishing bobber when a fish comes"},
+      {"suspended", "Underwater dust", "Tiny specks floating in water"},
+      {"suspended_depth", "Void fog", "Dark specks near bedrock. Void particles on the Animations page also hides them"},
+      {"crit", "Crits", "The stars of a critical hit"},
+      {"crit_magic", "Enchanted hits", "The blue stars of a hit with an enchanted weapon"},
+      {"smoke_normal", "Smoke", "Smoke from torches, fire, furnaces and spawners"},
+      {"smoke_large", "Thick smoke", "Big smoke from fire, lava and burning mobs"},
+      {"spell", "Splash potions", "The swirls where a splash potion lands"},
+      {"spell_instant", "Instant potions", "The sparkles of instant health and damage potions"},
+      {"spell_mob", "Potion effects", "The coloured swirls around players and mobs with a potion effect"},
+      {"spell_mob_ambient", "Beacon effects", "The faint swirls of effects from a beacon"},
+      {"spell_witch", "Witch magic", "The purple sparkles around a witch"},
+      {"drip_water", "Water drips", "Drops falling from the ceiling under water"},
+      {"drip_lava", "Lava drips", "Drops falling from the ceiling under lava"},
+      {"villager_angry", "Angry villagers", "The storm clouds over an angry villager"},
+      {"villager_happy", "Happy villagers", "The green sparkles of trading, bone meal and breeding"},
+      {"town_aura", "Mycelium specks", "The specks rising from mycelium"},
+      {"note", "Music notes", "The notes over a playing note block"},
+      {"portal", "Portal particles", "The purple specks of portals, endermen and ender pearls"},
+      {"enchantment_table", "Enchanting letters", "The letters flying from bookshelves into an enchanting table"},
+      {"flame", "Flames", "The flames of torches, fire, furnaces and spawners"},
+      {"lava", "Lava pops", "The sparks that jump out of lava"},
+      {"footstep", "Footsteps", "Footprints left on the ground"},
+      {"cloud", "Cloud puffs", "Small white puffs of cloud"},
+      {"redstone", "Redstone sparks", "The red specks of powered redstone. Redstone dust on the Animations page also hides them"},
+      {"snowball", "Snowball hits", "The bits of snow where a snowball lands"},
+      {"snow_shovel", "Snow puffs", "Small puffs of snow"},
+      {"slime", "Slime", "The splats of a landing slime and of thrown slimeballs"},
+      {"heart", "Hearts", "The hearts of breeding and tamed animals"},
+      {"barrier", "Barrier icons", "The barrier sign shown while you hold a barrier block"},
+      {"item_crack", "Item bits", "The bits of an item that breaks or is eaten, and of thrown eggs"},
+      {"block_crack", "Block bits", "The bits of a block being broken, and the ground under your feet when you sprint or land"},
+      {"block_dust", "Block dust", "The dust of the ground when a player or mob lands from a fall"},
+      {"water_drop", "Rain drops", "The drops where rain hits the ground"},
+      {"item_take", "Item pickup", "Items flying to whoever picks them up"},
+      {"mob_appearance", "Elder guardian face", "The elder guardian face that appears on the screen"},
+  };
+
+  private static String[] particleText(EnumParticleTypes type) {
+    String id = type.name().toLowerCase(java.util.Locale.ROOT);
+    for (String[] text : PARTICLE_TEXT) if (text[0].equals(id)) return text;
+    return null;
+  }
+
+  /** The row name of a particle type; a type without a plain name keeps its readable enum name. */
+  static String particleName(EnumParticleTypes type) {
+    String[] text = particleText(type);
+    return text != null ? text[1] : AnimationOptions.readable(type);
+  }
+
+  private static String particleTip(EnumParticleTypes type) {
+    String[] text = particleText(type);
+    return text != null ? text[2] : "Turn off to stop this particle from appearing";
+  }
+
+  /** True when the row is one of the Vulkan renderer's own options. Applies it if so (both are read live). */
+  static boolean applyAstatine(Setting<?> s) {
+    if (!PACK_ROWS) return false;
+    String field = s.name().equals("Shader shadow distance") ? AstatineBridge.SHADOW_DISTANCE
+        : s.name().equals("Chunk update threads") ? AstatineBridge.CHUNK_THREADS : null;
+    if (field == null) return false;
+    AstatineBridge.set(field, Math.round((Float) s.get()));
+    return true;
+  }
+
+  /** The Borderless fullscreen row: the same switch as before in the luka menu, saved with luka's options. */
+  static void applyBorderless(boolean on) {
+    GlobalOptions.borderless = on;
+    Borderless.apply(on);
   }
 
   /** True when the row is a resource pack feature. It takes effect at the next resource reload, which the caller schedules. */
@@ -163,6 +252,7 @@ public final class VideoOptions {
   /** Saves the renderer mods' own settings. Returns 1 when the world must be rebuilt, 2 when the resources must be reloaded now. */
   static int saveRendererSettings() {
     ArgentumExtrasBridge.save();
+    AstatineBridge.save();
     int engine = ArgentumEngineBridge.save();
     int cera = CeraBridge.save();
     return Math.max(engine, cera);
@@ -170,6 +260,7 @@ public final class VideoOptions {
 
   /** Once the game is up: the sky, colour and texture code read these at resource load, which ran before the settings were known. */
   public static void startup() {
+    LowLatency.load();
     OptimalPreset.firstLaunch();
     holdParticleLevel();
     Migrations.run();

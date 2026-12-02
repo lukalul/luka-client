@@ -35,7 +35,9 @@ public final class SoundMixerModule extends FeatureModule {
   {
     slider("Combat", SoundGroups.PLAYERS_HURT, "Damage, fall and death sounds of players.");
     slider("Combat", SoundGroups.MOBS_HURT, "Damage and death sounds of animals and monsters.");
-    slider("Combat", SoundGroups.BOW, "Drawing and releasing a bow, arrows landing.");
+    slider("Combat", SoundGroups.BOW, "Shooting a bow (also skeletons and dispensers) and arrows landing. Throws have their own slider.");
+    slider("Combat", SoundGroups.THROWS, "Throwing ender pearls, splash potions, snowballs, eggs and XP bottles, and casting a rod"
+        + " (the game plays a quieter bow sound for these).");
     slider("Combat", SoundGroups.DING, "The chime when your arrow strikes a target.");
     slider("Combat", SoundGroups.BLASTS, "Explosions and the hiss before TNT or a creeper goes off.");
     slider("World", SoundGroups.STEPS, "Walking and running on any surface.");
@@ -91,8 +93,14 @@ public final class SoundMixerModule extends FeatureModule {
     return module != null && module.enabled() ? module : null;
   }
 
+  /** Set once "Throws" has been given the "Bow and arrow" value it was part of before it had its own slider. Never listed. */
+  private final Setting.Toggle throwsSplit = Setting.showWhen(add(new Setting.Toggle("Throws slider set", false,
+      "Internal: the throws slider has taken over the bow slider's old value")), () -> false);
+
   private void slider(String heading, String label, String tooltip) {
-    Setting.Slider s = grouped(heading, add(new Setting.Slider(label, 100, 0, 200, 5, tooltip)));
+    // the long "Blocks and items" list is kept under More options; combat, world, creatures and music stay in view
+    Setting.Slider made = new Setting.Slider(label, 100, 0, 200, 5, tooltip);
+    Setting.Slider s = grouped(heading, "Blocks and items".equals(heading) ? adv(made) : add(made));
     byLabel.put(label, s);
   }
 
@@ -106,20 +114,17 @@ public final class SoundMixerModule extends FeatureModule {
     ResourceLocation where = sound == null ? null : sound.getSoundLocation();
     String name = where == null ? null : where.getResourcePath();
     if (name == null) return 1f;
+    String key = SoundGroups.isThrow(name, sound.getVolume()) ? SoundGroups.THROWN : name;
     int stamp = stamp();
     if (stamp != factorsStamp) {
       factors.clear();
       factorsStamp = stamp;
     }
-    Float cached = factors.get(name);
+    Float cached = factors.get(key);
     if (cached != null) return cached;
-    float f = computeFactor(name);
-    factors.put(name, f);
+    float f = SoundGroups.percentFor(rules, groups, this::sliderPercent, name, key) / 100f;
+    factors.put(key, f);
     return f;
-  }
-
-  private float computeFactor(String name) {
-    return SoundGroups.percentFor(rules, groups, this::sliderPercent, name) / 100f;
   }
 
   private double sliderPercent(String label) {
@@ -141,6 +146,12 @@ public final class SoundMixerModule extends FeatureModule {
 
   @Override
   public void tick() {
+    if (!throwsSplit.get()) {
+      // configs from before the split: throws keep the volume the bow slider gave them
+      throwsSplit.set(true);
+      Setting.Slider bow = byLabel.get(SoundGroups.BOW), thrown = byLabel.get(SoundGroups.THROWS);
+      if (bow != null && thrown != null) thrown.set(bow.get());
+    }
     if (--ticksToRulesCheck <= 0) {
       ticksToRulesCheck = RULES_POLL_TICKS;
       try {

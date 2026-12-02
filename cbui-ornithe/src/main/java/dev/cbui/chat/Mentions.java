@@ -8,6 +8,21 @@ public final class Mentions {
   private static final String HIGHLIGHT = "§e";
   private Mentions() { }
 
+  /**
+   * Matches any of the words (whole words, any case), like {@link #pattern(String)}; null when no word is usable.
+   * Blank entries are skipped.
+   */
+  public static Pattern anyOf(java.util.List<String> words) {
+    StringBuilder alternatives = new StringBuilder();
+    for (String word : words) {
+      if (word == null || word.trim().isEmpty()) continue;
+      if (alternatives.length() > 0) alternatives.append('|');
+      alternatives.append(Pattern.quote(word.trim()));
+    }
+    if (alternatives.length() == 0) return null;
+    return Pattern.compile("(?:(?<=§.)|(?<![A-Za-z0-9_]))(?:" + alternatives + ")(?![A-Za-z0-9_])", Pattern.CASE_INSENSITIVE);
+  }
+
   /** Matches the whole name in any case; it also matches straight after a colour code, but not inside a longer name. */
   public static Pattern pattern(String name) {
     return Pattern.compile("(?:(?<=§.)|(?<![A-Za-z0-9_]))" + Pattern.quote(name) + "(?![A-Za-z0-9_])", Pattern.CASE_INSENSITIVE);
@@ -30,12 +45,17 @@ public final class Mentions {
 
   /** Returns the text with each match highlighted. {@code base} holds the codes of the surrounding style, which are restored after each match. */
   public static String highlight(String text, Pattern name, String base) {
+    return highlight(text, name, base, HIGHLIGHT);
+  }
+
+  /** Like {@link #highlight(String, Pattern, String)} with the given colour code (e.g. "§e") in front of each match. */
+  public static String highlight(String text, Pattern name, String base, String colour) {
     Matcher m = name.matcher(text);
     StringBuilder out = null;
     int at = 0;
     while (m.find()) {
       if (out == null) out = new StringBuilder();
-      out.append(text, at, m.start()).append(HIGHLIGHT).append(m.group()).append("§r").append(base).append(activeCodes(text, m.start()));
+      out.append(text, at, m.start()).append(colour).append(m.group()).append("§r").append(base).append(activeCodes(text, m.start()));
       at = m.end();
     }
     return out == null ? text : out.append(text, at, text.length()).toString();

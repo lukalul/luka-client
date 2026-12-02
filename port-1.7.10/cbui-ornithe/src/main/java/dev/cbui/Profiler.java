@@ -108,7 +108,7 @@ public final class Profiler {
 
   /** A small red label at the top of the screen while a profile is being recorded. */
   public static void indicator() {
-    if (!running) return;
+    if (!running || !dev.cbui.feature.profiler.FpsProfilerModule.showsIndicator()) return;
     Minecraft mc = Minecraft.getMinecraft();
     String text = "PROFILING " + (System.nanoTime() - startNanos) / 1_000_000_000L + "s - press the key again to save";
     net.minecraft.client.gui.ScaledResolution res = dev.luka.compat.Compat.scaled(mc);

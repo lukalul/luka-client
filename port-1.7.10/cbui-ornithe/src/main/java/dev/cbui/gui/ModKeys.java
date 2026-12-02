@@ -65,12 +65,23 @@ final class ModKeys {
     };
     return new ConfigSnapshot.Row(
         ConfigSnapshot.Kind.KEYBIND, "key:" + binding.getKeyDescription(), I18n.format(binding.getKeyDescription()),
-        "Click, then press the key to use. Escape clears it.", Double.NaN, Double.NaN, Double.NaN, null, false,
+        "Click, then press the key to use. Backspace or Delete clears it, Escape cancels.", Double.NaN, Double.NaN, Double.NaN, null, false,
         Integer.valueOf(binding.getKeyCodeDefault()), accessor);
   }
 
+  /** Category ids that title-casing alone does not get right. */
+  private static final String[][] TITLES = {
+      {"luka", "luka"},
+      {"SubFrame", "SubFrame"},
+      {"BetterHurtCam", "Better Hurt Cam"},
+      {"FPS Profiler", "FPS Profiler"},
+  };
+
+  /** A heading for a key category: its translation, a known title, or the id split into words ("BetterHurtCam"). */
   private static String readable(String category) {
     String text = I18n.format(category);
-    return text == null || text.isEmpty() ? category : text;
+    if (text == null || text.isEmpty()) text = category;
+    for (String[] known : TITLES) if (known[0].equalsIgnoreCase(text)) return known[1];
+    return KeyText.title(text);
   }
 }

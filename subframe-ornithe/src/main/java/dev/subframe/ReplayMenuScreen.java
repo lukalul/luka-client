@@ -6,38 +6,68 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
 import org.lwjgl.input.Keyboard;
 
-import java.io.IOException;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
 
-/** Viewer menu: change game options while watching, pick the render quality, start the render. */
+/**
+ * Viewer menu: change game options while watching, pick the render quality, start the render. The render settings
+ * column has two pages: the basic one (preset, fps, size, motion blur on/off and its style, lossless, chests) and the
+ * advanced one (subframes, blur length and shape, output, encoder, crosshair). Every change is saved at once.
+ */
 final class ReplayMenuScreen extends GuiScreen {
     private static final int[] FPS = {30, 60, 120, 240, 480, 960};
     /** Same bounds as {@code outputFps} in subframe.properties. */
     private static final int MIN_FPS = 1, MAX_FPS = 1_000_000;
     private static final int[] SUBFRAMES = {1, 4, 8, 16, 32, 64, 128};
 
-    /** Frame blending intensity presets (the shutter: share of the gap to the next frame that each frame blurs). */
+    /** Blur length presets (the intensity / shutter: share of the gap to the next frame that each frame blurs). */
     private static final double[] INTENSITIES = {0.25, 0.5, 0.75, 1.0, 1.5, 2.0};
 
+    /** The blur styles offered on the basic page; the advanced page has all of {@link BlendPlan#WEIGHTINGS}. */
+    private static final String[] BASIC_STYLES = {"equal", "gaussian_sym", "ascending"};
+
+    /**
+     * Render presets: video fps, motion blur on, subframes, blur length, blur style. "Smooth 60" is the default settings;
+     * "Cinematic" a longer, camera-like blur (twice the subframes, so about twice the render time); "Raw frames" plain
+     * high-fps frames for blending in an editor or a blur tool (subframes, length and style are left as they were).
+     * Anything else is "Custom"; the player's own values are kept in {@link SubFrameMod#customPreset} when they pick a
+     * preset, and picking Custom brings them back.
+     */
+    static final String[] PRESET_NAMES = {"Smooth 60", "Cinematic", "Raw frames"};
+    private static final int[] P_FPS = {60, 60, 240};
+    private static final boolean[] P_BLEND = {true, true, false};
+    private static final int[] P_SUB = {16, 32, 0};
+    private static final double[] P_LENGTH = {0.5, 1.0, 0};
+    private static final String[] P_STYLE = {"equal", "gaussian_sym", null};
+
     private static final int RESUME = 0, OPTIONS = 1, FPS_BTN = 2, SUB_BTN = 3, RENDER = 4, QUIT = 5, BLEND_BTN = 6, OUT_BTN = 7, ENC_BTN = 8, GAME_MENU_BTN = 9,
-            RES_BTN = 11, CONTAINERS_BTN = 12, WEIGHT_BTN = 13, INTENSITY_BTN = 14, LOSSLESS_BTN = 15;
-    /** Rows of render settings (the right column). */
+            RES_BTN = 11, CONTAINERS_BTN = 12, WEIGHT_BTN = 13, INTENSITY_BTN = 14, LOSSLESS_BTN = 15, PRESET_BTN = 16, ADV_BTN = 17, CROSS_BTN = 18,
+            STYLE_BTN = 19;
+    /** Rows of render settings (the right column), on either page. */
     private static final int RIGHT_ROWS = 8;
     /** Render size presets (0 x 0 = the window's size); any other size is typed into the box beside the button. */
     private static final int[][] SIZES = {{0, 0}, {1280, 720}, {1920, 1080}, {2560, 1440}, {3840, 2160}};
     /** Same bounds as renderWidth/renderHeight in subframe.properties. */
     static final int MIN_SIZE = 16, MAX_W = 7680, MAX_H = 4320;
 
-    private GuiButton fpsButton, subButton, blendButton, outButton, encButton, resButton, containersButton, weightButton, intensityButton, losslessButton;
+    /** Which page of render settings is shown; kept while the game runs. */
+    private static boolean advanced;
+
+    private GuiButton presetButton, fpsButton, subButton, blendButton, styleButton, outButton, encButton, resButton, containersButton, weightButton,
+            intensityButton, losslessButton, crossButton, advButton;
+    /** Where each render setting button of the shown page is: id -> {x, y, width} (hover help). */
+    private final Map<Integer, int[]> where = new HashMap<Integer, int[]>();
     /** Layout: where the title, the two column headings and the hint line go (two columns when the screen is wide enough). */
     private int titleY, headY, hintY, leftX, rightX;
     private boolean twoColumns;
     /** Where the render settings column starts and its row pitch (hover help and self-test clicks). */
     private int setX, setY, setPitch;
-    /** Render size typed in by hand ("2560x1080"). */
+    /** Render size typed in by hand ("2560x1080"); only on the basic page. */
     private GuiTextField resField;
     private int resX, resY;
     private static final int RES_W = 66;
-    /** Any video fps typed in by hand; the button beside it still steps through the presets. */
+    /** Any video fps typed in by hand; the button beside it still steps through the presets. Only on the basic page. */
     private GuiTextField fpsField;
     private int boxX, boxY;
     private static final int BOX_W = 48, BOX_H = 18;
@@ -45,6 +75,7 @@ final class ReplayMenuScreen extends GuiScreen {
     @Override
     public void initGui() {
         buttonList.clear();
+        where.clear();
         Keyboard.enableRepeatEvents(true);
         // Two columns (replay on the left, render settings on the right) fit even the default GUI scale of a 720p window
         // (426 x 240); one column is only used when the screen is narrower than that, with tighter rows.
@@ -86,37 +117,43 @@ final class ReplayMenuScreen extends GuiScreen {
         buttonList.add(new GuiButton(QUIT, x, y + dy[4], 200, 20, "Close replay"));
     }
 
-    /** The render settings, one row every {@code pitch} from {@code y}. */
+    /** The render settings of the shown page, one row every {@code pitch} from {@code y}. */
     private void placeRight(int x, int y, int pitch) {
         setX = x;
         setY = y;
         setPitch = pitch;
-        fpsButton = new GuiButton(FPS_BTN, x, y, 146, 20, "");
-        fpsField = newField(boxX = x + 151, boxY = y + 1, BOX_W, BOX_H);
+        // the boxes exist on both pages (their code runs either way) but are only drawn and used on the basic page
+        fpsField = newField(boxX = x + 151, boxY = y + pitch + 1, BOX_W, BOX_H);
         fpsField.setMaxStringLength(7);
         fpsField.setText(Integer.toString(SubFrameMod.outputFps));
-        blendButton = new GuiButton(BLEND_BTN, x, y + pitch, 200, 20, "");
-        subButton = new GuiButton(SUB_BTN, x, y + 2 * pitch, 98, 20, "");
-        intensityButton = new GuiButton(INTENSITY_BTN, x + 102, y + 2 * pitch, 98, 20, "");
-        weightButton = new GuiButton(WEIGHT_BTN, x, y + 3 * pitch, 200, 20, "");
-        outButton = new GuiButton(OUT_BTN, x, y + 4 * pitch, 98, 20, "");
-        encButton = new GuiButton(ENC_BTN, x + 102, y + 4 * pitch, 98, 20, "");
-        resButton = new GuiButton(RES_BTN, x, y + 5 * pitch, 128, 20, "");
-        resField = newField(resX = x + 134, resY = y + 5 * pitch + 1, RES_W, BOX_H);
+        resField = newField(resX = x + 134, resY = y + 2 * pitch + 1, RES_W, BOX_H);
         resField.setMaxStringLength(9);
         resetResField();
-        containersButton = new GuiButton(CONTAINERS_BTN, x, y + 6 * pitch, 200, 20, "");
-        losslessButton = new GuiButton(LOSSLESS_BTN, x, y + 7 * pitch, 200, 20, "");
-        buttonList.add(fpsButton);
-        buttonList.add(blendButton);
-        buttonList.add(subButton);
-        buttonList.add(intensityButton);
-        buttonList.add(weightButton);
-        buttonList.add(outButton);
-        buttonList.add(encButton);
-        buttonList.add(resButton);
-        buttonList.add(containersButton);
-        buttonList.add(losslessButton);
+        presetButton = add(PRESET_BTN, x, y, 200, true);
+        // basic page
+        fpsButton = add(FPS_BTN, x, y + pitch, 146, !advanced);
+        resButton = add(RES_BTN, x, y + 2 * pitch, 128, !advanced);
+        blendButton = add(BLEND_BTN, x, y + 3 * pitch, 200, !advanced);
+        styleButton = add(STYLE_BTN, x, y + 4 * pitch, 200, !advanced);
+        losslessButton = add(LOSSLESS_BTN, x, y + 5 * pitch, 200, !advanced);
+        containersButton = add(CONTAINERS_BTN, x, y + 6 * pitch, 200, !advanced);
+        // advanced page
+        subButton = add(SUB_BTN, x, y + pitch, 98, advanced);
+        intensityButton = add(INTENSITY_BTN, x + 102, y + pitch, 98, advanced);
+        weightButton = add(WEIGHT_BTN, x, y + 2 * pitch, 200, advanced);
+        outButton = add(OUT_BTN, x, y + 3 * pitch, 200, advanced);
+        encButton = add(ENC_BTN, x, y + 4 * pitch, 200, advanced);
+        crossButton = add(CROSS_BTN, x, y + 5 * pitch, 200, advanced);
+        advButton = add(ADV_BTN, x, y + 7 * pitch, 200, true);
+    }
+
+    private GuiButton add(int id, int x, int y, int w, boolean shown) {
+        GuiButton b = new GuiButton(id, x, y, w, 20, "");
+        if (shown) {
+            buttonList.add(b);
+            where.put(id, new int[]{x, y, w});
+        }
+        return b;
     }
 
     /** Self-test: the screen size, the layout and whether every row, box and the hint line stay on the screen. */
@@ -125,8 +162,8 @@ final class ReplayMenuScreen extends GuiScreen {
         int left = Math.min(leftX, rightX);
         int right = Math.max(leftX, rightX) + 200;
         boolean fits = titleY >= 0 && bottom <= height && hintY + 9 <= height && left >= 0 && right <= width;
-        return width + "x" + height + (twoColumns ? " two columns" : " one column") + " title=" + titleY + " bottom=" + bottom
-                + " hint=" + hintY + " x=" + left + ".." + right + (fits ? " FITS" : " DOES NOT FIT");
+        return width + "x" + height + (twoColumns ? " two columns" : " one column") + (advanced ? " advanced" : " basic") + " title=" + titleY
+                + " bottom=" + bottom + " hint=" + hintY + " x=" + left + ".." + right + (fits ? " FITS" : " DOES NOT FIT");
     }
 
     private int leftBottom() {
@@ -134,44 +171,156 @@ final class ReplayMenuScreen extends GuiScreen {
         return setY + (RIGHT_ROWS + 1) * setPitch + 24;
     }
 
-    /** Centres of the Intensity and Weighting buttons (self-test clicks). */
+    /** Self-test: shows the basic or the advanced page. */
+    void showAdvanced(boolean on) {
+        setAdvanced(on);
+    }
+
+    private void setAdvanced(boolean on) {
+        if (fpsField.isFocused()) {
+            commitTypedFps();
+        }
+        if (resField.isFocused()) {
+            commitTypedSize();
+        }
+        advanced = on;
+        initGui();
+    }
+
+    /** Centres of the Blur length and Blur shape buttons on the advanced page (self-test clicks). */
     int[] intensityPoint() {
-        return new int[]{setX + 102 + 49, setY + 2 * setPitch + 10};
+        return new int[]{setX + 102 + 49, setY + setPitch + 10};
     }
 
     int[] weightPoint() {
-        return new int[]{setX + 100, setY + 3 * setPitch + 10};
+        return new int[]{setX + 100, setY + 2 * setPitch + 10};
     }
 
-    /** Where to click in the fps box, and on the fps preset button (self-test). */
+    /** Where to click in the fps box, and on the fps preset button (self-test; basic page). */
     int[] fpsBoxPoint() {
         return new int[]{boxX + BOX_W / 2, boxY + BOX_H / 2};
     }
 
     int[] fpsPresetPoint() {
-        return new int[]{setX + 10, setY + 5};
+        return new int[]{setX + 10, setY + setPitch + 5};
     }
 
     static String intensityText(double v) {
-        String t = String.format(java.util.Locale.ROOT, "%.2f", v).replaceAll("0+$", "");
+        String t = String.format(Locale.ROOT, "%.2f", v).replaceAll("0+$", "");
         return t.endsWith(".") ? t.substring(0, t.length() - 1) : t;
     }
 
+    /** A blur shape (weighting) in plain words. */
+    static String shapeName(String weighting) {
+        switch (BlendPlan.normalizeName(weighting)) {
+            case "ascending": return "Trailing";
+            case "descending": return "Leading";
+            case "pyramid": return "Centred";
+            case "gaussian": return "Soft trailing";
+            case "gaussian_sym": return "Camera-like";
+            case "gaussian_reverse": return "Soft leading";
+            default: return "Even";
+        }
+    }
+
+    // ---- presets ----
+
+    /** The preset the current settings match, or -1 for Custom. */
+    static int currentPreset() {
+        for (int i = 0; i < PRESET_NAMES.length; i++) {
+            if (SubFrameMod.outputFps != P_FPS[i] || SubFrameMod.blend != P_BLEND[i]) {
+                continue;
+            }
+            if (!P_BLEND[i]) {
+                return i;
+            }
+            if (SubFrameMod.subframes == P_SUB[i] && Math.abs(SubFrameMod.shutter - P_LENGTH[i]) < 1e-6
+                    && BlendPlan.normalizeName(SubFrameMod.weighting).equals(P_STYLE[i])) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    static void applyPreset(int i) {
+        SubFrameMod.outputFps = P_FPS[i];
+        SubFrameMod.blend = P_BLEND[i];
+        if (P_BLEND[i]) {
+            SubFrameMod.subframes = P_SUB[i];
+            SubFrameMod.shutter = P_LENGTH[i];
+            SubFrameMod.weighting = P_STYLE[i];
+        }
+    }
+
+    private static String customSnapshot() {
+        return SubFrameMod.outputFps + ";" + SubFrameMod.blend + ";" + SubFrameMod.subframes + ";" + SubFrameMod.shutter + ";" + SubFrameMod.weighting;
+    }
+
+    /** Puts back the player's own values kept by {@link #customSnapshot()}; false when there are none (or they are unreadable). */
+    private static boolean restoreCustom() {
+        String[] v = SubFrameMod.customPreset == null ? new String[0] : SubFrameMod.customPreset.split(";");
+        if (v.length != 5) {
+            return false;
+        }
+        try {
+            int fps = Integer.parseInt(v[0].trim());
+            int sub = Integer.parseInt(v[2].trim());
+            double length = Double.parseDouble(v[3].trim());
+            if (fps < MIN_FPS || fps > MAX_FPS || sub < 1 || sub > 4096) {
+                return false;
+            }
+            SubFrameMod.outputFps = fps;
+            SubFrameMod.blend = Boolean.parseBoolean(v[1].trim());
+            SubFrameMod.subframes = sub;
+            SubFrameMod.shutter = BlendPlan.clampIntensity(length);
+            SubFrameMod.weighting = BlendPlan.normalizeName(v[4]);
+            return true;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    /** Preset button: Smooth 60 -> Cinematic -> Raw frames -> Custom (the player's own values, when there are any) -> ... */
+    static void nextPreset() {
+        int cur = currentPreset();
+        if (cur < 0) {
+            SubFrameMod.customPreset = customSnapshot();
+            applyPreset(0);
+        } else if (cur + 1 < PRESET_NAMES.length) {
+            applyPreset(cur + 1);
+        } else if (!restoreCustom() || currentPreset() >= 0) {
+            applyPreset(0);
+        }
+    }
+
     private void refreshLabels() {
+        int preset = currentPreset();
+        presetButton.displayString = "Preset: " + (preset < 0 ? "Custom" : PRESET_NAMES[preset]);
         fpsButton.displayString = "Video fps: " + SubFrameMod.outputFps;
-        blendButton.displayString = "Blending in mod: " + (SubFrameMod.blend ? "ON" : "OFF (raw high-fps frames)");
+        blendButton.displayString = "Motion blur: " + (SubFrameMod.blend ? "ON" : "OFF (raw frames)");
+        String style = BlendPlan.normalizeName(SubFrameMod.weighting);
+        styleButton.displayString = "Blur style: " + (SubFrameMod.blend ? shapeName(style) : "n/a (blur off)");
+        styleButton.enabled = SubFrameMod.blend;
         subButton.displayString = "Subframes: " + (SubFrameMod.blend ? Integer.toString(SubFrameMod.subframes) : "n/a");
         subButton.enabled = SubFrameMod.blend;
-        intensityButton.displayString = "Intensity: " + (SubFrameMod.blend ? intensityText(SubFrameMod.shutter) : "n/a");
+        intensityButton.displayString = "Blur length: " + (SubFrameMod.blend ? intensityText(SubFrameMod.shutter) : "n/a");
         intensityButton.enabled = SubFrameMod.blend;
-        weightButton.displayString = "Weighting: " + (SubFrameMod.blend ? BlendPlan.label(SubFrameMod.weighting) : "n/a (blending off)");
+        weightButton.displayString = "Blur shape: " + (SubFrameMod.blend ? shapeName(style) : "n/a (blur off)");
         weightButton.enabled = SubFrameMod.blend;
-        encButton.displayString = "Enc: " + Encoders.label();
-        outButton.displayString = "Output: " + (SubFrameMod.outputPng ? "PNG" : "video");
+        encButton.displayString = "Encoder: " + Encoders.label();
+        outButton.displayString = "Output: " + (SubFrameMod.outputPng ? "PNG images" : "video file");
         containersButton.displayString = "Show opened chests: " + (SubFrameMod.showContainers ? "ON" : "OFF");
         losslessButton.displayString = "Lossless: " + (SubFrameMod.hevcLossless ? "ON (big files)" : "OFF (smaller files)");
+        crossButton.displayString = "Crosshair in video: " + (SubFrameMod.crosshairOverlay ? "ON" : "OFF");
         resButton.displayString = "Size: " + (SubFrameMod.renderWidth > 0 ? SubFrameMod.renderWidth + "x" + SubFrameMod.renderHeight
                 : "window " + mc.displayWidth + "x" + mc.displayHeight);
+        advButton.displayString = advanced ? "< Back to basic settings" : "Advanced settings...";
+    }
+
+    /** After any setting changed: new labels, and the settings file written. */
+    private void changed() {
+        refreshLabels();
+        SubFrameMod.saveConfig();
     }
 
     /** The size a render will have: the one chosen here, or the game window's. */
@@ -185,7 +334,7 @@ final class ReplayMenuScreen extends GuiScreen {
 
     /** "2560x1080" (also "2560 x 1080" or "2560*1080") as {width, height}, both even and in range; null when it is not a size. */
     static int[] parseSize(String text) {
-        String[] parts = text.trim().toLowerCase(java.util.Locale.ROOT).split("\\s*[x*]\\s*");
+        String[] parts = text.trim().toLowerCase(Locale.ROOT).split("\\s*[x*]\\s*");
         if (parts.length != 2) {
             return null;
         }
@@ -199,10 +348,10 @@ final class ReplayMenuScreen extends GuiScreen {
 
     private void commitTypedSize() {
         int[] size = parseSize(resField.getText());
-        if (size != null) {
+        if (size != null && (size[0] != SubFrameMod.renderWidth || size[1] != SubFrameMod.renderHeight)) {
             SubFrameMod.renderWidth = size[0];
             SubFrameMod.renderHeight = size[1];
-            refreshLabels();
+            changed();
         }
         resetResField();
     }
@@ -225,9 +374,9 @@ final class ReplayMenuScreen extends GuiScreen {
     /** Takes the typed fps (Enter, a click elsewhere, leaving the menu); anything invalid goes back to the fps in use. */
     private void commitTypedFps() {
         int fps = parseFps(fpsField.getText());
-        if (fps > 0) {
+        if (fps > 0 && fps != SubFrameMod.outputFps) {
             SubFrameMod.outputFps = fps;
-            fpsButton.displayString = "Video fps: " + fps;
+            changed();
         }
         resetField();
     }
@@ -333,8 +482,7 @@ final class ReplayMenuScreen extends GuiScreen {
         protected void actionPerformed(GuiButton b) {
             Replay r = Replay.active;
             if (b.id == 0 && r != null) {
-                mc.displayGuiScreen(r.screen());
-                r.startRender();
+                startChecked(mc, r, back);
             } else {
                 mc.displayGuiScreen(back);
             }
@@ -386,14 +534,22 @@ final class ReplayMenuScreen extends GuiScreen {
             case OPTIONS:
                 mc.displayGuiScreen(new GuiOptions(this, mc.gameSettings));
                 break;
+            case PRESET_BTN:
+                nextPreset();
+                resetField();
+                changed();
+                break;
+            case ADV_BTN:
+                setAdvanced(!advanced);
+                break;
             case FPS_BTN:
                 SubFrameMod.outputFps = next(FPS, SubFrameMod.outputFps);
                 resetField();
-                refreshLabels();
+                changed();
                 break;
             case SUB_BTN:
                 SubFrameMod.subframes = next(SUBFRAMES, SubFrameMod.subframes);
-                refreshLabels();
+                changed();
                 break;
             case INTENSITY_BTN: {
                 double nextIntensity = INTENSITIES[0];
@@ -404,35 +560,51 @@ final class ReplayMenuScreen extends GuiScreen {
                     }
                 }
                 SubFrameMod.shutter = nextIntensity;
-                refreshLabels();
+                changed();
                 break;
             }
             case WEIGHT_BTN:
                 SubFrameMod.weighting = BlendPlan.nextWeighting(SubFrameMod.weighting);
-                refreshLabels();
+                changed();
                 break;
+            case STYLE_BTN: {
+                String now = BlendPlan.normalizeName(SubFrameMod.weighting);
+                String nextStyle = BASIC_STYLES[0];
+                for (int i = 0; i < BASIC_STYLES.length; i++) {
+                    if (BASIC_STYLES[i].equals(now)) {
+                        nextStyle = BASIC_STYLES[(i + 1) % BASIC_STYLES.length];
+                    }
+                }
+                SubFrameMod.weighting = nextStyle;
+                changed();
+                break;
+            }
             case BLEND_BTN:
                 SubFrameMod.blend = !SubFrameMod.blend;
-                refreshLabels();
+                changed();
                 break;
             case OUT_BTN:
                 SubFrameMod.outputPng = !SubFrameMod.outputPng;
-                refreshLabels();
+                changed();
                 break;
             case LOSSLESS_BTN:
                 SubFrameMod.hevcLossless = !SubFrameMod.hevcLossless;
-                refreshLabels();
+                changed();
                 break;
             case CONTAINERS_BTN:
                 SubFrameMod.showContainers = !SubFrameMod.showContainers;
-                refreshLabels();
+                changed();
+                break;
+            case CROSS_BTN:
+                SubFrameMod.crosshairOverlay = !SubFrameMod.crosshairOverlay;
+                changed();
                 break;
             case GAME_MENU_BTN:
                 mc.displayGuiScreen(new ReplayPauseMenu());
                 break;
             case ENC_BTN:
                 SubFrameMod.encoderMode = Encoders.nextMode();
-                refreshLabels();
+                changed();
                 break;
             case RES_BTN: {
                 int i = 0;
@@ -443,7 +615,7 @@ final class ReplayMenuScreen extends GuiScreen {
                 SubFrameMod.renderWidth = nextSize[0];
                 SubFrameMod.renderHeight = nextSize[1];
                 resetResField();
-                refreshLabels();
+                changed();
                 break;
             }
             case RENDER: {
@@ -452,8 +624,7 @@ final class ReplayMenuScreen extends GuiScreen {
                     mc.displayGuiScreen(new BigRenderScreen(this, big));
                     break;
                 }
-                mc.displayGuiScreen(r.screen());
-                r.startRender();
+                startChecked(mc, r, this);
                 break;
             }
             case QUIT:
@@ -464,9 +635,23 @@ final class ReplayMenuScreen extends GuiScreen {
         }
     }
 
+    /** Starts the render, first fetching ffmpeg when a video is wanted and none runs (FfmpegInstaller). */
+    static void startChecked(net.minecraft.client.Minecraft mc, Replay r, net.minecraft.client.gui.GuiScreen back) {
+        Runnable go = () -> {
+            mc.displayGuiScreen(r.screen());
+            r.startRender();
+        };
+        boolean needsFfmpeg = SubFrameMod.exportVideo && !SubFrameMod.outputPng;
+        if (!needsFfmpeg || FfmpegInstaller.ready()) {
+            go.run();
+        } else {
+            mc.displayGuiScreen(new FfmpegInstaller.Screen(back, go));
+        }
+    }
+
     @Override
     protected void keyTyped(char typedChar, int keyCode) {
-        if (resField.isFocused() && keyCode != Keyboard.KEY_ESCAPE) {
+        if (!advanced && resField.isFocused() && keyCode != Keyboard.KEY_ESCAPE) {
             if (keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER) {
                 commitTypedSize();
                 resField.setFocused(false);
@@ -480,7 +665,7 @@ final class ReplayMenuScreen extends GuiScreen {
             }
             return;
         }
-        if (fpsField.isFocused() && keyCode != Keyboard.KEY_ESCAPE) {
+        if (!advanced && fpsField.isFocused() && keyCode != Keyboard.KEY_ESCAPE) {
             if (keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER) {
                 commitTypedFps();
                 fpsField.setFocused(false);
@@ -521,6 +706,9 @@ final class ReplayMenuScreen extends GuiScreen {
             commitTypedSize();
         }
         super.mouseClicked(mouseX, mouseY, button);
+        if (advanced || mc.currentScreen != this) {
+            return;
+        }
         boolean wasRes = resField.isFocused();
         resField.mouseClicked(mouseX, mouseY, button);
         if (!wasRes && resField.isFocused()) {
@@ -559,11 +747,13 @@ final class ReplayMenuScreen extends GuiScreen {
         drawCenteredString(fontRendererObj, "SubFrame replay", width / 2, titleY, 0xFFFFFF);
         if (twoColumns) {
             drawCenteredString(fontRendererObj, "Replay", leftX + 100, headY, 0xA0A0A0);
-            drawCenteredString(fontRendererObj, "Render settings", rightX + 100, headY, 0xA0A0A0);
+            drawCenteredString(fontRendererObj, advanced ? "Render settings (advanced)" : "Render settings", rightX + 100, headY, 0xA0A0A0);
         }
         super.drawScreen(mouseX, mouseY, partialTicks);
-        fpsField.drawTextBox();
-        resField.drawTextBox();
+        if (!advanced) {
+            fpsField.drawTextBox();
+            resField.drawTextBox();
+        }
         String hint = hintAt(mouseX, mouseY);
         if (hint != null) {
             drawCenteredString(fontRendererObj, hint, width / 2, hintY, 0xA0A0A0);
@@ -572,26 +762,63 @@ final class ReplayMenuScreen extends GuiScreen {
 
     /** The help line for what the mouse is over (or the box being typed in), else null. */
     String hintAt(int mouseX, int mouseY) {
-        if (mouseX >= resX && mouseX < resX + RES_W && mouseY >= resY && mouseY < resY + BOX_H || resField.isFocused()) {
-            return "Type any size, like 3840x2160 (up to " + MAX_W + "x" + MAX_H + "), Enter to set";
+        if (!advanced) {
+            if (mouseX >= resX && mouseX < resX + RES_W && mouseY >= resY && mouseY < resY + BOX_H || resField.isFocused()) {
+                return "Type any size, like 3840x2160 (up to " + MAX_W + "x" + MAX_H + "), Enter to set";
+            }
+            if (mouseX >= boxX && mouseX < boxX + BOX_W && mouseY >= boxY && mouseY < boxY + BOX_H || fpsField.isFocused()) {
+                return "Type any fps (" + MIN_FPS + "-" + MAX_FPS + "), Enter to set";
+            }
         }
-        if (mouseX >= boxX && mouseX < boxX + BOX_W && mouseY >= boxY && mouseY < boxY + BOX_H || fpsField.isFocused()) {
-            return "Type any fps (" + MIN_FPS + "-" + MAX_FPS + "), Enter to set";
+        int id = -1;
+        for (Map.Entry<Integer, int[]> e : where.entrySet()) {
+            int[] g = e.getValue();
+            if (over(g[0], g[1], g[2], mouseX, mouseY)) {
+                id = e.getKey();
+            }
         }
-        if (over(setX, setY + 7 * setPitch, 200, mouseX, mouseY)) {
-            return SubFrameMod.hevcLossless ? "Every pixel kept (NVIDIA): best for editing, very big files"
-                    : "Near-lossless at Quality " + SubFrameMod.gpuQp + " (lower = better): about 5x smaller";
+        boolean blur = SubFrameMod.blend;
+        switch (id) {
+            case PRESET_BTN:
+                return presetHint(currentPreset());
+            case FPS_BTN:
+                return "Frames per second of the video";
+            case RES_BTN:
+                return "Video size: the game window's, or a fixed one";
+            case BLEND_BTN:
+                return blur ? "Each frame mixes several moments: real motion blur" : "Plain frames, no blur (to blend in an editor or blur tool)";
+            case STYLE_BTN:
+            case WEIGHT_BTN:
+                return blur ? weightingHint(SubFrameMod.weighting) : null;
+            case SUB_BTN:
+                return blur ? "Moments mixed into each frame: more = smoother blur, longer render" : null;
+            case INTENSITY_BTN:
+                return blur ? "Blur length, in frames: 0.5 film, 1 smooth, 2 heavy" : null;
+            case LOSSLESS_BTN:
+                return SubFrameMod.hevcLossless ? "Every pixel kept (NVIDIA): best for editing, very big files"
+                        : "Near-lossless at Quality " + SubFrameMod.gpuQp + " (lower = better): about 5x smaller";
+            case CONTAINERS_BTN:
+                return "Draw the chests and inventories the player opened";
+            case OUT_BTN:
+                return SubFrameMod.outputPng ? "One PNG picture per frame, in a folder" : "One video file (needs ffmpeg)";
+            case ENC_BTN:
+                return "Auto: graphics card when it can, else processor. CPU / GPU: force one";
+            case CROSS_BTN:
+                return "Draw the crosshair on the rendered video";
+            case ADV_BTN:
+                return advanced ? "Back to the basic settings" : "Subframes, blur length and shape, output, encoder, crosshair";
+            default:
+                return null;
         }
-        if (SubFrameMod.blend && over(setX + 102, setY + 2 * setPitch, 98, mouseX, mouseY)) {
-            return "Share of the gap to the next frame each frame blurs: 0.5 film, 1 smooth, 2 heavy";
+    }
+
+    static String presetHint(int preset) {
+        switch (preset) {
+            case 0: return "60 fps with light, even motion blur (the default)";
+            case 1: return "60 fps with long, camera-like motion blur (about 2x render time)";
+            case 2: return "240 fps without blur: for an editor or a frame-blending tool";
+            default: return "Your own settings; click for the presets (Custom comes back after them)";
         }
-        if (SubFrameMod.blend && over(setX, setY + 3 * setPitch, 200, mouseX, mouseY)) {
-            return weightingHint(SubFrameMod.weighting);
-        }
-        if (SubFrameMod.blend && over(setX, setY + 2 * setPitch, 98, mouseX, mouseY)) {
-            return "Moments averaged into each frame: more = smoother blur, longer render";
-        }
-        return null;
     }
 
     private static boolean over(int bx, int by, int bw, int x, int y) {
@@ -603,7 +830,7 @@ final class ReplayMenuScreen extends GuiScreen {
             case "ascending": return "Newest moments count most: the trail fades out behind the motion";
             case "descending": return "Oldest moments count most: the trail runs ahead of the motion";
             case "pyramid": return "Middle moments count most, soft at both ends";
-            case "gaussian": return "Newest moments count most, with a smooth fade (a softer Ascending)";
+            case "gaussian": return "Newest moments count most, with a smooth fade (a softer Trailing)";
             case "gaussian_sym": return "Middle moments count most, smooth bell curve: the most camera-like";
             case "gaussian_reverse": return "Oldest moments count most, with a smooth fade";
             default: return "Every moment counts the same: an even smear";

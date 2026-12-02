@@ -15,10 +15,11 @@ public abstract class TileEntityMobSpawnerRendererMixin {
     private void bakeplus$staticMob(TileEntityMobSpawner spawner, double x, double y, double z,
                                     float partialTicks, int destroyStage, CallbackInfo ci) {
         if (!BakePlusConfig.staticMobSpawners) return;
-        if (x * x + y * y + z * z > 16.0D * 16.0D) {
+        double limit = BakePlusConfig.spawnerMobDistance;
+        if (x * x + y * y + z * z > limit * limit) {
             ci.cancel();
             return;
         }
-        // Closer than 16 blocks vanilla draws the mob itself: our own copy of its transform ended up at the camera (Argentum's entity batching).
+        // Closer than that (16 blocks unless luka scales it) vanilla draws the mob itself: our own copy of its transform ended up at the camera (Argentum's entity batching).
     }
 }

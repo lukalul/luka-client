@@ -1,29 +1,51 @@
 package dev.cbui.feature.betterhurtcam;
 
+import dev.cbui.Cbui;
 import dev.cbui.feature.FeatureModule;
+import dev.cbui.feature.Features;
+import dev.cbui.feature.steadycam.SteadyCamModule;
 import dev.cbui.hud.Setting;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Arrays;
+import java.util.List;
 import net.minecraft.client.settings.KeyBinding;
 import org.lwjgl.input.Keyboard;
 
-/** Configurable 1.8 hurt-camera strength and style, with an on/off hotkey (the strength is a slider, so it has no keys). */
-public final class BetterHurtCamModule extends FeatureModule {
-  public final Setting.Toggle enableHurtCam = add(new Setting.Toggle(
-      "Enable HurtCam", true, "Turn the damage-camera rotation on or off"));
+/**
+ * Configurable hurt-camera strength and style and the health bar blinking. Since 2026-12-02 it has no card of its own: its
+ * rows are shown on the Camera card ({@link SteadyCamModule}), whose switch turns it on and off; its values are still saved
+ * under "BetterHurtCam". The "Toggle HurtCam" key flips the Camera card's two hurt tilt rows.
+ */
+public final class BetterHurtCamModule extends FeatureModule implements Features.Synced {
+  /**
+   * Old setting, never listed: off removed the damage-camera rotation, which is now the Camera card's "Camera hurt tilt off"
+   * plus "Hand hurt tilt off". A saved off carries over to those once (see {@link #sync}).
+   */
+  public final Setting.Toggle enableHurtCam = Setting.showWhen(add(new Setting.Toggle(
+      "Enable HurtCam", true, "Old setting, replaced by the Camera card's two hurt tilt rows")), () -> false);
   public final Setting.Slider multiplier = add(new Setting.Slider(
       "HurtCam multiplier", 1f, -10f, 10f, .1f,
       "Multiplies the damage-camera rotation; 0 removes it and negative values reverse it"));
   public final Setting.Toggle heartBlink = add(new Setting.Toggle(
       "Health bar blinking", true, "Allow the vanilla hearts to blink after damage"));
-  public final Setting.Choice type = add(Setting.tip(
+  /** The old raw choice, kept only so a saved "OLD" carries over to {@link #tilt}; never listed. */
+  public final Setting.Choice type = Setting.showWhen(add(Setting.tip(
       new Setting.Choice("HurtCam type", "YAW_BASED", "OLD", "YAW_BASED"),
-      "OLD removes the horizontal damage-direction rotation"));
+      "Old setting, replaced by \"HurtCam tilt\"")), () -> false);
   public final Setting.Toggle oldTypeIn18 = add(new Setting.Toggle(
       "Use OLD HurtCam type", true,
-      "Force the legacy type on Minecraft 1.8 regardless of the type above"));
+      "Always tilt the camera to the same side when hurt, whatever \"HurtCam tilt\" says"));
+  public static final String SAME_SIDE = "Same side every time", TOWARD_HIT = "Away from the hit";
+  public final Setting.Choice tilt = Setting.showWhen(add(Setting.tip(
+      new Setting.Choice("HurtCam tilt", TOWARD_HIT, SAME_SIDE, TOWARD_HIT),
+      "Same side every time: the old camera shake. Away from the hit: the camera leans according to where the hit came from")),
+      () -> !oldTypeIn18.get());
+
+  /** Set once the 2026-12-02 merge into the Camera card has been applied to this config (see {@link #sync}). Never listed. */
+  private final Setting.Toggle merged = Setting.showWhen(add(new Setting.Toggle(
+      "Merged into Camera", false, "Old card switch and Shake Tweaks switch carried over to the Camera card")), () -> false);
 
   private KeyBinding toggleKey;
 
@@ -33,14 +55,80 @@ public final class BetterHurtCamModule extends FeatureModule {
 
   @Override public String category() { return "VISUALS"; }
 
-  @Override public void tick() { ensureKeys(); }
+  /** The rows the Camera card shows, in order (the old and hidden ones stay here). */
+  public List<Setting<?>> cameraRows() {
+    return Arrays.<Setting<?>>asList(multiplier, oldTypeIn18, tilt, heartBlink);
+  }
 
-  /** Called independently of module enablement so the toggle key can turn the module back on. */
+  /** No card of its own: the Camera card shows its rows. */
+  @Override public boolean visible() { return false; }
+
+  /**
+   * On while the Camera card is on (and no server has switched the hurt camera off). Its own saved switch only matters
+   * until {@link #sync} has carried it over, right after the config is loaded.
+   */
+  @Override public boolean enabled() {
+    if (!super.enabled()) return false;
+    SteadyCamModule camera = Features.get(SteadyCamModule.class);
+    return camera == null || camera.userEnabled();
+  }
+
+  /**
+   * Every tick, cheap once done: carries saved values from before the Camera card over (an old config, a profile, a Lunar
+   * import), then saves.
+   */
+  @Override
+  public void sync() {
+    if (merged.get() && userEnabled() && enableHurtCam.get() && !"OLD".equals(type.get())) return;
+    SteadyCamModule camera = Features.get(SteadyCamModule.class);
+    if (camera == null) return;
+    boolean wasOn = userEnabled();
+    if (!merged.get()) {
+      // the Camera card's switch now covers this card too: a player who had Shake Tweaks off but this card on keeps
+      // the hurt camera, so Camera goes on with every Shake Tweaks switch off (which is what Shake Tweaks off did)
+      if (!camera.userEnabled() && wasOn) {
+        camera.clearShakeSwitches();
+        camera.enabled(true);
+      }
+      merged.set(true);
+    }
+    if (!wasOn) {
+      // this card's own switch is gone: off becomes the values that give the game's own hurt camera and blinking
+      multiplier.set(1f);
+      oldTypeIn18.set(false);
+      tilt.set(TOWARD_HIT);
+      type.reset();
+      heartBlink.set(true);
+      enableHurtCam.set(true);
+      enabled(true);
+    }
+    if (!enableHurtCam.get()) {
+      // "Enable HurtCam" off removed the rotation of the view and the hand: the Camera card's two hurt tilt rows
+      camera.hurtTilt(false);
+      enableHurtCam.set(true);
+    }
+    if ("OLD".equals(type.get())) {
+      // a config from before the readable names: carry the choice over once
+      tilt.set(SAME_SIDE);
+      type.reset();
+    }
+    if (Cbui.config() != null && Cbui.hud() != null) Cbui.config().save(Cbui.hud());
+  }
+
+  /** True when the sideways (direction-of-hit) part of the hurt camera is dropped. */
+  public boolean sameSideTilt() {
+    return oldTypeIn18.get() || SAME_SIDE.equals(tilt.get()) || "OLD".equals(type.get());
+  }
+
+  /** Called independently of module enablement: the "Toggle HurtCam" key shows or removes the hurt tilt of view and hand. */
   public void pollKeys() {
     ensureKeys();
     if (toggleKey != null) while (toggleKey.isPressed()) {
-      enableHurtCam.set(!enableHurtCam.get());
-      status("BetterHurtCam " + (enableHurtCam.get() ? "enabled" : "disabled"));
+      SteadyCamModule camera = Features.get(SteadyCamModule.class);
+      if (camera == null) continue;
+      boolean shown = !camera.hurtTiltShown();
+      camera.hurtTilt(shown);
+      status("Hurt camera " + (shown ? "on" : "off"));
     }
   }
 

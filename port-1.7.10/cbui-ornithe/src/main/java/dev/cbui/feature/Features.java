@@ -20,6 +20,8 @@ public final class Features {
 
   /** Called every client tick. */
   public static void syncAll() {
+    // hcfopt and bakeplus follow Video Settings > Performance (not a module: works whether or not any card is on)
+    try { dev.cbui.config.SiblingLimits.sync(); } catch (Throwable ignored) { /* reported inside */ }
     for (int i = 0, n = ALL.size(); i < n; i++) {
       AbstractHudModule m = ALL.get(i);
       if (m instanceof Synced) {
@@ -35,8 +37,10 @@ public final class Features {
     add(new LookAroundModule());
     add(new ViewAngleModule());
     add(new dev.cbui.feature.hotbarwheel.HotbarWheelModule());
-    add(new BetterHurtCamModule());
-    add(new dev.cbui.feature.steadycam.SteadyCamModule());
+    // one Camera card: Shake Tweaks' module shows BetterHurtCam's rows; BetterHurtCam has no card of its own (2026-12-02)
+    BetterHurtCamModule hurtCam = new BetterHurtCamModule();
+    add(hurtCam);
+    add(new dev.cbui.feature.steadycam.SteadyCamModule(hurtCam));
     add(new dev.cbui.feature.hurttint.HurtTintModule());
     add(new dev.cbui.feature.skyhorizon.SkyHorizonModule());
     add(new dev.cbui.feature.worldfx.WorldEffectsModule());
@@ -44,6 +48,7 @@ public final class Features {
     add(new dev.cbui.feature.grounditems.GroundItemsModule());
     add(new dev.cbui.feature.leveldigits.LevelDigitsModule());
     add(new dev.cbui.feature.blockoverlay.BlockOverlayModule());
+    add(new dev.cbui.feature.breakprogress.BreakProgressModule());
     add(new dev.cbui.feature.skyclock.SkyClockModule());
     add(new dev.cbui.feature.soundmixer.SoundMixerModule());
     add(new dev.cbui.feature.fusetimer.FuseTimerModule());

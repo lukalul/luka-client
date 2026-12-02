@@ -27,24 +27,26 @@ public final class CrosshairModule extends FeatureModule {
   private static final int FOE = 2;
   private static final int RESCAN_TICKS = 40;
 
-  public final Setting.Toggle restyle = plain(new Setting.Toggle("Restyle the plain crosshair", false,
-      "When no profile applies, draw the game's own crosshair with the options below"));
-  public final Setting.Toggle plainSnap = plain(new Setting.Toggle("Plain - snap to centre", true,
+  public final Setting.Toggle restyle = Setting.showWhen(plain(new Setting.Toggle("Restyle the plain crosshair", false,
+      "When no profile applies, draw the game's own crosshair with the options below")), () -> !defaultOn());
+  public final Setting.Toggle plainSnap = plainRow(new Setting.Toggle("Plain - snap to centre", true,
       "Line the crosshair up with the window's middle pixel"));
-  public final Setting.Toggle plainInvert = plain(new Setting.Toggle("Plain - invert background", true,
+  public final Setting.Toggle plainInvert = plainRow(new Setting.Toggle("Plain - invert background", true,
       "Show the crosshair as the inverse of what is behind it"));
-  public final Setting.Color plainTint = plain(new Setting.Color("Plain - invert tint", 0xFFFFFFFF,
+  public final Setting.Color plainTint = plainRowIf(() -> plainInvert.get(), new Setting.Color("Plain - invert tint", 0xFFFFFFFF,
       "Tint applied to the inverted crosshair"));
-  public final Setting.Color plainColour = plain(new Setting.Color("Plain - colour", 0xFFFFFFFF,
+  public final Setting.Color plainColour = plainRowIf(() -> !plainInvert.get(), new Setting.Color("Plain - colour", 0xFFFFFFFF,
       "Colour used when inversion is off"));
-  public final Setting.Toggle plainOwnSize = plain(new Setting.Toggle("Plain - own size", false,
+  public final Setting.Toggle plainOwnSize = plainRow(new Setting.Toggle("Plain - own size", false,
       "Ignore the GUI scale and use the size below"));
-  public final Setting.Slider plainSize = plain(new Setting.Slider("Plain - size", 2F, .5F, 6F, .5F,
+  public final Setting.Slider plainSize = plainRowIf(() -> plainOwnSize.get(), new Setting.Slider("Plain - size", 2F, .5F, 6F, .5F,
       "GUI scale to draw at; 2 is the Normal GUI scale"));
-  public final Setting.Toggle plainThird = plain(new Setting.Toggle("Plain - third person", true,
+  public final Setting.Toggle plainThird = plainRow(new Setting.Toggle("Plain - third person", true,
       "Also show it in third person"));
-  public final Setting.Toggle importNow = grouped(DRAWINGS, add(new Setting.Toggle("Import drawn crosshairs", false,
-      "Copy drawn crosshairs from another crosshair mod's config into luka/crosshair, then switch back off")));
+  /** Works as a button: switching it on imports once and it turns itself back off on the next tick. */
+  public final Setting.Toggle importNow = grouped(DRAWINGS, add(new Setting.Toggle("Import drawn crosshairs now", false,
+      "Click to copy drawn crosshairs from another crosshair mod's config into luka/crosshair once; it switches itself back off"
+          + " and a chat line says what was found")));
 
   final CrosshairSet normal = profile(0, "Default", true);
   final CrosshairSet ally = profile(1, "Ally", false);
@@ -77,42 +79,60 @@ public final class CrosshairModule extends FeatureModule {
     return grouped(PLAIN, add(setting));
   }
 
+  /** The plain crosshair's own rows: they only matter while Default is off and "Restyle" is on. */
+  private <S extends dev.cbui.hud.Setting<?>> S plainRow(S setting) {
+    return Setting.showWhen(plain(setting), () -> !defaultOn() && restyle.get());
+  }
+
+  private <S extends dev.cbui.hud.Setting<?>> S plainRowIf(java.util.function.BooleanSupplier also, S setting) {
+    return Setting.showWhen(plain(setting), () -> !defaultOn() && restyle.get() && also.getAsBoolean());
+  }
+
+  /** Default's switch; while it is on, the plain crosshair is never drawn. Null-safe during construction. */
+  private boolean defaultOn() {
+    return normal == null || normal.on.get();
+  }
+
   private CrosshairSet profile(int slot, String title, boolean on) {
-    CrosshairSet p = new CrosshairSet(slot, title);
+    final CrosshairSet p = new CrosshairSet(slot, title);
     String x = title + " - ";
     String file = CrosshairArt.FILES[slot];
-    p.on = main(title, new Setting.Toggle(x + "on", on, "Use this profile for its targets"));
-    p.shape = main(title, Setting.tip(new Setting.Choice(x + "shape", "Cross", CrosshairSet.SHAPES),
+    p.on = main(title, new Setting.Toggle(x + "on", on, slot == 0
+        ? "Use this profile; off draws the game's plain crosshair (shows its rows). On shows this profile's rows"
+        : "Use this profile for its targets; its rows are listed while it is on"));
+    // a profile's rows are listed only while it is switched on; values are kept either way
+    final java.util.function.BooleanSupplier live = () -> p.on.get();
+    p.shape = mainIf(title, live, Setting.tip(new Setting.Choice(x + "shape", "Cross", CrosshairSet.SHAPES),
         "Built-in shape, or the art in luka/crosshair/" + file + ".png"));
-    p.colour = main(title, new Setting.Color(x + "colour", 0xFFFFFFFF, "Colour of the built-in shape"));
-    p.reach = more(title, new Setting.Slider(x + "reach", 4F, 1F, 31F, 1F, "Distance from the centre, in cells"));
-    p.lineWidth = more(title, new Setting.Slider(x + "line width", 1F, 1F, 7F, 1F,
+    p.colour = mainIf(title, live, new Setting.Color(x + "colour", 0xFFFFFFFF, "Colour of the built-in shape"));
+    p.reach = moreIf(title, live, new Setting.Slider(x + "reach", 4F, 1F, 31F, 1F, "Distance from the centre, in cells"));
+    p.lineWidth = moreIf(title, live, new Setting.Slider(x + "line width", 1F, 1F, 7F, 1F,
         "Thickness of the lines, in cells; even values draw like the next odd one"));
-    p.gap = more(title, new Setting.Slider(x + "middle gap", 0F, 0F, 15F, 1F,
+    p.gap = moreIf(title, () -> live.getAsBoolean() && p.shapeIndex() <= 1, new Setting.Slider(x + "middle gap", 0F, 0F, 15F, 1F,
         "Empty cells around the centre (crosses only)"));
-    p.keepMiddle = more(title, new Setting.Toggle(x + "keep middle pixel", false,
+    p.keepMiddle = moreIf(title, () -> live.getAsBoolean() && p.shapeIndex() <= 1, new Setting.Toggle(x + "keep middle pixel", false,
         "Fill the centre even with a gap (crosses only)"));
-    p.canvas = more(title, Setting.tip(new Setting.Choice(x + "canvas", "Medium", CrosshairSet.CANVASES),
+    p.canvas = moreIf(title, live, Setting.tip(new Setting.Choice(x + "canvas", "Medium", CrosshairSet.CANVASES),
         "Size of the drawing area for built-in shapes: 7, 15, 31 or 63 cells"));
-    p.turn = more(title, new Setting.Slider(x + "turn", 0F, 0F, 360F, 1F, "Clockwise rotation in degrees"));
-    p.border = more(title, new Setting.Toggle(x + "border", false, "Outline around the shape"));
-    p.borderWidth = more(title, new Setting.Slider(x + "border width", .5F, 0F, 1F, .01F, "Outline width in cells"));
-    p.borderColour = more(title, new Setting.Color(x + "border colour", 0xFF000000, "Outline colour"));
-    p.invert = more(title, new Setting.Toggle(x + "invert background", true,
+    p.turn = moreIf(title, live, new Setting.Slider(x + "turn", 0F, 0F, 360F, 1F, "Clockwise rotation in degrees"));
+    p.border = moreIf(title, live, new Setting.Toggle(x + "border", false, "Outline around the shape"));
+    p.borderWidth = moreIf(title, () -> live.getAsBoolean() && p.border.get(), new Setting.Slider(x + "border width", .5F, 0F, 1F, .01F, "Outline width in cells"));
+    p.borderColour = moreIf(title, () -> live.getAsBoolean() && p.border.get(), new Setting.Color(x + "border colour", 0xFF000000, "Outline colour"));
+    p.invert = moreIf(title, live, new Setting.Toggle(x + "invert background", true,
         "Show the shape as the inverse of what is behind it"));
-    p.invertTint = more(title, new Setting.Color(x + "invert tint", 0xFFFFFFFF, "Tint applied to the inverted shape"));
-    p.lowHealth = more(title, new Setting.Toggle(x + "low health tint", false, "Recolour the shape when health is low"));
-    p.lowHealthAt = more(title, new Setting.Slider(x + "low health at", 6F, 1F, 20F, 1F,
+    p.invertTint = moreIf(title, () -> live.getAsBoolean() && p.invert.get(), new Setting.Color(x + "invert tint", 0xFFFFFFFF, "Tint applied to the inverted shape"));
+    p.lowHealth = moreIf(title, live, new Setting.Toggle(x + "low health tint", false, "Recolour the shape when health is low"));
+    p.lowHealthAt = moreIf(title, () -> live.getAsBoolean() && p.lowHealth.get(), new Setting.Slider(x + "low health at", 6F, 1F, 20F, 1F,
         "Health points at or below which the tint applies"));
-    p.lowHealthColour = more(title, new Setting.Color(x + "low health colour", 0xFFFF3C3C, "Colour used at low health"));
-    p.bowSpread = more(title, new Setting.Toggle(x + "bow spread", false, "Split the crosshair apart while drawing a bow"));
-    p.spread = more(title, new Setting.Slider(x + "spread distance", 3F, 1F, 10F, .01F,
+    p.lowHealthColour = moreIf(title, () -> live.getAsBoolean() && p.lowHealth.get(), new Setting.Color(x + "low health colour", 0xFFFF3C3C, "Colour used at low health"));
+    p.bowSpread = moreIf(title, live, new Setting.Toggle(x + "bow spread", false, "Split the crosshair apart while drawing a bow"));
+    p.spread = moreIf(title, () -> live.getAsBoolean() && p.bowSpread.get(), new Setting.Slider(x + "spread distance", 3F, 1F, 10F, .01F,
         "How far the pieces start apart, in cells"));
-    p.ownSize = more(title, new Setting.Toggle(x + "own size", false, "Ignore the GUI scale and use the size below"));
-    p.size = more(title, new Setting.Slider(x + "size", 2F, .5F, 6F, .5F, "GUI scale to draw at; 2 is the Normal GUI scale"));
-    p.exact = more(title, new Setting.Toggle(x + "exact sizing", false,
+    p.ownSize = moreIf(title, live, new Setting.Toggle(x + "own size", false, "Ignore the GUI scale and use the size below"));
+    p.size = moreIf(title, () -> live.getAsBoolean() && p.ownSize.get(), new Setting.Slider(x + "size", 2F, .5F, 6F, .5F, "GUI scale to draw at; 2 is the Normal GUI scale"));
+    p.exact = moreIf(title, () -> live.getAsBoolean() && p.ownSize.get(), new Setting.Toggle(x + "exact sizing", false,
         "Use the exact size instead of rounding to whole pixels"));
-    p.thirdPerson = more(title, new Setting.Toggle(x + "third person", true, "Also show it in third person"));
+    p.thirdPerson = moreIf(title, live, new Setting.Toggle(x + "third person", true, "Also show it in third person"));
     // 1.7.10 has no spectator mode, so there is no spectator row.
     return p;
   }
@@ -123,6 +143,14 @@ public final class CrosshairModule extends FeatureModule {
 
   private <S extends dev.cbui.hud.Setting<?>> S more(String group, S setting) {
     return grouped(group, adv(setting));
+  }
+
+  private <S extends dev.cbui.hud.Setting<?>> S mainIf(String group, java.util.function.BooleanSupplier shown, S setting) {
+    return Setting.showWhen(main(group, setting), shown);
+  }
+
+  private <S extends dev.cbui.hud.Setting<?>> S moreIf(String group, java.util.function.BooleanSupplier shown, S setting) {
+    return Setting.showWhen(more(group, setting), shown);
   }
 
   // ---------------------------------------------------------------- ticking: import switch and file watching

@@ -50,8 +50,12 @@ final class GameVersion {
     this.fabricLoader = fabricLoader;
   }
 
+  /** Whether the launcher offers 26.3 (VERSION row). Off since luka 1.9.0; the modern-version code stays for the next one. */
+  static final boolean OFFER_26_3 = false;
+
   static GameVersion of(String id) {
-    if (V26_3.id.equals(id)) return V26_3;
+    // 26.3 is set aside (owner, 2026-12-02: luka moves to 1.21.11 first): a saved 26.3 choice starts 1.8.9; its files stay
+    if (OFFER_26_3 && V26_3.id.equals(id)) return V26_3;
     return V1_7_10.id.equals(id) ? V1_7_10 : V1_8_9;
   }
 

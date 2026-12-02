@@ -108,12 +108,32 @@ public class ModuleMenu extends GuiScreen {
   /** The menu zooms with the window (its layout is in zoomed pixels); the HUD editor always works 1:1. */
   private float zoom = 1f, menuZoom = 1f;
   private int baseW, baseH;
-  /** True when the open module settings page came from a card's OPTIONS button, so Back returns to the card list. */
-  private boolean fromCards;
-  /** The settings page was opened from the HUD editor's cog: Back returns to the editor. */
-  private boolean returnToHud;
-  /** Where Back goes from a module page opened with a HUD box's settings button. */
-  private View hudReturnView = View.HUD;
+  /**
+   * Where Back/Escape goes: the views (and the module page, if one was open) this one was reached from. Escape pops one
+   * level; the menu only closes when the stack is empty. The toolbar views (MODS, PROFILES, SETTINGS) are siblings under
+   * MODS, so switching between them never piles up history.
+   */
+  private final java.util.ArrayDeque<Object[]> backStack = new java.util.ArrayDeque<>();
+  /** A destructive button waiting for its second click ("SURE?"), and when it was armed. */
+  private String armed;
+  private long armedAt;
+  private boolean armedTouched;
+  private static final long ARM_MS = 3000;
+  /** A search result jumped to this row: it is outlined for a moment and scrolled into view. */
+  private String highlightName, highlightGroup;
+  private long highlightUntil;
+  private boolean highlightScroll;
+  private int highlightViewTop, highlightViewH;
+  /** Sideways scroll of the category chips (one row that scrolls when the chips do not fit). */
+  private float chipScroll;
+  /** The profiles list scrolls like the settings list. */
+  private float profileScroll, profileTarget;
+  /** Everything a search can find besides cards: card options, settings tab rows, Video Settings rows. Built on demand. */
+  private List<Found> searchIndex;
+  private final List<Found> searchResults = new ArrayList<>();
+  private static final int RESULT_ROW = 16, RESULT_HEAD = 16, MAX_RESULTS = 30;
+  /** A label cut short by the row being drawn (hovered): its hint shows the whole label. Set by drawLabel. */
+  private String cutLabel;
   /** "More options" expanded on the open module page; sections of another mod's options that are open. */
   private boolean showAdvanced;
   /** The look settings of the global style page (copies; changing one writes to every module). */
@@ -170,12 +190,16 @@ public class ModuleMenu extends GuiScreen {
       height = (int) Math.ceil(baseH / zoom);
       layout = ModulesLayout.fit(width, height);
       Keyboard.enableRepeatEvents(true);
+      // coming back from a child screen (Video Settings, cosmetics, friends) keeps what was typed in the search box
+      String typed = search == null ? "" : search.getText();
       search = new GuiTextField(11, fontRendererObj, layout.panelX + 11, layout.panelY + 10, layout.panelWidth - 22, 8);
       search.setEnableBackgroundDrawing(false);
       search.setTextColor(0xFFFFFFFF);
       search.setMaxStringLength(80);
+      search.setText(typed);
       profiles = new ProfileFiles(new File(mc.mcDataDir, "config/cbui/profiles"));
       refreshProfiles();
+      searchIndex = null;
       buildCards();
       if (modsOnly) category = "MODS";
       filterCards();
@@ -187,11 +211,12 @@ public class ModuleMenu extends GuiScreen {
   private void buildCards() {
     allCards.clear();
     categories.clear();
+    searchIndex = null; // it points at these cards
     Collections.addAll(categories, "ALL", "ENABLED", "HUD", "UTILITY", "VISUALS", "MODS");
     List<AbstractHudModule> ordered = new ArrayList<>(Cbui.hud().modules());
     Collections.sort(ordered, (m1, m2) -> Integer.compare(usefulness(m1.name()), usefulness(m2.name())));
     for (AbstractHudModule module : ordered) {
-      if (module instanceof dev.cbui.feature.FeatureModule && !((dev.cbui.feature.FeatureModule) module).visible()) continue;
+      if (!module.visible()) continue;
       if (livesInSettings(module)) continue; // on a settings tab instead (SETTINGS_HOME)
       allCards.add(new Card(module, nativeCategory(module)));
     }
@@ -232,6 +257,20 @@ public class ModuleMenu extends GuiScreen {
     if ("ENABLED".equals(category)) {
       // only what is switched on (a HUD module that is off, or a mod whose HUD is hidden, is not listed)
       for (int i = visibleCards.size() - 1; i >= 0; i--) if (!visibleCards.get(i).enabled()) visibleCards.remove(i);
+    }
+    searchResults.clear();
+    String query = search == null ? "" : search.getText().trim();
+    if (!query.isEmpty()) {
+      try {
+        if (searchIndex == null) searchIndex = buildSearchIndex();
+        for (Found found : ModuleSearch.filter(searchIndex, query, "ALL")) {
+          // a card's option is listed only while its card is (the category chips and ENABLED filter cards)
+          if (found.card != null && !visibleCards.contains(found.card)) continue;
+          searchResults.add(found);
+        }
+      } catch (Throwable error) {
+        Cbui.reportOnce("menu search index", error);
+      }
     }
     cardFades.clear();
     for (int i = 0; i < visibleCards.size(); i++) cardFades.add(new UiFade(175));
@@ -344,6 +383,10 @@ public class ModuleMenu extends GuiScreen {
 
   private void drawToolbar(int mx, int my) {
     int center = width / 2;
+    // a module page lights the button it belongs to: MODS when opened from a card, HUD when opened from a HUD box
+    boolean modulePage = view == View.SETTINGS && selected != null;
+    View origin = backStack.isEmpty() ? null : (View) backStack.peek()[0];
+    boolean fromHud = modulePage && (origin == View.HUD || origin == View.HUB);
     iconButton(PROFILE_ICON, center - 82, layout.toolbarY, 28, mx, my, view == View.PROFILES);
     UiWidgets.cbButton(
         "MODS",
@@ -352,10 +395,96 @@ public class ModuleMenu extends GuiScreen {
         100,
         28,
         Draw.inside(mx, my, center - 50, layout.toolbarY, 100, 28),
-        view == View.CARDS);
-    iconButton(COG_ICON, center + 54, layout.toolbarY, 28, mx, my, view == View.SETTINGS);
+        view == View.CARDS || (modulePage && !fromHud));
+    iconButton(COG_ICON, center + 54, layout.toolbarY, 28, mx, my, view == View.SETTINGS && selected == null);
     UiWidgets.cbButton(
-        "HUD", center + 90, layout.toolbarY, 42, 28, Draw.inside(mx, my, center + 90, layout.toolbarY, 42, 28), false);
+        "HUD", center + 90, layout.toolbarY, 42, 28, Draw.inside(mx, my, center + 90, layout.toolbarY, 42, 28),
+        view == View.HUD || fromHud);
+  }
+
+  // ---- navigation: one stack, Escape/Back pops one level ----
+
+  /** Goes deeper: the current view (and open module page) is remembered for Back/Escape. */
+  private void navigate(View to, Card page) {
+    backStack.push(new Object[] {view, selected});
+    show(to, page);
+  }
+
+  /** A toolbar button: MODS, PROFILES, SETTINGS and HUD are siblings under MODS, so they replace each other. */
+  private void toolbar(View to) {
+    if (view == to && selected == null) return;
+    // unwind to the card list if it is on the stack (or is the current view); its siblings then sit on top of it
+    boolean onCards = view == View.CARDS && selected == null;
+    if (!onCards) {
+      for (Object[] entry : backStack) {
+        if (entry[0] == View.CARDS && entry[1] == null) {
+          while (!(backStack.peek()[0] == View.CARDS && backStack.peek()[1] == null)) backStack.pop();
+          Object[] cards = backStack.pop();
+          view = (View) cards[0];
+          selected = null;
+          onCards = true;
+          break;
+        }
+      }
+    }
+    // with no card list below (a module page opened from the HUD editor), the new view replaces the current one
+    if (to == View.CARDS || !onCards) show(to, null);
+    else navigate(to, null);
+  }
+
+  /** Back one level; closes the menu only from the top. */
+  private void back() {
+    if (backStack.isEmpty()) {
+      close();
+      return;
+    }
+    Object[] entry = backStack.pop();
+    show((View) entry[0], (Card) entry[1]);
+  }
+
+  /** Switches the view in place (no history), refreshing what the new view shows. */
+  private void show(View to, Card page) {
+    View from = view;
+    view = to;
+    selected = page;
+    armed = null;
+    paletteTarget = null;
+    settingsScroll = settingsTarget = 0;
+    if (to == View.SETTINGS && page == null) globalSettings = buildGlobalSettings();
+    if (to == View.PROFILES) profileScroll = profileTarget = 0;
+    if (to == View.HUD) Cbui.hud().editorOpen(true);
+    if (to == View.CARDS && (from == View.HUD || from == View.HUB)) {
+      // boxes were switched on or off over there: the ENABLED list and card states follow
+      Cbui.hud().editorOpen(false);
+      saveCurrent();
+      buildCards();
+      filterCards();
+    }
+  }
+
+  /** A destructive button's click: true on the second click within 3 s ("SURE?"), false on the first (which arms it). */
+  private boolean confirm(String key) {
+    armedTouched = true;
+    long now = System.currentTimeMillis();
+    if (key.equals(armed) && now - armedAt < ARM_MS) {
+      armed = null;
+      return true;
+    }
+    armed = key;
+    armedAt = now;
+    return false;
+  }
+
+  private boolean isArmed(String key) {
+    return key.equals(armed) && System.currentTimeMillis() - armedAt < ARM_MS;
+  }
+
+  /** A red "click again" button. */
+  private static void dangerButton(String label, float x, float y, float w, float h, boolean hover) {
+    Draw.rounded(x, y, x + w, y + h, 2, hover ? 0xF0D83A3A : 0xD9B32A2A);
+    UiWidgets.outline(x, y, x + w, y + h, 0xC0FF8080);
+    String text = Fonts.bold().getStringWidth(label) <= w - 4 ? label : "SURE?";
+    Fonts.bold().drawCentered(text, x + w / 2, y + (h - 9) / 2, 0xFFFFFFFF);
   }
 
   private void iconButton(
@@ -384,11 +513,12 @@ public class ModuleMenu extends GuiScreen {
   }
   private void drawCards(int mx, int my) {
     int wheel = takeWheel();
-    if (wheel != 0
+    if (wheel != 0 && overChips(mx, my) && maxChipScroll() > 0) chipScroll -= wheel / 6f; // the chip row scrolls sideways
+    else if (wheel != 0
         && Draw.inside(mx, my, layout.panelX, layout.panelY, layout.panelWidth, layout.panelHeight))
       targetScroll -= wheel / 6f;
     int strip = layout.strip,
-        max = Math.max(0, layout.contentHeight(visibleCards.size()) - (layout.panelHeight - strip));
+        max = Math.max(0, layout.contentHeight(visibleCards.size()) + resultsHeight() - (layout.panelHeight - strip));
     targetScroll = clamp(targetScroll, 0, max);
     scroll += (targetScroll - scroll) * .32f;
     Draw.rect(layout.panelX + 6, layout.panelY + strip - 1, layout.panelX + layout.panelWidth - 6, layout.panelY + strip, 0x1FFFFFFF);
@@ -400,34 +530,343 @@ public class ModuleMenu extends GuiScreen {
         3,
         search.isFocused() ? 0x33FFFFFF : 0x1AFFFFFF);
     if (search.getText().isEmpty() && !search.isFocused())
-      fontRendererObj.drawString("Search modules...", layout.panelX + 11, layout.panelY + 10, 0xFF737D8D);
+      fontRendererObj.drawString("Search modules and settings...", layout.panelX + 11, layout.panelY + 10, 0xFF737D8D);
     search.drawTextBox();
-    if (!layout.compact) drawCategoryBar(mx, my);
+    drawCategoryBar(mx, my);
     clipX = layout.panelX;
     clipY = layout.panelY + strip;
     clipW = layout.panelWidth;
     clipH = layout.panelHeight - strip;
     UiWidgets.beginClipPx(clipX, clipY, clipW, clipH);
-    if (visibleCards.isEmpty())
-      Fonts.regular().drawCentered("NO MODULES MATCH", width / 2f, layout.panelY + 66, MUTED);
+    if (visibleCards.isEmpty() && searchResults.isEmpty())
+      Fonts.regular().drawCentered(search.getText().trim().isEmpty() ? "NO MODULES HERE" : "NOTHING MATCHES",
+          width / 2f, layout.panelY + strip + 17, MUTED);
     long now = System.currentTimeMillis();
     for (int i = 0; i < visibleCards.size(); i++) {
       int x = layout.cardX(i),
           y = layout.panelY + strip + 4 + (i / layout.columns) * layout.cardPitchY - (int) scroll;
       drawCard(visibleCards.get(i), i, x, y, mx, my, now);
     }
+    drawResults(mx, my);
     UiWidgets.endClip();
     drawScrollbar(max, scroll, layout.panelY + strip, layout.panelHeight - strip);
   }
 
-  private void drawCategoryBar(int mx, int my) {
-    int x = layout.panelX + 7, y = layout.panelY + 28;
-    for (String item : categories) {
-      int w = Math.max(37, Fonts.regular().getStringWidth(item) + 10);
-      if (x + w > layout.panelX + layout.panelWidth - 5) break;
-      UiWidgets.pill(item, x, y, w, 15, item.equals(category), Draw.inside(mx, my, x, y, w, 15));
-      x += w + 3;
+  // ---- category chips: one row, always shown; it scrolls sideways (wheel or the arrows) when the chips do not fit ----
+
+  private static final int CHIP_GAP = 3, CHIP_ARROW = 10;
+
+  private int chipWidth(String item) {
+    int text = Fonts.regular().getStringWidth(item);
+    return layout.compact ? text + 8 : Math.max(37, text + 10);
+  }
+
+  private int chipsWidth() {
+    int total = 0;
+    for (String item : categories) total += chipWidth(item) + CHIP_GAP;
+    return Math.max(0, total - CHIP_GAP);
+  }
+
+  /** The chip row's visible span {left, right}; narrower by the arrows when it scrolls. */
+  private int[] chipSpan() {
+    int left = layout.panelX + 7, right = layout.panelX + layout.panelWidth - 7;
+    if (chipsWidth() > right - left) {
+      left += CHIP_ARROW + 2;
+      right -= CHIP_ARROW + 2;
     }
+    return new int[] {left, right};
+  }
+
+  private int maxChipScroll() {
+    int[] span = chipSpan();
+    return Math.max(0, chipsWidth() - (span[1] - span[0]));
+  }
+
+  private boolean overChips(int mx, int my) {
+    return Draw.inside(mx, my, layout.panelX + 6, layout.panelY + layout.chipY, layout.panelWidth - 12, layout.chipHeight);
+  }
+
+  /** Left edge of chip {@code index} (scrolled). */
+  private int chipX(int index) {
+    int x = chipSpan()[0] - Math.round(chipScroll);
+    for (int i = 0; i < index; i++) x += chipWidth(categories.get(i)) + CHIP_GAP;
+    return x;
+  }
+
+  private void drawCategoryBar(int mx, int my) {
+    chipScroll = clamp(chipScroll, 0, maxChipScroll());
+    int[] span = chipSpan();
+    int y = layout.panelY + layout.chipY, h = layout.chipHeight;
+    boolean scrolls = maxChipScroll() > 0;
+    if (scrolls) {
+      UiWidgets.glassButton("<", layout.panelX + 7, y, CHIP_ARROW, h, Draw.inside(mx, my, layout.panelX + 7, y, CHIP_ARROW, h), false, false);
+      UiWidgets.glassButton(">", span[1] + 2, y, CHIP_ARROW, h, Draw.inside(mx, my, span[1] + 2, y, CHIP_ARROW, h), false, false);
+      UiWidgets.beginClipPx(span[0], y - 1, span[1] - span[0], h + 2);
+    }
+    for (int i = 0; i < categories.size(); i++) {
+      String item = categories.get(i);
+      int x = chipX(i), w = chipWidth(item);
+      if (x + w < span[0] || x > span[1]) continue;
+      boolean on = item.equals(category), hover = Draw.inside(mx, my, x, y, w, h) && mx >= span[0] && mx < span[1];
+      if (layout.compact) {
+        // the smaller strip: same pill, 12 high
+        Draw.rounded(x, y, x + w, y + h, h / 2f, on ? 0xB36C36A9 : hover ? 0x33FFFFFF : 0x1AFFFFFF);
+        Fonts.regular().drawCentered(item, x + w / 2f, y + 2, on || hover ? 0xFFFFFFFF : UiWidgets.MUTED);
+      } else UiWidgets.pill(item, x, y, w, h, on, hover);
+    }
+    if (scrolls) UiWidgets.endClip();
+  }
+
+  /** A click on the chip row; true when it was used. */
+  private boolean chipsClick(int mx, int my) {
+    if (!overChips(mx, my)) return false;
+    int[] span = chipSpan();
+    int y = layout.panelY + layout.chipY, h = layout.chipHeight;
+    if (maxChipScroll() > 0) {
+      if (Draw.inside(mx, my, layout.panelX + 7, y, CHIP_ARROW, h)) {
+        chipScroll = clamp(chipScroll - 60, 0, maxChipScroll());
+        return true;
+      }
+      if (Draw.inside(mx, my, span[1] + 2, y, CHIP_ARROW, h)) {
+        chipScroll = clamp(chipScroll + 60, 0, maxChipScroll());
+        return true;
+      }
+    }
+    if (mx < span[0] || mx >= span[1]) return true;
+    for (int i = 0; i < categories.size(); i++) {
+      int x = chipX(i), w = chipWidth(categories.get(i));
+      if (!Draw.inside(mx, my, x, y, w, h)) continue;
+      category = categories.get(i);
+      // bring a chip that was half under an edge fully into view
+      if (x < span[0]) chipScroll -= span[0] - x;
+      else if (x + w > span[1]) chipScroll += x + w - span[1];
+      chipScroll = clamp(chipScroll, 0, maxChipScroll());
+      filterCards();
+      return true;
+    }
+    return true;
+  }
+
+  // ---- search results below the cards: card options, settings tab rows and Video Settings rows ----
+
+  private int shownResults() {
+    return Math.min(MAX_RESULTS, searchResults.size());
+  }
+
+  private int resultsHeight() {
+    if (searchResults.isEmpty()) return 0;
+    return 4 + RESULT_HEAD + shownResults() * RESULT_ROW + (searchResults.size() > MAX_RESULTS ? 14 : 0);
+  }
+
+  /** Top of the results list (below the card rows), scrolled. */
+  private int resultsTop() {
+    int rows = visibleCards.isEmpty() ? 0 : layout.contentHeight(visibleCards.size());
+    return layout.panelY + layout.strip + rows + 4 - (int) scroll;
+  }
+
+  private void drawResults(int mx, int my) {
+    if (searchResults.isEmpty()) return;
+    int x = layout.panelX + 8, w = layout.panelWidth - 16;
+    int y = resultsTop();
+    Fonts.bold().drawString("IN SETTINGS AND OPTIONS", x, y + 4, 0xFFB57BFF);
+    y += RESULT_HEAD;
+    boolean inView = my >= clipY && my < clipY + clipH;
+    for (int i = 0; i < shownResults(); i++) {
+      Found found = searchResults.get(i);
+      boolean hover = inView && Draw.inside(mx, my, x - 2, y, w + 4, RESULT_ROW - 2);
+      UiWidgets.glass(x - 2, y, x + w + 2, y + RESULT_ROW - 2, 2, hover ? 0x40FFFFFF : 0x14FFFFFF);
+      int whereW = Math.min(w / 2, Fonts.regular().getStringWidth(found.where));
+      String where = ellipsize(found.where, whereW);
+      Fonts.regular().drawString(where, x + w - 3 - Fonts.regular().getStringWidth(where), y + 3, MUTED);
+      Fonts.regular().drawString(ellipsize(found.label, w - whereW - 16), x + 3, y + 3, 0xFFF4F4F4);
+      if (hover) hintText = found.kind == Found.VIDEO ? "Opens Video Settings on this page" : found.tooltip.isEmpty() ? "Go there" : found.tooltip;
+      y += RESULT_ROW;
+    }
+    if (searchResults.size() > MAX_RESULTS)
+      Fonts.regular().drawString("+" + (searchResults.size() - MAX_RESULTS) + " MORE - TYPE MORE TO NARROW IT DOWN", x, y + 2, MUTED);
+  }
+
+  /** A click on a search result; true when it was used. */
+  private boolean resultsClick(int mx, int my) {
+    if (searchResults.isEmpty()) return false;
+    int x = layout.panelX + 8, w = layout.panelWidth - 16;
+    int y = resultsTop() + RESULT_HEAD;
+    for (int i = 0; i < shownResults(); i++) {
+      if (Draw.inside(mx, my, x - 2, y, w + 4, RESULT_ROW - 2)) {
+        jumpTo(searchResults.get(i));
+        return true;
+      }
+      y += RESULT_ROW;
+    }
+    return false;
+  }
+
+  /** Something a search finds that is not a card itself. */
+  private static final class Found implements ModuleSearch.Entry {
+    static final int CARD_ROW = 0, TAB_ROW = 1, VIDEO = 2;
+    final int kind;
+    final String label, where, tooltip, text, group;
+    /** CARD_ROW: the card, the row's name/section, whether it is behind "More options". */
+    final Card card;
+    final boolean advanced;
+    /** TAB_ROW: the settings tab. */
+    final int tab;
+
+    Found(int kind, String label, String where, String tooltip, String extra, String group, Card card, boolean advanced, int tab) {
+      this.kind = kind;
+      this.label = label == null ? "" : label;
+      this.where = where;
+      this.tooltip = tooltip == null ? "" : tooltip;
+      this.text = this.label + ' ' + this.tooltip + ' ' + (extra == null ? "" : extra);
+      this.group = group == null ? "" : group;
+      this.card = card;
+      this.advanced = advanced;
+      this.tab = tab;
+    }
+
+    public String searchText() {
+      return text;
+    }
+
+    public String name() {
+      return label;
+    }
+
+    public String category() {
+      return "ALL";
+    }
+  }
+
+  private List<Found> buildSearchIndex() {
+    List<Found> out = new ArrayList<>();
+    // the options of every card (the ones folded behind "More options" too)
+    for (Card card : allCards) {
+      if (card.nativeModule != null) {
+        for (Setting<?> s : card.nativeModule.basicSettings())
+          out.add(new Found(Found.CARD_ROW, s.name(), card.name, s.tooltip(), s.group(), s.group(), card, false, -1));
+        if (card.nativeModule.hasHud())
+          for (Setting<?> s : card.nativeModule.advancedSettings())
+            out.add(new Found(Found.CARD_ROW, s.name(), card.name, s.tooltip(), s.group(), s.group(), card, true, -1));
+      } else if (card.bridgeMod != null) {
+        for (ConfigSnapshot.Section section : card.bridgeMod.sections)
+          for (ConfigSnapshot.Row row : supportedRows(section))
+            if (row.kind != ConfigSnapshot.Kind.INFO)
+              out.add(new Found(Found.CARD_ROW, row.label, card.name, row.tooltip, section.name, section.name, card, false, -1));
+      }
+    }
+    // the settings tabs: STYLE, GENERAL (and the modules that live there instead of on a card)
+    for (int tab = 0; tab < SETTINGS_TABS.length; tab++) {
+      if (!tabShown(tab)) continue;
+      String where = "SETTINGS > " + SETTINGS_TABS[tab];
+      if (tab == 2) {
+        // PERFORMANCE has no rows, only a button to Video Settings > Performance; its rows are found as Video rows below
+        out.add(new Found(Found.VIDEO, "Performance settings", "VIDEO SETTINGS > PERFORMANCE", "Frame rate, distances and particle options",
+            "performance fps speed lag video", "Frame rate", null, false, -1));
+        continue;
+      }
+      if (tab == 4) {
+        out.add(new Found(Found.TAB_ROW, "Capes", where, "Pick a cape from the library", "cosmetics cape wings hats", "", null, false, tab));
+        continue;
+      }
+      for (String[] home : SETTINGS_HOME) {
+        if (Integer.parseInt(home[1]) != tab) continue;
+        String words = home[0];
+        for (AbstractHudModule m : Cbui.hud().modules())
+          if (m.name().equals(home[0]) && m instanceof dev.cbui.feature.FeatureModule)
+            words += ' ' + ((dev.cbui.feature.FeatureModule) m).searchWords();
+        // the module itself: its name finds the "Enabled" row under its heading
+        out.add(new Found(Found.TAB_ROW, home[2], where, "Turn " + home[2] + " on or off", words, home[2], null, false, tab));
+      }
+      for (Setting<?> s : tabRows(tab, false)) {
+        if (s.name().equals("Enabled") && homeHeading(s.group())) continue; // listed above under the module's name
+        out.add(new Found(Found.TAB_ROW, s.name(), where, s.tooltip(), s.group(), s.group(), null, false, tab));
+      }
+    }
+    // Video Settings (its own screen): the row's group is the page it is on. Its Performance page also shows PerfOptions'
+    // rows (the same merge as VideoSettingsScreen.initGui), which have no other home since 2026-12-02 (owner)
+    try {
+      List<Setting<?>> video = new ArrayList<>(dev.cbui.config.VideoOptions.build());
+      java.util.Set<String> names = new java.util.HashSet<>();
+      for (Setting<?> s : video) names.add(s.name());
+      for (Setting<?> s : dev.cbui.config.PerfOptions.build()) if (names.add(s.name())) video.add(s);
+      for (Setting<?> s : video) {
+        String page = videoPage(s.group());
+        out.add(new Found(Found.VIDEO, s.name(), "VIDEO SETTINGS" + (page == null ? "" : " > " + page.toUpperCase(Locale.ROOT)),
+            s.tooltip(), "video graphics " + (page == null ? "" : page.toLowerCase(Locale.ROOT) + ' ') + s.group(), s.group(), null, false, -1));
+      }
+    } catch (Throwable error) {
+      Cbui.reportOnce("menu search video rows", error);
+    }
+    return out;
+  }
+
+  private static boolean homeHeading(String group) {
+    for (String[] home : SETTINGS_HOME) if (home[2].equals(group)) return true;
+    return false;
+  }
+
+  /** The Video Settings page title that shows rows of this group, or null for the first page (Main). */
+  private static String videoPage(String group) {
+    return VideoSettingsScreen.pageTitleFor(group);
+  }
+
+  /** Opens Video Settings (luka's screen replaces the vanilla one) on the page that shows {@code group}. */
+  private void openVideoSettings(String group) {
+    saveCurrent();
+    mc.displayGuiScreen(new net.minecraft.client.gui.GuiVideoSettings(this, mc.gameSettings));
+    if (mc.currentScreen instanceof VideoSettingsScreen) ((VideoSettingsScreen) mc.currentScreen).openPageFor(group);
+  }
+
+  private void jumpTo(Found found) {
+    if (found.kind == Found.VIDEO) {
+      openVideoSettings(found.group);
+      return;
+    }
+    if (found.kind == Found.TAB_ROW) {
+      dev.cbui.config.PerfOptions.flush();
+      settingsTab = found.tab;
+      navigate(View.SETTINGS, null);
+      highlight(found.label.equals(found.group) && homeHeading(found.group) ? "Enabled" : found.label, found.group);
+      return;
+    }
+    Card card = found.card;
+    navigate(View.SETTINGS, card);
+    resetPage(card);
+    if (found.advanced) showAdvanced = true;
+    if (card.bridgeMod != null) {
+      for (ConfigSnapshot.Section section : card.bridgeMod.sections) {
+        if (!section.name.equals(found.group)) continue;
+        openSections.add(section.name);
+        List<ConfigSnapshot.Row> rows = supportedRows(section);
+        for (int i = 0; i < rows.size(); i++)
+          if (rows.get(i).label.equals(found.label) && i >= ROW_LIMIT) openSections.add(section.name + "#more");
+      }
+    }
+    highlight(found.label, found.group);
+  }
+
+  private void highlight(String name, String group) {
+    highlightName = name;
+    highlightGroup = group;
+    highlightUntil = System.currentTimeMillis() + 2200;
+    highlightScroll = true;
+  }
+
+  /** Outlines the row a search result jumped to (and scrolls it into view the first time it is drawn). */
+  private void drawHighlight(String name, String group, int x, float y, int w, int h) {
+    if (highlightName == null || !highlightName.equals(name) || !highlightGroup.equals(group == null ? "" : group)) return;
+    long left = highlightUntil - System.currentTimeMillis();
+    if (left <= 0) {
+      highlightName = null;
+      return;
+    }
+    if (highlightScroll) {
+      highlightScroll = false;
+      settingsTarget = Math.max(0, settingsScroll + (y - (highlightViewTop + highlightViewH / 3f)));
+    }
+    int a = (int) (Math.min(1f, left / 700f) * 255);
+    Draw.rounded(x - 4, y - 1, x + w + 4, y + h - 2, 3, (a * 0x50 / 255) << 24 | 0x8942DA);
+    UiWidgets.outline(x - 4, y - 1, x + w + 4, y + h - 2, a << 24 | 0xB57BFF);
   }
 
   // glass card tints: green while a module is on, red while it is off, neutral for cards with no switch
@@ -557,6 +996,8 @@ public class ModuleMenu extends GuiScreen {
         0x2F9A9A9A);
     UiWidgets.beginClipPx(
         layout.panelX + 34, layout.panelY + 22, layout.panelWidth - 36, layout.panelHeight - 24);
+    highlightViewTop = layout.panelY + 22;
+    highlightViewH = layout.panelHeight - 24;
     float y = layout.panelY + 27 - settingsScroll;
     if (selected.nativeModule != null) drawNativeSettings(selected.nativeModule, mx, my, y);
     else drawBridgeSettings(selected.bridgeMod, mx, my, y);
@@ -564,7 +1005,7 @@ public class ModuleMenu extends GuiScreen {
     drawScrollbar(max, settingsScroll, layout.panelY + 24, layout.panelHeight - 28);
   }
 
-  private Setting.Toggle achievementsToggle, textShadowToggle, borderlessToggle;
+  private Setting.Toggle achievementsToggle, textShadowToggle;
 
   private static <S extends Setting<?>> S withGroup(String group, S setting) {
     setting.setGroup(group);
@@ -572,7 +1013,7 @@ public class ModuleMenu extends GuiScreen {
   }
 
   /**
-   * Modules that live on a settings tab (STYLE 0, PERFORMANCE 2, GENERAL 3) instead of having a card in the mods grid:
+   * Modules that live on a settings tab (STYLE 0, GENERAL 3; PERFORMANCE 2 has no rows any more) instead of having a card in the mods grid:
    * module name, tab, heading. Each gets a box on its tab: an on/off row, then its own options. The module itself is
    * unchanged (same saved settings, server rules and Lunar import). Chat and FPS Profiler were moved to cards
    * (2026-11-26, owner: mods and tools belong in the mods list, not in Settings).
@@ -602,9 +1043,12 @@ public class ModuleMenu extends GuiScreen {
   /** Every row that belongs to a module on the current settings tab (its own settings, not client-wide ones). */
   private final java.util.Set<Setting<?>> homeRows = Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
-  private void addHomedModules(List<Setting<?>> list, int tab) {
-    homeSwitches.clear();
-    homeRows.clear();
+  /** {@code live}: the rows are the ones shown now (their switches are wired up); false only lists them for the search. */
+  private void addHomedModules(List<Setting<?>> list, int tab, boolean live) {
+    if (live) {
+      homeSwitches.clear();
+      homeRows.clear();
+    }
     for (String[] home : SETTINGS_HOME) {
       if (Integer.parseInt(home[1]) != tab) continue;
       AbstractHudModule module = null;
@@ -613,13 +1057,15 @@ public class ModuleMenu extends GuiScreen {
       Setting.Toggle on = new Setting.Toggle("Enabled", true, "Turn " + home[2] + " on or off");
       on.set(module.userEnabled());
       list.add(withGroup(home[2], on));
-      homeSwitches.put(on, module);
-      homeRows.add(on);
+      if (live) {
+        homeSwitches.put(on, module);
+        homeRows.add(on);
+      }
       List<Setting<?>> own = new ArrayList<>(module.basicSettings());
       if (!module.hasHud()) own.addAll(module.advancedSettings());
       for (Setting<?> s : own) {
         list.add(withGroup(home[2], s));
-        homeRows.add(s);
+        if (live) homeRows.add(s);
       }
     }
   }
@@ -641,31 +1087,36 @@ public class ModuleMenu extends GuiScreen {
 
   /** The rows of the current settings tab (style copies apply to every module; the rest are client-wide switches). */
   private List<Setting<?>> buildGlobalSettings() {
+    return tabRows(settingsTab, true);
+  }
+
+  /** The rows of one tab; {@code live} = they are about to be shown (the switches they change are remembered). */
+  private List<Setting<?>> tabRows(int tab, boolean live) {
     List<Setting<?>> list = new ArrayList<>();
-    switch (settingsTab) {
+    switch (tab) {
       case 0:
-        presetNames = dev.cbui.config.StylePresets.list();
+        if (live) presetNames = dev.cbui.config.StylePresets.list();
         list.addAll(dev.cbui.hud.GlobalStyle.build(Cbui.hud().modules()));
-        textShadowToggle = new Setting.Toggle("Text shadow", true, "Drop shadow on all text: chat, hotbar counts, tooltips and every HUD module");
-        textShadowToggle.set(dev.cbui.config.GlobalOptions.textShadow);
-        list.add(withGroup("Text", textShadowToggle));
-        addHomedModules(list, 0);
+        Setting.Toggle shadow = new Setting.Toggle("Text shadow", true, "Drop shadow on all text: chat, hotbar counts, tooltips and every HUD module");
+        shadow.set(dev.cbui.config.GlobalOptions.textShadow);
+        list.add(withGroup("Text", shadow));
+        if (live) textShadowToggle = shadow;
+        addHomedModules(list, 0, live);
         break;
       case 1:
         // the VIDEO tab is not shown (tabShown)
         break;
       case 2:
-        list.addAll(dev.cbui.config.PerfOptions.build());
-        addHomedModules(list, 2);
+        // no rows: Video Settings > Performance is the only home of the performance options (2026-12-02, owner); the tab
+        // shows one button that opens that page (drawSettingsList)
         break;
       case 3:
-        borderlessToggle = new Setting.Toggle("Borderless fullscreen", false, "Remove the window frame and cover the whole screen (keeps alt-tab and other windows working)");
-        borderlessToggle.set(dev.cbui.config.GlobalOptions.borderless);
-        list.add(withGroup("Window", borderlessToggle));
-        achievementsToggle = new Setting.Toggle("Hide achievement popups", false, "Never show the achievement toast");
-        achievementsToggle.set(dev.cbui.config.GlobalOptions.hideAchievements);
-        list.add(withGroup("Popups", achievementsToggle));
-        addHomedModules(list, 3);
+        // Borderless fullscreen is in Video Settings, next to Fullscreen
+        Setting.Toggle achievements = new Setting.Toggle("Hide achievement popups", false, "Never show the achievement toast");
+        achievements.set(dev.cbui.config.GlobalOptions.hideAchievements);
+        list.add(withGroup("Popups", achievements));
+        if (live) achievementsToggle = achievements;
+        addHomedModules(list, 3, live);
         break;
       default:
         break;
@@ -714,12 +1165,20 @@ public class ModuleMenu extends GuiScreen {
     settingsTarget = clamp(settingsTarget, 0, Math.max(0, content - viewport));
     settingsScroll += (settingsTarget - settingsScroll) * .32f;
     UiWidgets.beginClipPx(layout.panelX + 4, layout.panelY + ROWS_Y - 2, layout.panelWidth - 8, viewport + 2);
+    highlightViewTop = layout.panelY + ROWS_Y;
+    highlightViewH = viewport;
     int x = layout.panelX + 12, w = layout.panelWidth - 24;
     if (settingsTab == 4) {
       Fonts.bold().drawString("COSMETICS", x, layout.panelY + ROWS_Y + 4 - settingsScroll, 0xFFFFFFFF);
       Fonts.regular().drawString("CAPES: PICK ONE FROM THE LIBRARY. WINGS AND HATS ARE NOT IN YET.", x, layout.panelY + ROWS_Y + 20 - settingsScroll, MUTED);
       float by = layout.panelY + ROWS_Y + 40 - settingsScroll;
       UiWidgets.cbButton("OPEN CAPE SELECTION", x, by, w, 19, Draw.inside(mx, my, x, by, w, 19), false);
+    } else if (settingsTab == 2) {
+      Fonts.bold().drawString("PERFORMANCE", x, layout.panelY + ROWS_Y + 4 - settingsScroll, 0xFFFFFFFF);
+      Fonts.regular().drawString("FRAME RATE, DISTANCES AND PARTICLES ARE IN VIDEO SETTINGS.", x, layout.panelY + ROWS_Y + 20 - settingsScroll, MUTED);
+      float by = layout.panelY + ROWS_Y + 40 - settingsScroll;
+      hint("Opens Video Settings on its Performance page, the one place for these options", mx, my, x, by, w, 19);
+      UiWidgets.cbButton("OPEN VIDEO SETTINGS > PERFORMANCE", x, by, w, 19, Draw.inside(mx, my, x, by, w, 19), false);
     } else {
       float top = layout.panelY + ROWS_Y - settingsScroll;
       if (settingsTab == 0) top = drawPresets(x, top, w, mx, my);
@@ -750,8 +1209,10 @@ public class ModuleMenu extends GuiScreen {
       y = drawChoiceRow("ANCHOR", module.anchor().name(), x, y, w, mx, my);
       y = drawSettingRows(module.advancedSettings(), x, y, w, mx, my);
     }
-    hint("Put this module's position, size and every setting back to the defaults", mx, my, x, y, w, 19);
-    UiWidgets.cbButton("RESET MODULE", x, y, w, 19, Draw.inside(mx, my, x, y, w, 19), false);
+    boolean sure = isArmed("module:" + module.name());
+    hint(sure ? "Click again to reset this module. It cannot be undone" : "Put this module's position, size and every setting back to the defaults (asks first)", mx, my, x, y, w, 19);
+    if (sure) dangerButton("SURE? CLICK AGAIN TO RESET", x, y, w, 19, Draw.inside(mx, my, x, y, w, 19));
+    else UiWidgets.cbButton("RESET MODULE", x, y, w, 19, Draw.inside(mx, my, x, y, w, 19), false);
     return y + 24;
   }
 
@@ -800,24 +1261,72 @@ public class ModuleMenu extends GuiScreen {
         y += GROUP_HEAD;
       }
       float rowY = y;
+      cutLabel = null;
+      drawHighlight(setting.name(), setting.group(), x, rowY, w, rowHeight(setting));
       if (setting instanceof Setting.Toggle)
         y = drawToggleRow(setting.name(), ((Setting.Toggle) setting).get(), x, y, w, mx, my);
       else if (setting instanceof Setting.Slider) {
         Setting.Slider sl = (Setting.Slider) setting;
         y = drawSliderRow(sl.name(), sl.get(), sl.min(), sl.max(), x, y, w, mx, my);
       } else if (setting instanceof Setting.Color)
-        y = drawColorRow(setting.name(), ((Setting.Color) setting).get(), x, y, w);
+        y = drawColorRow(setting.name(), ((Setting.Color) setting).get(), x, y, w, mx, my);
       else if (setting instanceof Setting.Choice)
         y = drawChoiceRow(setting.name(), ((Setting.Choice) setting).get(), x, y, w, mx, my);
       else if (setting instanceof Setting.Text)
-        y = drawTextRow(setting.name(), ((Setting.Text) setting).get(), x, y, w);
+        y = drawTextRow(setting.name(), ((Setting.Text) setting).get(), x, y, w, mx, my);
       else if (setting instanceof Setting.Key)
-        y = drawChoiceRow(setting.name(), editing == setting ? "PRESS A KEY" : keyName(((Setting.Key) setting).code()), x, y, w, mx, my);
-      if (changed(setting)) drawReset(x + 113, rowY, mx, my);
-      hint(setting.tooltip(), mx, my, x, rowY, w, rowHeight(setting));
+        y = drawKeyRow(setting.name(), editing == setting, keyName(((Setting.Key) setting).code()), x, y, w, mx, my);
+      boolean onReset = changed(setting) && drawReset(resetX(setting, x, w), rowY, mx, my);
+      hint(onReset ? "Reset to default" : withCut(setting instanceof Setting.Key && editing == setting ? LISTEN_HINT : setting.tooltip()),
+          mx, my, x, rowY, w, rowHeight(setting));
       y += groupAfter(list, i);
     }
     return y;
+  }
+
+  private static final String LISTEN_HINT = "Press the key to use. Escape cancels, Backspace or Delete clears it";
+
+  /** The row's hint, led by its whole label when the label was cut short. */
+  private String withCut(String tip) {
+    if (cutLabel == null) return tip;
+    return tip == null || tip.isEmpty() ? cutLabel : cutLabel + ": " + tip;
+  }
+
+  // ---- row geometry: the control sits at the right, the reset button just left of it, the label takes the rest ----
+
+  private static final int TOGGLE_W = 58, FIELD_W = 110, COLOR_W = 92, RESET_GAP = 13;
+
+  /** Left edge of a slider (relative to the row's x): wider rows give the label more room. */
+  private static int sliderOff(int w) {
+    return Math.max(124, Math.min(w - 150, 160));
+  }
+
+  private static float resetX(Setting<?> setting, int x, int w) {
+    if (setting instanceof Setting.Toggle) return x + w - TOGGLE_W - RESET_GAP;
+    if (setting instanceof Setting.Slider) return x + sliderOff(w) - RESET_GAP;
+    if (setting instanceof Setting.Color) return x + w - COLOR_W - RESET_GAP;
+    return x + w - FIELD_W - RESET_GAP;
+  }
+
+  private static float resetX(ConfigSnapshot.Row row, int x, int w) {
+    switch (row.kind) {
+      case TOGGLE:
+        return x + w - TOGGLE_W - RESET_GAP;
+      case SLIDER:
+      case NUMBER:
+        return x + sliderOff(w) - RESET_GAP;
+      case COLOR:
+        return x + w - COLOR_W - RESET_GAP;
+      default:
+        return x + w - FIELD_W - RESET_GAP;
+    }
+  }
+
+  /** Draws a row's label in at most {@code max} pixels; a cut label is remembered for the hover hint. */
+  private void drawLabel(String label, int x, float y, int max, int mx, int my) {
+    String shown = ellipsize(label, max);
+    Fonts.regular().drawString(shown, x + 2, y + 5, 0xFFDCE1E9);
+    if (!shown.equals(label) && Draw.inside(mx, my, x, y, max + 4, 19)) cutLabel = label;
   }
 
   private static final int ROW_LIMIT = 7;
@@ -864,11 +1373,15 @@ public class ModuleMenu extends GuiScreen {
               x,
               y + 3,
               hover ? 0xFFDCE1E9 : MUTED);
+      hint(open ? "Click to fold these options away" : "Click to show these options", mx, my, x, y, w, 15);
       y += 16;
       if (!open) continue;
       for (ConfigSnapshot.Row row : rowsOf(section)) {
         Object value = row.get();
         float rowY = y;
+        cutLabel = null;
+        drawHighlight(row.label, section.name, x, rowY, w, bridgeRowHeight(row));
+        boolean listening = row.kind == ConfigSnapshot.Kind.KEYBIND && editing == row && editField == null;
         switch (row.kind) {
           case TOGGLE:
             y = drawToggleRow(row.label, Boolean.TRUE.equals(value), x, y, w, mx, my);
@@ -878,24 +1391,16 @@ public class ModuleMenu extends GuiScreen {
             y = drawSliderRow(row.label, number(value), row.min, row.max, x, y, w, mx, my);
             break;
           case COLOR:
-            y = drawColorRow(row.label, color(value), x, y, w);
+            y = drawColorRow(row.label, color(value), x, y, w, mx, my);
             break;
           case DROPDOWN:
             y = drawChoiceRow(row.label, valueText(value), x, y, w, mx, my);
             break;
           case KEYBIND:
-            y =
-                drawChoiceRow(
-                    row.label,
-                    editing == row && editField == null ? "PRESS A KEY" : keyName(value),
-                    x,
-                    y,
-                    w,
-                    mx,
-                    my);
+            y = drawKeyRow(row.label, listening, keyName(value), x, y, w, mx, my);
             break;
           case TEXT:
-            y = drawTextRow(row.label, valueText(value), x, y, w);
+            y = drawTextRow(row.label, valueText(value), x, y, w, mx, my);
             break;
           case BUTTON:
             UiWidgets.cbButton(row.label, x, y, w, 18, Draw.inside(mx, my, x, y, w, 18), false);
@@ -909,9 +1414,10 @@ public class ModuleMenu extends GuiScreen {
           case UNSUPPORTED:
             break;
         }
-        if (row.kind != ConfigSnapshot.Kind.INFO
+        boolean onReset = row.kind != ConfigSnapshot.Kind.INFO
             && row.kind != ConfigSnapshot.Kind.BUTTON
-            && changed(row)) drawReset(x + 113, rowY, mx, my);
+            && changed(row) && drawReset(resetX(row, x, w), rowY, mx, my);
+        hint(onReset ? "Reset to default" : withCut(listening ? LISTEN_HINT : row.tooltip), mx, my, x, rowY, w, y - rowY);
       }
       int folded = foldedRows(section);
       if (folded > 0) {
@@ -926,13 +1432,45 @@ public class ModuleMenu extends GuiScreen {
     return y;
   }
 
-  private void drawReset(float x, float y, int mx, int my) {
-    Fonts.bold()
-        .drawString("R", x, y + 5, Draw.inside(mx, my, x - 2, y, 12, 18) ? 0xFF7A55A5 : 0xFF6F7886);
+  private static int bridgeRowHeight(ConfigSnapshot.Row row) {
+    switch (row.kind) {
+      case SLIDER:
+      case NUMBER:
+        return 22;
+      case BUTTON:
+        return 22;
+      case INFO:
+        return 18;
+      default:
+        return 23;
+    }
+  }
+
+  /**
+   * The per-setting reset button: a small circular arrow (drawn, the pixel font has no such glyph) with a hover plate.
+   * Returns true while the mouse is on it.
+   */
+  private boolean drawReset(float x, float y, int mx, int my) {
+    boolean hover = Draw.inside(mx, my, x - 1, y + 3, 12, 13);
+    if (hover) Draw.rounded(x - 1, y + 3, x + 11, y + 16, 2, 0x40FFFFFF);
+    int c = hover ? 0xFFFFFFFF : 0xFFB57BFF;
+    float cx = x + 5, cy = y + 9.5f, r = 3.5f;
+    // a ring from the top round to just short of where it started, open at the top right
+    for (int deg = 60; deg <= 350; deg += 10) {
+      double a = Math.toRadians(deg);
+      float px = cx + (float) (Math.sin(a) * r), py = cy - (float) (Math.cos(a) * r);
+      Draw.rect(px - .5f, py - .5f, px + .5f, py + .5f, c);
+    }
+    // a small filled arrow head at the open end, pointing on round the circle (right, at the top)
+    float hx = cx, hy = cy - r;
+    Draw.rect(hx - 1, hy - 2, hx, hy + 2, c);
+    Draw.rect(hx, hy - 1.5f, hx + 1, hy + 1.5f, c);
+    Draw.rect(hx + 1, hy - .5f, hx + 2, hy + .5f, c);
+    return hover;
   }
 
   private float drawToggleRow(String label, boolean on, int x, float y, int w, int mx, int my) {
-    Fonts.regular().drawString(ellipsize(label, 108), x + 2, y + 5, 0xFFDCE1E9);
+    drawLabel(label, x, y, w - TOGGLE_W - RESET_GAP - 6, mx, my);
     UiWidgets.toggleSwitch(
         x + w - 58, y + 2, 54, 16, on, Draw.inside(mx, my, x + w - 58, y + 2, 54, 16));
     return y + 23;
@@ -941,27 +1479,23 @@ public class ModuleMenu extends GuiScreen {
   private float drawSliderRow(
       String label, double value, double min, double max, int x, float y, int w, int mx, int my) {
     String text = format(value);
-    Fonts.regular()
-        .drawString(
-            ellipsize(label, 100 - Fonts.regular().getStringWidth(text)),
-            x + 2,
-            y + 5,
-            0xFFDCE1E9);
-    Fonts.regular().drawString(text, x + 107 - Fonts.regular().getStringWidth(text), y + 5, MUTED);
-    float sx = x + 124, sw = w - 128, p = max == min ? 0 : (float) ((value - min) / (max - min));
+    int off = sliderOff(w), tw = Fonts.regular().getStringWidth(text);
+    drawLabel(label, x, y, off - RESET_GAP - 6 - tw - 6, mx, my);
+    Fonts.regular().drawString(text, x + off - RESET_GAP - 4 - tw, y + 5, MUTED);
+    float sx = x + off, sw = w - off - 4, p = max == min ? 0 : (float) ((value - min) / (max - min));
     UiWidgets.slider(sx, y + 8, sw, p, Draw.inside(mx, my, sx, y, sw, 16));
     return y + 22;
   }
 
-  private float drawColorRow(String label, int color, int x, float y, int w) {
-    Fonts.regular().drawString(ellipsize(label, 108), x + 2, y + 5, 0xFFDCE1E9);
+  private float drawColorRow(String label, int color, int x, float y, int w, int mx, int my) {
+    drawLabel(label, x, y, w - COLOR_W - RESET_GAP - 6, mx, my);
     Draw.rounded(x + w - 92, y + 2, x + w - 60, y + 18, 3, color);
     UiWidgets.field(String.format("#%08X", color), x + w - 56, y, 54, 19, false);
     return y + 23;
   }
 
   private float drawChoiceRow(String label, String value, int x, float y, int w, int mx, int my) {
-    Fonts.regular().drawString(ellipsize(label, 108), x + 2, y + 5, 0xFFDCE1E9);
+    drawLabel(label, x, y, w - FIELD_W - RESET_GAP - 6, mx, my);
     UiWidgets.choice(
         ellipsize(value, 80),
         x + w - 110,
@@ -972,8 +1506,24 @@ public class ModuleMenu extends GuiScreen {
     return y + 23;
   }
 
-  private float drawTextRow(String label, String value, int x, float y, int w) {
-    Fonts.regular().drawString(ellipsize(label, 108), x + 2, y + 5, 0xFFDCE1E9);
+  /** A keybind: a key cap with the key's name (not a choice picker); while it waits for a key it says so. */
+  private float drawKeyRow(String label, boolean listening, String key, int x, float y, int w, int mx, int my) {
+    drawLabel(label, x, y, w - FIELD_W - RESET_GAP - 6, mx, my);
+    String text = listening ? "PRESS A KEY..." : key == null || key.isEmpty() ? "NONE" : key.toUpperCase(Locale.ROOT);
+    int capW = Math.min(106, Math.max(34, Fonts.bold().getStringWidth(text) + 16));
+    float kx = x + w - 4 - capW;
+    boolean hover = Draw.inside(mx, my, kx, y, capW, 19);
+    // the cap: a darker base showing under the face, like a real key
+    Draw.rounded(kx, y + 1, kx + capW, y + 19, 3, listening ? 0xFF4A2475 : 0xFF0D0A11);
+    Draw.rounded(kx, y, kx + capW, y + 16, 3, listening ? 0xFF8942DA : hover ? 0xFF3A3244 : 0xFF2A2431);
+    UiWidgets.outline(kx, y, kx + capW, y + 16, listening ? 0xC0D9C2FF : hover ? 0x80FFFFFF : 0x40FFFFFF);
+    boolean none = !listening && "NONE".equals(text);
+    Fonts.bold().drawCentered(text, kx + capW / 2f, y + 4, none ? MUTED : 0xFFFFFFFF);
+    return y + 23;
+  }
+
+  private float drawTextRow(String label, String value, int x, float y, int w, int mx, int my) {
+    drawLabel(label, x, y, w - FIELD_W - RESET_GAP - 6, mx, my);
     UiWidgets.field(ellipsize(value, 92), x + w - 110, y, 106, 19, false);
     return y + 23;
   }
@@ -1000,8 +1550,14 @@ public class ModuleMenu extends GuiScreen {
       Draw.rounded(x - 2, y, x + w + 2, y + 20, 2, on ? 0xFF49286E : hover ? 0xFF221D28 : 0xCC1A151F);
       Fonts.regular().drawString(ellipsize(name, w - 130), x + 4, y + 6, 0xFFFFFFFF);
       if (on) Fonts.bold().drawString("ACTIVE", x + w - 106, y + 6, 0xFFD9C2FF);
-      Fonts.regular().drawString("RENAME", x + w - 56, y + 6, Draw.inside(mx, my, x + w - 60, y, 40, 20) ? 0xFFFFFFFF : MUTED);
-      Fonts.bold().drawString("X", x + w - 10, y + 6, Draw.inside(mx, my, x + w - 16, y, 18, 20) ? 0xFFFF6F8A : 0xFFA271DA);
+      if (isArmed("preset:" + name)) {
+        dangerButton("SURE?", x + w - 60, y + 2, 62, 16, Draw.inside(mx, my, x + w - 60, y, 62, 20));
+        hint("Click again to delete this preset", mx, my, x + w - 60, y, 62, 20);
+      } else {
+        Fonts.regular().drawString("RENAME", x + w - 56, y + 6, Draw.inside(mx, my, x + w - 60, y, 40, 20) ? 0xFFFFFFFF : MUTED);
+        Fonts.bold().drawString("X", x + w - 10, y + 6, Draw.inside(mx, my, x + w - 16, y, 18, 20) ? 0xFFFF6F8A : 0xFFA271DA);
+        hint("Delete this preset (asks first)", mx, my, x + w - 12, y, 14, 20);
+      }
       hint("Use this look on every HUD module", mx, my, x, y, w - 64, 20);
       y += PRESET_ROW;
     }
@@ -1015,8 +1571,9 @@ public class ModuleMenu extends GuiScreen {
     y += GROUP_HEAD;
     for (int i = 0; i < presetNames.size(); i++) {
       String name = presetNames.get(i);
-      if (Draw.inside(mx, my, x + w - 16, y, 18, 20)) {
-        deletePreset(name);
+      boolean sure = isArmed("preset:" + name);
+      if (sure ? Draw.inside(mx, my, x + w - 60, y, 62, 20) : Draw.inside(mx, my, x + w - 16, y, 18, 20)) {
+        if (confirm("preset:" + name)) deletePreset(name);
         return true;
       }
       if (Draw.inside(mx, my, x + w - 60, y, 40, 20)) {
@@ -1085,36 +1642,61 @@ public class ModuleMenu extends GuiScreen {
         19,
         Draw.inside(mx, my, layout.panelX + layout.panelWidth - 57, layout.panelY + 6, 48, 19),
         false);
-    int y = layout.panelY + 34;
-    drawProfileRow("Default", y, mx, my, false);
+    // the list (profiles, then the Lunar ones) scrolls under the heading, like the settings list
+    int wheel = takeWheel();
+    if (wheel != 0 && profileField == null) profileTarget -= wheel / 6f;
+    int top = profilesTop(), viewport = profilesBottom() - top;
+    int content = profilesContent();
+    int max = Math.max(0, content - viewport);
+    profileTarget = clamp(profileTarget, 0, max);
+    profileScroll += (profileTarget - profileScroll) * .32f;
+    boolean inList = my >= top && my < top + viewport;
+    int hmx = inList ? mx : -1, hmy = inList ? my : -1;
+    UiWidgets.beginClipPx(layout.panelX + 2, top, layout.panelWidth - 4, viewport);
+    int y = top + 4 - (int) profileScroll;
+    drawProfileRow("Default", y, hmx, hmy, false);
     y += 25;
     for (String name : profileNames) {
-      drawProfileRow(name, y, mx, my, true);
+      drawProfileRow(name, y, hmx, hmy, true);
       y += 25;
-      if (y > layout.panelY + layout.panelHeight - 24) break;
     }
     if (profileNames.isEmpty() && lunarProfiles.isEmpty())
-      Fonts.regular()
-          .drawCentered(
-              "CREATE A LOCAL PROFILE TO SAVE THIS LAYOUT", width / 2f, layout.panelY + 68, MUTED);
+      Fonts.regular().drawCentered("CREATE A LOCAL PROFILE TO SAVE THIS LAYOUT", width / 2f, y + 8, MUTED);
     // Lunar Client profiles on this PC: a click copies one into a new local profile
-    int bottom = layout.panelY + layout.panelHeight - 24;
-    if (!lunarProfiles.isEmpty() && y + 14 <= bottom) {
+    if (!lunarProfiles.isEmpty()) {
       y += 4;
       Fonts.bold().drawString("COPY FROM LUNAR CLIENT", layout.panelX + 10, y, MUTED);
       y += 13;
       for (String[] lunar : lunarProfiles) {
-        if (y > bottom) break;
-        boolean hover = Draw.inside(mx, my, layout.panelX + 6, y, layout.panelWidth - 12, 21);
+        boolean hover = Draw.inside(hmx, hmy, layout.panelX + 6, y, layout.panelWidth - 12, 21);
         Draw.rounded(layout.panelX + 6, y, layout.panelX + layout.panelWidth - 6, y + 21, 2, hover ? 0xFF221D28 : 0xCC1A151F);
         Fonts.regular().drawString(ellipsize(lunar[1], layout.panelWidth - 100), layout.panelX + 13, y + 7, 0xFFFFFFFF);
         Fonts.bold().drawString("COPY", layout.panelX + layout.panelWidth - 40, y + 7, hover ? RED : MUTED);
+        if (hover) hintText = "Copy this Lunar Client profile into a new luka profile";
         y += 25;
       }
     }
+    UiWidgets.endClip();
+    drawScrollbar(max, profileScroll, top, viewport);
     if (!lunarStatus.isEmpty())
       Fonts.regular().drawString(ellipsize(lunarStatus, layout.panelWidth - 20), layout.panelX + 10,
           layout.panelY + layout.panelHeight - 14, 0xFFD9C2FF);
+  }
+
+  /** The profiles list area: below the heading, above the Lunar status line. */
+  private int profilesTop() {
+    return layout.panelY + 30;
+  }
+
+  private int profilesBottom() {
+    return layout.panelY + layout.panelHeight - (lunarStatus.isEmpty() ? 4 : 18);
+  }
+
+  private int profilesContent() {
+    int h = 4 + 25 * (1 + profileNames.size());
+    if (profileNames.isEmpty() && lunarProfiles.isEmpty()) h += 20;
+    if (!lunarProfiles.isEmpty()) h += 17 + 25 * lunarProfiles.size();
+    return h;
   }
 
   private void drawProfileRow(String name, int y, int mx, int my, boolean editable) {
@@ -1133,8 +1715,16 @@ public class ModuleMenu extends GuiScreen {
     if (active)
       Fonts.bold().drawString("ACTIVE", layout.panelX + layout.panelWidth - 100, y + 7, RED);
     if (editable) {
-      Fonts.regular().drawString("RENAME", layout.panelX + layout.panelWidth - 66, y + 7, MUTED);
-      Fonts.bold().drawString("X", layout.panelX + layout.panelWidth - 18, y + 7, 0xFFA271DA);
+      int right = layout.panelX + layout.panelWidth;
+      if (isArmed("profile:" + name)) {
+        dangerButton("SURE?", right - 72, y + 2, 64, 17, Draw.inside(mx, my, right - 72, y, 66, 21));
+        if (Draw.inside(mx, my, right - 72, y, 66, 21)) hintText = "Click again to delete this profile. It cannot be undone";
+      } else {
+        Fonts.regular().drawString("RENAME", right - 66, y + 7, Draw.inside(mx, my, right - 72, y, 47, 21) ? 0xFFFFFFFF : MUTED);
+        boolean onX = Draw.inside(mx, my, right - 24, y, 18, 21);
+        Fonts.bold().drawString("X", right - 18, y + 7, onX ? 0xFFFF6F8A : 0xFFA271DA);
+        if (onX) hintText = "Delete this profile (asks first)";
+      }
     }
   }
 
@@ -1240,9 +1830,18 @@ public class ModuleMenu extends GuiScreen {
       rowY += 11;
     }
     UiWidgets.cbButton("DONE", uw - 54, 5, 48, 20, Draw.inside(umx, umy, uw - 54, 5, 48, 20), false);
-    UiWidgets.cbButton("RESET", 6, 5, 50, 20, Draw.inside(umx, umy, 6, 5, 50, 20), false);
+    boolean onReset = Draw.inside(umx, umy, 6, 5, 50, 20), sure = isArmed("hudreset");
+    if (sure) dangerButton("SURE?", 6, 5, 50, 20, onReset);
+    else UiWidgets.cbButton("RESET", 6, 5, 50, 20, onReset, false);
     UiWidgets.cbButton(libraryOpen ? "CLOSE" : "ADD", 60, 5, 50, 20, Draw.inside(umx, umy, 60, 5, 50, 20), libraryOpen);
     if (libraryOpen) drawLibrary(umx, umy);
+    else if (onReset || sure) {
+      // what RESET does, and that Ctrl+Z brings the layout back
+      String tip = sure ? "CLICK AGAIN TO PUT EVERY BOX BACK  -  CTRL+Z UNDOES IT" : "EVERY BOX BACK TO ITS DEFAULT PLACE AND SIZE  -  CTRL+Z UNDOES IT";
+      int tw = Fonts.regular().getStringWidth(tip);
+      Draw.rounded(6, 29, 6 + tw + 10, 43, 3, sure ? 0xEE5A1414 : 0xEE0E0C10);
+      Fonts.regular().drawString(tip, 11, 32, 0xFFFFFFFF);
+    }
     GlStateManager.popMatrix();
   }
 
@@ -1457,13 +2056,8 @@ public class ModuleMenu extends GuiScreen {
     saveCurrent();
     for (Card card : allCards) {
       if (card.nativeModule != module) continue;
-      selected = card;
+      navigate(View.SETTINGS, card); // Back returns to the editor (or the hub) it was opened from
       resetPage(card);
-      fromCards = false;
-      returnToHud = true;
-      hudReturnView = view;
-      settingsScroll = settingsTarget = 0;
-      view = View.SETTINGS;
       return;
     }
   }
@@ -1496,6 +2090,16 @@ public class ModuleMenu extends GuiScreen {
 
   @Override
   protected void mouseClicked(int mx, int my, int button) {
+    armedTouched = false;
+    try {
+      clickAt(mx, my, button);
+    } finally {
+      // a click anywhere else takes back a "SURE?" that was waiting for its second click
+      if (!armedTouched) armed = null;
+    }
+  }
+
+  private void clickAt(int mx, int my, int button) {
     try {
       if (button >= 2 && editing instanceof Setting.Key && editField == null) {
         ((Setting.Key) editing).set(button - 100);
@@ -1530,25 +2134,19 @@ public class ModuleMenu extends GuiScreen {
       if (button != 0) return;
       int center = width / 2;
       if (Draw.inside(mx, my, center - 82, layout.toolbarY, 28, 28)) {
-        view = View.PROFILES;
-        selected = null;
+        toolbar(View.PROFILES);
         return;
       }
       if (Draw.inside(mx, my, center - 50, layout.toolbarY, 100, 28)) {
-        view = View.CARDS;
-        selected = null;
+        toolbar(View.CARDS);
         return;
       }
       if (Draw.inside(mx, my, center + 54, layout.toolbarY, 28, 28)) {
-        view = View.SETTINGS;
-        selected = null;
-        settingsScroll = settingsTarget = 0;
-        globalSettings = buildGlobalSettings();
+        toolbar(View.SETTINGS);
         return;
       }
       if (Draw.inside(mx, my, width / 2 + 90, layout.toolbarY, 42, 28)) {
-        view = View.HUD;
-        Cbui.hud().editorOpen(true);
+        toolbar(View.HUD);
         return;
       }
       if (view == View.CARDS) cardsClick(mx, my);
@@ -1563,19 +2161,10 @@ public class ModuleMenu extends GuiScreen {
     // the whole search box is clickable, not just the 8 px the text field itself occupies
     boolean inSearchBox = Draw.inside(mx, my, layout.panelX + 6, layout.panelY + 5, layout.panelWidth - 12, 18);
     search.mouseClicked(mx, inSearchBox ? layout.panelY + 12 : my, 0);
-    int x = layout.panelX + 7, y = layout.panelY + 28;
-    for (String item : layout.compact ? java.util.Collections.<String>emptyList() : categories) {
-      int w = Math.max(37, Fonts.regular().getStringWidth(item) + 10);
-      if (x + w > layout.panelX + layout.panelWidth - 5) break;
-      if (Draw.inside(mx, my, x, y, w, 15)) {
-        category = item;
-        filterCards();
-        return;
-      }
-      x += w + 3;
-    }
+    if (chipsClick(mx, my)) return;
     // the search bar and category chips sit over the top of the scrolled grid: a click there must not reach a card behind them
     if (my < layout.panelY + layout.strip || my > layout.panelY + layout.panelHeight) return;
+    if (resultsClick(mx, my)) return;
     for (int i = 0; i < visibleCards.size(); i++) {
       Card card = visibleCards.get(i);
       int cx = layout.cardX(i),
@@ -1588,8 +2177,7 @@ public class ModuleMenu extends GuiScreen {
           // ADD TO HUD: switch it on if needed and open the HUD editor to place it
           if (!card.enabled()) card.toggle();
           saveCurrent();
-          view = View.HUD;
-          Cbui.hud().editorOpen(true);
+          navigate(View.HUD, null);
           return;
         }
         if (Draw.inside(mx, my, cx + 4 + half + 3, row, w - 8 - half - 3, 14)) {
@@ -1602,21 +2190,28 @@ public class ModuleMenu extends GuiScreen {
         saveCurrent();
         return;
       }
-      selected = card;
+      navigate(View.SETTINGS, card);
       resetPage(card);
-      fromCards = true;
-      view = View.SETTINGS;
-      settingsScroll = settingsTarget = 0;
       return;
     }
   }
 
-  /** A freshly opened settings page starts simple: shared options folded away, only the first section of another mod's options open. */
+  /**
+   * A freshly opened settings page starts simple: shared options folded away. Another mod's sections open from the
+   * first one down as far as they fit on the page (the first always opens), so the page is not a list of closed headings.
+   */
   private void resetPage(Card card) {
     showAdvanced = false;
     openSections.clear();
-    if (card.bridgeMod != null && card.bridgeMod.sections.size() == 1)
-      openSections.add(card.bridgeMod.sections.get(0).name);
+    if (card.bridgeMod == null) return;
+    int room = layout.panelHeight - 32, used = 0;
+    for (ConfigSnapshot.Section section : card.bridgeMod.sections) {
+      used += 16;
+      int rows = rowsOf(section).size() * 23 + (supportedRows(section).size() > ROW_LIMIT + 1 ? 24 : 0);
+      if (!openSections.isEmpty() && used + rows > room) break;
+      openSections.add(section.name);
+      used += rows;
+    }
   }
 
   private void settingsClick(int mx, int my) {
@@ -1635,6 +2230,10 @@ public class ModuleMenu extends GuiScreen {
         mc.displayGuiScreen(new CosmeticsScreen(this));
         return;
       }
+      if (settingsTab == 2) {
+        if (hit(mx, my, layout.panelX + 12, layout.panelY + ROWS_Y + 40 - settingsScroll, layout.panelWidth - 24, 19)) openVideoSettings("Frame rate");
+        return;
+      }
       if (globalSettings != null && settingsTab != 4 && my >= layout.panelY + ROWS_Y - 2 && my < layout.panelY + layout.panelHeight - 2) {
         float top = layout.panelY + ROWS_Y - settingsScroll;
         if (settingsTab == 0) {
@@ -1646,12 +2245,7 @@ public class ModuleMenu extends GuiScreen {
       return;
     }
     if (Draw.inside(mx, my, layout.panelX + 3, layout.panelY + 4, 27, 27)) {
-      selected = null;
-      if (returnToHud) view = hudReturnView;
-      else if (fromCards) view = View.CARDS;
-      returnToHud = false;
-      fromCards = false;
-      settingsScroll = settingsTarget = 0;
+      back();
       return;
     }
     float y = layout.panelY + 27 - settingsScroll;
@@ -1671,7 +2265,7 @@ public class ModuleMenu extends GuiScreen {
     boolean hud = module.hasHud();
     if (hud) {
       if (hit(mx, my, x, y, w, 20)) {
-        module.scale((float) sliderValue(mx, x + 124, w - 128, AbstractHudModule.MIN_SCALE, AbstractHudModule.MAX_SCALE));
+        module.scale((float) sliderValue(mx, x + sliderOff(w), w - sliderOff(w) - 4, AbstractHudModule.MIN_SCALE, AbstractHudModule.MAX_SCALE));
         saveCurrent();
         return;
       }
@@ -1697,7 +2291,7 @@ public class ModuleMenu extends GuiScreen {
       y = nativeRowsClick(module.advancedSettings(), mx, my, x, y, w);
       if (y < 0) return;
     }
-    if (hit(mx, my, x, y, w, 21)) {
+    if (hit(mx, my, x, y, w, 21) && confirm("module:" + module.name())) {
       module.resetLayout();
       module.resetSettings();
       saveCurrent();
@@ -1714,11 +2308,6 @@ public class ModuleMenu extends GuiScreen {
     if (homeRows.contains(setting)) return; // a module's own option: the module reads it itself
     if ((settingsTab == 1 || settingsTab == 2) && globalSettings != null && globalSettings.contains(setting)) {
       dev.cbui.config.PerfOptions.apply(setting);
-      return;
-    }
-    if (setting == borderlessToggle) {
-      dev.cbui.config.GlobalOptions.borderless = borderlessToggle.get();
-      dev.cbui.config.Borderless.apply(borderlessToggle.get());
       return;
     }
     if (setting == achievementsToggle) {
@@ -1738,7 +2327,7 @@ public class ModuleMenu extends GuiScreen {
     for (int i = 0; i < list.size(); i++) {
       Setting<?> setting = list.get(i);
       y += groupBefore(list, i);
-      if (changed(setting) && Draw.inside(mx, my, x + 111, y, 14, 19)) {
+      if (changed(setting) && Draw.inside(mx, my, resetX(setting, x, w) - 1, y + 3, 12, 13)) {
         setting.reset();
         afterChange(setting);
         saveCurrent();
@@ -1754,7 +2343,7 @@ public class ModuleMenu extends GuiScreen {
           beginNativeTextEdit((Setting.Text) setting, x + w - 110, y);
           return -1;
         }
-        if (setting instanceof Setting.Slider && mx < x + 124) {
+        if (setting instanceof Setting.Slider && mx < x + sliderOff(w)) {
           beginNativeEdit((Setting.Slider) setting, x + w - 110, y);
           return -1;
         }
@@ -1898,7 +2487,7 @@ public class ModuleMenu extends GuiScreen {
       s.set(!s.get());
     } else if (setting instanceof Setting.Slider) {
       Setting.Slider s = (Setting.Slider) setting;
-      s.set((float) sliderValue(mx, x + 124, w - 128, s.min(), s.max()));
+      s.set((float) sliderValue(mx, x + sliderOff(w), w - sliderOff(w) - 4, s.min(), s.max()));
     } else if (setting instanceof Setting.Choice) ((Setting.Choice) setting).next();
   }
 
@@ -1915,7 +2504,8 @@ public class ModuleMenu extends GuiScreen {
             row.kind == ConfigSnapshot.Kind.BUTTON
                 ? 22
                 : row.kind == ConfigSnapshot.Kind.INFO ? 18 : 20;
-        if (changed(row) && Draw.inside(mx, my, x + 111, y, 14, 19)) {
+        if (row.kind != ConfigSnapshot.Kind.INFO && row.kind != ConfigSnapshot.Kind.BUTTON
+            && changed(row) && Draw.inside(mx, my, resetX(row, x, w) - 1, y + 3, 12, 13)) {
           row.reset();
           return;
         }
@@ -1927,8 +2517,8 @@ public class ModuleMenu extends GuiScreen {
               break;
             case SLIDER:
             case NUMBER:
-              if (mx < x + 124) beginEdit(row, valueText(old), x + w - 110, y);
-              else row.set(typed(sliderValue(mx, x + 124, w - 128, row.min, row.max), old));
+              if (mx < x + sliderOff(w)) beginEdit(row, valueText(old), x + w - 110, y);
+              else row.set(typed(sliderValue(mx, x + sliderOff(w), w - sliderOff(w) - 4, row.min, row.max), old));
               break;
             case DROPDOWN:
               cycle(row, old);
@@ -1959,10 +2549,7 @@ public class ModuleMenu extends GuiScreen {
           }
           return;
         }
-        y +=
-            row.kind == ConfigSnapshot.Kind.SLIDER || row.kind == ConfigSnapshot.Kind.NUMBER
-                ? 22
-                : 23;
+        y += bridgeRowHeight(row); // the same steps as drawBridgeSettings (buttons 22, info lines 18)
       }
       boolean canFold = supportedRows(section).size() > ROW_LIMIT + 1;
       if (canFold) {
@@ -1981,18 +2568,21 @@ public class ModuleMenu extends GuiScreen {
       beginProfileEdit(null, false);
       return;
     }
-    int y = layout.panelY + 34;
+    if (my < profilesTop() || my >= profilesBottom()) return; // outside the scrolled list
+    int y = profilesTop() + 4 - (int) profileScroll;
     if (Draw.inside(mx, my, layout.panelX + 6, y, layout.panelWidth - 12, 21)) {
       switchProfile("Default");
       return;
     }
     y += 25;
+    int right = layout.panelX + layout.panelWidth;
     for (String name : profileNames) {
-      if (Draw.inside(mx, my, layout.panelX + layout.panelWidth - 24, y, 18, 21)) {
-        deleteProfile(name);
+      boolean sure = isArmed("profile:" + name);
+      if (sure ? Draw.inside(mx, my, right - 72, y, 66, 21) : Draw.inside(mx, my, right - 24, y, 18, 21)) {
+        if (confirm("profile:" + name)) deleteProfile(name);
         return;
       }
-      if (Draw.inside(mx, my, layout.panelX + layout.panelWidth - 72, y, 47, 21)) {
+      if (Draw.inside(mx, my, right - 72, y, 47, 21)) {
         beginProfileEdit(name, true);
         return;
       }
@@ -2001,14 +2591,12 @@ public class ModuleMenu extends GuiScreen {
         return;
       }
       y += 25;
-      if (y > layout.panelY + layout.panelHeight - 24) break; // same cut-off as drawProfiles
     }
+    if (profileNames.isEmpty() && lunarProfiles.isEmpty()) y += 20;
     // the Lunar rows, laid out exactly as drawProfiles draws them
-    int bottom = layout.panelY + layout.panelHeight - 24;
-    if (!lunarProfiles.isEmpty() && y + 14 <= bottom) {
+    if (!lunarProfiles.isEmpty()) {
       y += 17;
       for (String[] lunar : lunarProfiles) {
-        if (y > bottom) break;
         if (Draw.inside(mx, my, layout.panelX + 6, y, layout.panelWidth - 12, 21)) {
           importLunar(lunar);
           return;
@@ -2066,11 +2654,7 @@ public class ModuleMenu extends GuiScreen {
       float cx = width / 2f, by = hubY + 94;
       if (dev.cbui.Release.SOCIAL && Draw.inside(mx, my, cx - 50 - 4 - 28, by, 28, 28)) { mc.displayGuiScreen(new FriendsScreen(this)); return; }
       if (Draw.inside(mx, my, cx - 50, by, 100, 28)) {
-        view = View.CARDS;
-        selected = null;
-        Cbui.hud().editorOpen(false);
-        buildCards();
-        filterCards();
+        navigate(View.CARDS, null); // Escape on the card list comes back here
         return;
       }
       if (dev.cbui.Release.COSMETICS && Draw.inside(mx, my, cx + 50 + 4, by, 28, 28)) { mc.displayGuiScreen(new CosmeticsScreen(this)); return; }
@@ -2162,15 +2746,14 @@ public class ModuleMenu extends GuiScreen {
 
   private void hudClick(int mx, int my, int button) {
     if (button == 0 && inUi(mx, my, width / ui() - 54, 5, 48, 20)) {
-      view = View.CARDS;
-      Cbui.hud().editorOpen(false);
-      buildCards();
-      filterCards();
+      // DONE: back to where the editor was opened from (the card list, or close when the menu opened straight into it)
       saveCurrent();
+      back();
       return;
     }
     List<HudElement> elements = Cbui.hud().editorElements();
     if (button == 0 && inUi(mx, my, 6, 5, 50, 20)) {
+      if (!confirm("hudreset")) return; // first click: "SURE?"
       history.push(Cbui.hud().modules());
       for (HudElement e : elements) e.resetLayout();
       saveCurrent();
@@ -2269,16 +2852,20 @@ public class ModuleMenu extends GuiScreen {
         profileField.textboxKeyTyped(c, key);
         return;
       }
+      // a keybind waiting for its key: Escape cancels (the key stays), Backspace or Delete clears it to NONE
+      boolean clearKey = key == Keyboard.KEY_BACK || key == Keyboard.KEY_DELETE;
       if (editing instanceof Setting.Key && editField == null) {
-        ((Setting.Key) editing).set(key == Keyboard.KEY_ESCAPE ? 0 : key);
+        if (key != Keyboard.KEY_ESCAPE) {
+          ((Setting.Key) editing).set(clearKey ? 0 : key);
+          saveCurrent();
+        }
         editing = null;
-        saveCurrent();
         return;
       }
       if (editing instanceof ConfigSnapshot.Row && editField == null) {
         ConfigSnapshot.Row row = (ConfigSnapshot.Row) editing;
         if (row.kind == ConfigSnapshot.Kind.KEYBIND) {
-          setKey(row, editOriginal, key == Keyboard.KEY_ESCAPE ? 0 : key);
+          if (key != Keyboard.KEY_ESCAPE) setKey(row, editOriginal, clearKey ? 0 : key);
           editing = null;
           editOriginal = null;
           return;
@@ -2298,6 +2885,7 @@ public class ModuleMenu extends GuiScreen {
         editField.textboxKeyTyped(c, key);
         return;
       }
+      boolean typing = view == View.CARDS && search.isFocused();
       if (view == View.CARDS && search.textboxKeyTyped(c, key)) {
         filterCards();
         return;
@@ -2307,16 +2895,16 @@ public class ModuleMenu extends GuiScreen {
           paletteTarget = null;
           return;
         }
-        if (view == View.CARDS && hubMode && selected == null) {
-          view = View.HUB;
+        if (armed != null) {
+          armed = null; // a waiting "SURE?" is taken back first
           return;
         }
-        if (view == View.HUD || view == View.PROFILES || selected != null) {
-          view = returnToHud && selected != null ? hudReturnView : View.CARDS;
-          returnToHud = false;
-          selected = null;
-          return;
-        }
+        back(); // one level up; closes only from the top
+        return;
+      }
+      // the key that opens the menu (Right Shift unless rebound) closes it again, from any page; not while typing,
+      // where Shift is just Shift
+      if (!typing && key != 0 && key == menuKeyCode() && !heldFromOpening()) {
         close();
         return;
       }
@@ -2501,6 +3089,26 @@ public class ModuleMenu extends GuiScreen {
     if (d[0] != 0 || d[1] != 0) element.moveTo(box[0] + d[0], box[1] + d[1]);
   }
 
+  /** The press is the key that opened the menu still held down (key repeat is on here): it must not close it again. */
+  private boolean heldFromOpening() {
+    if (System.currentTimeMillis() - openedAt < 300) return true;
+    try {
+      return Keyboard.isRepeatEvent();
+    } catch (Throwable ignored) {
+      return false;
+    }
+  }
+
+  /** The key bound to "Open luka module menu" (Right Shift by default), or 0. */
+  private int menuKeyCode() {
+    try {
+      for (net.minecraft.client.settings.KeyBinding binding : mc.gameSettings.keyBindings)
+        if ("Open luka module menu".equals(binding.getKeyDescription())) return binding.getKeyCode();
+    } catch (Throwable ignored) {
+    }
+    return 0;
+  }
+
   private void close() {
     dev.cbui.config.PerfOptions.flush();
     saveCurrent();
@@ -2674,7 +3282,10 @@ public class ModuleMenu extends GuiScreen {
       name = module.name();
       this.category = category;
       StringBuilder s = new StringBuilder(name);
-      for (Setting<?> setting : module.settings())
+      // the options the page shows (a hidden row must not make the card come up)
+      List<Setting<?>> shown = new ArrayList<>(module.basicSettings());
+      shown.addAll(module.advancedSettings());
+      for (Setting<?> setting : shown)
         s.append(' ').append(setting.name()).append(' ').append(setting.tooltip());
       if (module instanceof dev.cbui.feature.FeatureModule) s.append(' ').append(((dev.cbui.feature.FeatureModule) module).searchWords());
       search = s.toString();

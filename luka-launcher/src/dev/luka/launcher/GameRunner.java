@@ -256,6 +256,7 @@ final class GameRunner {
       throw new IOException("This luka download is from an older release. Press Play again in a few minutes, or use Repair.");
     if (renderer.isDirectory()) command.add("-Dfabric.addMods=" + renderer.getAbsolutePath());
     command.addAll(extraJvmArgs);
+    addPlayerJavaArgs(command);
     command.add("-cp");
     command.add(classpath.toString());
     command.add(launch.getProperty("mainClass", MAIN_CLASS));
@@ -278,6 +279,25 @@ final class GameRunner {
     for (String arg : lines(new File(home, "gameargs.txt"))) command.add(fill(arg, vars));
     command.addAll(lines(new File(home, "gameargs-" + settings.renderer() + ".txt")));
     return command;
+  }
+
+  /**
+   * The Java options the player typed under SETTINGS (Settings.javaArgs), after luka's own so a -D the player sets wins.
+   * Memory sizes and class path options are left out (the RAM slider and the launcher set those) and the log says so.
+   */
+  private void addPlayerJavaArgs(List<String> command) {
+    List<String> args = settings.javaArgs();
+    String warning = Settings.javaArgsWarning(settings.javaArgsText());
+    if (!warning.isEmpty()) log.accept("Java arguments: " + warning);
+    if (args.isEmpty()) return;
+    log.accept("Java arguments from SETTINGS: " + String.join(" ", args));
+    // a garbage collector the player picks replaces luka's: Java refuses to start with two
+    boolean ownGc = false;
+    for (String arg : args) if (arg.matches("-XX:\\+Use\\w*GC")) ownGc = true;
+    if (ownGc) command.removeIf(arg -> arg.matches("-XX:\\+Use\\w*GC"));
+    // an -XX option this Java does not know (typo, older or newer Java) is skipped instead of stopping the game
+    command.add("-XX:+IgnoreUnrecognizedVMOptions");
+    command.addAll(args);
   }
 
   /** Fills in ${name} placeholders of version json arguments; unknown ones are left as they are. */
@@ -328,6 +348,7 @@ final class GameRunner {
       throw new IOException("This luka download is from an older release. Press Play again in a few minutes, or use Repair.");
     if (renderer.isDirectory()) command.add("-Dfabric.addMods=" + renderer.getAbsolutePath());
     command.addAll(extraJvmArgs);
+    addPlayerJavaArgs(command);
     StringBuilder classpath = new StringBuilder();
     for (String entry : lines(new File(home, "classpath.txt"))) {
       File path = new File(libs, entry);

@@ -23,6 +23,8 @@ public final class AccountScreen extends GuiScreen {
   private volatile boolean signingIn;
   private volatile int attempt;
   private int top;
+  /** Removing an account takes a second click on its x within 3 s. */
+  private final TwoStep removeConfirm = new TwoStep();
 
   public AccountScreen(GuiScreen parent) {
     this.parent = parent;
@@ -73,7 +75,12 @@ public final class AccountScreen extends GuiScreen {
         Fonts.regular(9).drawString(tag, x + 18, y + 15, active ? 0xFFB57BFF : 0xFF8C849A);
         if (store.all().size() > 1 && !active) {
           boolean over = Draw.inside(mouseX, mouseY, x + PANEL_W - 28, y + 4, 14, 14);
-          Fonts.bold(13).drawString("x", x + PANEL_W - 24, y + 5, over ? 0xFFFF6B8A : 0xFF6F6580);
+          boolean armed = removeConfirm.armed(key(account));
+          Fonts.bold(13).drawString("x", x + PANEL_W - 24, y + 5, armed ? 0xFFFF5A6E : over ? 0xFFFF6B8A : 0xFF6F6580);
+          if (armed) {
+            dev.cbui.font.LukaFontRenderer small = Fonts.bold(9);
+            small.drawString("REMOVE?", x + PANEL_W - 30 - small.getStringWidth("REMOVE?"), y + 9, 0xFFFF8A9A);
+          }
         }
         y += ROW;
       }
@@ -139,7 +146,13 @@ public final class AccountScreen extends GuiScreen {
         return;
       }
       for (AccountStore.Account account : new java.util.ArrayList<>(store.all())) {
-        if (store.all().size() > 1 && !store.isActive(account) && Draw.inside(mouseX, mouseY, x + PANEL_W - 28, y + 4, 14, 14)) {
+        // while armed the REMOVE? label next to the x confirms too
+        int reach = removeConfirm.armed(key(account)) ? 56 : 0;
+        if (store.all().size() > 1 && !store.isActive(account) && Draw.inside(mouseX, mouseY, x + PANEL_W - 28 - reach, y + 4, 14 + reach, 14)) {
+          if (!removeConfirm.click(key(account))) {
+            message = "Click x again to remove " + account.name;
+            return;
+          }
           store.remove(account);
           message = "Removed " + account.name;
           return;
@@ -163,6 +176,11 @@ public final class AccountScreen extends GuiScreen {
     } catch (Throwable error) {
       Cbui.reportOnce("account screen click", error);
     }
+  }
+
+  /** Identifies an account across frames (the store hands out its list anew). */
+  private static String key(AccountStore.Account account) {
+    return account.type + ":" + account.uuid + ":" + account.name;
   }
 
   private void switchTo(final AccountStore.Account account) {

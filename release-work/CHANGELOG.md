@@ -2,6 +2,62 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 1.9.0
+The biggest update so far: new modules, a cleaner menu, more FPS in busy lobbies, and replays that show your HUD the way you played. Everything below is in both 1.8.9 and 1.7.10 unless it says otherwise.
+
+**New modules**
+- Block Break Progress (Visuals): shows how far the block you are mining has got. A box on the block grows (or fills up, or covers the whole block) and turns from red to green, with a label showing the percent, the time left, or both. Colours, outline, label size and shadow are all yours to change, it can show through blocks, and it can also show other players' mining. Off by default.
+- Mouse Movement: a pad that draws your mouse movement as a smooth glowing trail, the way PvP videos show it. It shows a cursor dot, click rings, and your speed, distance moved, CPS and cm/360 (set your mouse DPI in the card for the right cm/360). You can change every colour and turn the pad background off so only the trail shows.
+- Keystrokes got a new look: styles, a press animation, a CPS bar, chroma and layout presets, plus the CPS under LMB/RMB and your bound key names.
+- CPS now counts left and right clicks in one box ("0 | 0 CPS"); switch either side off in the card.
+
+**Replays**
+- Your HUD in replays shows what you did: Keystrokes, CPS, Mouse Movement and Block Break Progress now replay your recorded keys, clicks, mouse movement and mining. Older recordings still show the mining progress, read from the block's cracks.
+- If ffmpeg is missing when you press Render, luka offers to download it for you (checked download) and then starts the render, instead of failing.
+- New Lossless switch in the replay menu: ON for the best quality (big files), OFF for much smaller files.
+- Replay settings (auto record, indicator, crosshair, ffmpeg path with a Find button) are now saved every time you change them, and the render panel has Basic / Advanced pages with presets (Smooth 60, Cinematic, Raw frames).
+- 1.7.10: the replay keys moved from F6/F7 (which Twitch used) to F10/F12.
+
+**More FPS**
+- Busy lobbies run much smoother: name tags are drawn in one batch and holograms behind walls are no longer checked every frame (in our test the 1 % lows went from 397 to 1056 FPS). On 1.8.9's Vulkan renderer also: sign text is cached, text is drawn faster, block entities with nothing to draw are skipped and the rest are culled properly, and mob skulls and banner poles are baked into the world like normal blocks (the same renderer work for 1.7.10 comes in the next update).
+- The tab list is cached instead of being redrawn every frame.
+- New Low latency option (Video Settings > Performance, Vulkan renderer on 1.8.9; 1.7.10 next update): the game waits for each frame to finish before reading your mouse and keys, so what you see is more up to date. It costs some FPS, so it is off by default.
+- Pistons no longer make blocks blink for a moment when they finish moving (1.8.9 Vulkan).
+- Entity models (players, mobs, armour stands) take less work to draw (1.8.9 Vulkan).
+
+**Menu and settings clean-up**
+- One card per feature: the server's TNT timer, boss bars, team view and cooldowns are now a switch on luka's own card instead of separate cards. The camera options (view bobbing, hurt camera, shake) are one Camera card.
+- Cooldowns only show timers your server sends; luka no longer guesses pearl, gapple or combat-tag timers.
+- Video Settings is now the one place for performance options, and luka's block entity and dropped item distances also set the limits of the other luka performance mods. Nametag distance has one slider there.
+- Search finds options inside cards and Video Settings rows too, and jumps there.
+- Big cards are tidier: Hitboxes, Crosshair, FOV Changer, Zoom and others only show the rows that matter for what you switched on (nothing was removed).
+- New options: Reach decimals, Armour low warning and held item, Potion names/order/blink when ending, item counter warnings, Direction degrees, extra chat highlight words, Motion blur "trail tuned for (fps)", a Throws volume slider, Colored Fire card.
+- Delete, reset and quit buttons ask for a second click, so you can't do it by accident. Escape goes back one step.
+- The main menu has one MODS button.
+- F3+B turns the Hitboxes module on and off.
+- New defaults for new players: Keystrokes and Toggle Sprint on, Block Overlay and Hitboxes off, Waypoints on with death waypoints off.
+- Fixed: the motion blur key and its card could disagree, and Dynamic FOV could wipe your FOV Changer values.
+
+**Server list**
+- The multiplayer screen has a compact grid view and server categories (tabs you make yourself; drag a server onto a tab).
+- Servers that only worked with "play." in front now ping and join normally: the server address lookup (SRV) no longer fails quietly.
+
+**Other**
+- Fullbright: a Toggle Fullbright key (Controls, luka) that also flips the luka card, and it remembers its state.
+- Resource packs screen: an Open pack folder button.
+- 1.7.10: your own potion particles (like Speed) no longer float in front of your face in first person.
+- Linux (1.8.9): the Vulkan renderer's Linux library is rebuilt with all the latest renderer fixes. Linux was running an older build, which could show glitches such as broken or doubled players in replays.
+
+**26.3 is paused**
+- luka for 26.3 (beta) is taken out for now: 26.3's movement smoothing (a Minecraft bug fixed only in 26.4) makes it feel bad for PvP, and most of you asked for 1.21.11. luka for 1.21.11 is next. If you had 26.3 selected, the launcher switches you to 1.8.9; your 26.3 files stay on your PC.
+
+**Launcher**
+- The VERSION row now has 1.8.9 and 1.7.10.
+- What's New scrolls with the mouse wheel, so long updates like this one fit.
+- Settings: a Java arguments box, a warning when you give the game more than 75 % of your RAM, and a cleaner layout.
+- Java arguments are handled safely: options written as two words (like --add-opens) work, unknown -XX options are skipped instead of stopping the game, your own garbage collector replaces luka's, and options that would stop the game (like -version) are left out with a warning. If the game stops while you have Java arguments set, the launcher tells you.
+- The HOME / SETTINGS / ABOUT tabs and the bottom line are centred, the logo sits level with the tabs, and paragraphs have tighter line spacing.
+
 ## 1.8.12
 - Hitboxes: "Eye line" (the red line) and "Look direction" (the blue line) are now in the module's main settings, so you can turn them off without opening the advanced options.
 

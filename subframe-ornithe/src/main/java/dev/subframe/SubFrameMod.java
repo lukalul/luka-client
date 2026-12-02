@@ -58,6 +58,8 @@ public final class SubFrameMod implements ClientModInitializer {
     static String vaapiDevice = "";
     /** Render size; 0 = the game window's size. Set in the replay menu (presets or typed), kept in subframe.properties. */
     static int renderWidth, renderHeight;
+    /** The player's own render settings from before they picked a preset ("fps;blend;subframes;intensity;weighting"), "" = none. */
+    static String customPreset = "";
 
     static final KeyBinding startKey = new KeyBinding("Start recording", Keyboard.KEY_F6, "SubFrame");
     static final KeyBinding stopKey = new KeyBinding("Stop recording", Keyboard.KEY_F7, "SubFrame");
@@ -383,8 +385,12 @@ public final class SubFrameMod implements ClientModInitializer {
         }
     }
 
+    static File configFile() {
+        return FabricLoader.getInstance().getConfigDir().resolve("subframe.properties").toFile();
+    }
+
     private static void loadConfig() {
-        File file = FabricLoader.getInstance().getConfigDir().resolve("subframe.properties").toFile();
+        File file = configFile();
         Properties p = new Properties();
         if (file.isFile()) {
             try (FileInputStream in = new FileInputStream(file)) {
@@ -426,7 +432,33 @@ public final class SubFrameMod implements ClientModInitializer {
         if (renderWidth < 16 || renderHeight < 16) {
             renderWidth = renderHeight = 0;
         }
+        customPreset = p.getProperty("customPreset", customPreset);
+        writeConfig(); // adds keys a newer version knows to an older file
+    }
 
+    /**
+     * Writes the current settings to config/subframe.properties. Called whenever a setting changes in the replay menu,
+     * the replays list's settings or by the ffmpeg download, so choices survive a restart. Not during a self-test run,
+     * which changes settings on purpose (unless -Dsubframe.test.saveConfig=true).
+     */
+    static void saveConfig() {
+        if (SelfTest.enabled() && !Boolean.getBoolean("subframe.test.saveConfig")) {
+            return;
+        }
+        writeConfig();
+    }
+
+    private static synchronized void writeConfig() {
+        File file = configFile();
+        // start from what the file holds, so keys this version does not know are kept
+        Properties p = new Properties();
+        if (file.isFile()) {
+            try (FileInputStream in = new FileInputStream(file)) {
+                p.load(in);
+            } catch (Exception e) {
+                LOG.warn("Could not read " + file, e);
+            }
+        }
         p.setProperty("outputFps", Integer.toString(outputFps));
         p.setProperty("subframes", Integer.toString(subframes));
         p.setProperty("shutter", Double.toString(shutter));
@@ -454,12 +486,32 @@ public final class SubFrameMod implements ClientModInitializer {
         p.setProperty("renderHeight", Integer.toString(renderHeight));
         p.setProperty("encoderArgs", encoderArgs);
         p.setProperty("rawEncoderArgs", rawEncoderArgs);
+        p.setProperty("customPreset", customPreset);
         file.getParentFile().mkdirs();
-        try (FileOutputStream out = new FileOutputStream(file)) {
+        // written beside the file and moved over it, so a crash mid-write never leaves a half file
+        File tmp = new File(file.getPath() + ".tmp");
+        try (FileOutputStream out = new FileOutputStream(tmp)) {
             p.store(out, "SubFrame Ornithe settings");
         } catch (Exception e) {
-            LOG.warn("Could not write " + file, e);
+            LOG.warn("Could not write " + tmp, e);
+            return;
         }
+        try {
+            java.nio.file.Files.move(tmp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } catch (Exception e) {
+            LOG.warn("Could not write " + file, e);
+            tmp.delete();
+        }
+    }
+
+    /** A key binding's key as shown to players ("F8"), or null when it is unbound or a mouse button. */
+    static String keyName(KeyBinding key) {
+        int code = key.getKeyCode();
+        if (code <= 0 || code >= 256) {
+            return null;
+        }
+        String name = Keyboard.getKeyName(code);
+        return name == null || name.isEmpty() || "NONE".equals(name) ? null : name;
     }
 
     private static boolean bool(Properties p, String key, boolean fallback) {

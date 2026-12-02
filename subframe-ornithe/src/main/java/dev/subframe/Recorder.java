@@ -38,6 +38,8 @@ final class Recorder {
     static final int MAGIC = 0x53465231; // "SFR1"
     static final int VERSION = 16;
     static final int REC_PACKET = 1, REC_TICK = 2, REC_FRAME = 3, REC_JOIN = 4, REC_TICKSTART = 5, REC_PARTICLE = 6, REC_EMITTER = 7;
+    /** luka HUD input (keys, clicks, mouse, block breaking), see InputBridge; older readers skip it. */
+    static final int REC_INPUT = 8;
 
     static volatile Recorder active;
 
@@ -255,7 +257,8 @@ final class Recorder {
                 try {
                     spool.flushAndWait();
                     assemble(outF, takeF);
-                    chat("Saved " + outF.getName() + ". Watch it from the Replays button on the main menu (or F8 there).");
+                    String managerKey = SubFrameMod.keyName(SubFrameMod.managerKey);
+                    chat("Saved " + outF.getName() + ". Watch it from the Replays button on the main menu" + (managerKey == null ? "." : " (or " + managerKey + " there)."));
                 } catch (Exception e) {
                     SubFrameMod.LOG.error("Could not save the recording", e);
                     chat("Could not save the recording: " + e);
@@ -745,6 +748,18 @@ final class Recorder {
                 }
             }
         });
+        final int[] input = InputBridge.capture(nowNs);
+        if (input != null) {
+            emit(REC_INPUT, new Body() {
+                public void write(DataOutputStream d) throws IOException {
+                    d.writeLong(t);
+                    d.writeShort(input.length);
+                    for (int v : input) {
+                        d.writeInt(v);
+                    }
+                }
+            });
+        }
         if (capturing) {
             int index = frameCount++;
             if (SubFrameMod.captureLive) {

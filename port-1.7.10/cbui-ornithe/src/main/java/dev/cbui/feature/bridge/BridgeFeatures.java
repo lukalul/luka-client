@@ -24,6 +24,8 @@ public final class BridgeFeatures {
     out.add(simple("Boss Bars", "bossBars", "Boss bars sent by the server."));
     out.add(simple("Titles", "titles", "Large on-screen titles sent by the server."));
     out.add(simple("Server TNT Timer", "tntCountdown", "The fuse timer the server sends for primed TNT."));
+    // was only in config/envoy.properties (2026-12-02 audit)
+    out.add(simple("Colored Fire", "coloredFire", "Burning players show the fire colour the server sends (for example team colours)."));
     out.add(cooldowns());
     // no "Combat 1.7 Feel" card here: this is 1.7.10, its combat is already the 1.7 combat (owner: remove it on 1.7)
     out.add(motionBlur());
@@ -41,10 +43,31 @@ public final class BridgeFeatures {
     }
     if (nametags != null && server != null)
       server.embedInto(nametags, "Server tags (Apollo)", "Show the server's tags", true,
-          "Draws the tags the server sends (CPS line, ranks, [Mod Mode]) in the style set on this card");
+          "Draws the tags the server sends (CPS line, ranks, [Mod Mode]). They keep the server's own look; only the walls row below changes them, and their range is Nametag distance in Video Settings > Performance");
+    // one card per feature: the server's version becomes a switch on luka's own card (2026-12-02, owner)
+    embed(all, dev.cbui.feature.fusetimer.FuseTimerModule.class, "Server TNT Timer", "Server timer",
+        "Use the server's TNT timer", "Shows the fuse timer the server sends for primed TNT (Apollo), next to luka's own countdown");
     if (staffCard != null && staffTags != null)
       staffTags.embedInto(staffCard, "Sticky nametags", "Sticky nametags", true,
           "Every other player gets a tag through walls and from far away (Apollo compatible). Needs the server to grant it");
+  }
+
+  /** The HUD boxes get their server versions here: HudManager calls this once every module (HUD and feature) exists. */
+  public static void mergeHud(List<AbstractHudModule> all) {
+    embed(all, dev.cbui.hud.module.BossBarModule.class, "Boss Bars", "Server boss bars",
+        "Show the server's boss bars", "Boss bars the server sends (Apollo), besides the vanilla one this box moves");
+    embed(all, dev.cbui.hud.module.TeamHudModule.class, "Team View", "Team View",
+        "Show teammates through walls", "Your team's members are marked through walls with the server's colours (Apollo)");
+  }
+
+  private static void embed(List<AbstractHudModule> all, Class<?> hostType, String bridgeName, String prefix, String toggle, String tip) {
+    AbstractHudModule host = null;
+    BridgeModule bridge = null;
+    for (AbstractHudModule m : all) {
+      if (hostType.isInstance(m)) host = m;
+      if (m instanceof BridgeModule && m.name().equals(bridgeName)) bridge = (BridgeModule) m;
+    }
+    if (host != null && bridge != null) bridge.embedInto(host, prefix, toggle, true, tip);
   }
 
   private static BridgeModule simple(String name, String field, String tip) {
@@ -54,7 +77,8 @@ public final class BridgeFeatures {
 
   private static BridgeModule nametags() {
     return new BridgeModule("Nametags (server)", "MODS", true, A, "nametags").after(SAVE_CLASS, "save")
-        .slider("Maximum distance", "nametagMaxDistance", 64, 8, 128, 4, "How far away the server's tags are still drawn, in blocks")
+        // range: Video Settings > Performance "Nametag distance" is the one control (2026-12-02, owner); was its own slider here
+        .follow("nametagMaxDistance", () -> Integer.valueOf(dev.cbui.config.GlobalOptions.nametagDistance))
         .toggle("Visible through walls", "nametagThroughWalls", true, "Server tags stay readable behind blocks");
   }
 
@@ -90,14 +114,15 @@ public final class BridgeFeatures {
         .group("Server waypoints (Apollo)")
         .toggle("Show server waypoints", "waypointShowServer", true, "Waypoints the server sends (Apollo). Your own waypoints always show")
         .group("Death")
-        .toggle("Create a waypoint on death", "deathWaypoints", true, "Marks where you died")
+        .toggle("Create a waypoint on death", "deathWaypoints", false, "Marks where you died (off by default)")
         .slider("Death waypoints to keep", "deathWaypointCount", 3, 0, 20, 1, "How many are kept")
         .group("Creation")
         .color("Default new colour", "defaultWaypointColor", 0xFFFF5555, "Colour a new waypoint starts with");
   }
 
   private static BridgeModule cooldowns() {
-    return new BridgeModule("Server Cooldowns", "MODS", false, A, "cooldowns").after(SAVE_CLASS, "save")
+    // the only cooldown timers: the ones the server sends (2026-12-02, owner: no client-side guesses); was "Server Cooldowns"
+    return new BridgeModule("Cooldowns", "MODS", false, A, "cooldowns").after(SAVE_CLASS, "save")
         .sliderIn(AC, "Position X", "cooldownX", 0.5f, 0f, 1f, 0.01f, "Horizontal position (0 left, 1 right)")
         .sliderIn(AC, "Position Y", "cooldownY", 0.5f, 0f, 1f, 0.01f, "Vertical position (0 top, 1 bottom)")
         .choice("Direction", AC, "cooldownDirection", 0, "Which way the timers stack", "Right", "Left", "Down", "Up");
@@ -117,6 +142,8 @@ public final class BridgeFeatures {
         .after(mb, "settingsChanged").after(mb, "save")
         .choice("Mode", null, "mode", 2, "V1: bright things leave fading ghosts. V2: even smear, gets long at high levels. V3: even smear with a limit, never mushy", "V1 Phosphor", "V2 Blend", "V3 Capped blend")
         .slider("Level", "level", 5, 1, 10, 1, "How long the trail lasts. 1 is faint, 10 is a long smear")
+        // was only in config/motionblur.json (2026-12-02 audit)
+        .slider("Trail tuned for (fps)", "referenceFps", 240, 30, 360, 15, "The frame rate Level is measured at. Lower it for longer trails at high fps, raise it for shorter ones")
         .toggle("Hand only", "handOnly", false, "Only your hand and held item get the blur (swings, sway when turning); the world stays sharp")
         .toggle("Blur while in menus", "blurMenus", true, "Keeps the world-background blur running while a menu is open")
         .slider("Blend every Nth frame", "frameSkip", 1, 1, 10, 1, "1 blends every frame; higher trades smoothness for less GPU work")

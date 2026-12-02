@@ -8,7 +8,7 @@ import net.minecraft.client.renderer.entity.RenderManager;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Hitboxes: while the module is on, F3+B flips the module's toggle instead of the game's debug boxes. */
+/** Hitboxes: F3+B switches luka's Hitboxes module on and off instead of the game's debug boxes. */
 @Mixin(Minecraft.class)
 public abstract class HitboxesMinecraftMixin {
   @WrapOperation(method = "runTick",

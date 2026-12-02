@@ -1733,6 +1733,7 @@ final class Replay {
 
     private void renderSubframe(long t) {
         SoundTrack.at(t);
+        InputBridge.at(rec, t);
         shownT = t;
         double g = rec.gameTimeAt(t);
         int target = (int) Math.floor(g);
@@ -2111,6 +2112,7 @@ final class Replay {
         }
         finished = true;
         active = null;
+        InputBridge.end();
         Determinism.active = false;
         DynamicFps.resume();
         SubFrameMod.LOG.info("Replay " + why + " after " + frameIndex + " frames");

@@ -178,6 +178,8 @@ public final class CheckSuite {
       int w = 854 / scale, h = 480 / scale;
       ModulesLayout l = ModulesLayout.fit(w, h);
       truth(l.valid(w, h), "modules layout scale " + scale);
+      // the category chips always show (a smaller row on short screens) inside the strip above the cards
+      truth(l.chipY > 23 && l.chipY + l.chipHeight <= l.strip - 2, "chip row inside the strip scale " + scale);
       for (int i = 0; i < 12; i++) {
         int x = l.cardX(i), y = l.cardY(i);
         truth(x >= l.panelX && x + l.cardWidth <= l.panelX + l.panelWidth, "card x scale " + scale);
@@ -228,6 +230,11 @@ public final class CheckSuite {
     truth(!modules.has("PolyZoom") && modules.has("Zoom"), "old card entry moves to the new name");
     truth(!modules.getAsJsonObject("Zoom").get("enabled").getAsBoolean(), "moved entry keeps its values");
     truth(modules.getAsJsonObject("Time Changer").get("enabled").getAsBoolean(), "an entry under the new name wins");
+    JsonObject shake = new JsonObject();
+    shake.addProperty("enabled", false);
+    modules.add("Shake Tweaks", shake);
+    dev.cbui.config.CardRenames.moveCards(modules);
+    truth(!modules.has("Shake Tweaks") && !modules.getAsJsonObject("Camera").get("enabled").getAsBoolean(), "Shake Tweaks moves to Camera");
     java.util.Map<String, Integer> hold = new java.util.HashMap<String, Integer>();
     hold.put("PolyCrosshair", 42);
     dev.cbui.config.CardRenames.moveCards(hold);
@@ -263,6 +270,34 @@ public final class CheckSuite {
     equal(1, ModuleSearch.filter(entries, "level", "ALL").size(), "bridge search");
     equal(1, ModuleSearch.filter(entries, "keyboard", "HUD").size(), "native search");
     equal(0, ModuleSearch.filter(entries, "keyboard", "VISUALS").size(), "category filter");
+    // a name match does not hide entries that only have the word in their options; names come first
+    java.util.List<NamedEntry> named = Arrays.asList(new NamedEntry("Shadow", "blur"), new NamedEntry("Text", "text shadow"));
+    java.util.List<NamedEntry> found = ModuleSearch.filter(named, "shadow", "ALL");
+    equal(2, found.size(), "name and option matches together");
+    truth(found.get(0).name().equals("Shadow"), "name match first");
+    truth(dev.cbui.gui.KeyText.title("BetterHurtCam").equals("Better Hurt Cam"), "key category title");
+    truth(dev.cbui.gui.KeyText.title("betterhurtcam").equals("Betterhurtcam"), "lower-case id title");
+  }
+
+  private static final class NamedEntry implements ModuleSearch.Entry {
+    private final String name, text;
+
+    NamedEntry(String name, String text) {
+      this.name = name;
+      this.text = name + " " + text;
+    }
+
+    public String searchText() {
+      return text;
+    }
+
+    public String name() {
+      return name;
+    }
+
+    public String category() {
+      return "ALL";
+    }
   }
 
   private static final class SearchEntry implements ModuleSearch.Entry {

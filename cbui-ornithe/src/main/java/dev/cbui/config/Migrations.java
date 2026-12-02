@@ -22,7 +22,7 @@ public final class Migrations {
       File file = new File(Minecraft.getMinecraft().mcDataDir, "config/luka-migrations.txt");
       List<String> done = file.isFile() ? Files.readAllLines(file.toPath(), StandardCharsets.UTF_8) : Collections.<String>emptyList();
       // 2026-11-11: Server Cooldowns is off unless the player turns it on (it used to start on, and that was saved)
-      once(file, done, "server-cooldowns-off", () -> switchOff("Server Cooldowns"));
+      once(file, done, "server-cooldowns-off", () -> switchOff("Cooldowns"));
       // 2026-11-12: armour and names follow how far players are drawn unless the player picked a distance. The old
       // default (48) was saved like a choice, so only 48 moves; any other number was set by hand and stays.
       once(file, done, "detail-distances-follow-players", () -> {

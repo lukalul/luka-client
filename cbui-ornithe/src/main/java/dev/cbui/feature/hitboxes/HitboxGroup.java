@@ -8,7 +8,8 @@ final class HitboxGroup {
   static final String WHEN_TOGGLED = "When toggled";
   static final String WHEN_AIMED = "When aimed at";
   static final String NEVER = "Never";
-  static final String[] VISIBILITY = {ALWAYS, WHEN_TOGGLED, WHEN_AIMED, NEVER};
+  // "When toggled" is gone from the list (2026-12-02): F3+B now switches the whole module; a saved one reads as Always
+  static final String[] VISIBILITY = {ALWAYS, WHEN_AIMED, NEVER};
   static final String SOLID = "Solid";
   static final String DASHED = "Dashed";
   static final String[] PATTERNS = {SOLID, DASHED};

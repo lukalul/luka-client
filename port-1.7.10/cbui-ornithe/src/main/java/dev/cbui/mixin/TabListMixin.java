@@ -19,7 +19,32 @@ public abstract class TabListMixin {
       index = 4,
       require = 0)
   private int cbui$box(int left, int top, int right, int bottom, int color) {
+    dev.cbui.hud.TabCache.mark(left, top, right, bottom);
     return TabListModule.box(color);
+  }
+
+  /** The player-list key check: steered by the cached picture (TabCache), which draws the list at the HUD refresh rate. */
+  @org.spongepowered.asm.mixin.injection.Redirect(
+      method = "renderGameOverlay",
+      at = @At(value = "INVOKE", target = "Lnet/minecraft/client/settings/KeyBinding;getIsKeyPressed()Z"),
+      require = 0)
+  private boolean cbui$listKey(net.minecraft.client.settings.KeyBinding key) {
+    return dev.cbui.hud.TabCache.steer(key.getIsKeyPressed());
+  }
+
+  /** Right after the list's block (the 5th glColor4f is the first call after it), before luka's HUD, like vanilla's order. */
+  @org.spongepowered.asm.mixin.injection.Inject(method = "renderGameOverlay",
+      at = @At(value = "INVOKE", target = "Lorg/lwjgl/opengl/GL11;glColor4f(FFFF)V", ordinal = 4), require = 0)
+  private void cbui$listPasteInPlace(float partialTicks, boolean screen, int mouseX, int mouseY,
+      org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+    dev.cbui.hud.TabCache.tail();
+  }
+
+  /** Fallback if the call above moved: does nothing once the list was pasted. */
+  @org.spongepowered.asm.mixin.injection.Inject(method = "renderGameOverlay", at = @At("TAIL"), require = 0)
+  private void cbui$listPaste(float partialTicks, boolean screen, int mouseX, int mouseY,
+      org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+    dev.cbui.hud.TabCache.tail();
   }
 
   /** The only icon drawn after the list reads a player's ping is that player's ping bars. */

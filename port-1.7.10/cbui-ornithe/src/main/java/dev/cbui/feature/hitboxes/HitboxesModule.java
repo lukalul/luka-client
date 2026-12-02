@@ -54,10 +54,12 @@ public final class HitboxesModule extends FeatureModule implements Features.Sync
       "Lines further than about 4 blocks get thinner with distance, down to 1 pixel; off keeps one width everywhere")));
   public final Setting.Toggle reachMargin = grouped(ALL, add(new Setting.Toggle("Include reach margin", true,
       "Grow boxes to the area attacks really hit")));
-  public final Setting.Toggle rememberToggle = grouped(ALL, add(new Setting.Toggle("Remember toggle after restart", true,
-      "Keep the toggle state between sessions")));
-  public final Setting.Toggle toggled = grouped(ALL, add(new Setting.Toggle("Toggle state", false,
-      "Flipped by F3+B or the hitbox key; drives \"When toggled\"")));
+  /** Only meant something while F3+B flipped a state inside the module; since 2026-12-02 it switches the module. */
+  public final Setting.Toggle rememberToggle = Setting.showWhen(grouped(ALL, add(new Setting.Toggle("Remember toggle after restart", true,
+      "Keep the toggle state between sessions"))), () -> false);
+  /** Runtime state (flipped by F3+B or the hitbox key, drives "When toggled"); saved for "Remember toggle", never listed. */
+  public final Setting.Toggle toggled = Setting.showWhen(grouped(ALL, add(new Setting.Toggle("Toggle state", false,
+      "Flipped by F3+B or the hitbox key; drives \"When toggled\""))), () -> false);
 
   final HitboxGroup[] groups = {
       group("Default", true, false),
@@ -95,57 +97,69 @@ public final class HitboxesModule extends FeatureModule implements Features.Sync
   // ---------------------------------------------------------------- settings
 
   private HitboxGroup group(String title, boolean base, boolean arrows) {
-    HitboxGroup g = new HitboxGroup(title);
+    final HitboxGroup g = new HitboxGroup(title);
     String x = base ? "" : title + " - ";
     if (!base) {
       g.ownVisibility = main(title, new Setting.Toggle(x + "Use own visibility", false,
-          "Ignore Default's visibility for this category"));
+          "Off: this category is drawn when Default's boxes are. On: pick its own visibility"));
     }
     g.visibility = main(title, Setting.tip(new Setting.Choice(x + "Visibility", HitboxGroup.ALWAYS, HitboxGroup.VISIBILITY),
         "When boxes of this kind are drawn"));
+    if (!base) Setting.showWhen(g.visibility, () -> g.ownVisibility.get());
     if (arrows) {
       g.stuckArrows = main(title, new Setting.Toggle(x + "Arrows stuck in blocks", true, "Also draw arrows that have landed"));
     }
     if (!base) {
       g.ownLook = main(title, new Setting.Toggle(x + "Use own look", false,
-          "Ignore Default's colours and lines for this category"));
+          "Off: this category uses Default's colours and lines. On: shows and uses this category's own style rows"));
     }
-    g.pattern = more(title, Setting.tip(new Setting.Choice(x + "Line pattern", HitboxGroup.SOLID, HitboxGroup.PATTERNS),
+    // a category's style rows are listed only while it has its own look (Default always has one); values are kept either way
+    final java.util.function.BooleanSupplier styled = base ? () -> true : () -> g.ownLook.get();
+    g.pattern = more(title, styled, Setting.tip(new Setting.Choice(x + "Line pattern", HitboxGroup.SOLID, HitboxGroup.PATTERNS),
         "Solid or dashed lines"));
-    g.dash = more(title, new Setting.Slider(x + "Dash length", 10F, 1F, 20F, 1F, "Length of dashes and gaps"));
-    g.throughModel = more(title, new Setting.Toggle(x + "Show through own model", false,
+    g.dash = more(title, () -> styled.getAsBoolean() && HitboxGroup.DASHED.equals(g.pattern.get()),
+        new Setting.Slider(x + "Dash length", 10F, 1F, 20F, 1F, "Length of dashes and gaps"));
+    g.throughModel = more(title, styled, new Setting.Toggle(x + "Show through own model", false,
         "Draw in front of the entity's model; blocks still cover it"));
-    g.aimedColours = more(title, new Setting.Toggle(x + "Aimed-at colours", false,
-        "Use the aimed-at colours for the entity under the crosshair"));
-    g.hitColours = more(title, new Setting.Toggle(x + "Hit-cooldown colours", false,
-        "Use the hit-cooldown colours while it flashes after a hit"));
-    g.fill = more(title, new Setting.Toggle(x + "Fill faces", false, "Fill the box sides"));
-    g.fillColour = more(title, new Setting.Color(x + "Fill colour", 0x3FFFFFFF, "Colour of the box sides"));
-    g.fillAimed = more(title, new Setting.Color(x + "Fill colour, aimed at", 0x3FFFFFFF,
+    g.aimedColours = more(title, styled, new Setting.Toggle(x + "Aimed-at colours", false,
+        "Change colour when aimed at: use separate colours for the entity under the crosshair (shows their rows)"));
+    g.hitColours = more(title, styled, new Setting.Toggle(x + "Hit-cooldown colours", false,
+        "Change colour on hit cooldown: use separate colours while it flashes after a hit (shows their rows)"));
+    final java.util.function.BooleanSupplier aimed = () -> styled.getAsBoolean() && g.aimedColours.get();
+    final java.util.function.BooleanSupplier hit = () -> styled.getAsBoolean() && g.hitColours.get();
+    g.fill = more(title, styled, new Setting.Toggle(x + "Fill faces", false, "Fill the box sides"));
+    final java.util.function.BooleanSupplier fill = () -> styled.getAsBoolean() && g.fill.get();
+    g.fillColour = more(title, fill, new Setting.Color(x + "Fill colour", 0x3FFFFFFF, "Colour of the box sides"));
+    g.fillAimed = more(title, () -> fill.getAsBoolean() && aimed.getAsBoolean(), new Setting.Color(x + "Fill colour, aimed at", 0x3FFFFFFF,
         "Side colour while it is under the crosshair"));
-    g.fillHit = more(title, new Setting.Color(x + "Fill colour, hit cooldown", 0x3FFF5555,
+    g.fillHit = more(title, () -> fill.getAsBoolean() && hit.getAsBoolean(), new Setting.Color(x + "Fill colour, hit cooldown", 0x3FFF5555,
         "Side colour while it recovers from a hit"));
-    g.edges = more(title, new Setting.Toggle(x + "Box edges", true, "Draw the box edges"));
-    g.edgeColour = more(title, new Setting.Color(x + "Edge colour", 0xFFFFFFFF, "Colour of the box edges"));
-    g.edgeAimed = more(title, new Setting.Color(x + "Edge colour, aimed at", 0xFFFFFFFF,
+    g.edges = more(title, styled, new Setting.Toggle(x + "Box edges", true, "Draw the box edges"));
+    final java.util.function.BooleanSupplier edges = () -> styled.getAsBoolean() && g.edges.get();
+    g.edgeColour = more(title, edges, new Setting.Color(x + "Edge colour", 0xFFFFFFFF, "Colour of the box edges"));
+    g.edgeAimed = more(title, () -> edges.getAsBoolean() && aimed.getAsBoolean(), new Setting.Color(x + "Edge colour, aimed at", 0xFFFFFFFF,
         "Edge colour while it is under the crosshair"));
-    g.edgeHit = more(title, new Setting.Color(x + "Edge colour, hit cooldown", 0xFFFF5555,
+    g.edgeHit = more(title, () -> edges.getAsBoolean() && hit.getAsBoolean(), new Setting.Color(x + "Edge colour, hit cooldown", 0xFFFF5555,
         "Edge colour while it recovers from a hit"));
-    g.edgeWidth = more(title, new Setting.Slider(x + "Edge width", 1F, .5F, 3F, .25F, "1 is about vanilla's line width"));
-    g.eye = (base ? main(title, new Setting.Toggle(x + "Eye line", true, "The red line at eye height")) : more(title, new Setting.Toggle(x + "Eye line", true, "Mark the eye height")));
-    g.eyeColour = more(title, new Setting.Color(x + "Eye line colour", 0xFFFF0000, "Colour of the eye-height mark"));
-    g.eyeAimed = more(title, new Setting.Color(x + "Eye line colour, aimed at", 0xFFFF0000,
+    g.edgeWidth = more(title, edges, new Setting.Slider(x + "Edge width", 1F, .5F, 3F, .25F, "1 is about vanilla's line width"));
+    g.eye = base ? main(title, new Setting.Toggle(x + "Eye line", true, "The red line at eye height"))
+        : more(title, styled, new Setting.Toggle(x + "Eye line", true, "Mark the eye height"));
+    final java.util.function.BooleanSupplier eye = () -> styled.getAsBoolean() && g.eye.get();
+    g.eyeColour = more(title, eye, new Setting.Color(x + "Eye line colour", 0xFFFF0000, "Colour of the eye-height mark"));
+    g.eyeAimed = more(title, () -> eye.getAsBoolean() && aimed.getAsBoolean(), new Setting.Color(x + "Eye line colour, aimed at", 0xFFFF0000,
         "Eye line colour while it is under the crosshair"));
-    g.eyeHit = more(title, new Setting.Color(x + "Eye line colour, hit cooldown", 0xFFFF5555,
+    g.eyeHit = more(title, () -> eye.getAsBoolean() && hit.getAsBoolean(), new Setting.Color(x + "Eye line colour, hit cooldown", 0xFFFF5555,
         "Eye line colour while it recovers from a hit"));
-    g.eyeWidth = more(title, new Setting.Slider(x + "Eye line width", 1F, .5F, 3F, .25F, "Thickness of the eye-height mark"));
-    g.look = (base ? main(title, new Setting.Toggle(x + "Look direction", true, "The blue line showing where it faces")) : more(title, new Setting.Toggle(x + "Look direction", true, "Line showing where it faces")));
-    g.lookColour = more(title, new Setting.Color(x + "Look line colour", 0xFF0000FF, "Colour of the facing line"));
-    g.lookAimed = more(title, new Setting.Color(x + "Look line colour, aimed at", 0xFF0000FF,
+    g.eyeWidth = more(title, eye, new Setting.Slider(x + "Eye line width", 1F, .5F, 3F, .25F, "Thickness of the eye-height mark"));
+    g.look = base ? main(title, new Setting.Toggle(x + "Look direction", true, "The blue line showing where it faces"))
+        : more(title, styled, new Setting.Toggle(x + "Look direction", true, "Line showing where it faces"));
+    final java.util.function.BooleanSupplier look = () -> styled.getAsBoolean() && g.look.get();
+    g.lookColour = more(title, look, new Setting.Color(x + "Look line colour", 0xFF0000FF, "Colour of the facing line"));
+    g.lookAimed = more(title, () -> look.getAsBoolean() && aimed.getAsBoolean(), new Setting.Color(x + "Look line colour, aimed at", 0xFF0000FF,
         "Facing line colour while it is under the crosshair"));
-    g.lookHit = more(title, new Setting.Color(x + "Look line colour, hit cooldown", 0xFFFF5555,
+    g.lookHit = more(title, () -> look.getAsBoolean() && hit.getAsBoolean(), new Setting.Color(x + "Look line colour, hit cooldown", 0xFFFF5555,
         "Facing line colour while it recovers from a hit"));
-    g.lookWidth = more(title, new Setting.Slider(x + "Look line width", 1F, .5F, 3F, .25F, "Thickness of the facing line"));
+    g.lookWidth = more(title, look, new Setting.Slider(x + "Look line width", 1F, .5F, 3F, .25F, "Thickness of the facing line"));
     return g;
   }
 
@@ -155,6 +169,11 @@ public final class HitboxesModule extends FeatureModule implements Features.Sync
 
   private <S extends Setting<?>> S more(String group, S setting) {
     return grouped(group, adv(setting));
+  }
+
+  /** A "More options" row listed only while {@code shown} holds. */
+  private <S extends Setting<?>> S more(String group, java.util.function.BooleanSupplier shown, S setting) {
+    return Setting.showWhen(more(group, setting), shown);
   }
 
   /** The group whose visibility a category follows. */
@@ -198,14 +217,20 @@ public final class HitboxesModule extends FeatureModule implements Features.Sync
 
   // ---------------------------------------------------------------- toggle state and key
 
+  /**
+   * F3+B and the "Flip hitboxes" key switch the module itself on and off (2026-12-02, owner: F3+B turns the hitbox
+   * module on, pressing it again turns it off), so the game's own debug boxes are never used. Saved at once.
+   */
   void flip() {
-    toggled.set(!toggled.get());
+    enabled(!userEnabled());
+    toggled.set(userEnabled());
+    if (Cbui.config() != null && Cbui.hud() != null) Cbui.config().save(Cbui.hud());
   }
 
-  /** F3+B: true when the module took the key press (and flipped its toggle), false to let the game have it. */
+  /** F3+B: always taken by the module (it switches the module); false only if the module is missing. */
   public static boolean takeDebugKey() {
     try {
-      HitboxesModule module = active();
+      HitboxesModule module = Features.get(HitboxesModule.class);
       if (module == null) return false;
       module.flip();
       return true;
@@ -227,10 +252,9 @@ public final class HitboxesModule extends FeatureModule implements Features.Sync
   @Override
   public void sync() {
     ensureKey();
-    if (flipKey != null && !enabled()) {
-      while (flipKey.isPressed()) {
-        // presses made while the module is off are dropped, not saved up
-      }
+    if (flipKey != null && !userEnabled()) {
+      // the key switches the module on (tick() only runs while it is on)
+      while (flipKey.isPressed()) flip();
     }
   }
 
@@ -242,7 +266,10 @@ public final class HitboxesModule extends FeatureModule implements Features.Sync
     }
     ensureKey();
     if (flipKey != null) {
-      while (flipKey.isPressed()) flip();
+      while (flipKey.isPressed()) {
+        flip();
+        if (!userEnabled()) break;
+      }
     }
   }
 

@@ -79,7 +79,8 @@ public final class EnvoySettings {
         holograms = beams = border = notifications = coloredFire = true;
         bossBars = titles = tntCountdown = true;
 
-        waypointBeam = waypointName = waypointDistance = deathWaypoints = true;
+        waypointBeam = waypointName = waypointDistance = true;
+        deathWaypoints = false; // off by default (2026-12-02, owner)
         waypointTextScale = 1.0F;
         waypointBeamOpacity = 0.4F;
         waypointKeyCode = org.lwjgl.input.Keyboard.KEY_N;

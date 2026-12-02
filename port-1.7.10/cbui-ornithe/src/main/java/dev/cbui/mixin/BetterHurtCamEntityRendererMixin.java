@@ -31,7 +31,7 @@ public abstract class BetterHurtCamEntityRendererMixin {
         GlStateManager.rotate(angle, x, y, z);
         return;
       }
-      if (y != 0f && (module.oldTypeIn18.get() || "OLD".equals(module.type.get()))) angle = 0f;
+      if (y != 0f && module.sameSideTilt()) angle = 0f;
       GlStateManager.rotate((float) (angle * (double) module.multiplier.get()), x, y, z);
     } catch (Throwable ignored) {
       GlStateManager.rotate(angle, x, y, z);

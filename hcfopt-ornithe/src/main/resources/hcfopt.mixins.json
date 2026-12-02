@@ -4,6 +4,7 @@
   "compatibilityLevel": "JAVA_8",
   "client": [
     "MinecraftMixin",
+    "ServerAddressSrvMixin",
     "WorldLightMixin",
     "EntityItemMixin",
     "EntityXPOrbMixin",

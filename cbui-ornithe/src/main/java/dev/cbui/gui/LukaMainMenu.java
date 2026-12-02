@@ -28,7 +28,8 @@ import java.util.List;
 
 /**
  * luka's title screen: a slowly turning panorama (blurred like the vanilla title screen), the luka logo with a ring that swings back and
- * forth, SINGLEPLAYER / MULTIPLAYER under it, a thin bar of text buttons along the top, a quit icon at the top right and the usual footer. The layout,
+ * forth, SINGLEPLAYER / MULTIPLAYER under it, a thin bar of text buttons along the top, a power icon at the top right (quit, two clicks)
+ * and the usual footer. The layout,
  * logo, colours and animation follow luka's own look; the entries for this client's extras sit in the top bar next to OPTIONS.
  * Subclasses {@link GuiMainMenu} so other code that expects the title screen type keeps working; everything is drawn here.
  */
@@ -36,7 +37,6 @@ public final class LukaMainMenu extends GuiMainMenu {
     private static final ResourceLocation OUTER = new ResourceLocation("cbui", "logo_255_outer.png");
     private static final ResourceLocation INNER = new ResourceLocation("cbui", "logo_108_inner.png");
     private static final ResourceLocation SMALL = new ResourceLocation("cbui", "logo_42.png");
-    private static final ResourceLocation QUIT = new ResourceLocation("cbui", "icons/delete-64.png");
     private static final ResourceLocation[] PANORAMA = new ResourceLocation[6];
     static {
         for (int i = 0; i < 6; i++) PANORAMA[i] = new ResourceLocation("cbui", "panorama/" + i + ".png");
@@ -55,6 +55,9 @@ public final class LukaMainMenu extends GuiMainMenu {
     private boolean panoramaFailed;
     private static final String SEND_LOGS = "SEND LOGS";
     private float logsW;
+    /** Quitting takes a second click within 3 s; the first one turns the power icon red and says so. */
+    private final TwoStep quitConfirm = new TwoStep();
+    private static final String QUIT = "quit";
 
     @Override public void initGui() {
         try {
@@ -70,8 +73,8 @@ public final class LukaMainMenu extends GuiMainMenu {
             mainButtons.add(new Button("SINGLEPLAYER", () -> mc.displayGuiScreen(new GuiSelectWorld(this))));
             mainButtons.add(new Button("MULTIPLAYER", () -> mc.displayGuiScreen(new GuiMultiplayer(this))));
             topButtons.add(new Button("OPTIONS", () -> mc.displayGuiScreen(new GuiOptions(this, mc.gameSettings))));
-            topButtons.add(new Button("MODULES", () -> mc.displayGuiScreen(new ModuleMenu(this))));
-            topButtons.add(new Button("MODS", () -> mc.displayGuiScreen(new ModsScreen(this))));
+            // one button for the luka menu (2026-12-02, owner: MODULES and MODS opened the same menu); MODS is a filter inside it
+            topButtons.add(new Button("MODS", () -> mc.displayGuiScreen(new ModuleMenu(this))));
             if (dev.cbui.Release.SOCIAL) {
                 if (dev.cbui.Release.COSMETICS) topButtons.add(new Button("COSMETICS", () -> mc.displayGuiScreen(new CosmeticsScreen(this))));
                 topButtons.add(new Button("FRIENDS", () -> mc.displayGuiScreen(new FriendsScreen(this))));
@@ -165,9 +168,24 @@ public final class LukaMainMenu extends GuiMainMenu {
         Draw.rounded(8, 34, 8 + chipW, 52, 5, overChip ? 0xB02F2540 : 0x90140F1C);
         font.drawStringWithShadow(chip, 16, 39, overChip ? 0xFFD9C2FF : 0xFFE9DDFB);
         boolean overQuit = Draw.inside(mouseX, mouseY, width - 30, 7, 23, 17);
-        GlStateManager.color(1, 1, 1, 1);
-        Draw.texture(QUIT, width - 26.5f, 9, 14, 14, overQuit ? 1f : 0.75f);
-        if (overQuit) Draw.rect(width - 30, 25, width - 7, 26, RED);
+        boolean armed = quitConfirm.armed(QUIT);
+        drawPower(width - 19.5f, 16, armed ? 0xFFFF5A6E : overQuit ? 0xFFFFFFFF : 0xFFBFBFBF);
+        if (overQuit || armed) Draw.rect(width - 30, 25, width - 7, 26, armed ? 0xFFFF5A6E : RED);
+        if (armed) {
+            String hint = "Click again to quit";
+            font.drawStringWithShadow(hint, width - 7 - font.getStringWidth(hint), 30, 0xFFFF8A9A);
+        }
+    }
+
+    /** A power symbol (a ring open at the top with a bar through the gap), drawn from small round dots so it needs no texture. */
+    private static void drawPower(float cx, float cy, int color) {
+        float r = 5.2f, dot = 0.85f;
+        for (int deg = 40; deg <= 320; deg += 8) {
+            double a = Math.toRadians(deg);
+            float x = cx + (float) Math.sin(a) * r, y = cy - (float) Math.cos(a) * r;
+            Draw.rounded(x - dot, y - dot, x + dot, y + dot, dot, color);
+        }
+        Draw.rounded(cx - dot, cy - r - 1.5f, cx + dot, cy + 0.5f, dot, color);
     }
 
     private void drawLogo(long now, float slide) {
@@ -332,7 +350,7 @@ public final class LukaMainMenu extends GuiMainMenu {
             if (nameW > 0 && Draw.inside(mouseX, mouseY, nameX, 4, nameW, 22)) { click(null); openAccounts(); return; }
             for (Button b : mainButtons) if (b.inside(mouseX, mouseY)) { click(b); return; }
             for (Button b : topButtons) if (b.inside(mouseX, mouseY)) { click(b); return; }
-            if (Draw.inside(mouseX, mouseY, width - 30, 7, 23, 17)) { click(null); mc.shutdown(); return; }
+            if (Draw.inside(mouseX, mouseY, width - 30, 7, 23, 17)) { click(null); if (quitConfirm.click(QUIT)) mc.shutdown(); return; }
             if (logsW > 0 && Draw.inside(mouseX, mouseY, 2, height - 30, logsW, 13)) { click(null); mc.displayGuiScreen(new SendLogsScreen(this)); }
         } catch (Throwable error) { fallback("mouse input", error); }
     }

@@ -4,7 +4,7 @@ package dev.fastpacks.gui;
 public final class FastPacksLayout {
     public static final int ROW_HEIGHT = 40;
     public final Rect title, search, nav, breadcrumb, availableHeading, selectedHeading;
-    public final Rect availableList, selectedList, move, background, previews, done, refresh, cancel;
+    public final Rect availableList, selectedList, move, background, openFolder, done, refresh, cancel;
 
     private FastPacksLayout(int width, int height) {
         int m = 6, gap = 4, mid = width / 2;
@@ -23,7 +23,7 @@ public final class FastPacksLayout {
         int third = Math.max(1, (width - 2 * m - 2 * gap) / 3);
         move = new Rect(m, upperY, m + third, upperY + 20);
         background = new Rect(m + third + gap, upperY, m + 2 * third + gap, upperY + 20);
-        previews = new Rect(m + 2 * third + 2 * gap, upperY, width - m, upperY + 20);
+        openFolder = new Rect(m + 2 * third + 2 * gap, upperY, width - m, upperY + 20);
         done = new Rect(m, lowerY, m + third, lowerY + 20);
         refresh = new Rect(m + third + gap, lowerY, m + 2 * third + gap, lowerY + 20);
         cancel = new Rect(m + 2 * third + 2 * gap, lowerY, width - m, lowerY + 20);

@@ -369,9 +369,11 @@ final class SelfTest {
                 SubFrameMod.LOG.error("[menushot] screenshot failed", t);
             }
             if (scale == 0) {
-                // the new buttons respond: two clicks on Intensity, three on Weighting, then the hints over them
+                // the new buttons respond: two clicks on Intensity, three on Weighting (advanced page), then the hints over them
                 double i0 = SubFrameMod.shutter;
                 String w0 = SubFrameMod.weighting;
+                s.showAdvanced(true);
+                SubFrameMod.LOG.info("[menushot] advanced page: " + s.layoutReport());
                 s.mouseClicked(s.intensityPoint()[0], s.intensityPoint()[1], 0);
                 String i1 = ReplayMenuScreen.intensityText(SubFrameMod.shutter);
                 s.mouseClicked(s.intensityPoint()[0], s.intensityPoint()[1], 0);
@@ -386,6 +388,7 @@ final class SelfTest {
                 SubFrameMod.LOG.info("[menushot] hint over Weighting: " + s.hintAt(s.weightPoint()[0], s.weightPoint()[1]));
                 SubFrameMod.shutter = i0;
                 SubFrameMod.weighting = w0;
+                s.showAdvanced(false);
             }
         } else {
             SubFrameMod.LOG.info("[menushot] FAIL: the viewer menu is not open at scale " + scale + " (" + mc.currentScreen + ")");

@@ -21,7 +21,7 @@ public final class BlockOverlayModule extends FeatureModule {
   public final Setting.Toggle throughWalls = grouped("Options", add(new Setting.Toggle("Show through blocks", false, "Keep the overlay visible when something is in front of the block.")));
   public final Setting.Toggle hideHud = grouped("Options", add(new Setting.Toggle("Hide with the HUD", true, "Do not draw the overlay while the HUD is hidden (F1).")));
 
-  public BlockOverlayModule() { super("Block Overlay", true); }
+  public BlockOverlayModule() { super("Block Overlay", false); } // off by default (2026-12-02, owner): vanilla outline until switched on
 
   @Override public String category() { return "VISUALS"; }
 

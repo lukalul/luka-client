@@ -21,6 +21,10 @@ public final class ViewAngleModule extends FeatureModule {
   /** Vanilla's FOV numbers: flying adds a tenth, a full bow draw takes 15 % off, water scales by 60/70. */
   private static final float FLY_GAIN = 0.1f, BOW_CUT = 0.15f, WATER_REF = 70f, WATER_VANILLA = 60f;
 
+  /** Video Settings "Dynamic FOV": off holds the view still, whatever the rows below say (works with the card off too). */
+  private final Setting.Toggle dynamic = grouped("Mode", add(new Setting.Toggle("Dynamic FOV", true,
+      "Sprinting, speed, flying, bows and water change your view. Off keeps it still. Same switch as in Video Settings")));
+
   private final Setting.Toggle exact = grouped("Mode", add(new Setting.Toggle("Use fixed angles", false,
       "Set an exact angle for each state instead of scaling vanilla's changes")));
 
@@ -42,11 +46,13 @@ public final class ViewAngleModule extends FeatureModule {
   }
 
   private Setting.Slider share(String label, String tip) {
-    return grouped("Strength of each change", add(new Setting.Slider(label, 100, 0, 100, 0.5f, tip)));
+    return Setting.showWhen(grouped("Strength of each change", add(new Setting.Slider(label, 100, 0, 100, 0.5f, tip))),
+        () -> dynamic.get() && !exact.get());
   }
 
   private Setting.Slider angle(String label, float value, String tip) {
-    return grouped("Fixed angles", add(new Setting.Slider(label, value, 30, 110, 1, tip)));
+    return Setting.showWhen(grouped("Fixed angles", add(new Setting.Slider(label, value, 30, 110, 1, tip))),
+        () -> dynamic.get() && exact.get());
   }
 
   @Override
@@ -57,11 +63,27 @@ public final class ViewAngleModule extends FeatureModule {
   /** The module while it should act, else null. */
   public static ViewAngleModule active() {
     ViewAngleModule module = Features.get(ViewAngleModule.class);
-    return module != null && module.enabled() ? module : null;
+    return module != null && (module.enabled() || !module.dynamic.get()) ? module : null;
+  }
+
+  /**
+   * Video Settings "Dynamic FOV" switch (2026-12-01, owner: the setting belongs in the normal settings, not inside the
+   * mod, and is just on or off). Off holds the view still. Since 2026-12-02 it is a setting of its own: it used to write
+   * 0 or 100 into every strength slider, which wiped the card's own values.
+   */
+  public static boolean videoOn() {
+    ViewAngleModule module = Features.get(ViewAngleModule.class);
+    return module == null || module.dynamic.get();
+  }
+
+  public static void videoOn(boolean on) {
+    ViewAngleModule module = Features.get(ViewAngleModule.class);
+    if (module != null) module.dynamic.set(on);
   }
 
   /** The multiplier vanilla's player FOV method should return for this player. */
   public float playerMultiplier(EntityPlayer player, float vanilla) {
+    if (!dynamic.get()) return 1f;
     float walk = player.capabilities.getWalkSpeed();
     IAttributeInstance speedAttr = player.getEntityAttribute(SharedMonsterAttributes.movementSpeed);
     if (speedAttr == null) return vanilla;
@@ -112,6 +134,7 @@ public final class ViewAngleModule extends FeatureModule {
    * mode makes the water angle the base the other states scale from.
    */
   public float waterNumerator(float vanilla) {
+    if (!dynamic.get()) return WATER_REF;
     if (exact.get()) {
       float own = mc.gameSettings.fovSetting;
       return own > 0f ? WATER_REF * angleWater.get() / own : vanilla;

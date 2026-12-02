@@ -3,7 +3,7 @@
   "id": "fullbright",
   "version": "${version}",
   "name": "Fullbright",
-  "description": "Full light everywhere with normal colours. Toggle with B (rebindable in Controls).",
+  "description": "Full light everywhere with normal colours. Switch: the Fullbright card in the luka menu, or the Toggle Fullbright key (Controls, unbound by default).",
   "authors": [
     "luka contributors"
   ],

@@ -26,11 +26,39 @@ final class LabelPainter {
 
   static void paint(LabelsModule card, FontRenderer font, float viewPitch, float viewYaw, Entity owner, String raw,
       double x, double y, double z) {
+    paint(card, font, viewPitch, viewYaw, owner, raw, x, y, z, false);
+  }
+
+  // what a tag's text becomes and how wide it is, per raw text: names repeat every frame, so the colour-code regex and
+  // the measuring run once per text (cleared now and then, so a font change from a pack reload shows within a second)
+  private static final java.util.HashMap<String, Object[]> PREPARED = new java.util.HashMap<>();
+  private static long preparedAt;
+
+  private static Object[] prepared(FontRenderer font, String raw, boolean forceColour) {
+    long now = System.currentTimeMillis();
+    if (now - preparedAt > 1000L || PREPARED.size() > 4096) {
+      PREPARED.clear();
+      preparedAt = now;
+    }
+    String key = forceColour ? "" + raw : raw;
+    Object[] hit = PREPARED.get(key);
+    if (hit == null || hit[2] != font) {
+      String text = forceColour ? COLOUR_CODE.matcher(raw).replaceAll("") : raw;
+      hit = new Object[] {text, font.getStringWidth(text), font};
+      PREPARED.put(key, hit);
+    }
+    return hit;
+  }
+
+  /** batched: inside LabelBatch.flush, which sets up and restores the shared state and draws all depth marks at once. */
+  static void paint(LabelsModule card, FontRenderer font, float viewPitch, float viewYaw, Entity owner, String raw,
+      double x, double y, double z, boolean batched) {
     boolean scoreLine = RankIcon.isBelowNameScore(raw); // no luka icon on the "20 ❤" line under a name
     boolean sneaking = owner.isSneaking();
-    String text = card.forceColour.get() ? COLOUR_CODE.matcher(raw).replaceAll("") : raw;
+    Object[] prepared = prepared(font, raw, card.forceColour.get());
+    String text = (String) prepared[0];
     float scale = BASE_SCALE * card.size.get();
-    int width = font.getStringWidth(text);
+    int width = (Integer) prepared[1];
     int half = width / 2;
     float textX = -width / 2;
     float lift = "deadmau5".equals(raw) ? -10f : 0f;
@@ -40,13 +68,15 @@ final class LabelPainter {
     GlStateManager.pushMatrix();
     try {
       GlStateManager.translate((float) x, (float) y + owner.height + 0.5f, (float) z);
-      GL11.glNormal3f(0f, 1f, 0f);
+      if (!batched) GL11.glNormal3f(0f, 1f, 0f);
       GlStateManager.rotate(-viewYaw, 0f, 1f, 0f);
       GlStateManager.rotate(viewPitch, 1f, 0f, 0f);
       GlStateManager.scale(-scale, -scale, scale);
       GlStateManager.translate(0f, (sneaking ? SNEAK_DROP : 0f) - card.shift.get(), 0f);
-      GlStateManager.disableLighting();
-      GlStateManager.depthMask(false);
+      if (!batched) {
+        GlStateManager.disableLighting();
+        GlStateManager.depthMask(false);
+      }
       if (throughWalls) GlStateManager.disableDepth();
       else GlStateManager.enableDepth();
       GlStateManager.enableBlend();
@@ -70,6 +100,11 @@ final class LabelPainter {
         // over a label standing in front of them (2026-11-30 report). Mark the label's area in the depth buffer, drawing
         // nothing: what lies behind it stays behind it, what is in front still covers it.
         float padX = card.box.get() ? card.padSides.get() : 0f, padY = card.box.get() ? card.padEnds.get() : 0f;
+        if (batched) {
+          LabelBatch.mark(x, y + owner.height + 0.5, z, viewYaw, viewPitch, scale, -card.shift.get(),
+              -half - 1 - padX, -1 + lift - padY, half + 1 + padX, 8 + lift + padY);
+          return;
+        }
         GlStateManager.colorMask(false, false, false, false);
         GlStateManager.depthMask(true);
         box(-half - 1 - padX, -1 + lift - padY, half + 1 + padX, 8 + lift + padY, 0f, 0xFFFFFFFF);
@@ -77,11 +112,13 @@ final class LabelPainter {
         GlStateManager.colorMask(true, true, true, true);
       }
     } finally {
-      GlStateManager.depthMask(true);
-      GlStateManager.enableDepth();
-      GlStateManager.enableLighting();
-      GlStateManager.disableBlend();
-      GlStateManager.color(1f, 1f, 1f, 1f);
+      if (!batched) {
+        GlStateManager.depthMask(true);
+        GlStateManager.enableDepth();
+        GlStateManager.enableLighting();
+        GlStateManager.disableBlend();
+        GlStateManager.color(1f, 1f, 1f, 1f);
+      }
       GlStateManager.popMatrix();
     }
   }

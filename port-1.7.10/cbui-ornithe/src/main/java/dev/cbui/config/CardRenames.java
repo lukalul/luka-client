@@ -6,8 +6,9 @@ import java.util.Map;
 
 /**
  * 2026-11-22: four cards got plain names (Zoom, Time Changer, Hitboxes, Crosshair) and their keys were renamed with
- * them. Settings saved under the old names are moved to the new ones when they are read, so whether a card is on, its
- * HUD place, its settings, its hold key and its bound keys carry over. Minecraft-free, so the checks can run it.
+ * them (2026-12-02: Shake Tweaks became Camera). Settings saved under the old names are moved to the new ones when they
+ * are read, so whether a card is on, its HUD place, its settings, its hold key and its bound keys carry over.
+ * Minecraft-free, so the checks can run it.
  */
 public final class CardRenames {
   /** {old card name, new card name}. */
@@ -15,7 +16,17 @@ public final class CardRenames {
     {"PolyZoom", "Zoom"},
     {"PolyTime", "Time Changer"},
     {"PolyHitbox", "Hitboxes"},
-    {"PolyCrosshair", "Crosshair"}
+    {"PolyCrosshair", "Crosshair"},
+    // 2026-12-02: Shake Tweaks became the Camera card (with BetterHurtCam's rows and View bobbing on it)
+    {"Shake Tweaks", "Camera"}
+  };
+
+  /**
+   * Renames whose new name belonged to another card that is gone: the old-named entry replaces it. 2026-12-02: the
+   * client-side Cooldowns box was removed and the server's cooldowns card took its name.
+   */
+  static final String[][] REPLACING = {
+    {"Server Cooldowns", "Cooldowns"}
   };
 
   /** {old key description, new key description}, as written in options.txt ("key_<description>:<code>"). */
@@ -34,6 +45,11 @@ public final class CardRenames {
   /** Moves each old-named entry of an object keyed by card name (cbui.json "modules") to its new name. */
   public static void moveCards(JsonObject byCard) {
     if (byCard == null) return;
+    for (String[] rename : REPLACING)
+      if (byCard.has(rename[0])) {
+        byCard.remove(rename[1]);
+        byCard.add(rename[1], byCard.remove(rename[0]));
+      }
     for (String[] rename : CARDS)
       if (byCard.has(rename[0]) && !byCard.has(rename[1])) byCard.add(rename[1], byCard.remove(rename[0]));
   }
@@ -41,6 +57,11 @@ public final class CardRenames {
   /** The same for a plain map keyed by card name (hold keys). */
   public static <V> void moveCards(Map<String, V> byCard) {
     if (byCard == null) return;
+    for (String[] rename : REPLACING)
+      if (byCard.containsKey(rename[0])) {
+        byCard.remove(rename[1]);
+        byCard.put(rename[1], byCard.remove(rename[0]));
+      }
     for (String[] rename : CARDS)
       if (byCard.containsKey(rename[0]) && !byCard.containsKey(rename[1])) byCard.put(rename[1], byCard.remove(rename[0]));
   }

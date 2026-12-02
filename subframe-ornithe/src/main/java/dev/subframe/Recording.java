@@ -44,6 +44,10 @@ final class Recording {
 
     final List<Pkt> packets = new ArrayList<Pkt>();
     final TreeMap<Integer, PlayerState> ticks = new TreeMap<Integer, PlayerState>();
+    /** luka HUD input entries (InputBridge), in recording order. */
+    long[] inputT = new long[0];
+    int[][] inputData = new int[0][];
+    int inputCount;
     /** Wall-clock time at which each client tick started in the live game. */
     final java.util.HashMap<Integer, Long> tickStart = new java.util.HashMap<Integer, Long>();
 
@@ -204,6 +208,22 @@ final class Recording {
                             emitters.put(tk, l);
                         }
                         l.add(new int[]{d.readInt(), d.readInt(), 0});
+                        break;
+                    }
+                    case Recorder.REC_INPUT: {
+                        long it = d.readLong();
+                        int n = d.readShort();
+                        int[] v = new int[Math.max(0, n)];
+                        for (int i = 0; i < v.length; i++) {
+                            v[i] = d.readInt();
+                        }
+                        if (inputCount == inputT.length) {
+                            inputT = java.util.Arrays.copyOf(inputT, Math.max(64, inputCount * 2));
+                            inputData = java.util.Arrays.copyOf(inputData, inputT.length);
+                        }
+                        inputT[inputCount] = it;
+                        inputData[inputCount] = v;
+                        inputCount++;
                         break;
                     }
                     case Recorder.REC_JOIN:

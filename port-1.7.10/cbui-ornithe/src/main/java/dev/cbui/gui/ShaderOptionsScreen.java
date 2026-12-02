@@ -28,6 +28,9 @@ public final class ShaderOptionsScreen extends GuiScreen {
   private Runnable pending;
   private int scroll;
   private String tooltip = "";
+  /** Reset throws away every change to the pack's settings: it takes a second click. */
+  private final TwoStep confirm = new TwoStep();
+  private GuiButton reset;
 
   public ShaderOptionsScreen(GuiScreen parent, String screenId, String title) {
     this.parent = parent;
@@ -85,7 +88,7 @@ public final class ShaderOptionsScreen extends GuiScreen {
       buttonList.add(cell);
     }
     int y = doneY();
-    buttonList.add(new GuiButton(RESET, width / 2 - 155, y, 100, 20, "Reset"));
+    buttonList.add(reset = new GuiButton(RESET, width / 2 - 155, y, 100, 20, "Reset"));
     buttonList.add(new GuiButton(APPLY, width / 2 - 50, y, 100, 20, applyLabel()));
     buttonList.add(new GuiButton(DONE, width / 2 + 55, y, 100, 20, "Done"));
     layout();
@@ -101,7 +104,7 @@ public final class ShaderOptionsScreen extends GuiScreen {
       case "link":
         return row[2] + "...";
       case "bool":
-        return row[2] + ": " + ("true".equals(row[3]) ? "§aON" : "§cOFF");
+        return row[2] + ": " + ("true".equals(row[3]) ? "§aOn" : "§cOff");
       default:
         return row[2] + ": " + row[3];
     }
@@ -145,6 +148,7 @@ public final class ShaderOptionsScreen extends GuiScreen {
         initGui();
       };
     } else if (button.id == RESET) {
+      if (!confirm.click(RESET)) return;
       pending = () -> {
         call("reset", new Class<?>[0]);
         initGui();
@@ -190,6 +194,7 @@ public final class ShaderOptionsScreen extends GuiScreen {
       pending = null;
       run.run();
     }
+    if (reset != null) reset.displayString = confirm.armed(RESET) ? "§cSure?" : "Reset";
     drawDefaultBackground();
     drawCenteredString(fontRendererObj, title, width / 2, 15, 0xFFFFFF);
     if (rows.isEmpty())

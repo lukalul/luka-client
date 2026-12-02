@@ -112,11 +112,26 @@ public final class EntityCull {
       Entity entity = entities.get(i);
       if (entity == player) continue;
       if (entity instanceof EntityLivingBase) {
+        // Lobby holograms are invisible armour stands with nothing on: no body to skip, so no rays (2026-12-01, owner's
+        // lobby profile: 180 of them made this test 5 % of the game thread)
+        if (bodiless((EntityLivingBase) entity, player)) {
+          ((Flag) entity).cbui$culled(false);
+          continue;
+        }
         ((Flag) entity).cbui$culled(hidden(entity, eyeX, eyeY, eyeZ, NX, NY, NZ));
       } else if ((entity instanceof EntityItem || entity instanceof EntityXPOrb) && (entity.getEntityId() & 1) == (oddTick ? 1 : 0)) {
         ((Flag) entity).cbui$culled(hidden(entity, eyeX, eyeY, eyeZ, LOOT_GRID, LOOT_GRID, LOOT_GRID));
       }
     }
+  }
+
+  /** Nothing of it would be drawn but its name: invisible to this player and holding or wearing nothing. */
+  private static boolean bodiless(EntityLivingBase entity, EntityPlayerSP player) {
+    if (!entity.isInvisibleToPlayer(player)) return false;
+    for (int slot = 0; slot < 5; slot++) {
+      if (entity.getEquipmentInSlot(slot) != null) return false;
+    }
+    return true;
   }
 
   private static boolean hidden(Entity entity, double eyeX, double eyeY, double eyeZ, int nx, int ny, int nz) {

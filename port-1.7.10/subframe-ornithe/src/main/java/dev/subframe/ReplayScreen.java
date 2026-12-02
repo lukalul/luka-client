@@ -173,8 +173,24 @@ final class ReplayScreen extends GuiScreen {
             line += "     Kills: " + kills.size() + "  (J / K: previous / next)";
         }
         drawString(fontRendererObj, line, xa, BAR_Y1 + 6, 0xFFFFFF);
-        drawString(fontRendererObj, "Click: jump   Wheel: zoom   I/O: render range   X: clear   L: loop   Space: pause   R: restart   J/K: kills   F: freecam   F5: view   Esc: menu",
-                xa, 6, 0xBBBBBB);
+        // key help: the longest line that fits at the top; H shows every key in a box under the timeline
+        String view = keyLabel(mc.gameSettings.keyBindTogglePerspective.getKeyCode(), "F5");
+        String[] tops = {
+                "Click: jump   Wheel: zoom   I/O: render range   X: clear   L: loop   Space: pause   R: restart   J/K: kills   F: freecam   "
+                        + view + ": view   Esc: menu   H: all keys",
+                "Space: pause   Left/Right: 5 s   I/O: render range   F: freecam   Esc: menu   H: all keys",
+                "Space: pause   Esc: menu   H: all keys"};
+        String top = tops[tops.length - 1];
+        for (String t : tops) {
+            if (fontRendererObj.getStringWidth(t) <= xb - xa) {
+                top = t;
+                break;
+            }
+        }
+        drawString(fontRendererObj, top, xa, 6, 0xBBBBBB);
+        if (showKeys) {
+            drawKeyList(xa, BAR_Y1 + 52, view);
+        }
 
         // time under the pointer
         if (mouseY >= BAR_Y0 - 3 && mouseY <= BAR_Y1 + 3 && mouseX >= xa && mouseX <= xb && drag == Drag.NONE) {
@@ -183,6 +199,53 @@ final class ReplayScreen extends GuiScreen {
             int tx = Math.max(2, Math.min(width - w - 6, mouseX - w / 2));
             drawRect(tx - 2, BAR_Y1 + 20, tx + w + 3, BAR_Y1 + 32, 0xCC000000);
             drawString(fontRendererObj, tip, tx, BAR_Y1 + 22, 0xFFFFFF);
+        }
+    }
+
+    /** Whether the full key list is shown (H); kept while the game runs. */
+    private static boolean showKeys;
+
+    /** A key's name for the help ("F5"), or {@code fallback} when it is unbound or a mouse button. */
+    private static String keyLabel(int code, String fallback) {
+        String name = code > 0 && code < 256 ? Keyboard.getKeyName(code) : null;
+        return name == null || name.isEmpty() || "NONE".equals(name) ? fallback : name;
+    }
+
+    /** Every viewer key, in a box at {@code (x, y)}. The keys are fixed (not in Controls), except the view and luka menu keys. */
+    private void drawKeyList(int x, int y, String view) {
+        String menu = keyLabel(SubFrameMod.clientMenuKey, "RSHIFT");
+        String[][] keys = {
+                {"Space", "pause / play"},
+                {"Left / Right", "back / forward 5 s (hold Shift: 1 s)"},
+                {"Home", "jump to the start"},
+                {"R", "play again from the start"},
+                {"Click / drag bar", "jump there (wheel: zoom the bar)"},
+                {"I / O", "start / end of the part to render"},
+                {"X", "clear that part (render everything)"},
+                {"L", "loop the part"},
+                {"J / K", "previous / next kill"},
+                {"F", "free camera (move keys, jump / sneak: up / down)"},
+                {"Tab", "free camera: mouse for the bar / steer"},
+                {"Right click", "free camera: see through a player's eyes"},
+                {view, "first / third person view"},
+                {menu, "luka menu"},
+                {"Esc", "replay menu (render settings, render)"},
+                {"H", "hide this list"}};
+        int keyW = 0, textW = 0;
+        for (String[] k : keys) {
+            keyW = Math.max(keyW, fontRendererObj.getStringWidth(k[0]));
+            textW = Math.max(textW, fontRendererObj.getStringWidth(k[1]));
+        }
+        int lineH = 10;
+        int w = keyW + 10 + textW;
+        int h = keys.length * lineH;
+        // stay on the screen; a very narrow screen just cuts the right edge
+        int bottom = Math.min(y + h, height - 4);
+        int top = Math.max(BAR_Y1 + 6, bottom - h);
+        drawRect(x - 4, top - 4, x + w + 4, top + h + 2, 0xCC000000);
+        for (int i = 0; i < keys.length; i++) {
+            drawString(fontRendererObj, keys[i][0], x, top + i * lineH, 0xFFDD66);
+            drawString(fontRendererObj, keys[i][1], x + keyW + 10, top + i * lineH, 0xDDDDDD);
         }
     }
 
@@ -359,6 +422,8 @@ final class ReplayScreen extends GuiScreen {
             if (pick != null) r.seekRel(Math.max(0, pick.ns - 3_000_000_000L));
         } else if (keyCode == Keyboard.KEY_HOME) {
             r.seekRel(0);
+        } else if (keyCode == Keyboard.KEY_H) {
+            showKeys = !showKeys;
         }
     }
 

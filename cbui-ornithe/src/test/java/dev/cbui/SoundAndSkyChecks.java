@@ -48,7 +48,9 @@ final class SoundAndSkyChecks {
     same(SoundGroups.PLAYERS_HURT, groups.find("game.player.hurt.fall.big"), "player falls");
     same(null, groups.find("some.modded.sound"), "an unknown sound is in no group");
     String[] labels = SoundGroups.labels();
-    truth(labels.length == 29 && new java.util.HashSet<String>(Arrays.asList(labels)).size() == 29, "29 unique slider labels");
+    truth(labels.length == 30 && new java.util.HashSet<String>(Arrays.asList(labels)).size() == 30, "30 unique slider labels");
+    same(SoundGroups.THROWS, groups.find(SoundGroups.THROWN), "a quiet bow sound is a throw");
+    truth(SoundGroups.isThrow("random.bow", 0.5f) && !SoundGroups.isThrow("random.bow", 1f), "throws are the half-volume bow sound");
 
     NameTable<Float> oneRule = RuleLines.parse(Arrays.asList("mob.villager.*=0"));
     float villager = SoundGroups.percentFor(oneRule, groups, label -> 150, "mob.villager.idle");

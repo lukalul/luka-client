@@ -9,8 +9,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 /**
- * Hitboxes: on 1.7.10 F3+B writes the static debug-box flag directly. While the module is on, that write is dropped
- * and the module's toggle flips instead.
+ * Hitboxes: on 1.7.10 F3+B writes the static debug-box flag directly. That write is dropped and F3+B switches luka's
+ * Hitboxes module on and off instead (2026-12-02).
  */
 @Mixin(Minecraft.class)
 public abstract class HitboxesMinecraftMixin {

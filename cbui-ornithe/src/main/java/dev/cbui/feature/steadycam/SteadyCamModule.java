@@ -2,45 +2,91 @@ package dev.cbui.feature.steadycam;
 
 import dev.cbui.feature.FeatureModule;
 import dev.cbui.feature.Features;
+import dev.cbui.feature.betterhurtcam.BetterHurtCamModule;
 import dev.cbui.hud.Setting;
 import net.minecraft.client.entity.EntityPlayerSP;
+import net.minecraft.client.settings.GameSettings;
 import net.minecraft.item.ItemMap;
 import net.minecraft.item.ItemStack;
 
 /**
- * Separate switches for the movements vanilla adds to the view and the first-person hand: the walking bob, the tilt
- * when hurt and the lag of the held item behind quick turns. Every switch only removes an effect.
+ * The Camera card (2026-12-02: Shake Tweaks, BetterHurtCam and the game's View bobbing in one place). Its own switches each
+ * remove one movement vanilla adds to the view or the first-person hand (the walking bob, the tilt when hurt, the lag of the
+ * held item behind quick turns). The hurt camera strength and style and the health bar blinking are BetterHurtCam's
+ * settings, shown here ({@link BetterHurtCamModule} stays a module of its own, without a card, so its mixins and saved
+ * values are unchanged). The card's switch covers both. View bobbing is the game's own option (options.txt).
  */
-public final class SteadyCamModule extends FeatureModule {
-  private static final String WALKING = "Walking";
-  private static final String HURT = "Getting hurt";
+public final class SteadyCamModule extends FeatureModule implements Features.Synced {
+  private static final String BOBBING = "Bobbing";
+  private static final String HURT = "Hurt camera";
+  private static final String HEALTH = "Health bar";
   private static final String TURNING = "Turning";
 
-  private final Setting.Toggle viewBobOff = grouped(WALKING, add(new Setting.Toggle(
-      "Camera walking bob off", false, "Keep the view steady while you walk")));
-  private final Setting.Toggle handBobOff = grouped(WALKING, add(new Setting.Toggle(
+  /** The game's View bobbing, kept in step with {@code gameSettings.viewBobbing} by {@link #sync} (no longer on Video Settings). */
+  private final Setting.Toggle viewBobbing = grouped(BOBBING, add(new Setting.Toggle(
+      "View bobbing", true, "The camera and your hand sway as you walk. The game's own option: it works whether this card is on or off")));
+  private final Setting.Toggle viewBobOff = grouped(BOBBING, add(new Setting.Toggle(
+      "Camera walking bob off", false, "Keep the view steady while you walk; the hand still bobs")));
+  private final Setting.Toggle handBobOff = grouped(BOBBING, add(new Setting.Toggle(
       "Hand walking bob off", false, "Keep the held item steady while you walk")));
-  private final Setting.Toggle mapHandStill = grouped(WALKING, add(new Setting.Toggle(
+  private final Setting.Toggle mapHandStill = grouped(BOBBING, add(new Setting.Toggle(
       "Hand still while holding a map", false, "No hand bob while a map is in your hand")));
-  private final Setting.Toggle verticalBobOnly = grouped(WALKING, add(new Setting.Toggle(
+  private final Setting.Toggle verticalBobOnly = grouped(BOBBING, add(new Setting.Toggle(
       "Up-and-down bob only", false, "Remove the side-to-side sway of the bob, for view and hand")));
   private final Setting.Toggle viewHurtOff = grouped(HURT, add(new Setting.Toggle(
-      "Camera hurt tilt off", false, "The view does not tilt when you take damage")));
+      "Camera hurt tilt off", false, "The view does not tilt when you take damage. The \"Toggle HurtCam\" key in Controls flips both hurt tilts")));
   private final Setting.Toggle handHurtOff = grouped(HURT, add(new Setting.Toggle(
       "Hand hurt tilt off", false, "The held item does not jolt when you take damage")));
-  private final Setting.Toggle rigidHand = grouped(TURNING, add(new Setting.Toggle(
-      "Hand follows the view rigidly", false, "The held item no longer trails behind quick mouse turns")));
+  /** Declared in the constructor so it comes after the hurt camera rows taken from BetterHurtCam. */
+  private final Setting.Toggle rigidHand;
 
-  public SteadyCamModule() {
-    super("Shake Tweaks", true);
+  public SteadyCamModule(BetterHurtCamModule hurtCam) {
+    // the card was "Shake Tweaks" (UTILITY) before 2026-12-02; CardRenames moves its saved entry
+    super("Camera", true);
+    if (hurtCam != null) {
+      for (Setting<?> s : hurtCam.cameraRows()) {
+        s.setGroup(s == hurtCam.heartBlink ? HEALTH : HURT);
+        adopt(s);
+      }
+    }
+    rigidHand = grouped(TURNING, add(new Setting.Toggle(
+        "Hand follows the view rigidly", false, "The held item no longer trails behind quick mouse turns")));
   }
 
-  @Override public String category() { return "UTILITY"; }
+  @Override public String category() { return "VISUALS"; }
+
+  @Override public String searchWords() {
+    return "shake tweaks steady cam bob bobbing view bobbing hurtcam hurt cam better hurt cam damage tilt health bar hearts blink";
+  }
 
   /** The module when it exists and is switched on, else null. */
   public static SteadyCamModule active() {
     SteadyCamModule module = Features.get(SteadyCamModule.class);
     return module != null && module.enabled() ? module : null;
+  }
+
+  private Boolean bobSeen;
+
+  /**
+   * Every tick, whether the card is on or off: View bobbing follows the game's value (at start, or when something else
+   * changed it), and a change made on the card is written to the game and saved in options.txt.
+   */
+  @Override
+  public void sync() {
+    GameSettings g = mc.gameSettings;
+    if (g == null) return;
+    boolean game = g.viewBobbing;
+    if (bobSeen == null || game != bobSeen.booleanValue()) {
+      viewBobbing.set(game);
+    } else if (viewBobbing.get() != game) {
+      g.viewBobbing = viewBobbing.get();
+      try {
+        g.saveOptions();
+      } catch (Throwable error) {
+        dev.cbui.Cbui.reportOnce("camera view bobbing save", error);
+      }
+    }
+    bobSeen = g.viewBobbing;
   }
 
   /** False when the world pass should skip the walking bob. */
@@ -63,6 +109,26 @@ public final class SteadyCamModule extends FeatureModule {
 
   /** False when the held item should not lag behind the view. */
   public boolean keepsHandLag() { return !rigidHand.get(); }
+
+  /** True while the hurt tilt shows on the view or the hand. */
+  public boolean hurtTiltShown() { return !viewHurtOff.get() || !handHurtOff.get(); }
+
+  /** Shows or removes the hurt tilt on both the view and the hand (BetterHurtCam's "Toggle HurtCam" key). */
+  public void hurtTilt(boolean shown) {
+    viewHurtOff.set(!shown);
+    handHurtOff.set(!shown);
+  }
+
+  /** Every switch of the old Shake Tweaks card off (what that card did while it was switched off). View bobbing stays. */
+  public void clearShakeSwitches() {
+    viewBobOff.set(false);
+    handBobOff.set(false);
+    mapHandStill.set(false);
+    verticalBobOnly.set(false);
+    viewHurtOff.set(false);
+    handHurtOff.set(false);
+    rigidHand.set(false);
+  }
 
   private boolean holdsMap() {
     EntityPlayerSP player = mc.thePlayer;

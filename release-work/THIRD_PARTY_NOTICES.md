@@ -64,6 +64,15 @@ of it. Its own `fabric.mod.json` carries no source URL; the authors' page is lin
 |---|---|---|---|
 | SoundFix | 1.2.0+mc1.8.9 | GNU Lesser General Public License v3.0 only | https://modrinth.com/mod/soundfix |
 
+## 2b. Programs the launcher downloads only when the player asks
+
+Not contained in luka and not part of the install. The launcher downloads the pinned file from the project's own
+GitHub release, checks its SHA-256 and size, and runs it as a separate program.
+
+| Program | Version | Licence | Used for | Source |
+|---|---|---|---|---|
+| PackSquash (ComunidadAylas) | 0.4.1, Windows x64 | GNU Affero General Public License v3.0 or later | the launcher's optional OPTIMIZE RESOURCE PACK button (writes a smaller copy of a pack) | https://github.com/ComunidadAylas/PackSquash |
+
 ## 3. Minecraft and its libraries
 
 The launcher downloads Minecraft 1.8.9, its libraries and its assets directly from Mojang's servers (`piston-meta.mojang.com`, `libraries.minecraft.net`, `resources.download.minecraft.net`) on the player's own computer. Fabric Loader, Mixin, ASM, Ornithe intermediary mappings, Legacy Fabric LWJGL and the other libraries come from their public Maven repositories. A purchased copy of Minecraft is required to play online.

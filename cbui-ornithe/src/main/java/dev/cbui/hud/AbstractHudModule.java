@@ -107,17 +107,32 @@ public abstract class AbstractHudModule {
     List<Setting<?>> out = new ArrayList<>();
     // the hold key sits right under the on/off switch and the scale
     if (hasHud()) out.add(holdKey);
-    for (Setting<?> s : settings()) if (!s.isAdvanced() && !common.contains(s)) out.add(s);
+    for (Setting<?> s : settings()) if (!s.isAdvanced() && !common.contains(s) && s.shown()) out.add(s);
     // a module without a HUD box has no use for the box's background/border/text settings
-    if (hasHud()) for (Setting<?> s : settings()) if (!s.isAdvanced() && common.contains(s) && s != holdKey) out.add(s);
+    if (hasHud()) for (Setting<?> s : settings()) if (!s.isAdvanced() && common.contains(s) && s != holdKey && s.shown()) out.add(s);
     return out;
   }
 
   /** Fine-tuning settings, revealed by "More options". */
   public List<Setting<?>> advancedSettings() {
     List<Setting<?>> out = new ArrayList<>();
-    for (Setting<?> s : settings()) if (s.isAdvanced() && (hasHud() || !common.contains(s))) out.add(s);
+    for (Setting<?> s : settings()) if (s.isAdvanced() && (hasHud() || !common.contains(s)) && s.shown()) out.add(s);
     return out;
+  }
+
+  /** False hides the module's card in the menu (its settings live on another card, or it was merged into one). */
+  public boolean visible() {
+    return true;
+  }
+
+  /** Takes another module's setting onto this card (merged cards, see BridgeModule.embedInto). */
+  public final void adopt(Setting<?> setting) {
+    add(setting);
+  }
+
+  /** True for the box rows every module carries (hold key, background, border, text). */
+  public final boolean isCommon(Setting<?> setting) {
+    return common.contains(setting);
   }
 
   /**

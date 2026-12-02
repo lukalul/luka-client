@@ -24,7 +24,10 @@ import org.lwjgl.input.Mouse;
  */
 public final class ToggleSprintModule extends LabelModule {
   public static final String TOGGLE = "Toggle", ALWAYS = "Always", OFF = "Off";
-  /** Placeholder for the fly boost in the flying lines. luka has no fly boost, so it is always replaced by nothing. */
+  /**
+   * Old placeholder for a fly boost in the flying lines. luka has no fly boost, so it is no longer offered; a line a
+   * player still has it in shows it as nothing.
+   */
   private static final String BOOST = "{boost}";
   private static volatile ToggleSprintModule instance;
 
@@ -44,8 +47,8 @@ public final class ToggleSprintModule extends LabelModule {
   private final Setting.Text sneakToggledText = line("Sneaking (toggled)", "[Sneaking (Toggled)]", "Shown while toggle sneak is on");
   private final Setting.Text sneakHeldText = line("Sneaking (held)", "[Sneaking (Key Held)]", "Shown while you hold the sneak key");
   private final Setting.Text sneakContainerText = line("Sneaking (container)", "[Sneaking (Container)]", "Shown while sneaking in an open container");
-  private final Setting.Text flyingText = line("Flying", "[Flying]", "Shown while flying. {boost} is the fly boost, which stays empty for now");
-  private final Setting.Text descendingText = line("Descending", "[Descending]", "Shown while flying down with the sneak key. {boost} works here too");
+  private final Setting.Text flyingText = line("Flying", "[Flying]", "Shown while flying");
+  private final Setting.Text descendingText = line("Descending", "[Descending]", "Shown while flying down with the sneak key");
   private final Setting.Text ridingText = line("Riding", "[Riding]", "Shown while riding a horse, boat or minecart");
   private final Setting.Text dismountingText = line("Dismounting", "[Dismounting]", "Shown while pressing the sneak key to get off");
 
@@ -53,11 +56,11 @@ public final class ToggleSprintModule extends LabelModule {
   private boolean sneakToggled, lastSneakKey, sneaking;
   /** Nothing to show this tick (not sprinting or sneaking): the label is not drawn, outside the HUD editor. */
   private boolean idle = true;
-  /** The last line text that had {boost} in it, and what it became (so flying with {boost} does not build a string per tick). */
+  /** The last line text that had the old {boost} in it, and what it became (so it does not build a string per tick). */
   private String boostRaw, boostResolved;
 
   public ToggleSprintModule() {
-    super("Toggle sprint", false, Anchor.BOTTOM_CENTER, 0, -50, "[Sprinting (Toggled)]", false);
+    super("Toggle sprint", true, Anchor.BOTTOM_CENTER, 0, -50, "[Sprinting (Toggled)]", false);
     background.set(false);
     instance = this;
   }
@@ -129,7 +132,7 @@ public final class ToggleSprintModule extends LabelModule {
     else if (contentWidth() <= 0) resize();
   }
 
-  /** The line with {boost} filled in: luka has no fly boost, so it becomes nothing. Lines without it are used as they are. */
+  /** The line without the old {boost} placeholder (luka has no fly boost). Lines without it are used as they are. */
   private String resolve(String raw) {
     if (raw.indexOf(BOOST) < 0) return raw;
     if (!raw.equals(boostRaw)) {

@@ -46,7 +46,18 @@ public abstract class TabListMixin {
       index = 4,
       require = 0)
   private int cbui$box(int left, int top, int right, int bottom, int color) {
+    dev.cbui.hud.TabCache.mark(left, top, right, bottom);
     return TabListModule.box(color);
+  }
+
+  /** Through the cached picture at the HUD refresh rate (TabCache); the inner call while painting draws for real. */
+  @org.spongepowered.asm.mixin.injection.Inject(method = "renderPlayerlist", at = @At("HEAD"), cancellable = true, require = 0)
+  private void cbui$cached(int width, net.minecraft.scoreboard.Scoreboard scoreboard, net.minecraft.scoreboard.ScoreObjective objective,
+      org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+    if (!dev.cbui.hud.TabCache.active()) return;
+    final GuiPlayerTabOverlay self = (GuiPlayerTabOverlay) (Object) this;
+    dev.cbui.hud.TabCache.draw(() -> self.renderPlayerlist(width, scoreboard, objective));
+    ci.cancel();
   }
 
   @ModifyArg(

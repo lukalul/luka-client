@@ -10,6 +10,7 @@ public final class SoundGroups {
   public static final String PLAYERS_HURT = "Players getting hurt";
   public static final String MOBS_HURT = "Mobs getting hurt";
   public static final String BOW = "Bow and arrow";
+  public static final String THROWS = "Throws (pearls, potions)";
   public static final String DING = "Arrow hit ding";
   public static final String BLASTS = "Blasts and fuses";
   public static final String STEPS = "Footsteps";
@@ -52,7 +53,18 @@ public final class SoundGroups {
       "mob.zombiepig.zpighurt",
   };
 
+  /** The name a quiet "random.bow" is filed under: the game plays the bow sound at half volume for throws. */
+  public static final String THROWN = "random.bow#throw";
+
   private SoundGroups() {}
+
+  /**
+   * True for the bow sound played for a throw (ender pearl, splash potion, snowball, egg, XP bottle, fishing rod cast):
+   * the game uses "random.bow" for those too, at volume 0.5, while bows, skeletons and dispensers play it at 1.
+   */
+  public static boolean isThrow(String name, float volume) {
+    return "random.bow".equals(name) && volume < 0.75f;
+  }
 
   /**
    * The volume in percent for a sound: a player rule wins, then the slider of the sound's group, else 100.
@@ -66,10 +78,19 @@ public final class SoundGroups {
     return label == null ? 100f : (float) sliderPercent.applyAsDouble(label);
   }
 
+  /** Like {@link #percentFor}, but the slider is picked by {@code groupName} (e.g. {@link #THROWN}) while rules still see the real name. */
+  public static float percentFor(NameTable<Float> rules, NameTable<String> groups,
+      java.util.function.ToDoubleFunction<String> sliderPercent, String name, String groupName) {
+    Float rule = rules.find(name);
+    if (rule != null) return rule;
+    String label = groups.find(groupName);
+    return label == null ? 100f : (float) sliderPercent.applyAsDouble(label);
+  }
+
   /** Every slider label, in menu order. */
   public static String[] labels() {
     return new String[] {
-        PLAYERS_HURT, MOBS_HURT, BOW, DING, BLASTS,
+        PLAYERS_HURT, MOBS_HURT, BOW, THROWS, DING, BLASTS,
         STEPS, DIGGING, LIQUIDS, FIRE, WEATHER, PORTALS,
         CONTAINERS, REDSTONE, MENU, ANVILS, EATING, POTIONS, PICKUPS, BROKEN, XP, FIREWORKS, MINECARTS, NOTES,
         CREATURES, VILLAGERS, ENDERMEN, BOSSES,
@@ -87,6 +108,7 @@ public final class SoundGroups {
     for (String name : MOB_PAIN) t.whole(name, MOBS_HURT);
     t.whole("random.bow", BOW);
     t.whole("random.bowhit", BOW);
+    t.whole(THROWN, THROWS);
     t.whole("random.successful_hit", DING);
     t.whole("random.explode", BLASTS);
     t.whole("game.tnt.primed", BLASTS);

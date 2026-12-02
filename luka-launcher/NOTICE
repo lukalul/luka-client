@@ -41,5 +41,8 @@ Third-party parts and credits
   the luka UI mod's jar (META-INF/LICENSE.roboto-apache-2.0).
 - Protocol Buffers for Java (protobuf-java 3.25.5), copyright 2008 Google Inc., under the BSD 3-Clause licence, bundled
   unchanged in the luka Envoy mod's jar; its licence text is kept there (META-INF/LICENSE.protobuf).
+- PackSquash by ComunidadAylas (GNU AGPL v3 or later, https://github.com/ComunidadAylas/PackSquash): the launcher's
+  optional "Optimize resource pack" button downloads its unchanged Windows build from PackSquash's GitHub release on
+  first use and runs it as a separate program. luka contains none of its code.
 
 The full list of third-party parts and their licences is in THIRD_PARTY_NOTICES.md in the source repository.

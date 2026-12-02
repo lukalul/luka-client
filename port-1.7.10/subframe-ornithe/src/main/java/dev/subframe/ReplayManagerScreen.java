@@ -26,7 +26,7 @@ import java.util.Map;
  * Opened from a button on the main menu or with the manager key.
  */
 final class ReplayManagerScreen extends GuiScreen {
-    private static final int WATCH = 1, RENDER = 2, RENAME = 3, DELETE = 4, FOLDER = 5, DONE = 6;
+    private static final int WATCH = 1, RENDER = 2, RENAME = 3, DELETE = 4, FOLDER = 5, DONE = 6, SETTINGS = 9;
 
     /** Duration and frame count are read from the file in the background the first time an entry is selected. */
     private static final Map<String, String> INFO = new HashMap<String, String>();
@@ -103,8 +103,9 @@ final class ReplayManagerScreen extends GuiScreen {
         buttonList.add(renderButton);
         buttonList.add(renameButton);
         buttonList.add(deleteButton);
-        buttonList.add(new GuiButton(FOLDER, width / 2 - 102, height - 28, 100, 20, "Open folder"));
-        buttonList.add(new GuiButton(DONE, width / 2 + 2, height - 28, 100, 20, "Done"));
+        buttonList.add(new GuiButton(FOLDER, width / 2 - 154, height - 28, 100, 20, "Open folder"));
+        buttonList.add(new GuiButton(SETTINGS, width / 2 - 50, height - 28, 100, 20, "Settings..."));
+        buttonList.add(new GuiButton(DONE, width / 2 + 54, height - 28, 100, 20, "Done"));
         list = new ReplayList();
         list.registerScrollButtons(7, 8);
         updateButtons();
@@ -242,6 +243,9 @@ final class ReplayManagerScreen extends GuiScreen {
                 break;
             case FOLDER:
                 openFolder();
+                break;
+            case SETTINGS:
+                mc.displayGuiScreen(new SettingsScreen(this));
                 break;
             case DONE:
                 mc.displayGuiScreen(parent);
@@ -404,6 +408,237 @@ final class ReplayManagerScreen extends GuiScreen {
             String date = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(new Date(f.lastModified()));
             ReplayManagerScreen.this.drawString(fr, trim(baseName(f), getListWidth() - 12), x + 2, y + 2, 0xFFFFFF);
             ReplayManagerScreen.this.drawString(fr, date + "   " + bytes(f.length()) + (videosOf(f).isEmpty() ? "" : "   video rendered"), x + 2, y + 13, 0x909090);
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+
+    /**
+     * Recording and render settings that are not in the viewer's menu: record automatically, the REC indicator, the
+     * crosshair in videos and where ffmpeg is ("Find ffmpeg" checks it, falls back to luka's own copy, or offers the
+     * download). Each change is written to subframe.properties at once.
+     */
+    static final class SettingsScreen extends GuiScreen {
+        private static final int AUTO = 0, INDICATOR = 1, CROSSHAIR = 2, FIND = 3, BACK = 4;
+        private final GuiScreen back;
+        private GuiButton autoButton, indicatorButton, crosshairButton, findButton;
+        private GuiTextField pathField;
+        private int top, fieldX, fieldY;
+        private static final int FIELD_W = 136;
+        private String status = "";
+        private int statusColor = 0xA0A0A0;
+        /** Set by the check thread: true = found, false = not found; read on the game thread. */
+        private volatile Boolean checked;
+
+        SettingsScreen(GuiScreen back) {
+            this.back = back;
+        }
+
+        @Override
+        public void initGui() {
+            Keyboard.enableRepeatEvents(true);
+            buttonList.clear();
+            int x = width / 2 - 100;
+            top = Math.max(32, height / 2 - 80);
+            autoButton = new GuiButton(AUTO, x, top, 200, 20, "");
+            indicatorButton = new GuiButton(INDICATOR, x, top + 24, 200, 20, "");
+            crosshairButton = new GuiButton(CROSSHAIR, x, top + 48, 200, 20, "");
+            findButton = new GuiButton(FIND, x + FIELD_W + 4, top + 96, 200 - FIELD_W - 4, 20, "Find ffmpeg");
+            buttonList.add(autoButton);
+            buttonList.add(indicatorButton);
+            buttonList.add(crosshairButton);
+            buttonList.add(findButton);
+            buttonList.add(new GuiButton(BACK, width / 2 - 50, Math.min(height - 28, top + 150), 100, 20, "Done"));
+            String text = pathField != null ? pathField.getText() : SubFrameMod.ffmpegPath;
+            pathField = new GuiTextField(fontRendererObj, fieldX = x, fieldY = top + 96, FIELD_W, 20);
+            pathField.setMaxStringLength(400);
+            pathField.setText(text);
+            pathField.setCursorPositionZero();
+            labels();
+        }
+
+        private void labels() {
+            autoButton.displayString = "Record automatically: " + (SubFrameMod.autoRecord ? "ON" : "OFF");
+            indicatorButton.displayString = "Recording indicator: " + (SubFrameMod.showIndicator ? "ON" : "OFF");
+            crosshairButton.displayString = "Crosshair in videos: " + (SubFrameMod.crosshairOverlay ? "ON" : "OFF");
+        }
+
+        /** Takes the typed ffmpeg path (empty = "ffmpeg" from PATH); a new one is checked again on the next render. */
+        private void commitPath() {
+            String path = pathField.getText().trim();
+            if (path.length() > 1 && path.startsWith("\"") && path.endsWith("\"")) {
+                path = path.substring(1, path.length() - 1).trim(); // pasted with quotes from Explorer
+            }
+            if (path.isEmpty()) {
+                path = "ffmpeg";
+            }
+            if (!path.equals(SubFrameMod.ffmpegPath)) {
+                SubFrameMod.ffmpegPath = path;
+                FfmpegInstaller.forget();
+                SubFrameMod.saveConfig();
+            }
+            pathField.setText(path);
+        }
+
+        private void find() {
+            commitPath();
+            status = "Looking for ffmpeg...";
+            statusColor = 0xA0A0A0;
+            checked = null;
+            findButton.enabled = false;
+            FfmpegInstaller.forget();
+            Thread t = new Thread("SubFrame ffmpeg check") {
+                @Override
+                public void run() {
+                    boolean ok;
+                    try {
+                        ok = FfmpegInstaller.ready();
+                    } catch (Throwable e) {
+                        ok = false;
+                    }
+                    checked = ok;
+                }
+            };
+            t.setDaemon(true);
+            t.start();
+        }
+
+        /** Runs on the game thread once the check thread is done. */
+        private void afterCheck() {
+            Boolean ok = checked;
+            if (ok == null) {
+                return;
+            }
+            checked = null;
+            findButton.enabled = true;
+            pathField.setText(SubFrameMod.ffmpegPath);
+            pathField.setCursorPositionZero();
+            if (ok) {
+                status = "ffmpeg works: " + SubFrameMod.ffmpegPath;
+                statusColor = 0x77DD77;
+                SubFrameMod.saveConfig();
+            } else {
+                status = "ffmpeg was not found there.";
+                statusColor = 0xFF7777;
+                final SettingsScreen self = this;
+                mc.displayGuiScreen(new FfmpegInstaller.Screen(this, new Runnable() {
+                    @Override
+                    public void run() {
+                        self.status = "ffmpeg downloaded: " + SubFrameMod.ffmpegPath;
+                        self.statusColor = 0x77DD77;
+                        self.pathField = null; // initGui shows the new path
+                        mc.displayGuiScreen(self);
+                    }
+                }));
+            }
+        }
+
+        @Override
+        protected void actionPerformed(GuiButton b) {
+            switch (b.id) {
+                case AUTO:
+                    SubFrameMod.autoRecord = !SubFrameMod.autoRecord;
+                    break;
+                case INDICATOR:
+                    SubFrameMod.showIndicator = !SubFrameMod.showIndicator;
+                    break;
+                case CROSSHAIR:
+                    SubFrameMod.crosshairOverlay = !SubFrameMod.crosshairOverlay;
+                    break;
+                case FIND:
+                    find();
+                    return;
+                case BACK:
+                    commitPath();
+                    mc.displayGuiScreen(back);
+                    return;
+                default:
+                    return;
+            }
+            SubFrameMod.saveConfig();
+            labels();
+        }
+
+        @Override
+        protected void keyTyped(char c, int key) {
+            if (key == Keyboard.KEY_ESCAPE) {
+                commitPath();
+                mc.displayGuiScreen(back);
+                return;
+            }
+            if (pathField.isFocused()) {
+                if (key == Keyboard.KEY_RETURN || key == Keyboard.KEY_NUMPADENTER) {
+                    commitPath();
+                    pathField.setFocused(false);
+                    return;
+                }
+                pathField.textboxKeyTyped(c == 0 ? RenameScreen.charFor(key) : c, key);
+            }
+        }
+
+        @Override
+        protected void mouseClicked(int x, int y, int button) {
+            boolean inField = x >= fieldX && x < fieldX + FIELD_W && y >= fieldY && y < fieldY + 20;
+            if (pathField.isFocused() && !inField) {
+                commitPath();
+            }
+            super.mouseClicked(x, y, button);
+            if (mc.currentScreen == this) {
+                pathField.mouseClicked(x, y, button);
+            }
+        }
+
+        @Override
+        public void updateScreen() {
+            pathField.updateCursorCounter();
+        }
+
+        @Override
+        public void onGuiClosed() {
+            Keyboard.enableRepeatEvents(false);
+        }
+
+        @Override
+        public void drawScreen(int mouseX, int mouseY, float partialTicks) {
+            afterCheck();
+            if (mc.currentScreen != this) {
+                return;
+            }
+            drawDefaultBackground();
+            drawCenteredString(fontRendererObj, "Replay settings", width / 2, top - 20, 0xFFFFFF);
+            drawString(fontRendererObj, "ffmpeg (needed to render videos):", fieldX, top + 84, 0xA0A0A0);
+            pathField.drawTextBox();
+            if (!status.isEmpty()) {
+                drawCenteredString(fontRendererObj, trimTo(status, width - 20), width / 2, top + 122, statusColor);
+            }
+            super.drawScreen(mouseX, mouseY, partialTicks);
+            String hint = null;
+            int x = width / 2 - 100;
+            if (over(x, top, 200, mouseX, mouseY)) {
+                hint = "Start recording as soon as you join a world, no key needed";
+            } else if (over(x, top + 24, 200, mouseX, mouseY)) {
+                hint = "The red REC in the top left corner while recording";
+            } else if (over(x, top + 48, 200, mouseX, mouseY)) {
+                hint = "Draw the crosshair on rendered videos";
+            } else if (over(x, top + 96, 200, mouseX, mouseY)) {
+                hint = "Path to ffmpeg, or just ffmpeg if it is on PATH. Find checks it (and can download it)";
+            }
+            if (hint != null) {
+                drawCenteredString(fontRendererObj, hint, width / 2, Math.min(height - 12, top + 176), 0xA0A0A0);
+            }
+        }
+
+        private String trimTo(String s, int px) {
+            return fontRendererObj.getStringWidth(s) <= px ? s : fontRendererObj.trimStringToWidth(s, px - 8) + "...";
+        }
+
+        private static boolean over(int bx, int by, int bw, int x, int y) {
+            return x >= bx && y >= by && x < bx + bw && y < by + 20;
+        }
+
+        @Override
+        public boolean doesGuiPauseGame() {
+            return false;
         }
     }
 

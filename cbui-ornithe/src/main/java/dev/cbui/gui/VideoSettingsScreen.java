@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
@@ -31,11 +32,11 @@ public final class VideoSettingsScreen extends GuiScreen {
   private static final String ASTATINE = "yt.ren.astatine.gui.AstatineOptionsScreen";
   /** Button label, page title, then the row groups shown on the page. */
   private static final String[][] PAGES = {
-      {"Quality", "Quality Settings", "Quality"},
-      {"Details", "Detail Settings", "Details"},
-      {"Performance", "Performance Settings", "Frame rate", "World", "Particles", "Engine"},
-      {"Animations", "Animation Settings", "Animations", "Particle types"},
-      {"Other", "Other Settings", "Other"},
+      {"Quality", "Quality settings", "Quality"},
+      {"Details", "Detail settings", "Details"},
+      {"Performance", "Performance settings", "Frame rate", "World", "Particles", "Engine"},
+      {"Animations", "Animation settings", "Animations", "Particle types"},
+      {"Other", "Other settings", "Other"},
   };
   private static final int DONE = 200, ALL_ON = 2, ALL_OFF = 3, RESET = 4, RESET_ASK = 5, SHADERS = 6, PAGE = 100;
   /** OptiFine's grid: columns 150 wide at centre-155 and centre+5, rows 21 apart from height/6-12, Done at height/6+179. */
@@ -51,6 +52,9 @@ public final class VideoSettingsScreen extends GuiScreen {
   private int scroll;
   private GuiButton hovered;
   private long hoverStart;
+  /** All off asks for a second click; its button shows that while armed. */
+  private final TwoStep confirm = new TwoStep();
+  private GuiButton allOff;
 
   private VideoSettingsScreen(GuiScreen parent) {
     this.parent = parent;
@@ -80,15 +84,18 @@ public final class VideoSettingsScreen extends GuiScreen {
     if (page == null) {
       if (cells.size() % 2 == 1) cells.add(null);
       for (int i = 0; i < PAGES.length; i++) cells.add(new GuiButton(PAGE + i, 0, 0, BUTTON, 20, PAGES[i][0] + "..."));
-      cells.add(new GuiButton(SHADERS, 0, 0, BUTTON, 20, "Shaders..."));
     }
     for (GuiButton cell : cells) if (cell != null) buttonList.add(cell);
     int footer = footerY();
-    if (isPage("Animations")) {
-      buttonList.add(new GuiButton(ALL_ON, width / 2 - LEFT, footer, BUTTON, 20, "All ON"));
-      buttonList.add(new GuiButton(ALL_OFF, width / 2 - LEFT + COLUMN, footer, BUTTON, 20, "All OFF"));
+    allOff = null;
+    if (page == null) {
+      // pinned above Done, so it never scrolls off a short window
+      buttonList.add(new GuiButton(SHADERS, width / 2 - 100, footer, 200, 20, "Shaders..."));
+    } else if (isPage("Animations")) {
+      buttonList.add(new GuiButton(ALL_ON, width / 2 - LEFT, footer, BUTTON, 20, "All on"));
+      buttonList.add(allOff = new GuiButton(ALL_OFF, width / 2 - LEFT + COLUMN, footer, BUTTON, 20, "All off"));
     } else if (isPage("Other")) {
-      buttonList.add(new GuiButton(RESET, width / 2 - 100, footer, 200, 20, "Reset video settings..."));
+      buttonList.add(new GuiButton(RESET, width / 2 - 100, footer, 200, 20, "Apply optimal preset..."));
     }
     buttonList.add(new GuiButton(DONE, width / 2 - 100, doneY(), 200, 20, I18n.format("gui.done")));
     layout();
@@ -106,10 +113,10 @@ public final class VideoSettingsScreen extends GuiScreen {
 
   private int doneY() { return Math.min(height / 6 + 168 + 11, height - 25); }
 
-  /** The extra row above Done (All ON / All OFF, Reset video settings). */
+  /** The extra row above Done (Shaders..., All on / All off, Apply optimal preset). */
   private int footerY() { return doneY() - 24; }
 
-  private boolean hasFooter() { return isPage("Animations") || isPage("Other"); }
+  private boolean hasFooter() { return page == null || isPage("Animations") || isPage("Other"); }
 
   private int visibleRows() {
     int bottom = hasFooter() ? footerY() : doneY();
@@ -143,6 +150,8 @@ public final class VideoSettingsScreen extends GuiScreen {
       pending = this::back;
     } else if (button.id == ALL_ON || button.id == ALL_OFF) {
       boolean on = button.id == ALL_ON;
+      // switching every effect off undoes a page of choices at once: it takes a second click
+      if (!on && !confirm.click(ALL_OFF)) return;
       pending = () -> {
         for (Setting<?> setting : rows) {
           if (!(setting instanceof Setting.Toggle)) continue;
@@ -152,8 +161,8 @@ public final class VideoSettingsScreen extends GuiScreen {
         initGui();
       };
     } else if (button.id == RESET) {
-      pending = () -> mc.displayGuiScreen(new GuiYesNo(this, "Reset video settings?",
-          "Graphics, particles, render distance and frame rate go back to luka's optimal settings.", RESET_ASK));
+      pending = () -> mc.displayGuiScreen(new GuiYesNo(this, "Apply luka's optimal preset?",
+          "Sets graphics, particles, render distance and frame rate to luka's settings for the most FPS.", RESET_ASK));
     } else if (button.id == SHADERS) {
       pending = () -> {
         commit();
@@ -165,7 +174,22 @@ public final class VideoSettingsScreen extends GuiScreen {
     }
   }
 
-  /** The answer of the Reset video settings question. */
+  /** The title of the page that holds rows of this group, or null (first page). Used by the luka menu's search. */
+  public static String pageTitleFor(String group) {
+    for (String[] page : PAGES) if (Arrays.asList(page).subList(2, page.length).contains(group)) return page[0];
+    return null;
+  }
+
+  /** Shows the page that holds rows of this group (search results in the luka menu); unknown groups keep the first page. */
+  public void openPageFor(String group) {
+    for (String[] page : PAGES)
+      if (Arrays.asList(page).subList(2, page.length).contains(group)) {
+        pending = () -> show(page);
+        return;
+      }
+  }
+
+  /** The answer of the Apply optimal preset question. */
   @Override public void confirmClicked(boolean yes, int id) {
     if (id == RESET_ASK && yes) {
       commit();
@@ -185,6 +209,7 @@ public final class VideoSettingsScreen extends GuiScreen {
 
   private void show(String[] target) {
     commit();
+    confirm.reset();
     page = target;
     scroll = 0;
     initGui();
@@ -224,6 +249,7 @@ public final class VideoSettingsScreen extends GuiScreen {
       action.run();
       if (mc.currentScreen != this) return;
     }
+    if (allOff != null) allOff.displayString = confirm.armed(ALL_OFF) ? "\u00a7c" + TwoStep.SURE : "All off";
     drawDefaultBackground();
     String title = page == null ? I18n.format("options.videoTitle") : page[1];
     drawCenteredString(fontRendererObj, title, width / 2, 15, 0xFFFFFF);
@@ -261,39 +287,81 @@ public final class VideoSettingsScreen extends GuiScreen {
     GlStateManager.disableLighting();
   }
 
-  /** "Name: value", shortening the name if the pair would not fit on the button. */
+  /**
+   * "Name: value", every row through one formatter: switches read On / Off, choices are shown in sentence case, sliders carry
+   * their unit. A name that would not fit with its value uses its short form, then is trimmed.
+   */
   private String label(Setting<?> setting) {
-    String value;
-    if (setting instanceof Setting.Toggle) value = ((Setting.Toggle) setting).get() ? "ON" : "OFF";
-    else if (setting instanceof Setting.Slider) value = sliderValue(setting.name(), Math.round(((Setting.Slider) setting).get()));
-    else value = String.valueOf(setting.get());
-    String tail = ": " + value, name = shortName(setting.name());
-    int room = BUTTON - 6 - fontRendererObj.getStringWidth(tail);
+    String tail = ": " + valueText(setting), name = setting.name();
+    // sliders keep some room free, so their text does not run from edge to edge under the knob
+    int room = BUTTON - (setting instanceof Setting.Slider ? 24 : 6) - fontRendererObj.getStringWidth(tail);
+    if (fontRendererObj.getStringWidth(name) > room) name = shortName(name);
+    if (fontRendererObj.getStringWidth(name) > room) {
+      // still too long: drop the unit word before cutting the name ("Render distance: 6" reads better than "Render dista...")
+      String bare = tail.replaceFirst(" (chunks|blocks|fps)$", "");
+      int bareRoom = room + fontRendererObj.getStringWidth(tail) - fontRendererObj.getStringWidth(bare);
+      if (!bare.equals(tail) && fontRendererObj.getStringWidth(name) <= bareRoom) return name + bare;
+    }
     if (fontRendererObj.getStringWidth(name) > room)
       name = fontRendererObj.trimStringToWidth(name, room - fontRendererObj.getStringWidth("...")).trim() + "...";
     return name + tail;
   }
 
-  /** A shorter name for the rows whose own name does not fit on a button. The row still acts on its full name. */
-  private static String shortName(String name) {
-    if (name.equals("Limit FPS when unfocused")) return "Unfocused FPS limit";
-    if (name.equals("Item / block break particles")) return "Break particles";
-    if (name.equals("Fog in water and lava")) return "Liquid fog";
-    return name;
+  /** The value of a row as its button shows it. */
+  static String valueText(Setting<?> setting) {
+    if (setting instanceof Setting.Toggle) return ((Setting.Toggle) setting).get() ? "On" : "Off";
+    if (setting instanceof Setting.Slider) return sliderValue(setting.name(), Math.round(((Setting.Slider) setting).get()));
+    return choiceText(String.valueOf(setting.get()));
   }
 
-  private static String sliderValue(String name, int value) {
-    if (name.equals("Max FPS") && value >= 260) return "Unlimited";
-    if (name.equals("Render distance")) return value + " chunks";
-    if (name.equals("Fog start") || name.equals("Fog end") || name.equals("Brightness")) return value + "%";
-    if (name.equals("Chunk builders") && value == 0) return "Auto";
-    if (name.equals("Chunk fade-in")) return value == 0 ? "Off" : value + " ms";
-    if (name.equals("Cloud distance") || name.equals("Weather distance")) return value == 0 ? "Vanilla" : value + " blocks";
-    if (name.equals("Shadow distance")) return value + " blocks";
-    if (name.equals("Portal distortion")) return value + "%";
-    if (name.equals("F3 refresh")) return value == 0 ? "Every frame" : value + " ms";
-    if (name.equals("F3 scale")) return value == 0 ? "GUI scale" : value + "x";
-    return Integer.toString(value);
+  /** A choice as its button shows it: on/off words as On / Off, an all-capitals word ("FANCY") in sentence case. */
+  static String choiceText(String value) {
+    if (value.equalsIgnoreCase("on") || value.equalsIgnoreCase("true")) return "On";
+    if (value.equalsIgnoreCase("off") || value.equalsIgnoreCase("false")) return "Off";
+    String upper = value.toUpperCase(Locale.ROOT), lower = value.toLowerCase(Locale.ROOT);
+    if (value.length() > 2 && value.equals(upper) && !value.equals(lower) && value.indexOf(' ') < 0)
+      return value.charAt(0) + lower.substring(1);
+    return value;
+  }
+
+  /** A shorter name for the rows whose own name does not fit next to its value. The row still acts on its full name. */
+  private static String shortName(String name) {
+    switch (name) {
+      case "Limit FPS when unfocused": return "Unfocused FPS limit";
+      case "Item / block break particles": return "Break particles";
+      case "Fog in water and lava": return "Liquid fog";
+      case "Shader shadow distance": return "Shader shadows";
+      case "Chunk update threads": return "Chunk threads";
+      case "Block entity distance": return "Block entities";
+      case "Entity detail distance": return "Entity details";
+      case "Dropped item distance": return "Dropped items";
+      case "Weather distance": return "Weather";
+      case "Cloud distance": return "Cloud range";
+      case "Portal distortion": return "Portal warp";
+      default: return name;
+    }
+  }
+
+  /** A slider value with its unit (blocks, chunks, %, fps, ms, x), or the word for its special ends. */
+  static String sliderValue(String name, int value) {
+    switch (name) {
+      case "Max FPS": return value >= 260 ? "Unlimited" : value + " fps";
+      case "HUD refresh rate": return value >= 250 ? "Every frame" : value + " fps";
+      case "Render distance": return value + " chunks";
+      case "Shader shadow distance": return value == 0 ? "Off" : value + " chunks";
+      case "Fog start": case "Fog end": case "Brightness": case "Portal distortion": return value + "%";
+      case "Mipmap levels": return value == 0 ? "Off" : Integer.toString(value);
+      case "Chunk builders": case "Chunk update threads": return value == 0 ? "Auto" : Integer.toString(value);
+      case "Chunk fade-in": return value == 0 ? "Off" : value + " ms";
+      case "Cloud distance": case "Weather distance": return value == 0 ? "Vanilla" : value + " blocks";
+      case "Shadow distance": case "Block entity distance": return value + " blocks";
+      case "Entity detail distance": return value >= 128 ? "No limit" : value + " blocks";
+      case "Dropped item distance": case "Nametag distance": return value >= 64 ? "No limit" : value + " blocks";
+      case "Glint distance": return value == 0 ? "Off" : value >= 64 ? "No limit" : value + " blocks";
+      case "F3 refresh": return value == 0 ? "Every frame" : value + " ms";
+      case "F3 scale": return value == 0 ? "GUI scale" : value + "x";
+      default: return Integer.toString(value);
+    }
   }
 
   /** A click-to-change row. */
@@ -328,6 +396,11 @@ public final class VideoSettingsScreen extends GuiScreen {
       int knob = xPosition + (int) (position * (width - 8));
       drawTexturedModalRect(knob, yPosition, 0, 66, 4, 20);
       drawTexturedModalRect(knob + 4, yPosition, 196, 66, 4, 20);
+      // the label is drawn after this, over the knob: shade the part of the knob behind the letters so they stay readable
+      int textWidth = fontRendererObj.getStringWidth(displayString);
+      int textLeft = xPosition + width / 2 - textWidth / 2 - 1, textTop = yPosition + (height - 8) / 2 - 1;
+      int left = Math.max(knob, textLeft), right = Math.min(knob + 8, textLeft + textWidth + 2);
+      if (left < right) Gui.drawRect(left, textTop, right, textTop + 10, 0xA0000000);
     }
 
     @Override public boolean mousePressed(Minecraft minecraft, int mouseX, int mouseY) {

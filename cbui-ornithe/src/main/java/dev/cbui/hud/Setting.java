@@ -27,6 +27,11 @@ public abstract class Setting<T> {
     public final void reset() { set(defaultValue); }
     /** Cosmetic detail: hidden behind "More options" in the menu. */
     public final boolean isAdvanced() { return advanced; }
+    private java.util.function.BooleanSupplier shownWhen;
+    /** Shows the row only while the condition holds (e.g. one mode's own sliders); the value is kept and saved either way. */
+    public static <S extends Setting<?>> S showWhen(S setting, java.util.function.BooleanSupplier condition) { ((Setting<?>) setting).shownWhen = condition; return setting; }
+    /** Whether the menu lists this row now. */
+    public final boolean shown() { try { return shownWhen == null || shownWhen.getAsBoolean(); } catch (Throwable error) { return true; } }
     public final T defaultValue() { return defaultValue; }
     public final void markAdvanced() { advanced = true; }
     /** Heading the menu draws above (and a box around) neighbouring settings with the same group. */

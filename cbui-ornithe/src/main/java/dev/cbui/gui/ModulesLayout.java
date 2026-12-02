@@ -5,11 +5,14 @@ public final class ModulesLayout {
   public final int panelX, panelY, panelWidth, panelHeight, toolbarY, contentTop;
   public final int columns, gap, inset, cardWidth, cardHeight, cardPitchX, cardPitchY;
   /**
-   * Short screens (under 300 GUI units: 720p and 1440p on Auto GUI scale give 240): less room above the toolbar and
-   * no category chips, so a card and a half still show. {@link #strip} is the height of the search area at the panel top.
+   * Short screens (under 300 GUI units: 720p and 1440p on Auto GUI scale give 240): less room above the toolbar and a
+   * smaller chip row, so a card and a half still show. {@link #strip} is the height of the search area and the category
+   * chips at the panel top.
    */
   public final boolean compact;
   public final int strip;
+  /** The category chip row (always shown; it scrolls sideways when the chips do not fit): top (from panelY) and height. */
+  public final int chipY, chipHeight;
 
   private ModulesLayout(
       int panelX,
@@ -40,7 +43,9 @@ public final class ModulesLayout {
     this.cardPitchX = cardPitchX;
     this.cardPitchY = cardPitchY;
     this.compact = compact;
-    this.strip = compact ? 27 : 49;
+    this.chipY = compact ? 26 : 28;
+    this.chipHeight = compact ? 12 : 15;
+    this.strip = compact ? 41 : 49;
   }
 
   public static ModulesLayout fit(int width, int height) {

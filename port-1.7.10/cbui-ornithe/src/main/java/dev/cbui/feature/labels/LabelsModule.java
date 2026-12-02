@@ -20,8 +20,7 @@ import net.minecraft.entity.player.EntityPlayer;
  */
 public final class LabelsModule extends FeatureModule {
   private final Setting.Toggle hideAll = add(new Setting.Toggle("Hide all nametags", false, "No labels over any entity"));
-  private final Setting.Slider range = add(new Setting.Slider("Draw range", 64, 1, 64, 1,
-      "Labels further away than this many blocks are skipped"));
+  // the draw range is Video Settings > Performance "Nametag distance" (one control, 2026-12-02, owner)
   final Setting.Slider size = add(new Setting.Slider("Size", 1, 0.25f, 3, 0.05f, "1 is the vanilla size"));
   final Setting.Slider shift = add(new Setting.Slider("Vertical shift", 0, -10, 10, 0.25f, "Moves the label up (positive) or down"));
   final Setting.Toggle shadow = add(new Setting.Toggle("Shadow under letters", false, "Font shadow on the label text"));
@@ -119,13 +118,15 @@ public final class LabelsModule extends FeatureModule {
     RenderManager manager = RenderManager.instance;
     Entity viewer = manager == null ? null : manager.livingPlayer;
     if (viewer == null) return false;
-    double reach = Math.min(maxDistance, range.get());
+    int limit = dev.cbui.config.GlobalOptions.nametagDistance;
+    double reach = limit > 0 && limit < maxDistance ? limit : maxDistance;
     if (owner.getDistanceSqToEntity(viewer) > reach * reach) return true;
     if (mc.gameSettings.hideGUI && hiddenWithHud(owner)) return true;
     FontRenderer font = renderer.getFontRendererFromRenderManager();
     if (font == null) return false;
     try {
-      LabelPainter.paint(this, font, manager.playerViewX, manager.playerViewY, owner, text, x, y, z);
+      if (LabelBatch.collecting) LabelBatch.add(this, font, manager.playerViewX, manager.playerViewY, owner, text, x, y, z);
+      else LabelPainter.paint(this, font, manager.playerViewX, manager.playerViewY, owner, text, x, y, z);
     } catch (Throwable error) {
       Cbui.reportOnce("nametag draw", error);
     }

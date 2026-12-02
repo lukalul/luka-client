@@ -20,6 +20,9 @@ public final class ServerFriends {
     return a;
   }
 
+  /** Set by the server grid while it draws its narrow tiles: the tag is then only the icon and the number. */
+  public static boolean compact;
+
   /** Draws the tag after the server's name (the caller passes the entry's top-left corner). */
   public static void draw(ServerData server, int x, int y) {
     try {
@@ -38,7 +41,7 @@ public final class ServerFriends {
       }
       if (count == 0) return;
       Minecraft mc = Minecraft.getMinecraft();
-      String label = count == 1 ? first + " is here" : count + " friends here";
+      String label = compact ? Integer.toString(count) : count == 1 ? first + " is here" : count + " friends here";
       int nameWidth = mc.fontRendererObj.getStringWidth(server.serverName == null ? "" : server.serverName);
       float lx = x + 35 + nameWidth + 8;
       RankIcon.blit(lx, y, 10, 0xB26FFF, 1f);
