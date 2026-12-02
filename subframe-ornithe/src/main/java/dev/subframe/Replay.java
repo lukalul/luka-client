@@ -276,9 +276,10 @@ final class Replay {
     private void readRenderSettings() {
         forcedBlend = false;
         blurDt = 0;
-        outFps = SubFrameMod.outputFps;
+        outFps = SubFrameMod.allowedFps(SubFrameMod.outputFps); // Motion blur on: 30 or 60 (SubFrameMod.BLEND_FPS)
         subframes = SubFrameMod.blend ? Math.max(1, SubFrameMod.subframes) : 1;
-        if (!SubFrameMod.blend && lukaMotionBlurOn() && outFps <= 120) {
+        // (2026-12-02: up to 60 fps, as subframes are only offered at 30 and 60; above that luka's blur runs per raw frame)
+        if (!SubFrameMod.blend && lukaMotionBlurOn() && outFps <= 60) {
             // the live motion blur is a screen effect that cannot run while frames are rendered offline: the same look comes from
             // blending subframes, so a render with luka's Motion Blur on is blended even when "raw high-fps frames" was picked
             subframes = Math.max(8, SubFrameMod.subframes);
@@ -289,7 +290,7 @@ final class Replay {
         plan = new BlendPlan(subframes, shutter, SubFrameMod.weighting);
         blendCarried = false;
         frameDur = 1e9 / outFps;
-        blurDt = (outFps > 120 && subframes == 1 && lukaMotionBlurOn()) ? 1.0 / outFps : 0;
+        blurDt = (outFps > 60 && subframes == 1 && lukaMotionBlurOn()) ? 1.0 / outFps : 0;
     }
 
     /** Renders the whole recording to an mp4 straight away. */
@@ -410,6 +411,19 @@ final class Replay {
         mc.displayGuiScreen(screen);
         // the world as it was: login, chunks, spawns
         processPacketsByTick(cut);
+        if (ENT_DIAG && ENT_DIAG_ID != 0 && mc.theWorld != null) {
+            net.minecraft.entity.Entity e = mc.theWorld.getEntityByID(ENT_DIAG_ID);
+            if (e != null) {
+                SubFrameMod.LOG.info("[entdiag] at catch-up end " + ENT_DIAG_ID + ": in list=" + mc.theWorld.loadedEntityList.contains(e) + " pos=" + (int) e.posX + "," + (int) e.posZ
+                        + " chunkCoord=" + e.chunkCoordX + "," + e.chunkCoordZ + " addedToChunk=" + e.addedToChunk + " chunk loaded="
+                        + mc.theWorld.getChunkProvider().chunkExists(e.chunkCoordX, e.chunkCoordZ) + " pos chunk loaded="
+                        + mc.theWorld.getChunkProvider().chunkExists((int) Math.floor(e.posX) >> 4, (int) Math.floor(e.posZ) >> 4));
+            }
+        }
+        if (ENT_DIAG) {
+            SubFrameMod.LOG.info("[entdiag] catch-up done at packet " + packetIdx + ", world " + System.identityHashCode(mc.theWorld) + " with "
+                    + (mc.theWorld == null ? 0 : mc.theWorld.loadedEntityList.size()) + " entities, player " + (mc.thePlayer == null ? "-" : mc.thePlayer.getEntityId()));
+        }
         SubFrameMod.LOG.info("Replay started: " + rec.frameCount + " frames, " + rec.packets.size()
                 + " packets, output " + outFile);
     }
@@ -587,9 +601,62 @@ final class Replay {
      * aside and drawn over the picture instead (drawRecordedContainer).
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
+    /** Developer check (-Dsubframe.entdiag=true): where entities go in a replay (2026-12-02, Linux report MQ3YH496). */
+    private static final boolean ENT_DIAG = Boolean.getBoolean("subframe.entdiag");
+    private java.util.Set<Integer> entDiagLast = new java.util.HashSet<Integer>();
+    private static final int ENT_DIAG_ID = Integer.getInteger("subframe.entdiagId", 0);
+    private boolean entDiagIdThere;
+
+    private void entDiag(String when) {
+        if (!ENT_DIAG || mc.theWorld == null) {
+            return;
+        }
+        java.util.Set<Integer> now = new java.util.HashSet<Integer>();
+        for (Object o : mc.theWorld.loadedEntityList) {
+            now.add(((net.minecraft.entity.Entity) o).getEntityId());
+        }
+        java.util.Set<Integer> gone = new java.util.HashSet<Integer>(entDiagLast);
+        gone.removeAll(now);
+        java.util.Set<Integer> added = new java.util.HashSet<Integer>(now);
+        added.removeAll(entDiagLast);
+        if (!gone.isEmpty() || !added.isEmpty()) {
+            StringBuilder sb = new StringBuilder("[entdiag] " + when + " tick " + ticksRun + " packet " + packetIdx + " world "
+                    + System.identityHashCode(mc.theWorld) + ": " + now.size() + " entities");
+            for (Integer id : added) {
+                net.minecraft.entity.Entity e = mc.theWorld.getEntityByID(id);
+                sb.append(" +").append(id).append(e == null ? "" : "(" + e.getClass().getSimpleName() + ")");
+            }
+            for (Integer id : gone) {
+                net.minecraft.entity.Entity e = mc.theWorld.getEntityByID(id);
+                sb.append(" -").append(id).append(e == null ? "(no longer in the id map)" : "(" + e.getClass().getSimpleName() + " dead=" + e.isDead
+                        + " pos=" + (int) e.posX + "," + (int) e.posY + "," + (int) e.posZ + " chunk loaded="
+                        + mc.theWorld.getChunkProvider().chunkExists(e.chunkCoordX, e.chunkCoordZ) + " addedToChunk=" + e.addedToChunk
+                        + " chunkCoord=" + e.chunkCoordX + "," + e.chunkCoordZ + " posChunk=" + ((int) Math.floor(e.posX) >> 4) + "," + ((int) Math.floor(e.posZ) >> 4) + ")");
+            }
+            SubFrameMod.LOG.info(sb.toString());
+        }
+        entDiagLast = now;
+    }
+
     private void applyPacket(Packet packet) {
         GuiScreen before = mc.currentScreen;
         packet.processPacket(handler);
+        if (ENT_DIAG && ENT_DIAG_ID != 0 && mc.theWorld != null) {
+            boolean there = mc.theWorld.getEntityByID(ENT_DIAG_ID) != null;
+            if (there != entDiagIdThere) {
+                entDiagIdThere = there;
+                StringBuilder sb = new StringBuilder("[entdiag] entity " + ENT_DIAG_ID + (there ? " appeared" : " GONE") + " after "
+                        + packet.getClass().getSimpleName() + " (" + EnumConnectionState.PLAY.getPacketId(EnumPacketDirection.CLIENTBOUND, packet)
+                        + ") tick " + ticksRun + " packet " + packetIdx + " world " + System.identityHashCode(mc.theWorld));
+                if (packet instanceof net.minecraft.network.play.server.S13PacketDestroyEntities) {
+                    sb.append(" ids ").append(java.util.Arrays.toString(((net.minecraft.network.play.server.S13PacketDestroyEntities) packet).getEntityIDs()));
+                }
+                SubFrameMod.LOG.info(sb.toString());
+            }
+        }
+        if (ENT_DIAG && mc.theWorld != null && mc.theWorld.loadedEntityList.size() != entDiagLast.size()) {
+            entDiag("after " + packet.getClass().getSimpleName() + " (" + EnumConnectionState.PLAY.getPacketId(EnumPacketDirection.CLIENTBOUND, packet) + ")");
+        }
         GuiScreen now = mc.currentScreen;
         if (now == before || now instanceof GuiDownloadTerrain || (before instanceof GuiDownloadTerrain && now == null)) {
             // the loading-terrain screen comes and goes as in the live game; reclaimScreen takes over once it is gone
@@ -697,9 +764,49 @@ final class Replay {
 
     /** Applies recorded packets that arrived while the live game had completed at most this many ticks. */
     @SuppressWarnings({"unchecked", "rawtypes"})
+    /**
+     * Players missing from replays (2026-12-02, report MQ3YH496, clip-20261201-165912: a player who walked away and came
+     * back before the take started was never drawn). When a chunk unloads, 1.8.9 puts its entities on the world's
+     * unloaded list, and the next tick takes everything on that list out of the world, comparing entities by id. Live,
+     * ticks pass between the unload and the player coming back. Here the packets before the take are applied at once,
+     * with no ticks between them, so the list still held the old entity when the player was spawned again with the same
+     * id, and the first tick took the new one out. The list is now emptied whenever the packets move on to the next
+     * tick, as a tick would. -Dsubframe.catchupUnloads=false leaves it to the ticks as before.
+     */
+    private static final boolean FLUSH_UNLOADS = !"false".equals(System.getProperty("subframe.catchupUnloads"));
+
+    /** What World.updateEntities does first in every tick: the entities of unloaded chunks leave the world. */
+    private void flushUnloads() {
+        net.minecraft.world.World world = mc.theWorld;
+        if (!FLUSH_UNLOADS || world == null) {
+            return;
+        }
+        java.util.List<net.minecraft.entity.Entity> unloaded = ((dev.subframe.mixin.WorldUnloadAccessor) world).subframe$unloaded();
+        if (unloaded.isEmpty()) {
+            return;
+        }
+        world.loadedEntityList.removeAll(unloaded);
+        for (net.minecraft.entity.Entity e : unloaded) {
+            if (e.addedToChunk && world.getChunkProvider().chunkExists(e.chunkCoordX, e.chunkCoordZ)) {
+                world.getChunkFromChunkCoords(e.chunkCoordX, e.chunkCoordZ).removeEntity(e);
+            }
+        }
+        for (net.minecraft.entity.Entity e : unloaded) {
+            ((dev.subframe.mixin.WorldUnloadAccessor) world).subframe$onEntityRemoved(e);
+        }
+        unloaded.clear();
+    }
+
     private void processPacketsByTick(int maxTick) {
+        int lastTick = Integer.MIN_VALUE;
         while (packetIdx < rec.packets.size() && rec.packets.get(packetIdx).tick <= maxTick) {
             Recording.Pkt p = rec.packets.get(packetIdx++);
+            if (p.tick != lastTick) {
+                if (lastTick != Integer.MIN_VALUE) {
+                    flushUnloads();
+                }
+                lastTick = p.tick;
+            }
             if (p.id == 0x3F && inventoryMarker(p.data)) {
                 continue;
             }
@@ -733,6 +840,7 @@ final class Replay {
             mc.thePlayer.setPosition(next.x, next.y, next.z);
         }
         long tk0 = System.nanoTime();
+        entDiag("before tick");
         try {
             mc.runTick();
         } catch (Throwable t) {

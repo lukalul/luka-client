@@ -38,15 +38,19 @@ public final class UiWidgets {
 
   /** Frosted glass: tinted see-through fill, faint outline, a brighter line along the top like light on glass. */
   public static void glass(float x, float y, float x2, float y2, float radius, int fill) {
+    boolean batch = Draw.beginBatch(); // one draw for the panel instead of six (2026-12-02)
     Draw.rounded(x, y, x2, y2, radius, fill);
     outline(x, y, x2, y2, 0x24FFFFFF);
     Draw.rect(x + 1, y, x2 - 1, y + 1, 0x40FFFFFF);
+    Draw.endBatch(batch);
   }
 
   /** An outlined glass button: clear fill that lightens on hover; {@code active} adds luka's accent. */
   public static void glassButton(String label, float x, float y, float w, float h, boolean hover, boolean active, boolean bold) {
+    boolean batch = Draw.beginBatch(); // one draw for the button's shapes instead of five (2026-12-02)
     Draw.rounded(x, y, x + w, y + h, 2, active ? (hover ? 0x8C7A45B8 : 0x736C36A9) : hover ? 0x33FFFFFF : 0x14FFFFFF);
     outline(x, y, x + w, y + h, hover ? 0x80FFFFFF : 0x4DFFFFFF);
+    Draw.endBatch(batch);
     if (label == null || label.isEmpty()) return;
     int text = hover || active ? 0xFFFFFFFF : 0xE6F2F2F2;
     if (bold) Fonts.bold().drawCentered(label, x + w / 2, y + (h - 9) / 2, text);

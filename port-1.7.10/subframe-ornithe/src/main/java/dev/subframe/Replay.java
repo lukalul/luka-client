@@ -275,9 +275,10 @@ final class Replay {
     private void readRenderSettings() {
         forcedBlend = false;
         blurDt = 0;
-        outFps = SubFrameMod.outputFps;
+        outFps = SubFrameMod.allowedFps(SubFrameMod.outputFps); // Motion blur on: 30 or 60 (SubFrameMod.BLEND_FPS)
         subframes = SubFrameMod.blend ? Math.max(1, SubFrameMod.subframes) : 1;
-        if (!SubFrameMod.blend && lukaMotionBlurOn() && outFps <= 120) {
+        // (2026-12-02: up to 60 fps, as subframes are only offered at 30 and 60; above that luka's blur runs per raw frame)
+        if (!SubFrameMod.blend && lukaMotionBlurOn() && outFps <= 60) {
             // the live motion blur is a screen effect that cannot run while frames are rendered offline: the same look comes from
             // blending subframes, so a render with luka's Motion Blur on is blended even when "raw high-fps frames" was picked
             subframes = Math.max(8, SubFrameMod.subframes);
@@ -288,7 +289,7 @@ final class Replay {
         plan = new BlendPlan(subframes, shutter, SubFrameMod.weighting);
         blendCarried = false;
         frameDur = 1e9 / outFps;
-        blurDt = (outFps > 120 && subframes == 1 && lukaMotionBlurOn()) ? 1.0 / outFps : 0;
+        blurDt = (outFps > 60 && subframes == 1 && lukaMotionBlurOn()) ? 1.0 / outFps : 0;
     }
 
     /** Renders the whole recording to an mp4 straight away. */
@@ -705,9 +706,48 @@ final class Replay {
 
     /** Applies recorded packets that arrived while the live game had completed at most this many ticks. */
     @SuppressWarnings({"unchecked", "rawtypes"})
+    /**
+     * Players missing from replays (2026-12-02, as on 1.8.9, report MQ3YH496): a chunk unload puts its entities on the
+     * world's unloaded list and the next tick takes them out of the world, comparing entities by id. The packets before
+     * the take are applied with no ticks between them, so an entity that came back with the same id after its chunk
+     * unloaded was taken out by the first tick. The list is now emptied whenever the packets move on to the next tick, as
+     * a tick would. -Dsubframe.catchupUnloads=false leaves it to the ticks as before.
+     */
+    private static final boolean FLUSH_UNLOADS = !"false".equals(System.getProperty("subframe.catchupUnloads"));
+
+    /** What World.updateEntities does first in every tick: the entities of unloaded chunks leave the world. */
+    @SuppressWarnings("unchecked")
+    private void flushUnloads() {
+        net.minecraft.world.World world = mc.theWorld;
+        if (!FLUSH_UNLOADS || world == null) {
+            return;
+        }
+        java.util.List<net.minecraft.entity.Entity> unloaded = ((dev.subframe.mixin.WorldUnloadAccessor) world).subframe$unloaded();
+        if (unloaded.isEmpty()) {
+            return;
+        }
+        world.loadedEntityList.removeAll(unloaded);
+        for (net.minecraft.entity.Entity e : unloaded) {
+            if (e.addedToChunk && world.getChunkProvider().chunkExists(e.chunkCoordX, e.chunkCoordZ)) {
+                world.getChunkFromChunkCoords(e.chunkCoordX, e.chunkCoordZ).removeEntity(e);
+            }
+        }
+        for (net.minecraft.entity.Entity e : unloaded) {
+            ((dev.subframe.mixin.WorldUnloadAccessor) world).subframe$onEntityRemoved(e);
+        }
+        unloaded.clear();
+    }
+
     private void processPacketsByTick(int maxTick) {
+        int lastTick = Integer.MIN_VALUE;
         while (packetIdx < rec.packets.size() && rec.packets.get(packetIdx).tick <= maxTick) {
             Recording.Pkt p = rec.packets.get(packetIdx++);
+            if (p.tick != lastTick) {
+                if (lastTick != Integer.MIN_VALUE) {
+                    flushUnloads();
+                }
+                lastTick = p.tick;
+            }
             if (p.id == 0x3F && inventoryMarker(p.data)) {
                 continue;
             }

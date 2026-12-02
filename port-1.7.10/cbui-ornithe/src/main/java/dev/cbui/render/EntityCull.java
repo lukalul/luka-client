@@ -51,6 +51,11 @@ public final class EntityCull {
   private static EntityPlayerSP checkedFor;
   private static double checkedX, checkedY, checkedZ;
   private static boolean oddTick;
+  /** Where the next tick's turn-taking starts (see run). */
+  private static int rover;
+  private static double passX = Double.NaN, passY = Double.NaN, passZ = Double.NaN;
+  /** Time per tick for entities that are not players, in nanoseconds (-Dcbui.cullBudgetUs, default 300 us). */
+  private static final long BUDGET_NANOS = Long.getLong("cbui.cullBudgetUs", 300L) * 1000L;
   private static World world;
   private static Chunk chunk, farChunk;
   private static int chunkX, chunkZ, farChunkX, farChunkZ;
@@ -108,9 +113,45 @@ public final class EntityCull {
     }
     oddTick = !oddTick;
     List<Entity> entities = world.loadedEntityList;
-    for (int i = 0, n = entities.size(); i < n; i++) {
+    // 2026-12-02 (owner's profile: 1,733 entities, mostly armour stands, culling took 73 % of the frame): players are
+    // checked every tick as before; everything else takes turns within a time budget per tick, starting where the last
+    // tick stopped. An entity not reached keeps its last answer, and skip() still draws anything that moved a block.
+    long budgetEnd = System.nanoTime() + BUDGET_NANOS;
+    int n = entities.size();
+    if (rover >= n) rover = 0;
+    // answers of this pass were worked out from where the viewer stood when it began: once the viewer is more than a
+    // block from there, they no longer hold, so everything that is not a player is shown and a new pass begins
+    if (Math.abs(player.posX - passX) > JUMP || Math.abs(player.posY - passY) > JUMP || Math.abs(player.posZ - passZ) > JUMP) {
+      for (int i = 0; i < n; i++) {
+        Entity entity = entities.get(i);
+        if (!(entity instanceof net.minecraft.entity.player.EntityPlayer)) ((Flag) entity).cbui$culled(false);
+      }
+      rover = 0;
+    }
+    if (rover == 0) {
+      passX = player.posX;
+      passY = player.posY;
+      passZ = player.posZ;
+    }
+    for (int i = 0; i < n; i++) {
       Entity entity = entities.get(i);
       if (entity == player) continue;
+      if (entity instanceof net.minecraft.entity.player.EntityPlayer) {
+        if (bodiless((EntityLivingBase) entity, player)) {
+          ((Flag) entity).cbui$culled(false);
+          continue;
+        }
+        ((Flag) entity).cbui$culled(hidden(entity, eyeX, eyeY, eyeZ, NX, NY, NZ));
+      }
+    }
+    int checked = 0;
+    for (int step = 0; step < n; step++) {
+      if ((checked & 7) == 7 && System.nanoTime() > budgetEnd) break;
+      int i = (rover + step) % n;
+      Entity entity = entities.get(i);
+      if (entity == player || entity instanceof net.minecraft.entity.player.EntityPlayer) continue;
+      checked++;
+      if (step + 1 == n || (checked & 7) == 0) rover = (rover + step + 1) % n;
       if (entity instanceof EntityLivingBase) {
         // invisible mobs with nothing on (server holograms, disguises): no body to skip, so no rays (2026-12-01, owner's
         // lobby profile on 1.8.9: 180 hologram armour stands made this test 5 % of the game thread)

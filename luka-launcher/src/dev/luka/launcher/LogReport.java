@@ -70,6 +70,12 @@ final class LogReport {
     this.hardware = hardware == null ? "" : hardware;
   }
 
+  /**
+   * The console of the last game that ended with an error (GameRunner.outputTail: its last 400 lines), or null.
+   * 2026-12-02 (reports HK2FRDWK / WX7PAY4F): the Vulkan renderer's "Render thread failed: ..." only went there.
+   */
+  static volatile String lastConsole;
+
   /** The file names that went into the last zip (shown to the player). */
   List<String> included() {
     return included;
@@ -92,6 +98,11 @@ final class LogReport {
         // this session and the two before (older sessions are gzipped by the game)
         addText(zip, "game/latest.log", new File(game, "logs/latest.log"), true);
         for (File f : newest(new File(game, "logs"), n -> n.endsWith(".log.gz"), 2, 0)) addFile(zip, "game/" + f.getName(), f);
+        String console = lastConsole;
+        if (console != null && !console.isEmpty()) {
+          putText(zip, "game/console.txt", withoutChat(console));
+          included.add("game/console.txt");
+        }
       }
       if (parts.contains(Part.CRASHES)) {
         for (File f : newest(new File(game, "crash-reports"), n -> n.endsWith(".txt"), 3, WEEK_MS)) addText(zip, "crash-reports/" + f.getName(), f, false);

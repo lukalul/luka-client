@@ -2,6 +2,31 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 1.9.2
+More FPS in busy lobbies and big worlds, and replays without stuck duplicate players.
+
+**Vulkan renderer**
+- Sign text is now part of the world itself instead of being drawn sign by sign every frame. Big win in sign-heavy lobbies, most of all on 1.7.10. Far-away sign text is drawn as simple lines when it would be too small to read anyway (1.8.9).
+- Text that stays the same (name tags, holograms, scoreboards, HUD) is kept ready on the GPU instead of being rebuilt letter by letter every frame. This now also works with HD font resource packs.
+- Player heads (worn by players and armor stands, or placed as blocks) no longer re-read their skin every frame: about 7 % more FPS in lobbies full of heads.
+- Chunks hidden behind hills and buildings are skipped before drawing.
+- Faster drawing of entities and chests, signs and other block entities at high render distance (1.8.9).
+- Blocks carried by entities (hopper minecarts and the like) are drawn in one go: worlds with thousands of minecarts run several times faster (1.8.9).
+- The frame is handed to the GPU in two parts, so it waits less between frames.
+- If the renderer stops, the game now writes a crash report with the reason, so we can fix it.
+
+**Interface**
+- Faraway name tags are drawn as simple bars when the letters would be too small to read.
+- The settings menu draws faster.
+- Entity culling spreads its work over several ticks, so worlds with thousands of entities no longer stutter.
+
+**Replays**
+- Fixed players who appeared twice, or stood frozen in the air, at the start of some replays.
+- With Motion blur (subframes) on, videos render at 30 or 60 fps. For higher fps, turn Motion blur off.
+
+**Launcher**
+- Logs you send now include the game's console, and a renderer stop is explained in plain words.
+
 ## 1.9.1
 **Launcher**
 - Clear messages when something on your PC stops the game. If your graphics card cannot run Vulkan (for example older AMD/ATI Radeon HD cards), the launcher now says so, names your card, and keeps you on Normal, instead of switching back without a word.

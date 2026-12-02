@@ -31,6 +31,21 @@ public final class SubFrameMod implements ClientModInitializer {
     static int clientMenuKey = Keyboard.KEY_RSHIFT;
     static volatile long lastBeat;
     static int outputFps = 60;
+
+    /**
+     * 2026-12-02 (owner): with subframes on (Motion blur ON) a video is 30 or 60 fps; going above that needs Motion blur
+     * off (raw frames). Typed or saved values snap to the nearer of the two.
+     */
+    static final int[] BLEND_FPS = {30, 60};
+
+    static int blendFps(int fps) {
+        return fps <= 45 ? 30 : 60;
+    }
+
+    /** The video fps allowed with the current Motion blur setting. */
+    static int allowedFps(int fps) {
+        return blend ? blendFps(fps) : fps;
+    }
     static int subframes = 16;
     /** Intensity of the in-mod frame blending: how many output frame intervals each frame's subframes span (0.05 to 2). */
     static double shutter = 0.5;
@@ -406,6 +421,7 @@ public final class SubFrameMod implements ClientModInitializer {
         liveStride = integer(p, "liveStride", liveStride, 1, 1000);
         exportVideo = bool(p, "exportVideo", exportVideo);
         blend = bool(p, "blend", blend);
+        outputFps = allowedFps(outputFps); // see BLEND_FPS
         outputPng = bool(p, "outputPng", outputPng);
         useRecordedSettings = bool(p, "useRecordedSettings", useRecordedSettings);
         asyncReadback = bool(p, "asyncReadback", asyncReadback);

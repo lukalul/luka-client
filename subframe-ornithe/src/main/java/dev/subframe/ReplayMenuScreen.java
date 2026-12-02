@@ -271,6 +271,7 @@ final class ReplayMenuScreen extends GuiScreen {
             }
             SubFrameMod.outputFps = fps;
             SubFrameMod.blend = Boolean.parseBoolean(v[1].trim());
+            SubFrameMod.outputFps = SubFrameMod.allowedFps(SubFrameMod.outputFps);
             SubFrameMod.subframes = sub;
             SubFrameMod.shutter = BlendPlan.clampIntensity(length);
             SubFrameMod.weighting = BlendPlan.normalizeName(v[4]);
@@ -374,6 +375,7 @@ final class ReplayMenuScreen extends GuiScreen {
     /** Takes the typed fps (Enter, a click elsewhere, leaving the menu); anything invalid goes back to the fps in use. */
     private void commitTypedFps() {
         int fps = parseFps(fpsField.getText());
+        if (fps > 0) fps = SubFrameMod.allowedFps(fps); // with Motion blur on only 30 or 60 (SubFrameMod.BLEND_FPS)
         if (fps > 0 && fps != SubFrameMod.outputFps) {
             SubFrameMod.outputFps = fps;
             changed();
@@ -543,7 +545,7 @@ final class ReplayMenuScreen extends GuiScreen {
                 setAdvanced(!advanced);
                 break;
             case FPS_BTN:
-                SubFrameMod.outputFps = next(FPS, SubFrameMod.outputFps);
+                SubFrameMod.outputFps = next(SubFrameMod.blend ? SubFrameMod.BLEND_FPS : FPS, SubFrameMod.outputFps);
                 resetField();
                 changed();
                 break;
@@ -581,6 +583,8 @@ final class ReplayMenuScreen extends GuiScreen {
             }
             case BLEND_BTN:
                 SubFrameMod.blend = !SubFrameMod.blend;
+                SubFrameMod.outputFps = SubFrameMod.allowedFps(SubFrameMod.outputFps); // blur on: 30 or 60 only
+                resetField();
                 changed();
                 break;
             case OUT_BTN:
@@ -782,7 +786,8 @@ final class ReplayMenuScreen extends GuiScreen {
             case PRESET_BTN:
                 return presetHint(currentPreset());
             case FPS_BTN:
-                return "Frames per second of the video";
+                return blur ? "Frames per second of the video: 30 or 60 with Motion blur on (turn it off for more)"
+                        : "Frames per second of the video";
             case RES_BTN:
                 return "Video size: the game window's, or a fixed one";
             case BLEND_BTN:

@@ -142,6 +142,7 @@ public final class Profiler {
     long[] gc = gc();
     gcCountStart = gc[0];
     gcMsStart = gc[1];
+    vulkanStart = vulkanCounters();
     running = true;
     sampler = new Thread(() -> {
       while (running) {
@@ -333,7 +334,39 @@ public final class Profiler {
   private static int parseInt(String s){try{return Integer.parseInt(s);}catch(Throwable ignored){return 0;}}
   private static String runCommand(String[] command) throws Exception { Process p=new ProcessBuilder(command).redirectErrorStream(true).start(); if(!p.waitFor(1500,java.util.concurrent.TimeUnit.MILLISECONDS)){p.destroy();return null;} BufferedReader r=new BufferedReader(new InputStreamReader(p.getInputStream(),"UTF-8"));StringBuilder b=new StringBuilder();String line;while((line=r.readLine())!=null)b.append(line).append('\n');return p.exitValue()==0?b.toString():null; }
 
-  private static void writeHeader(PrintWriter w){w.println("== SETTINGS / SCENE HEADER ==");SceneSample s=sceneSamples.isEmpty()?readScene(System.nanoTime()):sceneSamples.get(sceneSamples.size()-1);if(s!=null)writeSceneLine(w,"",s);HardwareSample h=hardwareSamples.isEmpty()?null:hardwareSamples.get(hardwareSamples.size()-1);if(h!=null)w.println("GPU hardware: "+hardwareText(h));else w.println("GPU hardware: nvidia-smi unavailable or no NVIDIA GPU");w.println();}
+  /**
+   * luka's Vulkan renderer (2026-12-02): the GPU timers above are OpenGL queries, which read 0 there. The renderer keeps
+   * its own: total GPU nanoseconds of whole frames and the frames presented. Null when the game is not on Vulkan.
+   */
+  private static long[] vulkanStart;
+  private static String vulkanDevice;
+
+  private static long[] vulkanCounters() {
+    try {
+      Class<?> n = Class.forName("yt.ren.astatine.Native");
+      if (vulkanDevice == null) vulkanDevice = String.valueOf(n.getMethod("deviceName").invoke(null));
+      boolean timed = (Boolean) n.getMethod("gpuTimestamps").invoke(null);
+      return new long[]{timed ? (Long) n.getMethod("gpuTime").invoke(null) : -1, (Long) n.getMethod("presentedFrames").invoke(null)};
+    } catch (Throwable notVulkan) {
+      return null;
+    }
+  }
+
+  private static void writeVulkan(PrintWriter w) {
+    long[] end = vulkanStart == null ? null : vulkanCounters();
+    if (end == null) return;
+    long frames = end[1] - vulkanStart[1];
+    w.print("renderer: luka Vulkan on " + vulkanDevice);
+    if (end[0] < 0 || vulkanStart[0] < 0) w.println(" (this GPU has no timestamps: GPU time unknown)");
+    else if (frames > 0) {
+      double gpuMs = (end[0] - vulkanStart[0]) / 1e6 / frames, wallMs = (System.nanoTime() - startNanos) / 1e6 / frames;
+      w.printf(Locale.ROOT, ", GPU busy %.3f ms per frame of %.3f ms (%.0f%%)%s%n", gpuMs, wallMs, 100 * gpuMs / wallMs,
+          gpuMs > wallMs * 0.85 ? ": the GPU is the limit, swap/present time is waiting for it" : "");
+    } else w.println();
+    w.println("(per-phase GPU columns below are OpenGL timers and read 0 on Vulkan; the CPU columns are right)");
+  }
+
+  private static void writeHeader(PrintWriter w){w.println("== SETTINGS / SCENE HEADER ==");SceneSample s=sceneSamples.isEmpty()?readScene(System.nanoTime()):sceneSamples.get(sceneSamples.size()-1);if(s!=null)writeSceneLine(w,"",s);HardwareSample h=hardwareSamples.isEmpty()?null:hardwareSamples.get(hardwareSamples.size()-1);if(h!=null)w.println("GPU hardware: "+hardwareText(h));else w.println("GPU hardware: nvidia-smi unavailable or no NVIDIA GPU");writeVulkan(w);w.println();}
   private static void writeSceneLine(PrintWriter w,String prefix,SceneSample s){w.println(prefix+"scene: entities "+s.entities+" loaded / "+s.renderedEntities+" rendered, tile entities "+s.tiles+" / "+s.renderedTiles+", particles "+s.particles+", chunks "+s.chunks+" rendered / "+s.loadedChunks+" loaded");w.println(prefix+"settings: "+s.width+"x"+s.height+", distance "+s.distance+", max fps "+s.maxFps+", particles "+s.particleSetting+", motion blur "+s.blur+", cape "+s.cape);}
   private static String hardwareText(HardwareSample h){return h.line+" [gpu%, memory%, clock, max clock, watts, C, throttle], other programs: "+h.others;}
 
@@ -563,7 +596,7 @@ public final class Profiler {
   }
 
   private static String describe(StackTraceElement e) {
-    return e.getClassName() + "." + e.getMethodName();
+    return ProfilerNames.describe(e.getClassName(), e.getMethodName());
   }
 
   /** First three package segments for a class that is not vanilla, the JDK or a core library; null otherwise. */

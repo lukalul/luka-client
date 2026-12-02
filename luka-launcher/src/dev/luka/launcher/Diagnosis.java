@@ -94,6 +94,12 @@ final class Diagnosis {
       return new Problem("Java refused one of your Java arguments",
           "Java refused one of the Java arguments typed under SETTINGS. Clear SETTINGS > Java arguments and press PLAY.",
           false);
+    // 2026-12-02 (Intel Arc reports): any other error that stopped the Vulkan renderer's thread; the reason is in the
+    // console and in crash-reports/crash-*-luka-renderer.txt, which SEND LOGS includes
+    if (any(t, "render thread failed"))
+      return new Problem("luka's Vulkan renderer stopped",
+          "luka's Vulkan renderer stopped with an error on your graphics card. Pick NORMAL under RENDERER to keep playing,"
+              + " update your graphics driver (NVIDIA, AMD or Intel), and press SEND LOGS so luka's team can fix it.", true);
     if (any(t, "exception_access_violation") && any(t, "atio6axx", "nvoglv", "ig9icd", "ig7icd", "ig75icd", "ig8icd", "amdxc"))
       return new Problem("The graphics driver crashed",
           "The game crashed inside your graphics driver. Update the driver from NVIDIA, AMD or Intel; if it keeps"

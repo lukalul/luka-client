@@ -39,10 +39,17 @@ public final class HideBlocksModule extends FeatureModule implements Features.Sy
   public static boolean anySolid() { return false; }
 
   /** Runs every tick, so changing the setting brings the blocks back or hides them. */
+  private static int appliedPace = Integer.MIN_VALUE;
+
   @Override public void sync() {
     try {
       // the Vulkan renderer has its own chunk scheduling and cannot see luka's settings, so it reads this
-      System.setProperty("luka.chunkPace", Integer.toString(dev.cbui.config.GlobalOptions.chunkPace));
+      // only when it changes (2026-12-02: setting it every tick showed up in profiles; System properties are synchronized)
+      int pace = dev.cbui.config.GlobalOptions.chunkPace;
+      if (pace != appliedPace) {
+        appliedPace = pace;
+        System.setProperty("luka.chunkPace", Integer.toString(pace));
+      }
       boolean foliage = dev.cbui.config.GlobalOptions.hideFoliage;
       String signature = String.valueOf(foliage);
       if (signature.equals(applied)) return;

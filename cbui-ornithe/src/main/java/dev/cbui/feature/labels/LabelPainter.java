@@ -34,7 +34,7 @@ final class LabelPainter {
   private static final java.util.HashMap<String, Object[]> PREPARED = new java.util.HashMap<>();
   private static long preparedAt;
 
-  private static Object[] prepared(FontRenderer font, String raw, boolean forceColour) {
+  static Object[] prepared(FontRenderer font, String raw, boolean forceColour) {
     long now = System.currentTimeMillis();
     if (now - preparedAt > 1000L || PREPARED.size() > 4096) {
       PREPARED.clear();
@@ -88,14 +88,18 @@ final class LabelPainter {
         box(-half - 1 - padX, -1 + lift - padY, half + 1 + padX, 8 + lift + padY, radius, card.boxColour.get());
       }
 
+      // far away the letters are a smudge: one bar per pass instead of a quad per letter (2026-12-02, see lodPixels)
+      boolean lod = glyphPixels(x, y + owner.height + 0.5, z, scale) < LOD_PIXELS;
       // faint copy first (seen through blocks unless they block labels), then the solid text on top
-      font.drawString(text, textX, lift, faint(colour, card.box.get()), false);
-      if (!scoreLine) RankIcon.draw(owner, textX, lift, false);
+      if (lod) bar(textX, lift, width, faint(colour, card.box.get()));
+      else font.drawString(text, textX, lift, faint(colour, card.box.get()), false);
+      if (!scoreLine && !lod) RankIcon.draw(owner, textX, lift, false);
       if (!sneaking) {
         GlStateManager.enableDepth();
         // still without depth writes: the shadow and the letters share one plane and must not fight over it
-        font.drawString(text, textX, lift, colour, card.shadow.get());
-        if (!scoreLine) RankIcon.draw(owner, textX, lift, true);
+        if (lod) bar(textX, lift, width, colour);
+        else font.drawString(text, textX, lift, colour, card.shadow.get());
+        if (!scoreLine && !lod) RankIcon.draw(owner, textX, lift, true);
         // Ice, stained glass and water are drawn after entities and their labels; without depth here they were blended
         // over a label standing in front of them (2026-11-30 report). Mark the label's area in the depth buffer, drawing
         // nothing: what lies behind it stays behind it, what is in front still covers it.
@@ -121,6 +125,32 @@ final class LabelPainter {
       }
       GlStateManager.popMatrix();
     }
+  }
+
+  /*
+   * Name tag LOD (2026-12-02, owner: "look into doing something similar for nametags"): when a letter of the tag (8
+   * font pixels at the tag's scale) comes out under LOD_PIXELS screen pixels, worked out from the distance, the window
+   * height and the field of view, each text pass is one bar as wide as the text, in its colour at about the share of a
+   * cell a letter covers. -Dcbui.labelLodPx=0 turns it off.
+   */
+  private static final float LOD_PIXELS = Float.parseFloat(System.getProperty("cbui.labelLodPx", "2.5"));
+
+  /** True when the tag at (x, y, z) is far enough to be drawn as bars (see LOD_PIXELS). */
+  static boolean lod(double x, double y, double z, float scale) {
+    return glyphPixels(x, y, z, scale) < LOD_PIXELS;
+  }
+
+  private static double glyphPixels(double x, double y, double z, float scale) {
+    net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getMinecraft();
+    double distance = Math.max(0.5, Math.sqrt(x * x + y * y + z * z));
+    double fov = Math.max(1.0, Math.min(170.0, mc.gameSettings.fovSetting));
+    return 8.0 * scale * mc.displayHeight / (2.0 * Math.tan(Math.toRadians(fov) / 2.0) * distance);
+  }
+
+  /** A text pass as one bar: the text's width, a letter's height, the colour at the coverage of a letter. */
+  private static void bar(float x, float y, int width, int argb) {
+    int alpha = (int) ((argb >>> 24) * 0.45f);
+    box(x, y + 1, x + width, y + 7, 0f, (alpha << 24) | (argb & 0xFFFFFF));
   }
 
   /** The see-through copy: vanilla's faint strength, or up to half the text's strength when there is no box behind it. */

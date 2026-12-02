@@ -11,12 +11,14 @@ import org.lwjgl.opengl.GL11;
 
 public final class Draw {
     public static void rect(float left, float top, float right, float bottom, int color) {
+        if (batching) { batchRect((int)left, (int)top, (int)Math.ceil(right), (int)Math.ceil(bottom), color); return; }
         Gui.drawRect((int)left, (int)top, (int)Math.ceil(right), (int)Math.ceil(bottom), color);
     }
 
     public static void rounded(float left, float top, float right, float bottom, float radius, int color) {
         float r = Math.max(0, Math.min(radius, Math.min((right-left)/2, (bottom-top)/2)));
         if (r < .75f) { rect(left, top, right, bottom, color); return; }
+        if (batching) { batchRounded(left, top, right, bottom, r, r <= 2.5f ? 3 : r <= 5f ? 2 : 1, color); return; }
         // one convex triangle fan around the box centre: a single draw call, no per-vertex trigonometry
         int stride = r <= 2.5f ? 3 : r <= 5f ? 2 : 1;
         float cxl = left + r, cxr = right - r, cyt = top + r, cyb = bottom - r;
@@ -146,6 +148,93 @@ public final class Draw {
         int g = (int)((from >>> 8 & 255) + ((to >>> 8 & 255) - (from >>> 8 & 255)) * t);
         int b = (int)((from & 255) + ((to & 255) - (from & 255)) * t);
         return a << 24 | r << 16 | g << 8 | b;
+    }
+
+    // ---- shape batch (2026-12-02, owner's settings-menu profile: the cards' glass panels and buttons were a fifth of the
+    // frame, each one five or six separate draws of a rectangle). Between beginBatch and endBatch, rect and rounded add
+    // their corners (with their colour) to one buffer that is drawn once at the end, in the same order, with the state
+    // Gui.drawRect uses. Only around code that draws nothing else in between (UiWidgets.glass, glassButton). ----
+
+    private static boolean batching;
+    private static float[] batchXy = new float[2 * 4 * 128];
+    private static int[] batchArgb = new int[4 * 128];
+    private static int batchVerts, batchLastColor;
+    private static boolean batchLastWasRect;
+
+    /** Starts collecting shapes (nested calls join the open batch). */
+    public static boolean beginBatch() {
+        if (batching) return false;
+        batching = true;
+        batchVerts = 0;
+        return true;
+    }
+
+    /** Draws the collected shapes; pass what beginBatch returned. */
+    public static void endBatch(boolean opened) {
+        if (!opened) return;
+        batching = false;
+        if (batchVerts == 0) return;
+        GlStateManager.enableBlend();
+        GlStateManager.disableTexture2D();
+        GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
+        WorldRenderer wr = Tessellator.getInstance().getWorldRenderer();
+        wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+        for (int v = 0; v < batchVerts; v++) {
+            int c = batchArgb[v];
+            wr.pos(batchXy[v * 2], batchXy[v * 2 + 1], 0).color(c >>> 16 & 255, c >>> 8 & 255, c & 255, c >>> 24 & 255).endVertex();
+        }
+        Tessellator.getInstance().draw();
+        GlStateManager.enableTexture2D();
+        // the state the last shape drawn on its own would have left
+        if (batchLastWasRect) {
+            GlStateManager.disableBlend();
+            int c = batchLastColor;
+            GlStateManager.color((c >>> 16 & 255) / 255f, (c >>> 8 & 255) / 255f, (c & 255) / 255f, (c >>> 24 & 255) / 255f);
+        } else {
+            GlStateManager.color(1, 1, 1, 1);
+        }
+        batchVerts = 0;
+    }
+
+    private static void batchVertex(float x, float y, int argb) {
+        if (batchVerts * 2 + 2 > batchXy.length) {
+            batchXy = java.util.Arrays.copyOf(batchXy, batchXy.length * 2);
+            batchArgb = java.util.Arrays.copyOf(batchArgb, batchArgb.length * 2);
+        }
+        batchXy[batchVerts * 2] = x;
+        batchXy[batchVerts * 2 + 1] = y;
+        batchArgb[batchVerts++] = argb;
+    }
+
+    /** As Gui.drawRect: whole pixels, corners put in order, the same four vertices. */
+    private static void batchRect(int left, int top, int right, int bottom, int color) {
+        if (left < right) { int i = left; left = right; right = i; }
+        if (top < bottom) { int j = top; top = bottom; bottom = j; }
+        batchVertex(left, bottom, color);
+        batchVertex(right, bottom, color);
+        batchVertex(right, top, color);
+        batchVertex(left, top, color);
+        batchLastWasRect = true;
+        batchLastColor = color;
+    }
+
+    /** The same fan as geometry(), with its colour on every vertex. */
+    private static void batchRounded(float left, float top, float right, float bottom, float r, int stride, int color) {
+        float cxl = left + r, cxr = right - r, cyt = top + r, cyb = bottom - r;
+        int n = 0;
+        for (int k = 0; k <= 6; k += stride) { RING[n++] = cxl - COS[k]*r; RING[n++] = cyt - SIN[k]*r; }
+        for (int k = 0; k <= 6; k += stride) { RING[n++] = cxr + SIN[k]*r; RING[n++] = cyt - COS[k]*r; }
+        for (int k = 0; k <= 6; k += stride) { RING[n++] = cxr + COS[k]*r; RING[n++] = cyb + SIN[k]*r; }
+        for (int k = 0; k <= 6; k += stride) { RING[n++] = cxl - SIN[k]*r; RING[n++] = cyb + COS[k]*r; }
+        float cx = (left+right)/2, cy = (top+bottom)/2;
+        for (int i = 0; i < n; i += 2) {
+            int j = (i + 2) % n;
+            batchVertex(cx, cy, color);
+            batchVertex(RING[j], RING[j+1], color);
+            batchVertex(RING[i], RING[i+1], color);
+            batchVertex(RING[i], RING[i+1], color);
+        }
+        batchLastWasRect = false;
     }
 
     public static boolean inside(int mx,int my,float x,float y,float w,float h) { return mx>=x&&mx<x+w&&my>=y&&my<y+h; }

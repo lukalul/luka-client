@@ -15,6 +15,7 @@
     "RenderGlobalAccessor",
     "EntityRendererAccessor",
     "EntityAccessor",
+    "WorldUnloadAccessor",
     "DataWatcherAccessor",
     "GuiIngameMixin",
     "WorldMixin",

@@ -23,7 +23,7 @@ public final class LabelBatch {
   /** True between the start of the world's entity pass and the flush. */
   public static boolean collecting;
 
-  private static final class Entry {
+  static final class Entry {
     LabelsModule card;
     FontRenderer font;
     float pitch, yaw;
@@ -34,6 +34,8 @@ public final class LabelBatch {
 
   private static final ArrayList<Entry> entries = new ArrayList<>();
   private static final ArrayList<Entry> pool = new ArrayList<>();
+  /** The tags LabelMesh left for LabelPainter this frame. */
+  private static final ArrayList<Entry> rest = new ArrayList<>();
   /** Depth marks: 4 corners x 3 floats each, in camera-relative world units. */
   private static float[] marks = new float[12 * 64];
   private static int markCount;
@@ -73,8 +75,15 @@ public final class LabelBatch {
       GlStateManager.depthMask(false);
       GlStateManager.enableBlend();
       GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
-      for (int i = 0, n = entries.size(); i < n; i++) {
-        Entry e = entries.get(i);
+      // 2026-12-02: all tags LabelMesh can draw exactly go out in about ten draws; the rest one by one as before
+      ArrayList<Entry> painted = entries;
+      if (LabelMesh.ENABLED) {
+        rest.clear();
+        LabelMesh.draw(entries, rest);
+        painted = rest;
+      }
+      for (int i = 0, n = painted.size(); i < n; i++) {
+        Entry e = painted.get(i);
         try {
           int light = e.owner.getBrightnessForRender(1f);
           OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, light % 65536, light / 65536);
@@ -100,6 +109,7 @@ public final class LabelBatch {
   }
 
   private static void clear() {
+    rest.clear();
     for (int i = 0, n = entries.size(); i < n; i++) {
       Entry e = entries.get(i);
       e.owner = null;

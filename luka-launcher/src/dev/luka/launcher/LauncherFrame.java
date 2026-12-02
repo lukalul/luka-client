@@ -64,7 +64,7 @@ final class LauncherFrame extends JFrame {
   static final Color WARN = new Color(0xF2A93B);
   /** Public source of the Vulkan renderer (AGPL-3.0-only); the About page links to it. */
   static final String VULKAN_SOURCE_URL = "https://github.com/lukalul/luka-vulkan";
-  static final String VERSION = "1.9.1"; // package-visible: GameRunner reports it with launch telemetry
+  static final String VERSION = "1.9.2"; // package-visible: GameRunner reports it with launch telemetry
 
   /** "26.3 (beta)" for versions luka has just come out on, else the plain version. */
   static String versionName(GameVersion v) {
@@ -327,6 +327,7 @@ final class LauncherFrame extends JFrame {
                   setVisible(true);
                   sendLogs(true);
                 });
+                if (code != 0) LogReport.lastConsole = runner.outputTail(); // for SEND LOGS (game/console.txt)
                 final boolean blocked = code != 0 && windowsBlocked(runner.gameDir(), started);
                 final Diagnosis.Problem early = code != 0 && !blocked ? Diagnosis.explain(runner.gameDir(), started, runner.outputTail()) : null;
                 // a known cause that is not Vulkan's (memory, Java arguments, disk) is said as it is, without switching renderer
