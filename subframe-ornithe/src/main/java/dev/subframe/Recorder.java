@@ -206,8 +206,13 @@ final class Recorder {
             takeFile = new File(dir, ".take-" + ts + ".tmp");
             take = new RecordWriter(takeFile);
             GameSettings gs = mc.gameSettings;
-            playerName = mc.getSession().getProfile().getName();
-            playerId = mc.getSession().getProfile().getId() == null ? "" : mc.getSession().getProfile().getId().toString();
+            // the profile the server gave this connection (login success), not the launcher session: on offline-mode
+            // servers and some proxies its UUID differs, and the replay finds the player's skin in the tab list by it
+            // (2026-12-03: own skin missing in replays)
+            com.mojang.authlib.GameProfile self = mc.getNetHandler() != null && mc.getNetHandler().getGameProfile() != null
+                    ? mc.getNetHandler().getGameProfile() : mc.getSession().getProfile();
+            playerName = self.getName() != null ? self.getName() : mc.getSession().getProfile().getName();
+            playerId = self.getId() == null ? "" : self.getId().toString();
             fov = gs.fovSetting;
             renderDistance = gs.renderDistanceChunks;
             viewBobbing = gs.viewBobbing;

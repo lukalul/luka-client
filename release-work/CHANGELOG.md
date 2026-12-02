@@ -2,6 +2,10 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 1.9.3
+**Replays**
+- Your own skin shows in replays again (third person, free camera and your first-person arm). On some servers, mostly cracked or offline-mode ones, replays showed you with the default skin. Clips you already recorded are fixed too.
+
 ## 1.9.2
 More FPS in busy lobbies and big worlds, and replays without stuck duplicate players.
 

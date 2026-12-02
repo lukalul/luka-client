@@ -23,6 +23,7 @@ import net.minecraft.network.EnumPacketDirection;
 import net.minecraft.network.NetworkManager;
 import net.minecraft.network.Packet;
 import net.minecraft.network.PacketBuffer;
+import net.minecraft.network.play.server.S38PacketPlayerListItem;
 import net.minecraft.util.Timer;
 import dev.subframe.mixin.MinecraftAccessor;
 import org.lwjgl.opengl.Display;
@@ -386,6 +387,52 @@ final class Replay {
         connect();
     }
 
+    private UUID selfIdCache;
+
+    /**
+     * The recording player's UUID as the server knew it. The player's skin (third person, free camera, the first-person
+     * arm) comes from the tab list entry with that UUID. Recordings before 2026-12-03 stored the launcher session's
+     * UUID, which on offline-mode servers and some proxies is not the one the server gave: then the tab list entry with
+     * the player's name is used.
+     */
+    private UUID selfId() {
+        if (selfIdCache != null) {
+            return selfIdCache;
+        }
+        UUID byName = null;
+        for (Recording.Pkt p : rec.packets) {
+            if (p.id != 0x38) {
+                continue;
+            }
+            try {
+                S38PacketPlayerListItem list = new S38PacketPlayerListItem();
+                list.readPacketData(new PacketBuffer(Unpooled.wrappedBuffer(p.data)));
+                if (list.getAction() != S38PacketPlayerListItem.Action.ADD_PLAYER) {
+                    continue;
+                }
+                for (S38PacketPlayerListItem.AddPlayerData entry : list.getEntries()) {
+                    GameProfile profile = entry.getProfile();
+                    if (profile == null || profile.getId() == null) {
+                        continue;
+                    }
+                    if (profile.getId().equals(rec.playerId)) {
+                        return selfIdCache = rec.playerId;
+                    }
+                    if (byName == null && rec.playerName != null && rec.playerName.equals(profile.getName())) {
+                        byName = profile.getId();
+                    }
+                }
+            } catch (Throwable t) {
+                // an unreadable entry: keep looking
+            }
+        }
+        selfIdCache = byName != null ? byName : rec.playerId != null ? rec.playerId : UUID.randomUUID();
+        if (byName != null && !byName.equals(rec.playerId)) {
+            SubFrameMod.LOG.info("Replay: the server knew " + rec.playerName + " by another UUID than the session's; the skin comes from that tab list entry");
+        }
+        return selfIdCache;
+    }
+
     /** Builds the fake connection and joins the recorded world. Also used to restart from the beginning. */
     private void connect() {
         packetIdx = 0;
@@ -395,7 +442,7 @@ final class Replay {
         channel = new EmbeddedChannel(net);
         net.setConnectionState(EnumConnectionState.PLAY);
         // Forge's patched handleJoinGame asks the connection's dispatcher for the dimension
-        UUID id = rec.playerId != null ? rec.playerId : UUID.randomUUID();
+        UUID id = selfId();
         handler = new NetHandlerPlayClient(mc, null, net, new GameProfile(id, rec.playerName));
         net.setNetHandler(handler);
 
