@@ -361,7 +361,7 @@ public abstract class AbstractHudModule {
   /** Rainbow colour for the current time (and position, so neighbouring rows are offset); keeps the alpha of {@code argb}. */
   protected final int chroma(int argb, float x, float y) {
     float period = 12000f / chromaSpeed.get();
-    float hue = ((System.currentTimeMillis() % 1000000L) / period + (x + y) * 0.004f) % 1f;
+    float hue = ((dev.cbui.render.ReplayClock.hudMillis() % 1000000L) / period + (x + y) * 0.004f) % 1f; // replay-synced
     int alpha = argb >>> 24 == 0 ? 0xFF : argb >>> 24;
     return (alpha << 24) | (java.awt.Color.HSBtoRGB(hue, 0.75f, 1f) & 0xFFFFFF);
   }

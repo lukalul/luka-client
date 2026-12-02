@@ -156,6 +156,24 @@ public final class SubFrameMod implements ClientModInitializer {
         return t >= 0 ? t : net.minecraft.client.Minecraft.getSystemTime();
     }
 
+    /** luka's HUD clock in a replay (chroma, blinking): the shown moment in ms, -1 with no replay open. */
+    public static long replayMillis() {
+        try {
+            return Replay.shownMillis();
+        } catch (Throwable notReady) {
+            return -1;
+        }
+    }
+
+    /** When the shown moment of the replay was recorded (epoch ms) for luka's Clock box; -1 with no replay or unknown. */
+    public static long replayWallMillis() {
+        try {
+            return Replay.recordedWallMillis();
+        } catch (Throwable notReady) {
+            return -1;
+        }
+    }
+
     public static void onDisconnect() {
         try {
             Recorder.stop();

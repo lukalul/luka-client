@@ -102,7 +102,7 @@ public final class PotionModule extends AbstractHudModule {
     }
     // ends soon: half of every 500 ms the effect is drawn faded
     int limit = blink.get() ? Math.round(blinkBelow.get() * 20) : -1;
-    boolean dim = (System.currentTimeMillis() / 250L) % 2L == 1L;
+    boolean dim = (dev.cbui.render.ReplayClock.hudMillis() / 250L) % 2L == 1L;
     float y = 0;
     for (int i = 0; i < entries.size(); i++) {
       Entry e = entries.get(i);

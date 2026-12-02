@@ -24,7 +24,7 @@ final class Dev {
   private Dev() {}
 
   /** True only for a launcher started by hand (no -Dluka.app), never for an installed one. */
-  private static boolean allowed() {
+  static boolean allowed() {
     return System.getProperty("luka.app") == null;
   }
 

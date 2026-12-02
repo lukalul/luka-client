@@ -64,7 +64,7 @@ final class LauncherFrame extends JFrame {
   static final Color WARN = new Color(0xF2A93B);
   /** Public source of the Vulkan renderer (AGPL-3.0-only); the About page links to it. */
   static final String VULKAN_SOURCE_URL = "https://github.com/lukalul/luka-vulkan";
-  static final String VERSION = "1.9.0"; // package-visible: GameRunner reports it with launch telemetry
+  static final String VERSION = "1.9.1"; // package-visible: GameRunner reports it with launch telemetry
 
   /** "26.3 (beta)" for versions luka has just come out on, else the plain version. */
   static String versionName(GameVersion v) {
@@ -328,27 +328,44 @@ final class LauncherFrame extends JFrame {
                   sendLogs(true);
                 });
                 final boolean blocked = code != 0 && windowsBlocked(runner.gameDir(), started);
-                if (code != 0 && "vulkan".equals(settings.renderer()) && System.currentTimeMillis() - started < 45000 && !gameGotGoing()) {
+                final Diagnosis.Problem early = code != 0 && !blocked ? Diagnosis.explain(runner.gameDir(), started, runner.outputTail()) : null;
+                // a known cause that is not Vulkan's (memory, Java arguments, disk) is said as it is, without switching renderer
+                if (code != 0 && "vulkan".equals(settings.renderer()) && System.currentTimeMillis() - started < 45000 && !gameGotGoing()
+                    && (early == null || early.vulkan)) {
                   settings.set("renderer", "normal");
                   settings.save();
                   activeRunner = null;
+                  final Diagnosis.Problem why = early != null ? early : new Diagnosis.Problem("Vulkan could not start on this PC",
+                      "The Vulkan renderer stopped before the game window opened. Updating your graphics driver (NVIDIA, AMD or"
+                          + " Intel) often fixes it; the Normal renderer works on every PC.", true);
                   SwingUtilities.invokeLater(() -> {
                     setVisible(true);
                     if (blocked) showWindowsBlocked();
+                    else showProblem(why, "luka switched you to the Normal renderer. Press PLAY.");
                   });
+                  if (!blocked) appendLog(why.title + ": " + why.help);
                   setStatus(blocked ? "Windows blocked the Vulkan renderer, so luka switched to Normal. Press PLAY."
-                      : "Vulkan could not start on this PC, so luka switched to Normal. Press PLAY.", 0);
+                      : why.title + ", so luka switched to Normal. Press PLAY.", 0);
                   showLog = true;
                   return;
                 }
                 activeRunner = null;
                 final String crash = debug == null && !blocked ? crashOf(runner.gameDir(), code, started) : null;
+                final Diagnosis.Problem why = crash != null ? early : null;
                 SwingUtilities.invokeLater(() -> {
                   setVisible(true);
                   if (blocked) showWindowsBlocked();
-                  else if (crash != null) sendLogs(false, crash);
+                  else if (why != null) {
+                    if (showProblem(why, null)) sendLogs(false, crash);
+                  } else if (crash != null) sendLogs(false, crash);
                 });
                 if (crash != null) appendLog("The game crashed (" + crash + ")");
+                if (why != null) {
+                  appendLog(why.title + ": " + why.help);
+                  setStatus(why.title + " - see the log", 0);
+                  showLog = true;
+                  return;
+                }
                 // with Java arguments typed under SETTINGS, those are the first thing to suspect
                 boolean ownArgs = !settings.javaArgsText().isEmpty();
                 setStatus(code == 0 && crash == null ? "Game closed" : "Game exited (code " + code + ") - see the log"
@@ -393,7 +410,9 @@ final class LauncherFrame extends JFrame {
     if ("vulkan".equals(settings.renderer()) && !vulkanDriverPresent()) {
       settings.set("renderer", "normal");
       settings.save();
-      appendLog("This PC has no Vulkan driver, using the Normal renderer");
+      final Diagnosis.Problem why = Diagnosis.vulkanUnsupported();
+      appendLog("This PC has no Vulkan driver, using the Normal renderer. " + why.help);
+      SwingUtilities.invokeLater(() -> showProblem(why, "luka started the game with the Normal renderer."));
     }
     if (!Installer.isInstalled(root, version)) {
       Installer.install(root, version, this::setStatus);
@@ -448,6 +467,27 @@ final class LauncherFrame extends JFrame {
         "luka - Windows blocked the renderer", javax.swing.JOptionPane.INFORMATION_MESSAGE);
   }
 
+  /**
+   * A known problem in plain words (Diagnosis). after: what luka did about it, or null. For a crash (after == null) the
+   * dialog offers SEND LOGS as well; returns true when the player picked it.
+   */
+  private boolean showProblem(Diagnosis.Problem problem, String after) {
+    String body = "<html><body style='width:360px'><b>" + html(problem.title) + ".</b><br><br>" + html(problem.help)
+        + (after != null ? "<br><br>" + html(after) : "") + "</body></html>";
+    if (after != null) {
+      javax.swing.JOptionPane.showMessageDialog(this, body, "luka - " + problem.title, javax.swing.JOptionPane.INFORMATION_MESSAGE);
+      return false;
+    }
+    Object[] options = {"OK", "Send logs"};
+    int pick = javax.swing.JOptionPane.showOptionDialog(this, body, "luka - " + problem.title, javax.swing.JOptionPane.DEFAULT_OPTION,
+        javax.swing.JOptionPane.WARNING_MESSAGE, null, options, options[0]);
+    return pick == 1;
+  }
+
+  private static String html(String text) {
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+  }
+
   private boolean gameGotGoing() {
     try {
       java.io.File log = new java.io.File(settings.version().home(root), "game/logs/latest.log");
@@ -491,6 +531,14 @@ final class LauncherFrame extends JFrame {
 
   private void chooseRenderer(String value) {
     if (running || value.equals(settings.renderer())) return;
+    if ("vulkan".equals(value) && !vulkanDriverPresent()) {
+      final Diagnosis.Problem why = Diagnosis.vulkanUnsupported();
+      status = why.title + ", so luka stays on Normal.";
+      fraction = 0;
+      appendLog(why.title + ": " + why.help);
+      SwingUtilities.invokeLater(() -> showProblem(why, "luka stays on the Normal renderer."));
+      return;
+    }
     settings.set("renderer", value);
     settings.save();
     status = "vulkan".equals(value)
@@ -1115,7 +1163,11 @@ final class LauncherFrame extends JFrame {
       g.drawString("RENDERER", right, y + 19);
       GameVersion version = settings.version();
       boolean vulkan = "vulkan".equals(settings.renderer());
-      if (GameVersion.OFFER_26_3) {
+      if (GameVersion.offer1211()) {
+        segmentButton(g, left, segY, verW, segH, "1.8.9", version == GameVersion.V1_8_9, () -> chooseVersion(GameVersion.V1_8_9));
+        segmentButton(g, left + verW + 6, segY, verW, segH, "1.7.10", version == GameVersion.V1_7_10, () -> chooseVersion(GameVersion.V1_7_10));
+        segmentButton(g, left + 2 * (verW + 6), segY, verW, segH, "1.21.11", version == GameVersion.V1_21_11, () -> chooseVersion(GameVersion.V1_21_11));
+      } else if (GameVersion.OFFER_26_3) {
         segmentButton(g, left, segY, verW, segH, "1.8.9", version == GameVersion.V1_8_9, () -> chooseVersion(GameVersion.V1_8_9));
         segmentButton(g, left + verW + 6, segY, verW, segH, "1.7.10", version == GameVersion.V1_7_10, () -> chooseVersion(GameVersion.V1_7_10));
         segmentButton(g, left + 2 * (verW + 6), segY, verW, segH, "26.3", version == GameVersion.V26_3, () -> chooseVersion(GameVersion.V26_3));
@@ -1382,7 +1434,10 @@ final class LauncherFrame extends JFrame {
       end = wrapped(
           g,
           "luka's Vulkan renderer is free software under the GNU Affero General Public License v3, based on Astatine by "
-              + "Ren Karuizawa. Its source code is at " + VULKAN_SOURCE_URL.replace("https://", "") + ".",
+              + "Ren Karuizawa. Its source code is at " + VULKAN_SOURCE_URL.replace("https://", "") + "."
+              // 1.21.11's Vulkan choice is VulkanMod, downloaded from Modrinth like Sodium (never shipped by luka)
+              + (GameVersion.offer1211() ? " On 1.21.11, VULKAN is VulkanMod by xCollateral (GNU LGPL v3, "
+                  + "github.com/xCollateral/VulkanMod), downloaded from Modrinth." : ""),
           x + 24, end + 8, CENTER_W - 48 - 48, 20);
       int row = Math.max(y + 150, end + 24);
       g.setFont(bold.deriveFont(12f));

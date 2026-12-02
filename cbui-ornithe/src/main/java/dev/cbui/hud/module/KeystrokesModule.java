@@ -217,7 +217,7 @@ public final class KeystrokesModule extends AbstractHudModule {
     float ms = last == 0 ? 1000 : Math.min(1000, (now - last) / 1_000_000f);
     last = now;
     frameNanos = now;
-    frameMillis = System.currentTimeMillis();
+    frameMillis = dev.cbui.render.ReplayClock.hudMillis(); // chroma follows a replay's shown moment
     // exponential ease-out toward the target: about 95 % of the way after the animation time, smooth on reversal too
     float time = animTime.get();
     ease = time <= 0 ? 1 : 1 - (float) Math.exp(-3 * ms / time);

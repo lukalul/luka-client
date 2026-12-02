@@ -19,6 +19,8 @@ final class GameVersion {
    * in its folder (classpath.txt, jvmargs.txt, launch.properties).
    */
   static final GameVersion V26_3 = new GameVersion("26.3", "0.20.1");
+  /** luka's modern PvP version from 2026-12-02 (owner: 26.3 set aside). Same modern install path as 26.3. */
+  static final GameVersion V1_21_11 = new GameVersion("1.21.11", "0.20.1");
 
   final String id;
   /** Mojang's asset index for this version, and where it is downloaded when the install step has not done so (null when modern). */
@@ -52,10 +54,16 @@ final class GameVersion {
 
   /** Whether the launcher offers 26.3 (VERSION row). Off since luka 1.9.0; the modern-version code stays for the next one. */
   static final boolean OFFER_26_3 = false;
+  /** Whether the launcher offers 1.21.11 (VERSION row); on once luka for 1.21.11 is released. */
+  static final boolean OFFER_1_21_11 = false;
+
+  /** OFFER_1_21_11, or a launcher started by hand with -Dluka.offer1211=true (install tests before the release). */
+  static boolean offer1211() { return OFFER_1_21_11 || Dev.allowed() && Boolean.getBoolean("luka.offer1211"); }
 
   static GameVersion of(String id) {
     // 26.3 is set aside (owner, 2026-12-02: luka moves to 1.21.11 first): a saved 26.3 choice starts 1.8.9; its files stay
     if (OFFER_26_3 && V26_3.id.equals(id)) return V26_3;
+    if (offer1211() && V1_21_11.id.equals(id)) return V1_21_11;
     return V1_7_10.id.equals(id) ? V1_7_10 : V1_8_9;
   }
 

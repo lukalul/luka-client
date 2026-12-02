@@ -18,7 +18,7 @@ public final class ClockModule extends LabelModule {
     @Override public void tick() {
         if (++ticks < 20) return;
         ticks = 0;
-        calendar.setTimeInMillis(System.currentTimeMillis());
+        calendar.setTimeInMillis(dev.cbui.render.ReplayClock.wallMillis()); // in a replay: when it was recorded
         boolean twelve = "12h".equals(format.get());
         int hour = calendar.get(twelve ? Calendar.HOUR : Calendar.HOUR_OF_DAY);
         if (twelve && hour == 0) hour = 12;

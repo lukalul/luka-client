@@ -86,6 +86,15 @@ final class GameRunner {
 
   boolean isGameRunning() { return process != null && process.isAlive(); }
 
+  /** The game's last 400 output lines (Java's own start-up errors land here, not in latest.log); read by Diagnosis. */
+  private final java.util.ArrayDeque<String> outputTail = new java.util.ArrayDeque<>();
+
+  String outputTail() {
+    synchronized (outputTail) {
+      return String.join("\n", outputTail);
+    }
+  }
+
   /** Runs the whole sequence and waits for the game to close. Returns the game's exit code. */
   int play() throws Exception {
     File libs = new File(home, "libs");
@@ -109,7 +118,14 @@ final class GameRunner {
     progress.update("Playing", 1.0);
     try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
       String line;
-      while ((line = reader.readLine()) != null) log.accept(LogScrub.clean(line));
+      while ((line = reader.readLine()) != null) {
+        line = LogScrub.clean(line);
+        synchronized (outputTail) {
+          outputTail.addLast(line);
+          if (outputTail.size() > 400) outputTail.removeFirst();
+        }
+        log.accept(line);
+      }
     }
     int code = process.waitFor();
     process = null;
@@ -243,8 +259,13 @@ final class GameRunner {
     // "Metadata/CodeCache GC Threshold"; with these two flags 7 pauses / ~215 ms, and steady pauses 3-4 ms instead of 9-11).
     command.add("-XX:MetaspaceSize=256m");
     command.add("-XX:ReservedCodeCacheSize=512m");
-    // jvmargs.txt carries Mojang's -XX:StackShadowPages=32: it must stay. Without it 26.3 dies natively at start in most
-    // starts (the JVM's stack check on a resource-loading thread hits uncommitted stack; no crash report). Tested 2026-11-28.
+    // jvmargs.txt carries Mojang's -XX:StackShadowPages=32 for 26.x: it must stay. Without it 26.3 dies natively at start in
+    // most starts (the JVM's stack check on a resource-loading thread hits uncommitted stack; no crash report). Tested
+    // 2026-11-28. Mojang's 1.21.11 json does not pass it; 1.21.11 on Java 25 started 16/16 without it on the rig
+    // (2026-12-02, Sodium and VulkanMod), but it is added anyway: same Java, same kind of threads, and it costs nothing.
+    boolean shadowPages = false;
+    for (String arg : command) if (arg.startsWith("-XX:StackShadowPages=")) shadowPages = true;
+    if (!shadowPages) command.add("-XX:StackShadowPages=32");
     File launcherJar = Main.launcherJar();
     if (launcherJar != null) command.add("-Dluka.launcher=" + launcherJar.getAbsolutePath());
     command.add("-Dluka.home=" + root.getAbsolutePath());

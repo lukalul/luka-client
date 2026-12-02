@@ -132,24 +132,74 @@ final class Replay {
      * first second of the recording shows its own count), not a window that slides with every drawn frame.
      */
     /** Recorded time of the frame being drawn, in milliseconds, or -1 while no replay is showing. */
+    /**
+     * The shown moment of the replay in milliseconds (recording clock), -1 with no replay open. While paused, ended or
+     * jumping (seek, loop) there is no shown moment for a while: the last one stays. Returning -1 there made everything
+     * on this clock (enchantment shine, luka's chroma and blinking) switch to the wall clock and back, so it flickered
+     * in replays (2026-12-02).
+     */
     static long shownMillis() {
         Replay r = active;
-        if (r == null || !r.running || r.finished || r.shownT < 0) {
+        if (r == null) {
+            lastShownMillis = -1;
             return -1;
         }
-        return r.shownT / 1_000_000L;
+        if (!r.running || r.finished || r.shownT < 0) {
+            return lastShownMillis;
+        }
+        lastShownMillis = r.shownT / 1_000_000L;
+        return lastShownMillis;
+    }
+    private static volatile long lastShownMillis = -1;
+
+    /**
+     * The date and time the shown moment was recorded (epoch milliseconds) for luka's Clock box, -1 when unknown. A
+     * recording keeps no wall-clock time of its own, but its name does: rec-yyyyMMdd-HHmmss.sfr is named when the take
+     * starts, clip-yyyyMMdd-HHmmss.sfr when the clip is saved (its end).
+     */
+    static long recordedWallMillis() {
+        Replay r = active;
+        long shown = shownMillis();
+        if (r == null || shown < 0) {
+            return -1;
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(rec|clip)-(\\d{8}-\\d{6})").matcher(r.recFile.getName());
+        if (!m.find()) {
+            return -1;
+        }
+        try {
+            long named = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss").parse(m.group(2)).getTime();
+            long fromStart = shown - r.rec.startTime() / 1_000_000L;
+            long toEnd = r.rec.endTime() / 1_000_000L - shown;
+            return "rec".equals(m.group(1)) ? named + fromStart : named - toEnd;
+        } catch (java.text.ParseException badName) {
+            return -1;
+        }
     }
 
+    /**
+     * The frame rate the player had at the shown moment, for luka's FPS box (-1: no replay open). While the replay is
+     * paused, has ended, or jumps (seek, loop) there is no shown moment for a while: the last recorded value stays,
+     * instead of -1 for those frames, which made the FPS box jump to the replay's own drawing rate and back (a player
+     * saw the HUD "flicker" in replays; 2026-12-02, rig: -1 for ~0.45 s at every loop).
+     */
     static int recordedFps() {
         Replay r = active;
-        if (r == null || !r.running || r.finished || r.shownT < 0) {
+        if (r == null) {
+            lastRecordedFps = -1;
             return -1;
+        }
+        if (!r.running || r.finished || r.shownT < 0) {
+            return lastRecordedFps;
         }
         long second = 1_000_000_000L;
         long start = r.rec.startTime();
         long boundary = start + Math.max(1, Math.floorDiv(r.shownT - start, second)) * second;
-        return r.rec.fpsAt(boundary);
+        int fps = r.rec.fpsAt(boundary);
+        if (fps >= 0) lastRecordedFps = fps;
+        return fps >= 0 ? fps : lastRecordedFps;
     }
+    private static volatile int lastRecordedFps = -1;
     private boolean finished;
 
     private final File recFile;

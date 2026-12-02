@@ -985,6 +985,10 @@ public final class Installer {
     if (!world.isEmpty()) lines.add("version:" + world);
     lines.add("maxFps:260");
     lines.add("enableVsync:false");
+    // straight to luka's title screen on the first start: no accessibility onboarding screen (its narrator and options stay
+    // in Options > Accessibility) and no tutorial hints (1.21.11 install test, 2026-12-02)
+    lines.add("onboardAccessibility:false");
+    lines.add("tutorialStep:none");
     lines.add("");
     writeAtomic(options, String.join(System.lineSeparator(), lines).getBytes(StandardCharsets.UTF_8));
   }

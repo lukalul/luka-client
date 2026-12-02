@@ -2,6 +2,21 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 1.9.1
+**Launcher**
+- Clear messages when something on your PC stops the game. If your graphics card cannot run Vulkan (for example older AMD/ATI Radeon HD cards), the launcher now says so, names your card, and keeps you on Normal, instead of switching back without a word.
+- It also explains the other common problems in plain words: a missing or too old graphics driver, not enough free memory for the RAM you set, the game running out of memory, a full disk, a Java argument Java refuses, and a crash inside the graphics driver. Each one says what to do, and you can still send your logs.
+- New players on PCs with little memory get less RAM by default (half of the PC's memory, up to 3 GB), so Windows keeps enough for itself.
+
+**Replays**
+- Chroma (text, borders, Keystrokes, Block Overlay), the potion blink and the enchantment glint now run on the replay's own time, so they no longer flicker or jump in replays and rendered videos.
+- The Clock box shows the time the replay was recorded, not the time now.
+- The FPS box keeps the recorded FPS through pauses, skips and loops instead of jumping to your live FPS.
+
+**Vulkan renderer**
+- 1.7.10: the lobby FPS work from 1.9.0 (sign text cache, block entity culling, baked skulls and banner poles, smoother pistons) and the Low latency option.
+- Both versions: terrain no longer costs extra GPU time with Fullbright on (1.7.10 had lost some FPS to it).
+
 ## 1.9.0
 The biggest update so far: new modules, a cleaner menu, more FPS in busy lobbies, and replays that show your HUD the way you played. Everything below is in both 1.8.9 and 1.7.10 unless it says otherwise.
 

@@ -32,10 +32,29 @@ final class Settings {
 
   int ramMb() {
     try {
-      return Integer.parseInt(values.getProperty("ramMb", "3072"));
+      String set = values.getProperty("ramMb");
+      return set == null ? defaultRamMb() : Integer.parseInt(set.trim());
     } catch (NumberFormatException e) {
-      return 3072;
+      return defaultRamMb();
     }
+  }
+
+  /**
+   * RAM for a player who never moved the slider: 3 GB, but at most half of this PC's memory in 512 MB steps and at
+   * least 1 GB (2026-12-02, report DRPV5CAK: 3 GB of a 4 GB laptop left Windows about 580 MB and the menu ran at 15-25 FPS).
+   */
+  static int defaultRamMb() {
+    long total = 0;
+    try {
+      java.lang.management.OperatingSystemMXBean os = java.lang.management.ManagementFactory.getOperatingSystemMXBean();
+      if (os instanceof com.sun.management.OperatingSystemMXBean)
+        total = ((com.sun.management.OperatingSystemMXBean) os).getTotalPhysicalMemorySize();
+    } catch (Throwable unknown) {
+      total = 0;
+    }
+    if (total <= 0) return 3072;
+    long half = total / 2 / 1048576L / 512 * 512;
+    return (int) Math.max(1024, Math.min(3072, half));
   }
 
   /** Where launcher, mod and dependency updates are announced; the player can change or clear it in launcher.properties. */
