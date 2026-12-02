@@ -705,12 +705,18 @@ final class Recorder {
     }
 
     /** End of a rendered frame: the camera angles are applied by the mouse during the frame, so read them now. */
+    /** Frames the game drew since the recorder started (see onFrame). */
+    private int liveFrameNo;
+
     void onFrame(float partial) {
         EntityPlayerSP p = Minecraft.getMinecraft().thePlayer;
         if (p == null || !takeOn()) {
             return;
         }
         long nowNs = System.nanoTime();
+        // every frame the game draws is counted, also the ones left out below: a replay shows the player's real FPS from
+        // this (2026-12-03, owner: instant replay clips showed ~4,000 FPS, the record cap, instead of the in-game FPS)
+        final int liveNo = liveFrameNo++;
         if (!capturing) {
             // instant replay only: at most one frame record per 0.25 ms (4,000 a second), as the loader keeps anyway
             if (nowNs - lastRingFrameNs < 250_000L) {
@@ -751,6 +757,7 @@ final class Recorder {
                 for (double x : probe) {
                     d.writeDouble(x);
                 }
+                d.writeInt(liveNo); // last: older SubFrame versions ignore it (Recording reads it by the record's length)
             }
         });
         final int[] input = InputBridge.capture(nowNs);

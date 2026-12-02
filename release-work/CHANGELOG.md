@@ -2,6 +2,10 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 1.9.4
+**Replays**
+- The FPS box in replays shows the FPS you really had in game. Instant Replay clips topped out at about 4,000 FPS before, because the clip keeps at most 4,000 frames a second; it now also counts the frames it leaves out. Applies to clips recorded from this version on.
+
 ## 1.9.3
 **Replays**
 - Your own skin shows in replays again (third person, free camera and your first-person arm). On some servers, mostly cracked or offline-mode ones, replays showed you with the default skin. Clips you already recorded are fixed too.

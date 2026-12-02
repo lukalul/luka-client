@@ -68,6 +68,8 @@ final class Recording {
      * left out on loading: the camera between kept frames is interpolated, packets wait at most that long.
      */
     int[] frameNo = new int[0];
+    /** The first frame record's own frame number (Recorder.liveFrameNo), when the recording has them. */
+    private int firstLiveNo = Integer.MIN_VALUE;
     private int liveFrames;
     static final long MIN_FRAME_GAP_NS = 250_000L;
     /** The live-diff tool compares every recorded frame with the live capture: it needs every frame and its probes. */
@@ -141,7 +143,18 @@ final class Recording {
                         double fg = d.readDouble();
                         float fy = d.readFloat(), fp = d.readFloat(), fv = d.readFloat();
                         long fs = d.readLong();
-                        int no = liveFrames++;
+                        // the player's own frame number when the record has it (37 fixed bytes, 8-byte probes, then an int):
+                        // instant replay keeps at most 4,000 frame records a second, so counting records alone capped the FPS
+                        int no;
+                        if ((rec.length - 37) % 8 == 4) {
+                            int c = ((rec[rec.length - 4] & 0xFF) << 24) | ((rec[rec.length - 3] & 0xFF) << 16)
+                                    | ((rec[rec.length - 2] & 0xFF) << 8) | (rec[rec.length - 1] & 0xFF);
+                            if (firstLiveNo == Integer.MIN_VALUE) firstLiveNo = c;
+                            no = c - firstLiveNo;
+                            liveFrames = Math.max(liveFrames, no + 1);
+                        } else {
+                            no = liveFrames++;
+                        }
                         if (!KEEP_ALL && frameCount > 0 && ft - frameT[frameCount - 1] < MIN_FRAME_GAP_NS
                                 && Math.floor(fg) == Math.floor(frameG[frameCount - 1])) {
                             droppedPending = true; // too close to the last kept frame: left out (see frameNo)
