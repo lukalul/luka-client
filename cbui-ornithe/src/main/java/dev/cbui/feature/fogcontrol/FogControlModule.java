@@ -16,7 +16,7 @@ import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 
 /**
- * Fog Control: how thick the distance fog and the fog under water are, and the distance fog's colour. Applied where the game
+ * Fog Control: how thick or how far away the distance fog is, how thick the fog under water is, and the distance fog's colour. Applied where the game
  * sets up its fog each frame ({@code AnimationsFogMixin} for distances and density, {@code FogControlColourMixin} for the
  * colour), so both renderers and Video Settings' Fog start / Fog end rows see the result. A slider at 1 leaves the game's fog
  * alone; lava and blindness fog are never changed; nothing changes while the matching Video Settings fog switch is off.
@@ -24,8 +24,12 @@ import net.minecraft.world.World;
 public final class FogControlModule extends FeatureModule {
   private final Setting.Slider waterDensity = add(new Setting.Slider("Water fog density", 1, 0, 1.8f, 0.05f,
       "0 is clear water. 1 is the game's own."));
-  private final Setting.Slider distanceDensity = add(new Setting.Slider("Render distance fog density", 1, 0, 1.95f, 0.05f,
-      "Above 1 the fog comes closer. 0 removes it. 1 is the game's own."));
+  private final Setting.Toggle customDistance = add(new Setting.Toggle("Custom fog distance", false,
+      "Choose how far away the fog is, on the Vulkan and the normal renderer. Off: the renderer's own fog."));
+  private final Setting.Slider distanceBlocks = Setting.showWhen(add(new Setting.Slider("Fog distance (blocks)", 96, 8, 512, 8,
+      "The fog is thickest this many blocks away and starts at three quarters of it.")), () -> customDistance.get());
+  private final Setting.Slider distanceDensity = Setting.showWhen(add(new Setting.Slider("Render distance fog density", 1, 0, 1.95f, 0.05f,
+      "Above 1 the fog comes closer. 0 removes it. 1 is the game's own.")), () -> !customDistance.get());
   private final Setting.Toggle colourOn = add(new Setting.Toggle("Render distance fog colour", false, ""));
   private final Setting.Color colour = Setting.showWhen(add(new Setting.Color("Fog colour", 0xFFB8D4FF, "")), colourOn::get);
 
@@ -61,6 +65,17 @@ public final class FogControlModule extends FeatureModule {
     if (neutral(s)) return 1F;
     if (s < 1e-3F) return 5F;
     return Math.max(0.01F, 2F - s);
+  }
+
+  /**
+   * Custom fog distance in blocks (where the fog is thickest), or 0 when the card or its switch is off. Replaces the renderer's
+   * own distance fog, the density slider and Video Settings' Fog start / Fog end, and also applies while Video Settings'
+   * Distance fog is off (the player asked for this fog).
+   */
+  public static float customDistance() {
+    FogControlModule module = active();
+    if (module == null || !module.customDistance.get()) return 0F;
+    return Math.max(8F, module.distanceBlocks.get());
   }
 
   /** What the game's water fog density is multiplied by: 1 when the card is off or Fog in water and lava is off. */

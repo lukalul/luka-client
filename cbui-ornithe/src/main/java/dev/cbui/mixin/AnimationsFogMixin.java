@@ -31,9 +31,11 @@ public abstract class AnimationsFogMixin {
     // Fog Control: distance fog start/end times this factor, water fog density times that one (1 = untouched)
     float distanceFactor = dev.cbui.feature.fogcontrol.FogControlModule.distanceFactor();
     float waterFactor = dev.cbui.feature.fogcontrol.FogControlModule.waterFactor();
+    // Fog Control's Custom fog distance (blocks, 0 = off): replaces the distance fog of both renderers
+    float custom = dev.cbui.feature.fogcontrol.FogControlModule.customDistance();
     dev.cbui.config.AnimationOptions.distanceFogCleared = false;
     dev.cbui.config.AnimationOptions.fogAdjusted = false;
-    if (terrain && liquid && !adjusted && distanceFactor == 1F && waterFactor == 1F) return;
+    if (terrain && liquid && !adjusted && distanceFactor == 1F && waterFactor == 1F && custom == 0F) return;
     Minecraft mc = Minecraft.getMinecraft();
     Entity viewer = mc.getRenderViewEntity();
     if (viewer == null || mc.theWorld == null) return;
@@ -45,13 +47,16 @@ public abstract class AnimationsFogMixin {
       if (!liquid) GlStateManager.setFogDensity(0.0F);
       else if (material == Material.water && waterFactor != 1F)
         GlStateManager.setFogDensity(dev.cbui.feature.fogcontrol.FogControlModule.vanillaWaterDensity(viewer) * waterFactor);
-    } else if (!terrain && startCoords != -1) {
+    } else if (!terrain && startCoords != -1 && custom == 0F) {
       dev.cbui.config.AnimationOptions.distanceFogCleared = true;
       GlStateManager.setFogStart(100000.0F);
       GlStateManager.setFogEnd(100001.0F);
-    } else if (startCoords != -1 && ((adjusted && !netherFog) || distanceFactor != 1F)) {
+    } else if (startCoords != -1 && ((adjusted && !netherFog) || distanceFactor != 1F || custom > 0F)) {
       float start, end;
-      if (netherFog) { // the game's own close fog (Fog start / Fog end leave it alone)
+      if (custom > 0F) { // thickest at the chosen distance, starting at three quarters of it (the game's own shape)
+        start = custom * 0.75F;
+        end = custom;
+      } else if (netherFog) { // the game's own close fog (Fog start / Fog end leave it alone)
         start = farPlaneDistance * 0.05F;
         end = Math.min(farPlaneDistance, 192.0F) * 0.5F;
       } else if (adjusted) {
@@ -61,8 +66,10 @@ public abstract class AnimationsFogMixin {
         start = farPlaneDistance * 0.75F;
         end = farPlaneDistance;
       }
-      start *= distanceFactor;
-      end *= distanceFactor;
+      if (custom == 0F) {
+        start *= distanceFactor;
+        end *= distanceFactor;
+      }
       GlStateManager.setFogStart(start);
       GlStateManager.setFogEnd(end);
       dev.cbui.config.AnimationOptions.fogStartNow = start;

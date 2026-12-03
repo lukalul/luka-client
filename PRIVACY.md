@@ -11,6 +11,7 @@ luka has no analytics or tracking. It connects to these places, and only for the
 | Modrinth | Mods by other authors, and Argentum |
 | Adoptium (its downloads are hosted on GitHub), or Amazon Corretto as a backup | Java |
 | Minecraft servers | The ones you join, and the ones listed on the launcher's Servers page, which it pings to show player counts |
+| Cloudflare and Google DNS (1.1.1.1, 8.8.8.8, cloudflare-dns.com, dns.google) | Only when your own DNS gives no answer for a server's address: luka asks them for that server's `_minecraft._tcp` record, nothing else |
 
 Apart from Luka Online and the crash reports described below, these are the downloads and connections luka needs to work, so there is no switch to turn them off. Your Microsoft sign-in stays on your PC and is sent only to Microsoft and Mojang.
 

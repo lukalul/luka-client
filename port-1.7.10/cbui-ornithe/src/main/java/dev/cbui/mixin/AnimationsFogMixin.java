@@ -33,7 +33,9 @@ public abstract class AnimationsFogMixin {
     // Fog Control: distance fog start/end times this factor, water fog density times that one (1 = untouched)
     float distanceFactor = dev.cbui.feature.fogcontrol.FogControlModule.distanceFactor();
     float waterFactor = dev.cbui.feature.fogcontrol.FogControlModule.waterFactor();
-    if (terrain && liquid && !adjusted && distanceFactor == 1F && waterFactor == 1F) return;
+    // Fog Control's Custom fog distance (blocks, 0 = off): replaces the distance fog of both renderers
+    float custom = dev.cbui.feature.fogcontrol.FogControlModule.customDistance();
+    if (terrain && liquid && !adjusted && distanceFactor == 1F && waterFactor == 1F && custom == 0F) return;
     Minecraft mc = Minecraft.getMinecraft();
     EntityLivingBase viewer = mc.renderViewEntity;
     if (viewer == null || mc.theWorld == null) return;
@@ -45,14 +47,18 @@ public abstract class AnimationsFogMixin {
       if (!liquid) GlStateManager.setFogDensity(0.0F);
       else if (material == Material.water && waterFactor != 1F)
         GlStateManager.setFogDensity(dev.cbui.feature.fogcontrol.FogControlModule.vanillaWaterDensity(viewer) * waterFactor);
-    } else if (!terrain && startCoords != -1) {
+    } else if (!terrain && startCoords != -1 && custom == 0F) {
       dev.cbui.config.AnimationOptions.distanceFogCleared = true;
       GlStateManager.setFogStart(100000.0F);
       GlStateManager.setFogEnd(100001.0F);
-    } else if (startCoords >= 0 && startCoords != 999 && ((adjusted && !netherFog) || distanceFactor != 1F)) {
+    } else if (startCoords >= 0 && startCoords != 999 && ((adjusted && !netherFog) || distanceFactor != 1F || custom > 0F)) {
       float far = cbui$fogDistance(mc, viewer, partialTicks);
       float start, end;
-      if (netherFog) { // the game's own close fog (Fog start / Fog end leave it alone)
+      if (custom > 0F) { // thickest at the chosen distance (closer when void fog pulls it in), starting at three quarters
+        end = far < farPlaneDistance ? Math.min(custom, far) : custom;
+        start = end * 0.75F;
+        distanceFactor = 1F;
+      } else if (netherFog) { // the game's own close fog (Fog start / Fog end leave it alone)
         start = far * 0.05F;
         end = Math.min(far, 192.0F) * 0.5F;
       } else if (adjusted) {

@@ -2,6 +2,12 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.0.1
+**Fixes**
+- Joining servers works again for players whose internet's DNS did not answer luka (every server timed out). luka now asks a public DNS server when yours stays silent (1.8.9 and 1.7.10).
+**New**
+- Fog Control: Custom fog distance. Choose in blocks how far away the fog is, on the Vulkan and the normal renderer. Switch it off to get the renderer's own fog back.
+
 ## 2.0.0
 **New launcher**
 - A brand-new luka launcher, rebuilt from scratch: faster, cleaner and easier to use. The old launcher moves you over by itself on its next start, on Windows and Linux. Your accounts, settings and game files all come with you.
