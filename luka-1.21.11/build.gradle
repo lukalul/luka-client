@@ -1,0 +1,42 @@
+// luka for Minecraft 1.21.11 (see xzx/notes/luka 1.21.11.md). Mojang's official names through Loom; Sodium is only a
+// compile/run-time companion, never shipped (PolyForm Shield).
+plugins {
+    id 'fabric-loom' version "${loom_version}"
+}
+
+version = project.mod_version
+group = 'dev.luka'
+base { archivesName = 'luka-1.21.11' }
+
+repositories {
+    maven { name = 'Modrinth'; url = 'https://api.modrinth.com/maven'; content { includeGroup 'maven.modrinth' } }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    // luka itself does not need Fabric API; it is only here so the dev game matches what players often run
+    modLocalRuntime "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+    modCompileOnly 'maven.modrinth:sodium:mc1.21.11-0.8.14-fabric'
+    modLocalRuntime 'maven.modrinth:sodium:mc1.21.11-0.8.14-fabric'
+    // Fabric's renderer API (bundled in Sodium and VulkanMod): "Baked chests" needs emitQuads' block position. Compile only,
+    // luka does not depend on it (ChestFrapiModel is only loaded when it is there)
+    modCompileOnly fabricApi.module('fabric-renderer-api-v1', project.fabric_api_version)
+}
+
+loom {
+    // the renderer API is compile-only: keep the game jar as it is (no injected interfaces)
+    interfaceInjection { enableDependencyInterfaceInjection = false }
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') { expand 'version': project.version }
+}
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(21) }
+}
+
+tasks.withType(JavaCompile).configureEach { it.options.release = 21; it.options.encoding = 'UTF-8'; it.options.compilerArgs += ['-Xmaxerrs', '5000'] }

@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.luka.mixin.online",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "OnlineNametagMixin",
+    "OnlineServerEntryMixin",
+    "OnlineCapeMixin",
+    "OnlineCapeLayerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

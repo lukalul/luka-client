@@ -1,0 +1,17 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.luka.mixin.info",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "AttackMixin",
+    "DamageEventMixin",
+    "TntLabelMixin",
+    "FoodBarMixin",
+    "ItemCooldownsAccessor",
+    "CooldownInstanceAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

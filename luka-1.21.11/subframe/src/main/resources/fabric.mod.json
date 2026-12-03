@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "subframe",
+  "version": "${version}",
+  "name": "SubFrame",
+  "description": "luka's replay mod for Minecraft 1.21.11: record (F6/F7), watch, and render with frame blending.",
+  "authors": [
+    "LukaLUL"
+  ],
+  "contact": {
+    "homepage": "https://client.luka.wtf"
+  },
+  "license": "GPL-3.0-or-later",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "dev.subframe.SubFrameMod"
+    ]
+  },
+  "mixins": [
+    "subframe.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.20.0",
+    "minecraft": "1.21.11",
+    "java": ">=21"
+  }
+}

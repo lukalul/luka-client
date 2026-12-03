@@ -72,6 +72,6 @@ Some luka features were inspired by other clients and mods. The ideas are theirs
 
 ## Open source
 
-luka's mods and launcher for 1.8.9 and 1.7.10 are here (the 1.21.11 source follows soon); the Vulkan renderer has [its own repository](https://github.com/lukalul/luka-vulkan), the new launcher [its own](https://github.com/lukalul/luka-launcher), and luka's version of VulkanMod for 1.21.11 [its own](https://github.com/lukalul/vulkanmod-luka). Releases are served from [client.luka.wtf](https://client.luka.wtf). See [what luka connects to](PRIVACY.md) and [how to build it](BUILDING.md).
+luka's mods and launcher for 1.8.9, 1.7.10 and 1.21.11 (`luka-1.21.11/`, luka and its replay mod) are here; the Vulkan renderer has [its own repository](https://github.com/lukalul/luka-vulkan), the new launcher [its own](https://github.com/lukalul/luka-launcher), and luka's version of VulkanMod for 1.21.11 [its own](https://github.com/lukalul/vulkanmod-luka). Releases are served from [client.luka.wtf](https://client.luka.wtf). See [what luka connects to](PRIVACY.md) and [how to build it](BUILDING.md).
 
 Licensed under [GPL-3.0](LICENSE), with the terms in [NOTICE](NOTICE). Not affiliated with Mojang or Microsoft.

@@ -1,0 +1,30 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.luka.mixin.combat",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "ArrowGroundAccessor",
+    "BlockOverlayMixin",
+    "CombatHudMixin",
+    "DamageTintPacketMixin",
+    "DamageTintRendererMixin",
+    "DamageTintStateMixin",
+    "DamageTintTextureMixin",
+    "HitboxesDebugRendererMixin",
+    "HitboxesVanillaMixin",
+    "HurtCamMixin",
+    "NametagsEntityMixin",
+    "NametagsAvatarMixin",
+    "NametagsRendererMixin",
+    "NametagsSubmitMixin",
+    "NoGlintArmourMixin",
+    "NoGlintLayerMixin",
+    "NoGlintStateMixin",
+    "OldAnimationsHandMixin",
+    "NametagsF1Mixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

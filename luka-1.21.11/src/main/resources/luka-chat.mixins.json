@@ -1,0 +1,25 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.luka.mixin.chat",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "BossHealthOverlayAccessor",
+    "ChatComponentMixin",
+    "ChatHudMixin",
+    "ChatScreenMixin",
+    "ClientLanguageMixin",
+    "DisconnectedScreenMixin",
+    "KeyboardHandlerMixin",
+    "LiteralContentsMixin",
+    "MouseHandlerMixin",
+    "PauseScreenMixin",
+    "PlayerInfoMixin",
+    "PlayerTabOverlayMixin",
+    "ScreenMixin",
+    "ChatTextShadowMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

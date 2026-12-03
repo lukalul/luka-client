@@ -1,0 +1,22 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.luka.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "HudMixin",
+    "GuiGraphicsAccessor",
+    "MinecraftMixin",
+    "InputMixin",
+    "MouseMixin",
+    "TitleMixin",
+    "FontManagerMixin",
+    "FontSetAccessor",
+    "PauseMenuMixin",
+    "DebugTextMixin",
+    "GuiLayerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

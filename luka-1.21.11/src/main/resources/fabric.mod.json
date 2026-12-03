@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "luka",
+  "version": "${version}",
+  "name": "luka",
+  "description": "luka client for Minecraft 1.21.11: HUD mods, the luka menu (Right Shift) and more.",
+  "authors": [
+    "LukaLUL"
+  ],
+  "contact": {
+    "homepage": "https://client.luka.wtf",
+    "sources": "https://github.com/lukalul/luka-client"
+  },
+  "license": "GPL-3.0-or-later",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "dev.luka.Luka"
+    ]
+  },
+  "mixins": [
+    "luka.mixins.json",
+    "luka-info.mixins.json",
+    "luka-move.mixins.json",
+    "luka-combat.mixins.json",
+    "luka-chat.mixins.json",
+    "luka-render.mixins.json",
+    "luka-blur.mixins.json",
+    "luka-online.mixins.json",
+    "luka-tickcull.mixins.json",
+    "luka-speed.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.20.0",
+    "minecraft": "1.21.11",
+    "java": ">=21"
+  }
+}

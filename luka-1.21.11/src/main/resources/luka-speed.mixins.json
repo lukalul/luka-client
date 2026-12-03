@@ -1,0 +1,18 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.luka.mixin.speed",
+  "plugin": "dev.luka.mixin.speed.SpeedPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "BlockChangesMixin",
+    "ClientChunkChangesMixin",
+    "EntityCollideInvoker",
+    "FrameLimitMixin",
+    "ParticleMoveMixin",
+    "QuadParticleCullMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

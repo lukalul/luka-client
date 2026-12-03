@@ -1,0 +1,38 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.luka.mixin.render",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "AvatarRendererMixin",
+    "BorderlessWindowMixin",
+    "BufferSortMixin", "GlyphMatrixMixin", "TextureSetupCacheMixin", "SignTextLodMixin", "SignTextBarsMixin", "SignRendererInvoker", "BlockEntityRenderersAccessor", "BlockModelShaperMixin", "BedRendererAccessor", "ChestRendererAccessor", "LevelRendererInvoker", "BedRendererMixin", "ChestRendererMixin", "EntityDetailMixin", "NameTagOrderMixin", "TagTextMixin", "EntityTagMixin", "NameTagStableMixin", "NameTagScoreMixin", "NameTagFeatureMixin", "NameTagWidthMixin", "BlockModelWrapperAccessor", "CompositeModelAccessor", "GuiItemCacheMixin", "GuiItemFrameMixin", "GuiLayerIndexMixin", "GuiNodeMixin", "GuiAnimatedItemMixin",
+    "ChannelMixin",
+    "ElderGuardianGroupMixin",
+    "ElderGuardianStateMixin",
+    "FirstPersonHandsMixin",
+    "FirstPersonRendererMixin",
+    "FishingHookRendererMixin",
+    "FogRendererMixin",
+    "GameRendererMixin",
+    "HudOverlayMixin",
+    "ItemEntityRendererMixin",
+    "ItemEntityRenderStateMixin",
+    "LightningBoltRendererMixin",
+    "ScreenEffectRendererMixin",
+    "SkyFluidMixin",
+    "SoundEngineMixin",
+    "WorldBorderRendererMixin",
+    "ParticlesEngineMixin",
+    "SpellParticleInvoker",
+    "ParticlesLevelMixin",
+    "ParticlesEntityMixin",
+    "ParticlesAttackMixin",
+    "ParticlesDamageMixin",
+    "ParticlesLevelEventMixin",
+    "EntityFireMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

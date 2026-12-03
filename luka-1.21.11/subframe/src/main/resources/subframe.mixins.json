@@ -1,0 +1,22 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.subframe.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "ConnectionMixin",
+    "ListenerAndPacketMixin",
+    "MinecraftMixin",
+    "TimerMixin",
+    "MinecraftAccessor",
+    "HudMixin",
+    "CameraMixin",
+    "GameModeMixin",
+    "ClientLevelMixin",
+    "LocalPlayerMixin",
+    "GuiMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

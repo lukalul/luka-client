@@ -1,0 +1,20 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.luka.mixin.tickcull",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "TickCullLevelMixin",
+    "TickCullPassMixin",
+    "TickCullStateMixin",
+    "TickCullDrawnMixin",
+    "LivingEntityTickCullMixin",
+    "InterpolationCheapMixin",
+    "EntityBlockCheckMixin",
+    "ChunkChangeMixin",
+    "ChunkDataChangeMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

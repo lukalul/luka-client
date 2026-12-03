@@ -1,0 +1,31 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.luka.mixin.move",
+  "plugin": "dev.luka.mixin.move.MovePlugin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "ToggleKeyMappingMixin",
+    "KeyboardInputMixin",
+    "MouseHandlerMixin",
+    "CameraMixin",
+    "FovMixin",
+    "GameRendererMixin",
+    "HudHideMixin",
+    "AbstractClientPlayerMixin",
+    "LightTextureFullbrightMixin",
+    "LightTextureInvoker",
+    "LevelDataTimeMixin",
+    "SkyRendererMixin",
+    "SectionCompilerMixin",
+    "CustomPayloadMixin",
+    "DiscardedPayloadMixin",
+    "SodiumBlockRendererMixin",
+    "VulkanModBlockRendererMixin",
+    "HotbarActivatorMixin",
+    "SnapTapInputMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}
