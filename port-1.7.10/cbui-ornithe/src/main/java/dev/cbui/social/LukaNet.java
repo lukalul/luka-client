@@ -444,7 +444,8 @@ public final class LukaNet {
     } catch (Exception ignored) {
       // tried again on the next round
     } finally {
-      nextMessages = System.currentTimeMillis() + (openChat.isEmpty() ? 9_000L : 2_000L);
+      // 1.9.6: 60 s between checks unless a friend chat is open (was 9 s: most of the API's daily request budget)
+      nextMessages = System.currentTimeMillis() + (openChat.isEmpty() ? 60_000L : 2_000L);
       busyMessages = false;
     }
   }
@@ -580,7 +581,7 @@ public final class LukaNet {
         scanPlayers(mc);
       }
       if (now >= nextLookup && !wanted.isEmpty() && !busyLookup) {
-        nextLookup = now + 1500L;
+        nextLookup = now + 10_000L; // 1.9.6: was 1.5 s (rank badges of new players show a few seconds later)
         busyLookup = true;
         final List<String> batch = takeBatch(40);
         worker.execute(new Runnable() {
@@ -812,7 +813,7 @@ public final class LukaNet {
     } catch (Exception ignored) {
       // shown again on the next refresh
     } finally {
-      nextFriends = System.currentTimeMillis() + (fastFriends ? 5_000L : 60_000L);
+      nextFriends = System.currentTimeMillis() + (fastFriends ? 5_000L : 180_000L); // 1.9.6: was 60 s
       busyFriends = false;
     }
   }

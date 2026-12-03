@@ -2,6 +2,10 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 1.9.6
+**Luka Online**
+- Luka Online asks luka's server for news less often: new messages every minute instead of every 9 seconds (still at once while a friend chat is open), the friends list every 3 minutes, and other players' ranks a few seconds later. Same features, far less traffic, so Luka Online stays up as more of you join.
+
 ## 1.9.5
 **Vulkan renderer**
 - FPS is back to what it was before 1.9.2 while you move around (most of all on 1.7.10, and on Linux). The new occlusion culling from 1.9.2 cost FPS whenever the camera moved: up to about 16 % at render distance 12. It is off now; everything else from 1.9.2 stays.
