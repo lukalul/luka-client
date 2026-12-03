@@ -92,7 +92,8 @@ public final class ToggleSprintModule extends LabelModule {
     // sprint: the physical key toggles; while toggled (or always) the sprint key is held for the player and the game sprints as in vanilla
     boolean key = SprintKey.physicallyDown(mc);
     if (TOGGLE.equals(mode)) {
-      if (key && !lastSprintKey) sprintToggled = !sprintToggled;
+      // only in the world: typing the key in chat, a sign or a container's search box must not flip it (2026-12-04 report)
+      if (key && !lastSprintKey && mc.currentScreen == null) sprintToggled = !sprintToggled;
       if (player != null && sprintToggled && mc.currentScreen == null) SprintKey.hold(mc, true);
     } else {
       sprintToggled = false;

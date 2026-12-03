@@ -2,6 +2,10 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.0.2
+**Fixes**
+- Toggle Sprint no longer switches on or off when you type its key in chat, a sign or a container (1.8.9 and 1.7.10).
+
 ## 2.0.1
 **Fixes**
 - Joining servers works again for players whose internet's DNS did not answer luka (every server timed out). luka now asks a public DNS server when yours stays silent (1.8.9 and 1.7.10).
