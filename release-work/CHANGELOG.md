@@ -2,6 +2,12 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 1.9.5
+**Vulkan renderer**
+- FPS is back to what it was before 1.9.2 while you move around (most of all on 1.7.10, and on Linux). The new occlusion culling from 1.9.2 cost FPS whenever the camera moved: up to about 16 % at render distance 12. It is off now; everything else from 1.9.2 stays.
+**Custom skies**
+- 1.7.10 and 1.8.9: switching back to a resource pack you used earlier no longer leaves a magenta and black sky until you restart.
+
 ## 1.9.4
 **Replays**
 - The FPS box in replays shows the FPS you really had in game. Instant Replay clips topped out at about 4,000 FPS before, because the clip keeps at most 4,000 frames a second; it now also counts the frames it leaves out. Applies to clips recorded from this version on.

@@ -15,6 +15,9 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.WorldRenderer;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
+import net.minecraft.client.renderer.texture.SimpleTexture;
+import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.client.renderer.texture.TextureUtil;
 import net.minecraft.client.resources.IReloadableResourceManager;
 import net.minecraft.client.resources.IResourceManager;
 import net.minecraft.client.resources.IResourceManagerReloadListener;
@@ -60,6 +63,25 @@ public final class CustomSky implements IResourceManagerReloadListener {
                     break;
                 }
             }
+        }
+        refreshMissing();
+    }
+
+    /**
+     * 2026-12-03 (player report, 1.7.10: magenta and black sky after switching packs back and forth): when a pack is
+     * switched away, Minecraft reloads that pack's sky textures, finds no file and keeps its missing texture under their
+     * names; switching back "reloads" that missing texture, which does nothing, so the sky stayed magenta until a
+     * restart. Any sky texture still held as missing is loaded again here from the packs now enabled.
+     */
+    private static void refreshMissing() {
+        TextureManager textures = Minecraft.getMinecraft().getTextureManager();
+        if (textures == null) return;
+        List<ResourceLocation> wanted = new ArrayList<>();
+        for (List<SkyLayer> layers : LAYERS.values()) for (SkyLayer layer : layers) wanted.add(layer.texture);
+        wanted.addAll(SUNS.values());
+        wanted.addAll(MOONS.values());
+        for (ResourceLocation location : wanted) {
+            if (textures.getTexture(location) == TextureUtil.missingTexture) textures.loadTexture(location, new SimpleTexture(location));
         }
     }
 
