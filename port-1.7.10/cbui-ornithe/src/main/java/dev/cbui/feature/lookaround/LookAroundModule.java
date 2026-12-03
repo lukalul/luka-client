@@ -35,14 +35,14 @@ public final class LookAroundModule extends FeatureModule implements Features.Sy
   private static final double GLIDE_SECONDS = 0.66;
 
   private final Setting.Choice view = grouped("Starting", add(Setting.tip(
-      new Setting.Choice("Camera view while looking", VIEWS[1], VIEWS), "View used while freelook is on")));
+      new Setting.Choice("Camera view while looking", VIEWS[1], VIEWS), "")));
   private final Setting.Choice keyStyle = grouped("Starting", add(Setting.tip(
-      new Setting.Choice("Key behaviour", HELD, HELD, TAP_OR_HOLD, TOGGLE), "How the key starts and ends it")));
+      new Setting.Choice("Key behaviour", HELD, HELD, TAP_OR_HOLD, TOGGLE), "")));
   private final Setting.Slider longPress = grouped("Starting", add(new Setting.Slider("Long-press time (ms)", 300, 50, 1000, 50,
       "Tap or hold: a press longer than this ends on release")));
   private final Setting.Choice viewKey = grouped("Starting", add(Setting.tip(
       new Setting.Choice("When F5 is pressed", F5_END_KEEP, F5_KEEP_LOOKING, F5_END_KEEP, F5_IGNORE, F5_END_RESTORE),
-      "What the view key does while looking around")));
+      "")));
 
   private final Setting.Toggle glide = grouped("Camera feel", add(new Setting.Toggle("Glide out at start", true,
       "The camera eases out instead of jumping back")));
@@ -52,17 +52,17 @@ public final class LookAroundModule extends FeatureModule implements Features.Sy
       "0 is off; 100 is vanilla's cinematic camera")));
 
   private final Setting.Toggle sideways = grouped("Turning", add(new Setting.Toggle("Turn sideways", true,
-      "Mouse can turn the camera left and right")));
-  private final Setting.Toggle flipSideways = grouped("Turning", add(new Setting.Toggle("Reverse sideways", false, "Swap left and right")));
-  private final Setting.Toggle upDown = grouped("Turning", add(new Setting.Toggle("Turn up and down", true, "Mouse can tilt the camera")));
-  private final Setting.Toggle flipUpDown = grouped("Turning", add(new Setting.Toggle("Reverse up and down", false, "Swap up and down")));
+      "")));
+  private final Setting.Toggle flipSideways = grouped("Turning", add(new Setting.Toggle("Reverse sideways", false, "")));
+  private final Setting.Toggle upDown = grouped("Turning", add(new Setting.Toggle("Turn up and down", true, "")));
+  private final Setting.Toggle flipUpDown = grouped("Turning", add(new Setting.Toggle("Reverse up and down", false, "")));
   private final Setting.Toggle stopAtVertical = grouped("Turning", add(new Setting.Toggle("Stop at straight up/down", true,
-      "The camera cannot tilt past vertical")));
+      "")));
 
   /** Deliberately without the card's name in it: the key row below already shows it on the card. */
   private final KeyBinding key = new KeyBinding("Look around without turning", 0, "luka");
   private final Setting.Key keyRow = grouped("Key", add(new Setting.Key("Look-around key", 0,
-      "Click, then press a key; Escape clears it")));
+      "")));
   private boolean keyListed;
 
   private boolean looking;

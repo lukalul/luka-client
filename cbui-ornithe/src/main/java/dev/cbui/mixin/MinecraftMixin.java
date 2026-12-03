@@ -39,7 +39,7 @@ public abstract class MinecraftMixin {
 
     /** The window title: "luka" instead of "Minecraft 1.8.9". */
     @org.spongepowered.asm.mixin.injection.Inject(method="createDisplay", at=@At("RETURN"), require=0)
-    private void cbui$title(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) { org.lwjgl.opengl.Display.setTitle("luka"); if (dev.cbui.config.GlobalOptions.borderless) dev.cbui.config.Borderless.apply(true); }
+    private void cbui$title(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) { org.lwjgl.opengl.Display.setTitle("luka"); if (dev.cbui.config.GlobalOptions.borderless) dev.cbui.config.Borderless.startup(); }
 
     /** Once per frame: the Resolution setting (Video Settings). */
     @org.spongepowered.asm.mixin.injection.Inject(method="runGameLoop", at=@At("HEAD"), require=0)

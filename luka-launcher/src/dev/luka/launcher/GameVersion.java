@@ -55,7 +55,7 @@ final class GameVersion {
   /** Whether the launcher offers 26.3 (VERSION row). Off since luka 1.9.0; the modern-version code stays for the next one. */
   static final boolean OFFER_26_3 = false;
   /** Whether the launcher offers 1.21.11 (VERSION row); on once luka for 1.21.11 is released. */
-  static final boolean OFFER_1_21_11 = false;
+  static final boolean OFFER_1_21_11 = true;
 
   /** OFFER_1_21_11, or a launcher started by hand with -Dluka.offer1211=true (install tests before the release). */
   static boolean offer1211() { return OFFER_1_21_11 || Dev.allowed() && Boolean.getBoolean("luka.offer1211"); }

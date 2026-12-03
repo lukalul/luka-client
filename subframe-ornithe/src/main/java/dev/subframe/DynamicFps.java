@@ -6,7 +6,7 @@ import java.lang.reflect.Method;
  * Switches the Dynamic FPS mod (if the player has it) off while a replay is open, and back on afterwards. That mod
  * lowers the frame rate when it thinks the game is idle or in the background, which slows a render down and, in the
  * viewer, makes playback stutter. Only its public toggle is used, found by name, so nothing happens without the mod:
- * the 1.8.9 Ornithe port (Polyfrost's "Legacy Dynamic FPS") and the upstream mod.
+ * the 1.8.9 Ornithe port ("Legacy Dynamic FPS") and the upstream mod.
  */
 final class DynamicFps {
     private static final String[] CLASSES = {

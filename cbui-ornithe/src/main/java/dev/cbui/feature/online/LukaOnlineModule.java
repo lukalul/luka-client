@@ -17,13 +17,13 @@ import net.minecraft.client.settings.KeyBinding;
  * their rank's cape, and you get a friends list. Switching the card off stops all contact with the service.
  */
 public final class LukaOnlineModule extends FeatureModule implements dev.cbui.feature.Features.Synced {
-  public final Setting.Toggle icons = add(new Setting.Toggle("Show luka icon on nametags", true, "A small luka mark beside the nametag of every other luka player, in the colour of their rank (owner, moderator, creator...)."));
-  public final Setting.Toggle capes = addIf(dev.cbui.Release.COSMETICS, new Setting.Toggle("Show luka capes", true, "Show the capes luka players have earned (by rank or given to them). Your own is chosen in Cosmetics."));
+  public final Setting.Toggle icons = add(new Setting.Toggle("Show luka icon on nametags", true, "A small luka mark by other luka players' names, in their rank colour."));
+  public final Setting.Toggle capes = addIf(dev.cbui.Release.COSMETICS, new Setting.Toggle("Show luka capes", true, "Rank and gift capes of luka players. Minecraft and OptiFine capes win."));
   public final Setting.Toggle alerts = add(new Setting.Toggle("Friend alerts in chat", true, "A chat line when a friend comes online or sends you a friend request."));
-  public final Setting.Toggle share = add(new Setting.Toggle("Show friends my server", true, "Friends see which server you are on (and can join it). Off: they only see that you are online."));
+  public final Setting.Toggle share = add(new Setting.Toggle("Show friends my server", true, "Off: friends only see that you are online."));
 
-  public final Setting.Toggle pings = addIf(dev.cbui.Release.PINGS, new Setting.Toggle("Show friend pings", true, "Places your friends mark with the Ping key show up as a waypoint (for a few minutes) while you are on the same server."));
-  public final Setting.Toggle streamer = add(new Setting.Toggle("Streamer mode", false, "For streaming and recording: friends cannot see your server, friend alerts stay out of the chat, and the server address box shows a placeholder."));
+  public final Setting.Toggle pings = addIf(dev.cbui.Release.PINGS, new Setting.Toggle("Show friend pings", true, "Places friends mark with the Ping key show as a waypoint for a few minutes."));
+  public final Setting.Toggle streamer = add(new Setting.Toggle("Streamer mode", false, "Hides your server from friends, friend alerts and the server address box."));
 
   private KeyBinding friendsKey, pingKey;
   private boolean keyInstalled;

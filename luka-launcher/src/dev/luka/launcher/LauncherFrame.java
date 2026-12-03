@@ -64,7 +64,7 @@ final class LauncherFrame extends JFrame {
   static final Color WARN = new Color(0xF2A93B);
   /** Public source of the Vulkan renderer (AGPL-3.0-only); the About page links to it. */
   static final String VULKAN_SOURCE_URL = "https://github.com/lukalul/luka-vulkan";
-  static final String VERSION = "1.9.2"; // package-visible: GameRunner reports it with launch telemetry
+  static final String VERSION = "2.0.0"; // package-visible: GameRunner reports it with launch telemetry
 
   /** "26.3 (beta)" for versions luka has just come out on, else the plain version. */
   static String versionName(GameVersion v) {
@@ -74,7 +74,7 @@ final class LauncherFrame extends JFrame {
   private final File root;
   private final Settings settings;
   private final Accounts accounts;
-  private final BufferedImage logo = load("/logo.png"), logoInner = load("/logo_inner.png"), headerImage = load("/header.png");
+  private final BufferedImage logo = load("/logo.png"), headerImage = load("/header.png"); // luka V2: one mark everywhere (the circle "L")
   private final Font regular, bold;
 
   private int tab;
@@ -816,11 +816,49 @@ final class LauncherFrame extends JFrame {
           public void restart() throws IOException { restartLauncher(); }
         });
         SwingUtilities.invokeLater(this::showNewRelease);
+        if (!accountMode) moveToNextLauncher();
       } catch (Exception e) {
         updateStatus = "Update failed: " + e.getMessage();
         appendLog("Update failed: " + e);
       }
     }, "launcher-update").start();
+  }
+
+  /**
+   * The move to luka's new launcher when the update list offers it (NextLauncher): download and check it quietly, then a
+   * one-time notice, the silent install, the new launcher opens and this one closes. Never while a game runs or Play is
+   * getting ready; on any failure this launcher simply stays (next try a day later).
+   */
+  private void moveToNextLauncher() {
+    java.util.Map<String, String> entry = NextLauncher.due(root, Updater.lastList());
+    if (entry == null) return;
+    javax.swing.JDialog notice = null;
+    try {
+      File installer = NextLauncher.download(root, entry);
+      if (running || activeRunner != null) return; // Play started meanwhile: next start
+      final javax.swing.JDialog[] shown = new javax.swing.JDialog[1];
+      SwingUtilities.invokeAndWait(() -> {
+        javax.swing.JOptionPane pane = new javax.swing.JOptionPane("<html><body style='width:340px'>luka has a new launcher. It installs now "
+            + "and opens in a few seconds with your accounts, settings and game files. This window then closes.<br><br>"
+            + "If anything goes wrong, this launcher stays as it is.</body></html>", javax.swing.JOptionPane.INFORMATION_MESSAGE,
+            javax.swing.JOptionPane.DEFAULT_OPTION, null, new Object[0]);
+        shown[0] = pane.createDialog(this, "luka - new launcher");
+        shown[0].setModal(false);
+        shown[0].setVisible(true);
+      });
+      notice = shown[0];
+      updateStatus = "Installing the new launcher";
+      appendLog("Moving to the new launcher " + entry.get("version"));
+      File exe = NextLauncher.install(root, installer, entry);
+      appendLog("New launcher started: " + exe);
+      System.exit(0);
+    } catch (Exception e) {
+      NextLauncher.failed(root, String.valueOf(e.getMessage()));
+      appendLog("Could not move to the new launcher (this one stays): " + e);
+      updateStatus = "Up to date";
+      final javax.swing.JDialog close = notice;
+      if (close != null) SwingUtilities.invokeLater(close::dispose);
+    }
   }
 
   /** Shows the release notes once after an update. A brand new install has nothing to compare, so it just remembers the version. */
@@ -1036,7 +1074,6 @@ final class LauncherFrame extends JFrame {
       // the logo sits on the tab row: its centre lines up with the tabs and their underline (2026-12-02, owner)
       int logoY = 28;
       if (logo != null) g.drawImage(logo, 24, logoY, 48, 48, null);
-      if (logoInner != null) g.drawImage(logoInner, 24 + 24 - 10, logoY + 24 - 10, 20, 20, null);
       g.setFont(bold.deriveFont(15f));
       FontMetrics fm = g.getFontMetrics();
       for (int i = 0; i < TABS.length; i++) {
@@ -1436,9 +1473,9 @@ final class LauncherFrame extends JFrame {
           g,
           "luka's Vulkan renderer is free software under the GNU Affero General Public License v3, based on Astatine by "
               + "Ren Karuizawa. Its source code is at " + VULKAN_SOURCE_URL.replace("https://", "") + "."
-              // 1.21.11's Vulkan choice is VulkanMod, downloaded from Modrinth like Sodium (never shipped by luka)
-              + (GameVersion.offer1211() ? " On 1.21.11, VULKAN is VulkanMod by xCollateral (GNU LGPL v3, "
-                  + "github.com/xCollateral/VulkanMod), downloaded from Modrinth." : ""),
+              // 1.21.11's Vulkan choice is luka's fork of VulkanMod (LGPL v3, served by luka; source published)
+              + (GameVersion.offer1211() ? " On 1.21.11, VULKAN is luka's version of VulkanMod by xCollateral (GNU LGPL v3, "
+                  + "source at github.com/lukalul/vulkanmod-luka)." : ""),
           x + 24, end + 8, CENTER_W - 48 - 48, 20);
       int row = Math.max(y + 150, end + 24);
       g.setFont(bold.deriveFont(12f));
@@ -1522,7 +1559,6 @@ final class LauncherFrame extends JFrame {
       g.setColor(new Color(0x0C0910));
       g.fillRoundRect(0, 0, W, H, 8, 8);
       if (logo != null) g.drawImage(logo, W / 2 - 60, 90, 120, 120, null);
-      if (logoInner != null) g.drawImage(logoInner, W / 2 - 25, 125, 50, 50, null);
       iconButton(g, W - 24 - 42, 25, 42, true, () -> System.exit(0));
       iconButton(g, W - 24 - 42 - 8 - 42, 25, 42, false, () -> setState(JFrame.ICONIFIED));
       g.setFont(bold.deriveFont(11f));

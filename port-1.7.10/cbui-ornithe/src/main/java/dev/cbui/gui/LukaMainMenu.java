@@ -34,9 +34,8 @@ import java.util.List;
  * Subclasses {@link GuiMainMenu} so other code that expects the title screen type keeps working; everything is drawn here.
  */
 public final class LukaMainMenu extends GuiMainMenu {
-    private static final ResourceLocation OUTER = new ResourceLocation("cbui", "logo_255_outer.png");
-    private static final ResourceLocation INNER = new ResourceLocation("cbui", "logo_108_inner.png");
-    private static final ResourceLocation SMALL = new ResourceLocation("cbui", "logo_42.png");
+    // luka V2 (2026-12-03, players: "stick with 1 or 2 logos"): one mark everywhere, the purple circle "L"
+    private static final ResourceLocation MARK = new ResourceLocation("cbui", "logo_mark.png");
     private static final ResourceLocation[] PANORAMA = new ResourceLocation[6];
     static {
         for (int i = 0; i < 6; i++) PANORAMA[i] = new ResourceLocation("cbui", "panorama/" + i + ".png");
@@ -111,6 +110,8 @@ public final class LukaMainMenu extends GuiMainMenu {
     @Override public void updateScreen() { panoramaTicks++; }
 
     @Override public void drawScreen(int mouseX, int mouseY, float partialTicks) {
+        // luka V2: the font is asked for once, before the first title screen is shown
+        if (dev.cbui.config.GlobalOptions.uiFont < 0) { mc.displayGuiScreen(new FontChoiceScreen(this)); return; }
         try {
             long now = System.currentTimeMillis();
             float intro = this.intro ? Math.min(1f, (now - openedAt) / 750f) : 1f;
@@ -148,7 +149,7 @@ public final class LukaMainMenu extends GuiMainMenu {
     private void drawTopBar(int mouseX, int mouseY, long now) {
         boolean overTitle = mouseX < topButtons.get(0).x && mouseY < 30;
         GlStateManager.color(1, 1, 1, 1);
-        Draw.texture(SMALL, 8, 6, 20, 20, 1f);
+        Draw.texture(MARK, 8, 6, 20, 20, 1f);
         Fonts.bold(15).drawString("luka", 36, 8, overTitle ? RED : 0xFFD9C2FF);
         for (Button b : topButtons) b.drawText(mouseX, mouseY, now);
 
@@ -191,16 +192,15 @@ public final class LukaMainMenu extends GuiMainMenu {
     private void drawLogo(long now, float slide) {
         float x0 = width / 2f - RADIUS;
         float y0 = height / 2f - RADIUS - 35 * slide;
-        float swing = ((now % 8000L) / 4000f);
-        if (swing > 1f) swing = 2f - swing;
-        float angle = 180f * (1f - MathHelper.cos(swing * (float)Math.PI)) / 2f;
-        GlStateManager.pushMatrix();
-        GlStateManager.translate(x0 + RADIUS, y0 + RADIUS, 0);
-        GlStateManager.rotate(angle, 0, 0, 1);
-        GlStateManager.translate(-RADIUS, -RADIUS, 0);
-        Draw.texture(OUTER, 0, 0, RADIUS * 2, RADIUS * 2, 1f);
-        GlStateManager.popMatrix();
-        Draw.texture(INNER, x0, y0, RADIUS * 2, RADIUS * 2, 1f);
+        // the same mark as the corner, the Mods menu and the launcher; it breathes slowly inside a soft purple halo
+        float pulse = 0.5f - 0.5f * MathHelper.cos((now % 4000L) / 4000f * 2f * (float) Math.PI);
+        float cx = x0 + RADIUS, cy = y0 + RADIUS;
+        for (int i = 4; i >= 1; i--) {
+            float r = RADIUS + i * 2.5f + pulse * 2f;
+            Draw.rounded(cx - r, cy - r, cx + r, cy + r, r, ((int) ((3 + 3 * pulse) * (5 - i)) << 24) | 0x9E59FF);
+        }
+        float half = RADIUS * (1f + 0.03f * pulse);
+        Draw.texture(MARK, cx - half, cy - half, half * 2, half * 2, 1f);
         if (slide < 1f) {
             float bx = width / 2f - 80, by = height - 40;
             Draw.rounded(bx, by, bx + 160, by + 10, 8, (((int)(255 * (1f - slide))) << 24) | (RED & 0xFFFFFF));

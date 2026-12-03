@@ -49,9 +49,10 @@ public final class CapeLayer {
   public static boolean render(AbstractClientPlayer player, float partialTicks) {
     Minecraft mc = Minecraft.getMinecraft();
     if (player.isInvisible() || player.getHideCape()) return false;
-    // your own cape is the one chosen in Cosmetics; failing that (and for every other luka player) the one luka's service gives their rank
+    // a cape from your own cape library (only you see it) first. Then the luka cape luka's service says this player wears, except when
+    // they have a Minecraft or OptiFine cape: that one always wins, so a luka cape never covers a cape earned elsewhere.
     ResourceLocation texture = player == mc.thePlayer ? Capes.current() : null;
-    if (texture == null) texture = dev.cbui.social.RemoteCapes.textureFor(player.getUniqueID());
+    if (texture == null && !(player.hasCape())) texture = dev.cbui.social.RemoteCapes.textureFor(player.getUniqueID());
     if (texture == null) return false;
     if (cape == null) {
       cape = new ModelRenderer(BASE, 0, 0);

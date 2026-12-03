@@ -7,8 +7,8 @@ import java.util.Calendar;
 
 /** Real-world local time in 12 or 24 hour format, refreshed once per second. */
 public final class ClockModule extends LabelModule {
-    private final Setting.Choice format = grouped("Display", add(Setting.tip(new Setting.Choice("Format", "24h", "24h", "12h"), "24-hour (13:37) or 12-hour (1:37 PM)")));
-    private final Setting.Toggle seconds = grouped("Display", add(new Setting.Toggle("Show seconds", false, "Add seconds to the time")));
+    private final Setting.Choice format = grouped("Display", add(Setting.tip(new Setting.Choice("Format", "24h", "24h", "12h"), "")));
+    private final Setting.Toggle seconds = grouped("Display", add(new Setting.Toggle("Show seconds", false, "")));
     private final Calendar calendar = Calendar.getInstance();
     private final StringBuilder builder = new StringBuilder(12);
     private int ticks = 20;

@@ -18,13 +18,13 @@ public final class SkyHorizonModule extends FeatureModule {
 
   private final Setting.Toggle horizonAtZero = grouped(HORIZON, add(new Setting.Toggle(
       "Darken only below the world", true,
-      "The bottom of the sky only turns dark once you are below the world, not in every cave")));
+      "The lower sky turns dark below the world only, not in caves")));
   private final Setting.Toggle hideLowerDome = grouped(HORIZON, add(new Setting.Toggle(
-      "Hide the dark lower sky", true, "Do not draw the dark half of the sky under the horizon")));
+      "Hide the dark lower sky", true, "")));
   private final Setting.Toggle hideGlow = grouped(MORE, add(new Setting.Toggle(
-      "Hide sunrise and sunset glow", false, "No orange glow on the horizon at dawn and dusk")));
+      "Hide sunrise and sunset glow", false, "")));
   private final Setting.Toggle noVoidSky = grouped(MORE, add(new Setting.Toggle(
-      "No sky below the world", false, "Stop drawing the sky once you fall out of the bottom of the world")));
+      "No sky below the world", false, "")));
 
   public SkyHorizonModule() {
     super("Smooth Skies", true);

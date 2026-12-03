@@ -48,6 +48,8 @@ public abstract class ChatFeaturesMixin implements ChatAccess {
   /** The Chat card's switch is off: no chat lines are drawn at all (the messages are still kept). */
   @Inject(method = "drawChat", at = @At("HEAD"), cancellable = true, require = 0)
   private void cbui$hidden(int updateCounter, CallbackInfo ci) {
+    this.cbui$tick = updateCounter;
+    this.cbui$boxDrawn = false;
     if (ChatModule.hidden()) ci.cancel();
   }
 
@@ -60,7 +62,42 @@ public abstract class ChatFeaturesMixin implements ChatAccess {
       require = 0)
   private void cbui$background(int left, int top, int right, int bottom, int color, Operation<Void> original) {
     ChatModule module = ChatModule.active();
-    if (module == null || !module.noBackground.get()) original.call(left, top, right, bottom, color);
+    if (module == null || module.vanillaBox()) {
+      original.call(left, top, right, bottom, color);
+      return;
+    }
+    if (module.plainBox()) {
+      int box = module.lineColor(color);
+      if (box >>> 24 != 0) original.call(left, top, right, bottom, box);
+      return;
+    }
+    // rounded, padded or bordered: one box around all shown lines, drawn with the bottom line (the first), before any text
+    if (this.cbui$boxDrawn) return;
+    this.cbui$boxDrawn = true;
+    GuiNewChat chat = (GuiNewChat) (Object) this;
+    int lines = cbui$shownLines(chat);
+    module.drawBox(left, bottom - lines * (bottom - top), right, bottom, -2f / chat.getChatScale(), color);
+  }
+
+  @Unique private int cbui$tick;
+  @Unique private boolean cbui$boxDrawn;
+
+  /** How many lines drawChat shows this frame, counted from the bottom (vanilla's own fade and opacity rule). */
+  @Unique
+  private int cbui$shownLines(GuiNewChat chat) {
+    boolean open = chat.getChatOpen();
+    float opacity = this.mc.gameSettings.chatOpacity * 0.9f + 0.1f;
+    int max = chat.getLineCount(), shown = 1;
+    for (int i = 0; i < max && i + this.scrollPos < this.f_88224172.size(); i++) {
+      ChatLine line = this.f_88224172.get(i + this.scrollPos);
+      if (line == null) continue;
+      int age = this.cbui$tick - line.getUpdatedCounter();
+      if (age >= 200 && !open) continue;
+      double fade = Math.max(0.0, Math.min(1.0, (1.0 - age / 200.0) * 10.0));
+      int alpha = open ? 255 : (int) (255.0 * fade * fade);
+      if ((int) (alpha * opacity) > 3) shown = i + 1;
+    }
+    return shown;
   }
 
   @WrapOperation(

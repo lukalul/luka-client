@@ -46,13 +46,45 @@ public final class LukaNet {
 
   /** What is known about one luka user. */
   public static final class Info {
+    /** {@code cape} is the id of the cape they wear ("" for none); {@code capeRef} has its picture and animation, or is null. */
     public final String uuid, name, rank, cape;
+    public final CapeRef capeRef;
 
-    Info(String uuid, String name, String rank, String cape) {
+    Info(String uuid, String name, String rank, CapeRef capeRef) {
       this.uuid = uuid;
       this.name = name;
       this.rank = rank;
-      this.cape = cape;
+      this.capeRef = capeRef;
+      this.cape = capeRef == null ? "" : capeRef.id;
+    }
+  }
+
+  /** A cape the service hands out: its id, its picture (the SHA-256 of the PNG the service serves) and its animation. */
+  public static final class CapeRef {
+    public final String id, name, art;
+    public final int frames, frameMs;
+
+    CapeRef(String id, String name, String art, int frames, int frameMs) {
+      this.id = id;
+      this.name = name;
+      this.art = art;
+      this.frames = frames;
+      this.frameMs = frameMs;
+    }
+
+    /** Where the picture is, on luka's service (built from the hash, never from an address in the reply). */
+    public String path() { return "/v1/cosmetics/art/" + art + ".png"; }
+
+    /** The service's cape object, or null (no cape, an older service that sends none, or anything unusable). */
+    static CapeRef parse(JsonElement e) {
+      if (e == null || !e.isJsonObject()) return null;
+      JsonObject o = e.getAsJsonObject();
+      String id = str(o, "id"), art = str(o, "art").toLowerCase(java.util.Locale.ROOT);
+      if (!id.matches("[A-Za-z0-9_]{1,32}") || !art.matches("[0-9a-f]{64}")) return null;
+      int frames = num(o, "frames", 1), ms = num(o, "frameMs", 100);
+      if (frames < 1 || frames > 64) return null;
+      String name = SafeText.safeText(str(o, "name"), 40);
+      return new CapeRef(id, name.isEmpty() ? id : name, art, frames, Math.max(20, Math.min(10_000, ms)));
     }
   }
 
@@ -82,17 +114,21 @@ public final class LukaNet {
     }
   }
 
-  /** One cape in the account's catalogue. */
+  /** One cape of the catalogue, as this account sees it. */
   public static final class CapeEntry {
-    public final String id, name, kind;
+    public final String id, name;
+    /** "rank" (comes with a rank: owned through mine, or only for those ranks), "gift", "purchase", or "" (not owned, no rank gives it). */
+    public final String kind;
     public final boolean owned, animated;
+    public final CapeRef ref;
 
-    CapeEntry(JsonObject o) {
-      id = str(o, "id");
-      name = str(o, "name");
-      kind = str(o, "kind");
-      owned = o.has("owned") && o.get("owned").getAsBoolean();
-      animated = o.has("animated") && o.get("animated").getAsBoolean();
+    CapeEntry(CapeRef ref, boolean animated, boolean owned, String kind) {
+      this.ref = ref;
+      this.id = ref.id;
+      this.name = ref.name;
+      this.animated = animated;
+      this.owned = owned;
+      this.kind = kind;
     }
   }
 
@@ -121,8 +157,12 @@ public final class LukaNet {
     }
   }
 
-  private static final Info NONE = new Info("", "", "", "");
-  private static final long FOUND_TTL = 60_000L, MISSING_TTL = 180_000L;
+  private static final Info NONE = new Info("", "", "", null);
+  // badges and capes change rarely: looked up again after 5 minutes (10 when the player is not on luka); 2026-12-03, fewer calls
+  private static final long FOUND_TTL = 300_000L, MISSING_TTL = 600_000L;
+  /** How long a player once seen as a luka user keeps the logo while the service says they are not online. */
+  private static final long STICKY_MS = 30 * 60_000L;
+  private static final Map<String, Long> missingSince = new ConcurrentHashMap<String, Long>();
 
   private static final Map<String, Info> known = new ConcurrentHashMap<String, Info>();
   private static final Map<String, Long> fetchedAt = new ConcurrentHashMap<String, Long>();
@@ -188,10 +228,19 @@ public final class LukaNet {
   private static volatile List<CapeEntry> capeCatalog = Collections.emptyList();
   private static volatile String capeSelected = "";
   private static volatile boolean capesLoaded, busyCapes;
+  /** The service answered 404 to the cosmetics endpoints: it has no capes yet (the screen says so, nothing retries). */
+  private static volatile boolean capesUnavailable;
 
   private static long nextSession, nextHeartbeat, nextFriends, nextScan, nextLookup;
   /** How often the service wants to hear that this player is still online (it says so at sign-in). */
   private static volatile long heartbeatMs = 30_000L;
+  /**
+   * 2026-12-03 (owner: more players are coming): the heartbeat asks for friends and the newest message id too
+   * ({@code want: all}), so the separate friends and message polls stop while no friends or chat screen is open.
+   * False against an API that does not answer with them (the old polls then run as before).
+   */
+  private static volatile boolean combined;
+  private static volatile long combinedHeartbeatMs = 30_000L;
   private static long backoff = 10_000L;
   private static volatile boolean signingIn, busyHeartbeat, busyFriends, busyLookup;
   private static volatile String presenceServer;
@@ -202,10 +251,12 @@ public final class LukaNet {
 
   /** The luka user behind this player, or null when they do not use luka (or it is not known yet; a lookup is then queued). */
   public static Info info(UUID id) {
-    if (id == null || token == null) return null; // not signed in (offline, service down): nobody is known, and nothing is queued or built per frame
+    Map<String, Info> replayed = replayInfo;
+    if (replayed != null) return id == null ? null : replayed.get(id.toString()); // a replay shows what was shown when it was recorded
+    if (id == null || (token == null && !anonymous())) return null; // not signed in (service down): nobody is known, and nothing is queued or built per frame
+    if (id.equals(selfUuid)) return self; // first: a cape I just changed shows at once, not after the lookup cache runs out
     Cached fast = byUuid.get(id);
     if (fast != null && System.currentTimeMillis() - fast.at <= (fast.info == null ? MISSING_TTL : FOUND_TTL)) return fast.info;
-    if (id.equals(selfUuid)) return self;
     String key = id.toString();
     Info me = self;
     if (me != null && me.uuid.equals(key)) return me;
@@ -214,6 +265,72 @@ public final class LukaNet {
     long age = when == null ? Long.MAX_VALUE : System.currentTimeMillis() - when;
     if (cached == null || age > (cached == NONE ? MISSING_TTL : FOUND_TTL)) wanted.add(key);
     return cached == null || cached == NONE ? null : cached;
+  }
+
+  // ---- replays (SubFrame, by class name): the luka users shown while recording, so a replay shows the same rank
+  // icons and capes instead of asking the service at playback time (2026-12-03 report: the luka logo of the other
+  // player vanished near the end of a replay; it was looked up live)
+
+  private static volatile Map<String, Info> replayInfo;
+  private static String lastCaptured;
+  private static long lastCaptureAt, lastFullAt;
+
+  /**
+   * Recording: the luka users among the players in the world now, as JSON, when it changed since the last call (and
+   * once every 10 s anyway, so any cut of an instant replay holds one); null otherwise. Checked at most twice a second.
+   */
+  public static String replayCapture() {
+    long now = System.currentTimeMillis();
+    if (now - lastCaptureAt < 500L) return null;
+    lastCaptureAt = now;
+    Minecraft mc = Minecraft.getMinecraft();
+    if (mc.theWorld == null || replayInfo != null) return null;
+    JsonObject all = new JsonObject();
+    for (Object o : mc.theWorld.playerEntities) {
+      Info i = info(((EntityPlayer) o).getUniqueID());
+      if (i == null) continue;
+      JsonObject e = new JsonObject();
+      e.addProperty("n", i.name);
+      e.addProperty("r", i.rank);
+      if (i.capeRef != null) {
+        JsonObject c = new JsonObject();
+        c.addProperty("id", i.capeRef.id);
+        c.addProperty("name", i.capeRef.name);
+        c.addProperty("art", i.capeRef.art);
+        c.addProperty("frames", i.capeRef.frames);
+        c.addProperty("frameMs", i.capeRef.frameMs);
+        e.add("c", c);
+      }
+      all.add(((EntityPlayer) o).getUniqueID().toString(), e);
+    }
+    String text = all.toString();
+    if (text.length() > 60_000) return null; // a record holds at most 64 KB
+    if (text.equals(lastCaptured) && now - lastFullAt < 10_000L) return null;
+    lastCaptured = text;
+    lastFullAt = now;
+    return text;
+  }
+
+  /** Playback: from now on luka shows exactly these users (one recorded snapshot). */
+  public static void replayApply(String json) {
+    Map<String, Info> map = new java.util.HashMap<String, Info>();
+    try {
+      JsonObject all = new JsonParser().parse(json).getAsJsonObject();
+      for (Map.Entry<String, JsonElement> en : all.entrySet()) {
+        if (!en.getValue().isJsonObject()) continue;
+        JsonObject e = en.getValue().getAsJsonObject();
+        map.put(en.getKey(), new Info(en.getKey(), SafeText.safeText(str(e, "n"), 16), SafeText.safeText(str(e, "r"), 24), CapeRef.parse(e.get("c"))));
+      }
+    } catch (RuntimeException bad) {
+      return; // a damaged record changes nothing
+    }
+    replayInfo = map;
+  }
+
+  /** The replay closed: back to the live service. */
+  public static void replayEnd() {
+    replayInfo = null;
+    lastCaptured = null;
   }
 
   public static Info self() { return self; }
@@ -444,8 +561,7 @@ public final class LukaNet {
     } catch (Exception ignored) {
       // tried again on the next round
     } finally {
-      // 1.9.6: 60 s between checks unless a friend chat is open (was 9 s: most of the API's daily request budget)
-      nextMessages = System.currentTimeMillis() + (openChat.isEmpty() ? 60_000L : 2_000L);
+      nextMessages = System.currentTimeMillis() + (!openChat.isEmpty() ? 2_000L : combined ? 600_000L : 9_000L);
       busyMessages = false;
     }
   }
@@ -458,24 +574,56 @@ public final class LukaNet {
   // ---- capes
 
   public static List<CapeEntry> capes() { return capeCatalog; }
-  /** "" (the cape of my rank), "none" (no cape) or the id of the cape I chose. */
+  /** The id of the cape I wear ("" = none). */
   public static String selectedCape() { return capeSelected; }
   public static boolean capesLoaded() { return capesLoaded; }
+  /** True when luka online answered that it has no capes (an older service): the cape screen says so. */
+  public static boolean capesUnavailable() { return capesUnavailable; }
 
-  /** Asks the service for the capes this account has and which one is worn (the cape screen calls this when it opens). */
+  private static final String NO_CAPES = "Capes are not on luka online yet";
+
+  /**
+   * Asks the service for its capes, the ones this account owns and the one it wears (the cape screen calls this when it opens).
+   * A service without capes answers 404: that is remembered, the screen says so, and nothing is asked again until the next sign-in.
+   */
   public static void refreshCapes() {
-    if (token == null || busyCapes) return;
+    if (token == null || busyCapes || capesUnavailable) return;
     busyCapes = true;
     worker.execute(new Runnable() {
       @Override public void run() {
         try {
-          JsonObject reply = call("GET", "/v1/capes", null);
+          JsonObject catalogue = call("GET", "/v1/cosmetics/catalogue", null);
+          JsonObject mine = call("GET", "/v1/me/cosmetics", null);
+          Map<String, String> owned = new HashMap<String, String>();
+          JsonArray ownedArray = mine.has("owned") && mine.get("owned").isJsonArray() ? mine.getAsJsonArray("owned") : new JsonArray();
+          for (JsonElement e : ownedArray) {
+            if (e != null && e.isJsonObject()) owned.put(str(e.getAsJsonObject(), "id"), str(e.getAsJsonObject(), "source"));
+          }
           List<CapeEntry> list = new ArrayList<CapeEntry>();
-          JsonArray array = reply.getAsJsonArray("capes");
-          if (array != null) for (JsonElement e : array) list.add(new CapeEntry(e.getAsJsonObject()));
-          capeSelected = str(reply, "selected");
+          JsonArray array = catalogue.has("cosmetics") && catalogue.get("cosmetics").isJsonArray() ? catalogue.getAsJsonArray("cosmetics") : new JsonArray();
+          for (JsonElement e : array) {
+            if (e == null || !e.isJsonObject()) continue;
+            JsonObject o = e.getAsJsonObject();
+            if (o.has("kind") && !"cape".equals(str(o, "kind"))) continue;
+            CapeRef ref = CapeRef.parse(o);
+            if (ref == null) continue;
+            boolean forRanks = o.has("ranks") && o.get("ranks").isJsonArray() && o.getAsJsonArray("ranks").size() > 0;
+            String source = owned.get(ref.id);
+            boolean animated = (o.has("animated") && o.get("animated").isJsonPrimitive() && o.get("animated").getAsBoolean()) || ref.frames > 1;
+            list.add(new CapeEntry(ref, animated, source != null, source != null ? source : forRanks ? "rank" : ""));
+          }
+          JsonObject equipped = mine.has("equipped") && mine.get("equipped").isJsonObject() ? mine.getAsJsonObject("equipped") : new JsonObject();
+          CapeRef worn = CapeRef.parse(equipped.get("cape"));
+          capeSelected = worn == null ? "" : worn.id;
+          Info me = self;
+          if (me != null) self = new Info(me.uuid, me.name, me.rank, worn);
           capeCatalog = list;
           capesLoaded = true;
+        } catch (ApiException e) {
+          if (e.code == 404) {
+            capesUnavailable = true;
+            capesLoaded = true;
+          }
         } catch (Exception ignored) {
           // the screen keeps what it had
         } finally {
@@ -485,23 +633,28 @@ public final class LukaNet {
     });
   }
 
-  /** Wears this cape on my account ("" = my rank's cape, "none" = none). Other players see it within a minute. */
+  /** Wears this cape on my account (null = no cape). Other luka players see it within a minute (their lookup), I see it at once. */
   public static void equipCape(final String id) {
     final String previous = capeSelected;
-    capeSelected = id; // shown at once; put back if the service says no
+    capeSelected = id == null ? "" : id; // shown at once; put back if the service says no
     lastAction = "...";
     worker.execute(new Runnable() {
       @Override public void run() {
         try {
           JsonObject body = new JsonObject();
-          body.addProperty("id", id);
-          JsonObject reply = call("POST", "/v1/cape", body);
+          body.addProperty("slot", "cape");
+          if (id == null) body.add("id", com.google.gson.JsonNull.INSTANCE);
+          else body.addProperty("id", id);
+          JsonObject reply = call("POST", "/v1/me/equip", body);
+          JsonObject equipped = reply.has("equipped") && reply.get("equipped").isJsonObject() ? reply.getAsJsonObject("equipped") : new JsonObject();
+          CapeRef worn = CapeRef.parse(equipped.get("cape"));
+          capeSelected = worn == null ? "" : worn.id;
           Info me = self;
-          if (me != null) self = new Info(me.uuid, me.name, me.rank, str(reply, "cape"));
-          lastAction = "none".equals(id) ? "Cape removed" : "Cape changed";
+          if (me != null) self = new Info(me.uuid, me.name, me.rank, worn);
+          lastAction = id == null ? "Cape removed" : "Cape changed";
         } catch (ApiException e) {
           capeSelected = previous;
-          lastAction = e.getMessage();
+          lastAction = e.code == 404 && id != null && capeCatalog.isEmpty() ? NO_CAPES : e.getMessage();
         } catch (Exception e) {
           capeSelected = previous;
           lastAction = "Could not reach luka online";
@@ -553,6 +706,7 @@ public final class LukaNet {
             @Override public void run() { signIn(id, name); }
           });
         }
+        if (anonymous()) scanAndLookup(mc, now); // an offline account: capes only, through the public lookup
         return;
       }
       if (now >= nextHeartbeat && !busyHeartbeat) {
@@ -576,18 +730,7 @@ public final class LukaNet {
           @Override public void run() { refreshMessages(); }
         });
       }
-      if (now >= nextScan) {
-        nextScan = now + 2000L;
-        scanPlayers(mc);
-      }
-      if (now >= nextLookup && !wanted.isEmpty() && !busyLookup) {
-        nextLookup = now + 10_000L; // 1.9.6: was 1.5 s (rank badges of new players show a few seconds later)
-        busyLookup = true;
-        final List<String> batch = takeBatch(40);
-        worker.execute(new Runnable() {
-          @Override public void run() { lookup(batch); }
-        });
-      }
+      scanAndLookup(mc, now);
       if (!notices.isEmpty() && mc.thePlayer != null && module.friendAlerts()) {
         synchronized (notices) {
           for (String line : notices) mc.thePlayer.addChatMessage(new net.minecraft.util.ChatComponentText(line));
@@ -605,6 +748,29 @@ public final class LukaNet {
     if (mc.theWorld == null || mc.isSingleplayer()) return null;
     net.minecraft.client.multiplayer.ServerData data = mc.getCurrentServerData();
     return data == null ? null : data.serverIP;
+  }
+
+  /**
+   * Offline (cracked) accounts cannot sign in, but luka's team can give one a cape by its Discord: the public
+   * /v1/users lookup still answers capes for them and for the players around them, so they see their own.
+   */
+  private static boolean anonymous() {
+    return token == null && needsMicrosoft && dev.cbui.Release.COSMETICS;
+  }
+
+  private static void scanAndLookup(Minecraft mc, long now) {
+    if (now >= nextScan) {
+      nextScan = now + 2000L;
+      scanPlayers(mc);
+    }
+    if (now >= nextLookup && !wanted.isEmpty() && !busyLookup) {
+      nextLookup = now + 1500L;
+      busyLookup = true;
+      final List<String> batch = takeBatch(40);
+      worker.execute(new Runnable() {
+        @Override public void run() { lookup(batch); }
+      });
+    }
   }
 
   private static void scanPlayers(Minecraft mc) {
@@ -672,8 +838,10 @@ public final class LukaNet {
       if (proof != null) body.add("proof", proof);
       JsonObject reply = call("POST", "/v1/session", body);
       if (reply.has("heartbeatSeconds")) heartbeatMs = Math.max(15, Math.min(300, reply.get("heartbeatSeconds").getAsInt())) * 1000L;
+      if (reply.has("combinedHeartbeatSeconds")) combinedHeartbeatMs = Math.max(15, Math.min(300, reply.get("combinedHeartbeatSeconds").getAsInt())) * 1000L;
       JsonObject user = reply.getAsJsonObject("user");
-      self = new Info(str(user, "uuid"), str(user, "name"), str(user, "rank"), str(user, "cape"));
+      self = new Info(str(user, "uuid"), str(user, "name"), str(user, "rank"), CapeRef.parse(user.get("cape")));
+      capesUnavailable = false; // a new sign-in may be to a newer service
       try {
         selfUuid = UUID.fromString(self.uuid);
       } catch (IllegalArgumentException e) {
@@ -793,8 +961,21 @@ public final class LukaNet {
       if (!luka.isEmpty()) body.addProperty("luka", luka);
       body.addProperty("minecraft", dev.cbui.report.LogSender.MINECRAFT);
       body.addProperty("renderer", dev.cbui.report.DebugRecorder.vulkan() ? "vulkan" : "normal");
-      call("POST", "/v1/presence", body);
-      nextHeartbeat = System.currentTimeMillis() + heartbeatMs;
+      body.addProperty("want", "all");
+      JsonObject reply = call("POST", "/v1/presence", body);
+      long now = System.currentTimeMillis();
+      if (reply != null && reply.has("friends") && reply.get("friends").isJsonArray()) {
+        combined = true;
+        FriendsData data = new FriendsData(people(reply, "friends"), people(reply, "incoming"), people(reply, "outgoing"));
+        noticeChanges(data);
+        friends = data;
+        friendsLoaded = true;
+        if (!fastFriends) nextFriends = now + 600_000L;
+        if (reply.has("latestMessage") && reply.get("latestMessage").getAsLong() > lastMessageId) nextMessages = 0;
+      } else {
+        combined = false;
+      }
+      nextHeartbeat = now + (combined ? combinedHeartbeatMs : heartbeatMs);
       status = "Connected";
     } catch (Exception e) {
       nextHeartbeat = System.currentTimeMillis() + 15_000L;
@@ -813,7 +994,7 @@ public final class LukaNet {
     } catch (Exception ignored) {
       // shown again on the next refresh
     } finally {
-      nextFriends = System.currentTimeMillis() + (fastFriends ? 5_000L : 180_000L); // 1.9.6: was 60 s
+      nextFriends = System.currentTimeMillis() + (fastFriends ? 5_000L : combined ? 600_000L : 60_000L);
       busyFriends = false;
     }
   }
@@ -846,11 +1027,17 @@ public final class LukaNet {
       long now = System.currentTimeMillis();
       for (String id : batch) {
         JsonElement e = users.get(id);
+        Info before = known.get(id);
         if (e != null && e.isJsonObject()) {
           JsonObject o = e.getAsJsonObject();
-          known.put(id, new Info(id, str(o, "name"), str(o, "rank"), str(o, "cape")));
+          known.put(id, new Info(id, str(o, "name"), str(o, "rank"), CapeRef.parse(o.get("cape"))));
+          missingSince.remove(id);
+        } else if (before != null && before != NONE && now - missingSince.computeIfAbsent(id, k -> now) < STICKY_MS) {
+          // seen as a luka user before: a short gap in their connection to the service (it only counts players heard
+          // from in the last 150 s) does not take the logo away mid-fight
         } else {
           known.put(id, NONE);
+          missingSince.remove(id);
         }
         fetchedAt.put(id, now);
         try {
@@ -976,6 +1163,16 @@ public final class LukaNet {
     return out.toByteArray();
   }
 
+  /** A whole-number field, or {@code fallback} when it is missing or not a number. */
+  private static int num(JsonObject o, String key, int fallback) {
+    JsonElement e = o.get(key);
+    try {
+      return e == null || !e.isJsonPrimitive() || !e.getAsJsonPrimitive().isNumber() ? fallback : e.getAsInt();
+    } catch (RuntimeException notInt) {
+      return fallback;
+    }
+  }
+
   /** A text or number field, or "" (also when the field is an object or array: a bad reply never throws here). */
   private static String str(JsonObject o, String key) {
     JsonElement e = o.get(key);
@@ -997,6 +1194,7 @@ public final class LukaNet {
     nextSession = 0;
     friendsLoaded = false;
     capesLoaded = false;
+    capesUnavailable = false;
     capeCatalog = Collections.emptyList();
     capeSelected = "";
     synchronized (conversations) {

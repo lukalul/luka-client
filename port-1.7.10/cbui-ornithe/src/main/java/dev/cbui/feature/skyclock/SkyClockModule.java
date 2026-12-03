@@ -28,18 +28,18 @@ public final class SkyClockModule extends FeatureModule implements Features.Sync
   private static final long MOON_REFRESH_MS = 3_600_000L;
 
   private final Setting.Toggle realSun = add(new Setting.Toggle("Follow real sun", false,
-      "Match the sky to the sun where you are; looks up your rough location online"));
+      "Matches the sun where you are; looks up your rough location online"));
   private final Setting.Slider hour = add(new Setting.Slider("Hour of day", 12, 0, 24, 0.5f,
-      "The time shown: 0 midnight, 6 dawn, 12 midday, 18 dusk"));
+      "0 midnight, 6 dawn, 12 midday, 18 dusk"));
   private final Setting.Toggle fastDay = add(new Setting.Toggle("Run the day fast", false,
       "Let the day cycle by itself instead of holding one hour"));
   private final Setting.Slider daySpeed = add(new Setting.Slider("Day speed", 10, 0.1f, 100, 0.1f,
       "Times faster than a normal day while the day runs fast"));
   private final Setting.Slider keySpeed = add(new Setting.Slider("Hold-key speed", 1, 0.1f, 12, 0.1f,
-      "Game hours per second while a clock key is held; bind the keys under Controls"));
-  private final Setting.Choice moon = add(Setting.tip(new Setting.Choice("Moon", MOONS[0], MOONS), "Which moon to draw"));
+      "Game hours per second while a clock key is held (keys in Controls)"));
+  private final Setting.Choice moon = add(Setting.tip(new Setting.Choice("Moon", MOONS[0], MOONS), ""));
   private final Setting.Toggle realMoon = add(new Setting.Toggle("Use today's real moon phase", false,
-      "Draw the moon as it is in the real sky today; overrides Moon"));
+      "Overrides Moon"));
 
   private KeyBinding later;
   private KeyBinding earlier;

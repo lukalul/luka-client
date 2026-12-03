@@ -39,8 +39,8 @@ public final class CrashReporter {
       if (installId == null || installId.isEmpty()) return; // not launched through luka's own launcher
       String key = area + '|' + error.getClass().getName();
       if (!REPORTED.add(key)) return; // one report per distinct (area, error type) per session
-      String message = String.valueOf(error.getMessage());
-      String stack = stackTraceOf(error);
+      String message = LogScrub.personal(LogScrub.clean(String.valueOf(error.getMessage())));
+      String stack = LogScrub.personal(LogScrub.clean(stackTraceOf(error)));
       sendAsync(installId, area, message, stack);
     } catch (Throwable ignored) {
       // reporting a crash must never itself cause one

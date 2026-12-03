@@ -10,7 +10,7 @@ import net.minecraft.util.MovingObjectPosition;
  * (hurtTime restarts), when the target changes, or when the timeout passes without another hit.
  */
 public final class ComboModule extends ValueModule {
-    private final Setting.Slider timeout = grouped("Behaviour", add(new Setting.Slider("Timeout (s)", 2, 0.5f, 5, 0.5f, "The combo resets after this many seconds without landing a hit")));
+    private final Setting.Slider timeout = grouped("Behaviour", add(new Setting.Slider("Timeout (s)", 2, 0.5f, 5, 0.5f, "Seconds without a hit before the combo resets")));
 
     private boolean wasSwinging;
     private int prevHurt, combo, shown = -1, idle;

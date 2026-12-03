@@ -24,11 +24,11 @@ public final class GroundItemsModule extends FeatureModule {
       "Hold items still", false, "Dropped items stop bobbing up and down"));
   private final Setting.Slider copyCap = add(new Setting.Slider(
       "Copies per stack", 0, 0, 64, 1,
-      "Draw one copy per item, up to this many. 0 keeps vanilla. High values cost frames where many items lie around"));
+      "0 keeps vanilla. High values cost FPS where many items lie around"));
   private final Setting.Slider size = add(new Setting.Slider(
-      "Item size", 1, 0, 3, 0.1f, "Size of items on the ground"));
+      "Item size", 1, 0, 3, 0.1f, ""));
   private final Setting.Slider pickedSize = add(new Setting.Slider(
-      "Size for picked items", 0, 0, 3, 0.1f, "Size for the items ticked below. 0 turns it off"));
+      "Size for picked items", 0, 0, 3, 0.1f, "For the items ticked below. 0 turns it off"));
 
   /** Row label, registry name and default of every pickable item kind, in menu order. */
   private static final Object[][] KINDS = {

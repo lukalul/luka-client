@@ -349,7 +349,7 @@ public final class VideoSettingsScreen extends GuiScreen {
       case "HUD refresh rate": return value >= 250 ? "Every frame" : value + " fps";
       case "Render distance": return value + " chunks";
       case "Shader shadow distance": return value == 0 ? "Off" : value + " chunks";
-      case "Fog start": case "Fog end": case "Brightness": case "Portal distortion": return value + "%";
+      case "Fog start": case "Fog end": case "Brightness": case "Portal distortion": case "Render scale": return value + "%";
       case "Mipmap levels": return value == 0 ? "Off" : Integer.toString(value);
       case "Chunk builders": case "Chunk update threads": return value == 0 ? "Auto" : Integer.toString(value);
       case "Chunk fade-in": return value == 0 ? "Off" : value + " ms";

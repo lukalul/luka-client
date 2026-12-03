@@ -30,17 +30,17 @@ import org.lwjgl.opengl.GL11;
 public final class TeamHudModule extends AbstractHudModule {
   private static final int FACE = 9, ROW = 12, BAR_W = 34, BAR_H = 5, ARROW = 9, MAX_TEAM_SIZE = 30;
 
-  private final Setting.Toggle useTeam = grouped("Who counts", add(new Setting.Toggle("Scoreboard team", true, "People on your scoreboard team. Ignored when the team is huge (the server puts everyone in one)")));
-  private final Setting.Toggle useFriends = grouped("Who counts", add(new Setting.Toggle("luka friends", true, "Your luka friends while they are near you in the world")));
-  private final Setting.Toggle useApollo = grouped("Who counts", add(new Setting.Toggle("Server team view", true, "Members the server reports itself (also shown beyond render distance, without health)")));
+  private final Setting.Toggle useTeam = grouped("Who counts", add(new Setting.Toggle("Scoreboard team", true, "Ignored when the server puts everyone in one huge team")));
+  private final Setting.Toggle useFriends = grouped("Who counts", add(new Setting.Toggle("luka friends", true, "While they are near you")));
+  private final Setting.Toggle useApollo = grouped("Who counts", add(new Setting.Toggle("Server team view", true, "Shown beyond render distance too, without health")));
   private final Setting.Text names = grouped("Who counts", add(new Setting.Text("Extra names", "", "Names to always treat as teammates, separated by commas")));
-  private final Setting.Slider maxRows = grouped("Display", add(new Setting.Slider("Max rows", 6, 1, 12, 1, "How many teammates to list at most")));
-  private final Setting.Choice sort = grouped("Display", add(Setting.tip(new Setting.Choice("Sort by", "Distance", "Distance", "Health", "Name"), "Who comes first in the list")));
+  private final Setting.Slider maxRows = grouped("Display", add(new Setting.Slider("Max rows", 6, 1, 12, 1, "")));
+  private final Setting.Choice sort = grouped("Display", add(Setting.tip(new Setting.Choice("Sort by", "Distance", "Distance", "Health", "Name"), "")));
   private final Setting.Toggle showArmour = grouped("Display", add(new Setting.Toggle("Show armour", true, "The average durability left on their worn armour")));
-  private final Setting.Toggle showDistance = grouped("Display", add(new Setting.Toggle("Show distance", true, "How many blocks away they are")));
-  private final Setting.Toggle showArrow = grouped("Display", add(new Setting.Toggle("Show arrow", true, "An arrow that points toward them from where you are looking")));
-  private final Setting.Color lowColor = grouped("Display", adv(new Setting.Color("Low health color", 0xFFFF5555, "Colour of the health bar when someone is nearly dead")));
-  private final Setting.Color fullColor = grouped("Display", adv(new Setting.Color("Full health color", 0xFF55FF55, "Colour of the health bar when someone is healthy")));
+  private final Setting.Toggle showDistance = grouped("Display", add(new Setting.Toggle("Show distance", true, "")));
+  private final Setting.Toggle showArrow = grouped("Display", add(new Setting.Toggle("Show arrow", true, "")));
+  private final Setting.Color lowColor = grouped("Display", adv(new Setting.Color("Low health color", 0xFFFF5555, "")));
+  private final Setting.Color fullColor = grouped("Display", adv(new Setting.Color("Full health color", 0xFF55FF55, "")));
 
   /** One listed teammate; arrays are reused between refreshes only through {@link #rows}'s replacement. */
   private static final class Row {

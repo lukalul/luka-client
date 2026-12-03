@@ -47,6 +47,7 @@ public final class VideoOptions {
     if (PACK_ROWS)
       add(list, "Quality", choice("Anisotropic filtering", Integer.numberOfTrailingZeros(GlobalOptions.anisotropy), new String[] {"Off", "2x", "4x", "8x", "16x"}, 0, "Keeps ground textures sharp at shallow angles. Needs Mipmap levels above 0"));
     add(list, "Quality", toggle("FXAA", PACK_ROWS ? GlobalOptions.fxaa : ArgentumExtrasBridge.on("fxaa"), false, "Antialiasing: smooths jagged edges. Costs a little FPS and slightly softens text"));
+    for (Setting<?> row : dev.cbui.feature.renderscale.RenderScaleModule.videoRows()) add(list, "Quality", row);
     add(list, "Quality", choice("Clear glass", GlobalOptions.clearGlass, new String[] {"Off", "Regular", "All"}, 0, "Glass is not drawn, frame included, so you see straight through it. Regular: normal glass and panes. All: stained glass too"));
     if (PACK_ROWS) {
       add(list, "Quality", toggle("Better grass", GlobalOptions.betterGrass, false, "The sides of grass blocks are fully green, like the top. Same speed"));

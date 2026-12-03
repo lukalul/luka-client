@@ -57,12 +57,24 @@ public final class LukaFontRenderer {
      * faces use Minecraft's bold style. False brings back the Roboto glyph atlas below. Measured: no FPS cost (HUD A/B).
      */
     public static volatile boolean minecraft=true;
-    private boolean vanilla(){return minecraft&&Minecraft.getMinecraft().fontRendererObj!=null;}
+    /**
+     * luka V2 (players: "make the text throughout the ClickGUI properly vertically centred"): the menu lays rows out for a
+     * 9-pixel line, where Minecraft's letters sit 1 pixel high and luka's a little low. While the menu draws its own text
+     * this is true and both are moved to the middle; HUD boxes drawn inside the menu switch it off, so they keep their spot.
+     */
+    public static volatile boolean menuText;
+    /**
+     * True while a HUD module whose own "Minecraft font" switch is off draws or measures its text (2026-12-03, UI review:
+     * the switch did nothing while the client font was Minecraft): that text uses the Roboto atlas whatever the client
+     * font is. Render thread only.
+     */
+    public static boolean moduleRoboto;
+    private boolean vanilla(){return minecraft&&!moduleRoboto&&Minecraft.getMinecraft().fontRendererObj!=null;}
     private int vanillaScale(){return requestedSize>=15?2:1;}
     private String vanillaText(String text){return source.getResourcePath().contains("Bold")?"§l"+text:text;}
     private float drawVanilla(String text,float x,float y,int color,boolean shadow){
         net.minecraft.client.gui.FontRenderer f=Minecraft.getMinecraft().fontRendererObj;int s=vanillaScale();
-        GlStateManager.pushMatrix();GlStateManager.translate(Math.round(x),Math.round(y),0);if(s!=1)GlStateManager.scale(s,s,1);
+        GlStateManager.pushMatrix();GlStateManager.translate(Math.round(x),Math.round(y)+(menuText?1:0),0);if(s!=1)GlStateManager.scale(s,s,1);
         float end;
         try{end=shadow?f.drawStringWithShadow(vanillaText(text),0,0,color):f.drawString(vanillaText(text),0,0,color,false);}
         finally{GlStateManager.popMatrix();GlStateManager.color(1,1,1,1);}
@@ -73,7 +85,7 @@ public final class LukaFontRenderer {
     public float drawCentered(String text,float center,float y,int color){return drawString(text,center-getStringWidth(text)/2f,y,color);}
     public float drawCenteredWithShadow(String text,float center,float y,int color){return drawStringWithShadow(text,center-getStringWidth(text)/2f,y,color);}
     private float draw(String text,float x,float y,int baseColor,boolean shadow){
-        if(text==null||text.isEmpty())return x;ensure();if(texture==null)return x;
+        if(text==null||text.isEmpty())return x;ensure();if(texture==null)return x;if(menuText)y-=requestedSize*0.08f;
         GlStateManager.enableBlend();GlStateManager.tryBlendFuncSeparate(770,771,1,0);GlStateManager.enableTexture2D();GlStateManager.bindTexture(texture.getGlTextureId());
         if(listsOk){
             try{

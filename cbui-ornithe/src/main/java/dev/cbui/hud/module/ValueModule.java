@@ -58,20 +58,20 @@ abstract class ValueModule extends LabelModule {
     format = grouped("Text", adv(new Setting.Text("Format", DEFAULT_FORMAT,
         "How the text reads: {value} is the number, {label} is \"" + unit + "\". Empty: " + DEFAULT_FORMAT)));
     hideWhen = grouped("Hide", adv(Setting.tip(new Setting.Choice("Hide when", HIDE_OFF, HIDE_OFF, HIDE_AT, HIDE_ABOVE, HIDE_BELOW),
-        "Hide the module when the number is at, above or below Hide value")));
-    hideValue = grouped("Hide", adv(new Setting.Slider("Hide value", 0, 0, range.max, range.step, "The number Hide when compares with")));
+        "")));
+    hideValue = grouped("Hide", adv(new Setting.Slider("Hide value", 0, 0, range.max, range.step, "")));
     String colorTip = colorRuleTip();
     colorByValue = grouped("Color by value", adv(new Setting.Toggle("Color by value", false, colorTip != null ? colorTip
         : "Colour the text by the number: one colour below a value, another at or above a second value")));
     // a module with its own colour rule (ping) keeps these rows saved but does not list them
     java.util.function.BooleanSupplier ownRows = () -> colorRuleTip() == null;
     below = Setting.showWhen(grouped("Color by value", adv(new Setting.Slider("Below", range.below, 0, range.max, range.step,
-        "Numbers under this use Below color"))), ownRows);
-    belowColor = Setting.showWhen(grouped("Color by value", adv(new Setting.Color("Below color", range.belowColor, "Text colour for numbers under Below"))), ownRows);
+        ""))), ownRows);
+    belowColor = Setting.showWhen(grouped("Color by value", adv(new Setting.Color("Below color", range.belowColor, ""))), ownRows);
     atOrAbove = Setting.showWhen(grouped("Color by value", adv(new Setting.Slider("At or above", range.atOrAbove, 0, range.max, range.step,
-        "Numbers from this up use At or above color"))), ownRows);
+        ""))), ownRows);
     aboveColor = Setting.showWhen(grouped("Color by value", adv(new Setting.Color("At or above color", range.aboveColor,
-        "Text colour for numbers at or above At or above"))), ownRows);
+        ""))), ownRows);
   }
 
   /**

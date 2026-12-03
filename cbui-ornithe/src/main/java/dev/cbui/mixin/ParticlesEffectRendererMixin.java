@@ -1,0 +1,38 @@
+package dev.cbui.mixin;
+
+import dev.cbui.feature.particles.ParticlesModule;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.client.particle.EffectRenderer;
+import net.minecraft.client.particle.EntityFX;
+import net.minecraft.entity.Entity;
+import net.minecraft.util.BlockPos;
+import net.minecraft.util.EnumFacing;
+import net.minecraft.util.EnumParticleTypes;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/** Particles card: crit and sharpness bursts, block break bits and the fade of splash potion bursts. */
+@Mixin(EffectRenderer.class)
+public abstract class ParticlesEffectRendererMixin {
+  @Inject(method = "emitParticleAtEntity", at = @At("HEAD"), cancellable = true, require = 0)
+  private void cbui$particlesHitBurst(Entity entity, EnumParticleTypes type, CallbackInfo ci) {
+    if (ParticlesModule.takeOverBurst(entity, type)) ci.cancel();
+  }
+
+  @Inject(method = "addEffect", at = @At("HEAD"), cancellable = true, require = 0)
+  private void cbui$particlesSplashFade(EntityFX particle, CallbackInfo ci) {
+    if (ParticlesModule.splashParticle(particle)) ci.cancel();
+  }
+
+  @Inject(method = "addBlockDestroyEffects", at = @At("HEAD"), cancellable = true, require = 0)
+  private void cbui$particlesBlockDestroy(BlockPos pos, IBlockState state, CallbackInfo ci) {
+    if (ParticlesModule.hideBlockBreak()) ci.cancel();
+  }
+
+  @Inject(method = "addBlockHitEffects(Lnet/minecraft/util/BlockPos;Lnet/minecraft/util/EnumFacing;)V", at = @At("HEAD"), cancellable = true, require = 0)
+  private void cbui$particlesBlockHit(BlockPos pos, EnumFacing side, CallbackInfo ci) {
+    if (ParticlesModule.hideBlockBreak()) ci.cancel();
+  }
+}

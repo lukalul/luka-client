@@ -27,11 +27,11 @@ public final class DiscordStatusModule extends FeatureModule implements Features
   private static final String INVITE = "https://discord.gg/7gsx7KMT5E";
 
   public final Setting.Toggle server = add(new Setting.Toggle("Show server", true,
-      "Your Discord profile shows the server you are on. Off, or with Streamer mode on: it only says multiplayer."));
+      "Off, or with Streamer mode on: it only says multiplayer."));
   public final Setting.Toggle showVersion = add(new Setting.Toggle("Show version", true,
-      "Your Discord status shows luka's and Minecraft's version. Off: it just says you play luka."));
+      "Off: it only says you play luka."));
   public final Setting.Toggle button = add(new Setting.Toggle("Show buttons", true,
-      "Website and Discord buttons on your Discord status, for luka's website and Discord server."));
+      "Buttons for luka's website and Discord server."));
 
   /** The launcher's state file (-Dluka.discordState), or null when the game was not started by a 1.6.7+ launcher. */
   private static final java.io.File STATE = stateFile();

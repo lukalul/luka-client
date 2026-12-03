@@ -31,66 +31,66 @@ public final class MouseMovementModule extends AbstractHudModule {
   private static final float FEATHER = 0.9f;
 
   private final Setting.Slider dpi = grouped("Mouse", add(new Setting.Slider("Mouse DPI", 800, 100, 12800, 50,
-      "Your mouse's DPI (the game cannot read it: set it once). Used for cm, speed and cm/360")));
+      "The game cannot read it: set it once. Used for cm, speed and cm/360")));
   private final Setting.Toggle padBackground = grouped("Pad", add(new Setting.Toggle("Background", true,
-      "The dark pad behind the trail. Off: only the trail, dot and stats float over the game")));
+      "Off: the trail, dot and stats float over the game")));
   private final Setting.Color padColor = Setting.showWhen(grouped("Pad", add(new Setting.Color("Background colour", 0x9A0B0A10,
-      "Colour and see-through amount of the pad"))), () -> padBackground.get());
+      ""))), () -> padBackground.get());
   private final Setting.Color padEdge = Setting.showWhen(grouped("Pad", add(new Setting.Color("Outline colour", 0x1EFFFFFF,
-      "Thin line around the pad (fully see-through hides it)"))), () -> padBackground.get());
-  private final Setting.Slider padWidth = grouped("Pad", add(new Setting.Slider("Pad width", 120, 70, 260, 2, "Width of the pad")));
-  private final Setting.Slider padHeight = grouped("Pad", add(new Setting.Slider("Pad height", 72, 40, 180, 2, "Height of the pad")));
+      "Fully see-through hides it"))), () -> padBackground.get());
+  private final Setting.Slider padWidth = grouped("Pad", add(new Setting.Slider("Pad width", 120, 70, 260, 2, "")));
+  private final Setting.Slider padHeight = grouped("Pad", add(new Setting.Slider("Pad height", 72, 40, 180, 2, "")));
   private final Setting.Choice view = grouped("Pad", add(Setting.tip(new Setting.Choice("View", FOLLOW, FOLLOW, FIXED),
-      "Follow: the view glides after the dot (endless pad). Fixed: the dot drifts back to the middle when you stop")));
+      "Follow: the view glides after the dot. Fixed: the dot drifts back to the middle")));
   private final Setting.Slider zoom = grouped("Pad", add(new Setting.Slider("Zoom (px per cm)", 6, 1, 24, .5f,
-      "How far the dot moves on the pad for each centimetre of mouse movement")));
-  private final Setting.Toggle grid = Setting.showWhen(grouped("Pad", add(new Setting.Toggle("Grid", true, "Faint grid lines that scroll with the movement"))),
+      "")));
+  private final Setting.Toggle grid = Setting.showWhen(grouped("Pad", add(new Setting.Toggle("Grid", true, ""))),
       () -> padBackground.get());
-  private final Setting.Color gridColor = Setting.showWhen(grouped("Pad", add(new Setting.Color("Grid colour", 0x15FFFFFF, "Colour of the grid lines"))),
+  private final Setting.Color gridColor = Setting.showWhen(grouped("Pad", add(new Setting.Color("Grid colour", 0x15FFFFFF, ""))),
       () -> padBackground.get() && grid.get());
   private final Setting.Slider followLag = Setting.showWhen(grouped("Pad", adv(new Setting.Slider("Follow lag (ms)", 120, 0, 600, 10,
-      "How slowly the view catches up with the dot (0 = locked on the dot)"))), () -> FOLLOW.equals(view.get()));
+      "0 keeps the view locked on the dot"))), () -> FOLLOW.equals(view.get()));
 
-  private final Setting.Toggle trail = grouped("Trail", add(new Setting.Toggle("Trail", true, "A line behind the dot showing the path")));
+  private final Setting.Toggle trail = grouped("Trail", add(new Setting.Toggle("Trail", true, "")));
   private final Setting.Slider trailTime = Setting.showWhen(grouped("Trail", add(new Setting.Slider("Trail length (ms)", 380, 80, 1500, 10,
-      "How long a piece of the trail stays before it has faded"))), () -> trail.get());
-  private final Setting.Slider trailWidth = Setting.showWhen(grouped("Trail", add(new Setting.Slider("Trail width", 2, .5f, 6, .25f, "Thickness of the line"))),
+      ""))), () -> trail.get());
+  private final Setting.Slider trailWidth = Setting.showWhen(grouped("Trail", add(new Setting.Slider("Trail width", 2, .5f, 6, .25f, ""))),
       () -> trail.get());
-  private final Setting.Toggle glow = Setting.showWhen(grouped("Trail", add(new Setting.Toggle("Glow", true, "A soft wide glow under the line"))),
+  private final Setting.Toggle glow = Setting.showWhen(grouped("Trail", add(new Setting.Toggle("Glow", true, ""))),
       () -> trail.get());
   private final Setting.Toggle taper = Setting.showWhen(grouped("Trail", add(new Setting.Toggle("Taper", true, "The line gets thinner towards its fading end"))),
       () -> trail.get());
   private final Setting.Toggle speedColours = Setting.showWhen(grouped("Trail", add(new Setting.Toggle("Speed colours", true,
-      "Colour the line by how fast the mouse moved there"))), () -> trail.get());
-  private final Setting.Color trailColor = Setting.showWhen(grouped("Trail", add(new Setting.Color("Trail colour", 0xFFFFFFFF, "Colour of the line"))),
+      ""))), () -> trail.get());
+  private final Setting.Color trailColor = Setting.showWhen(grouped("Trail", add(new Setting.Color("Trail colour", 0xFFFFFFFF, ""))),
       () -> trail.get() && !speedColours.get());
-  private final Setting.Color slowColor = Setting.showWhen(grouped("Trail", add(new Setting.Color("Slow colour", 0xFF7B2FF2, "Colour of slow movement"))),
+  private final Setting.Color slowColor = Setting.showWhen(grouped("Trail", add(new Setting.Color("Slow colour", 0xFF7B2FF2, ""))),
       () -> trail.get() && speedColours.get());
-  private final Setting.Color fastColor = Setting.showWhen(grouped("Trail", add(new Setting.Color("Fast colour", 0xFFE04CF0, "Colour of fast movement"))),
+  private final Setting.Color fastColor = Setting.showWhen(grouped("Trail", add(new Setting.Color("Fast colour", 0xFFE04CF0, ""))),
       () -> trail.get() && speedColours.get());
-  private final Setting.Color peakColor = Setting.showWhen(grouped("Trail", add(new Setting.Color("Peak colour", 0xFFFFB4D8, "Colour of the fastest movement"))),
+  private final Setting.Color peakColor = Setting.showWhen(grouped("Trail", add(new Setting.Color("Peak colour", 0xFFFFB4D8, ""))),
       () -> trail.get() && speedColours.get());
   private final Setting.Slider speedMax = Setting.showWhen(grouped("Trail", adv(new Setting.Slider("Peak speed (cm/s)", 120, 20, 600, 10,
-      "Speed that gets the peak colour"))), () -> trail.get() && speedColours.get());
+      ""))), () -> trail.get() && speedColours.get());
 
-  private final Setting.Toggle dot = grouped("Cursor", add(new Setting.Toggle("Cursor dot", true, "The dot at the mouse's position")));
-  private final Setting.Color dotColor = Setting.showWhen(grouped("Cursor", add(new Setting.Color("Dot colour", 0xFFFFFFFF, "Colour of the dot"))),
+  private final Setting.Toggle dot = grouped("Cursor", add(new Setting.Toggle("Cursor dot", true, "")));
+  private final Setting.Color dotColor = Setting.showWhen(grouped("Cursor", add(new Setting.Color("Dot colour", 0xFFFFFFFF, ""))),
       () -> dot.get());
-  private final Setting.Toggle clickRings = grouped("Cursor", add(new Setting.Toggle("Click rings", true, "A ring grows from the dot on every click")));
-  private final Setting.Color leftRing = Setting.showWhen(grouped("Cursor", add(new Setting.Color("Left click colour", 0xFFFFFFFF, "Ring of a left click"))),
+  private final Setting.Toggle clickRings = grouped("Cursor", add(new Setting.Toggle("Click rings", true, "")));
+  private final Setting.Color leftRing = Setting.showWhen(grouped("Cursor", add(new Setting.Color("Left click colour", 0xFFFFFFFF, ""))),
       () -> clickRings.get());
-  private final Setting.Color rightRing = Setting.showWhen(grouped("Cursor", add(new Setting.Color("Right click colour", 0xFFB46BFF, "Ring of a right click"))),
+  private final Setting.Color rightRing = Setting.showWhen(grouped("Cursor", add(new Setting.Color("Right click colour", 0xFFB46BFF, ""))),
       () -> clickRings.get());
 
-  private final Setting.Toggle showSpeed = grouped("Stats", add(new Setting.Toggle("Speed", true, "Mouse speed in cm per second")));
-  private final Setting.Toggle showDistance = grouped("Stats", add(new Setting.Toggle("Distance", true, "How far the mouse moved since you joined, in cm")));
-  private final Setting.Toggle showCps = grouped("Stats", add(new Setting.Toggle("CPS", true, "Clicks per second, left | right")));
+  private final Setting.Toggle showSpeed = grouped("Stats", add(new Setting.Toggle("Speed", true, "In cm per second")));
+  private final Setting.Toggle showDistance = grouped("Stats", add(new Setting.Toggle("Distance", true, "Since you joined, in cm")));
+  private final Setting.Toggle showCps = grouped("Stats", add(new Setting.Toggle("CPS", true, "")));
   private final Setting.Toggle showCm360 = grouped("Stats", add(new Setting.Toggle("cm/360", true,
-      "How far you move the mouse to turn around fully, from your DPI and the game's sensitivity")));
+      "Mouse travel for a full turn, from your DPI and sensitivity")));
 
   private final Setting.Color labelColor = grouped("Stats", add(new Setting.Color("Label colour", 0x8CFFFFFF, "Colour of SPD, DIST, CPS, 360")));
-  private final Setting.Color valueColor = grouped("Stats", add(new Setting.Color("Number colour", 0xFFFFFFFF, "Colour of the numbers")));
-  private final Setting.Color unitColor = grouped("Stats", add(new Setting.Color("Unit colour", 0x80FFFFFF, "Colour of cm/s and cm")));
+  private final Setting.Color valueColor = grouped("Stats", add(new Setting.Color("Number colour", 0xFFFFFFFF, "")));
+  private final Setting.Color unitColor = grouped("Stats", add(new Setting.Color("Unit colour", 0x80FFFFFF, "")));
 
   private static MouseMovementModule instance;
 
@@ -129,7 +129,7 @@ public final class MouseMovementModule extends AbstractHudModule {
   public MouseMovementModule() {
     super("Mouse Movement", false, Anchor.BOTTOM_LEFT, 5, -60, 120, 72);
     instance = this;
-    background.set(false);
+    background.setDefault(false);
   }
 
   @Override protected boolean padded() { return false; }

@@ -2,6 +2,35 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.0.0
+**New launcher**
+- A brand-new luka launcher, rebuilt from scratch: faster, cleaner and easier to use. The old launcher moves you over by itself on its next start, on Windows and Linux. Your accounts, settings and game files all come with you.
+- Add an offline account in one click, switch accounts from the sidebar, and see your real Minecraft skin. Clear notifications tell you when something needs you.
+- The launcher is open source: github.com/lukalul/luka-launcher.
+**Minecraft 1.21.11**
+- luka now runs on Minecraft 1.21.11. Pick Normal (Sodium) or Vulkan (luka's faster version of VulkanMod) like on the other versions.
+- luka's menu, HUD, Luka Online and replays are all there, plus new combat tools: a Dynamic crosshair that opens up while you move or attack, hitbox colours that change when someone is in reach or just got hit, and a shield in the Armour HUD (durability, axe cooldown, blocking).
+**New look**
+- A new luka logo everywhere, and a choice on first start between luka's font and Minecraft's (Mods > Settings > Style).
+- Cleaner menus: centred cards, a see-through panel tinted to your style, HUD editor hints and optional menu animations.
+**Capes**
+- luka capes are here: rank capes, gifted capes, and a Christmas cape for everyone in December. Pick yours under Cosmetics (needs Luka Online).
+**New features**
+- Custom weather and fog (1.8.9 and 1.7.10).
+- Keys to hide the chat or the scoreboard, Armour HUD piece switches, and the facing direction in Coordinates.
+- Particle settings: hide or multiply crit and sharpness stars, splash opacity, and "Hide own particles in first person" (your potion swirls and hit stars; on by default on 1.7.10). Fire on other players and Snap Tap too.
+- Profiles can be shared: FOLDER and IMPORT in the profiles view, SHARE on each profile.
+- Resource packs from more folders: Folders... in the pack screen.
+- Render scale on the Vulkan renderer.
+**Performance**
+- Particles behind you or behind walls are no longer drawn: up to about half less particle work in big fights (both renderers).
+**Replays**
+- Replays keep everyone's luka logo, rank and cape exactly as they were when you recorded.
+**Fixes**
+- The main menu shows the right luka version again (it was stuck on 1.9.0).
+- Old Animations heart flashing now matches 1.7: only the hearts from the last hit flash.
+- luka logos no longer disappear mid-fight when someone's connection to Luka Online drops for a moment.
+
 ## 1.9.6
 **Luka Online**
 - Luka Online asks luka's server for news less often: new messages every minute instead of every 9 seconds (still at once while a friend chat is open), the friends list every 3 minutes, and other players' ranks a few seconds later. Same features, far less traffic, so Luka Online stays up as more of you join.

@@ -36,6 +36,10 @@ VIAddVersionKey "LegalCopyright" "Copyright (C) 2026 the luka contributors. GPL-
 !insertmacro MUI_LANGUAGE "English"
 
 Section "luka"
+  ; the launcher and its small Java (2026-12-03: installed here instead of unpacked by Luka.exe on first start)
+  RMDir /r "$LOCALAPPDATA\Luka\app"
+  SetOutPath "$LOCALAPPDATA\Luka\app"
+  File /r "${APP}\*.*"
   SetOutPath "$INSTDIR"
   File "/oname=Luka.exe" "${EXE}"
   WriteUninstaller "$INSTDIR\Uninstall luka.exe"

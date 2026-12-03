@@ -20,16 +20,16 @@ public final class AlertsModule extends AbstractHudModule {
   private static final String[] PIECES = {"Helmet", "Chestplate", "Leggings", "Boots"};
   private static final int MAX_LINES = 8;
 
-  private final Setting.Toggle health = grouped("Health", add(new Setting.Toggle("Low health", true, "Warn when your health is low")));
-  private final Setting.Slider healthAt = grouped("Health", add(new Setting.Slider("Low health at", 4, 1, 10, .5f, "Warn at this many hearts or fewer")));
-  private final Setting.Toggle armour = grouped("Armour", add(new Setting.Toggle("Armour breaking", true, "Warn when a worn armour piece is nearly broken")));
-  private final Setting.Slider armourAt = grouped("Armour", add(new Setting.Slider("Armour warning at", 12, 3, 40, 1, "Warn at this percent of durability left or less")));
-  private final Setting.Toggle potions = grouped("Potions", add(new Setting.Toggle("Potion ending", true, "Warn when a helpful potion effect is about to run out")));
-  private final Setting.Slider potionSecs = grouped("Potions", add(new Setting.Slider("Potion warning at", 8, 2, 30, 1, "Warn when this many seconds are left or fewer")));
-  private final Setting.Toggle sound = grouped("Sound", add(new Setting.Toggle("Warning sound", true, "A short note when a new warning starts")));
-  private final Setting.Color healthColor = grouped("Colors", adv(new Setting.Color("Health color", 0xFFFF5555, "Colour of the low health line")));
-  private final Setting.Color armourColor = grouped("Colors", adv(new Setting.Color("Armour color", 0xFFFFAA33, "Colour of the armour lines")));
-  private final Setting.Color potionColor = grouped("Colors", adv(new Setting.Color("Potion color", 0xFF55D5FF, "Colour of the potion lines")));
+  private final Setting.Toggle health = grouped("Health", add(new Setting.Toggle("Low health", true, "")));
+  private final Setting.Slider healthAt = grouped("Health", add(new Setting.Slider("Low health at", 4, 1, 10, .5f, "In hearts")));
+  private final Setting.Toggle armour = grouped("Armour", add(new Setting.Toggle("Armour breaking", true, "")));
+  private final Setting.Slider armourAt = grouped("Armour", add(new Setting.Slider("Armour warning at", 12, 3, 40, 1, "Percent of durability left")));
+  private final Setting.Toggle potions = grouped("Potions", add(new Setting.Toggle("Potion ending", true, "")));
+  private final Setting.Slider potionSecs = grouped("Potions", add(new Setting.Slider("Potion warning at", 8, 2, 30, 1, "Seconds left")));
+  private final Setting.Toggle sound = grouped("Sound", add(new Setting.Toggle("Warning sound", true, "")));
+  private final Setting.Color healthColor = grouped("Colors", adv(new Setting.Color("Health color", 0xFFFF5555, "")));
+  private final Setting.Color armourColor = grouped("Colors", adv(new Setting.Color("Armour color", 0xFFFFAA33, "")));
+  private final Setting.Color potionColor = grouped("Colors", adv(new Setting.Color("Potion color", 0xFF55D5FF, "")));
 
   private final String[] lines = new String[MAX_LINES];
   private final int[] colors = new int[MAX_LINES];
@@ -43,7 +43,7 @@ public final class AlertsModule extends AbstractHudModule {
 
   public AlertsModule() {
     super("Alerts", false, Anchor.TOP_CENTER, 0, 96, 100, 11);
-    background.set(false);
+    background.setDefault(false);
   }
 
   @Override public void tick() {

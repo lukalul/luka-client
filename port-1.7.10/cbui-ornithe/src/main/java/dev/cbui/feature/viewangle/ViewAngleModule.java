@@ -23,7 +23,7 @@ public final class ViewAngleModule extends FeatureModule {
 
   /** Video Settings "Dynamic FOV": off holds the view still, whatever the rows below say (works with the card off too). */
   private final Setting.Toggle dynamic = grouped("Mode", add(new Setting.Toggle("Dynamic FOV", true,
-      "Sprinting, speed, flying, bows and water change your view. Off keeps it still. Same switch as in Video Settings")));
+      "Off keeps the view still. Same switch as in Video Settings")));
 
   private final Setting.Toggle exact = grouped("Mode", add(new Setting.Toggle("Use fixed angles", false,
       "Set an exact angle for each state instead of scaling vanilla's changes")));

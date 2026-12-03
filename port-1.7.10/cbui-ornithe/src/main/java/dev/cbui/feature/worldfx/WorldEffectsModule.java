@@ -19,15 +19,15 @@ public final class WorldEffectsModule extends FeatureModule {
   static final int VANILLA_LINE = 0xFF000000;
 
   private final Setting.Toggle hideBolts = grouped(BOLT, add(new Setting.Toggle(
-      "Hide bolts", false, "Lightning strikes leave no visible bolt.")));
+      "Hide bolts", false, "")));
   private final Setting.Color boltColour = grouped(BOLT, add(new Setting.Color(
-      "Bolt colour", VANILLA_BOLT, "Tint and see-through level of lightning bolts.")));
+      "Bolt colour", VANILLA_BOLT, "")));
   private final Setting.Toggle hideCast = grouped(ROD, add(new Setting.Toggle(
-      "Hide bobber and line", false, "Nothing of a cast rod is drawn.")));
+      "Hide bobber and line", false, "")));
   private final Setting.Slider lineWidth = grouped(ROD, add(new Setting.Slider(
-      "Line thickness", 1, 0.1f, 5, 0.1f, "How thick the fishing line is drawn.")));
+      "Line thickness", 1, 0.1f, 5, 0.1f, "")));
   private final Setting.Color lineColour = grouped(ROD, add(new Setting.Color(
-      "Line colour", VANILLA_LINE, "Colour of the fishing line.")));
+      "Line colour", VANILLA_LINE, "")));
 
   /** What the line pass changed, so {@link #afterLine} undoes exactly that. */
   private boolean lineWidened, lineBlended;

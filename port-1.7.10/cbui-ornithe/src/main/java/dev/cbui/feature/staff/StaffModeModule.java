@@ -22,8 +22,8 @@ public final class StaffModeModule extends FeatureModule implements Features.Syn
   private static final String STATE = "dev.envoy.module.staff.StaffState";
 
   public final Setting.Toggle xray = grouped("X-Ray", add(new Setting.Toggle("X-Ray", false,
-      "Makes the terrain see-through while ores, spawners, chests and lava stay visible. Only works while the server has granted X-Ray (Apollo staff mods)")));
-  public final Setting.Slider opacity = grouped("X-Ray", add(new Setting.Slider("Block opacity", 0.15f, 0.03f, 0.6f, 0.01f, "How solid the terrain stays while X-Ray is on (low = easier to see through)")));
+      "See-through terrain; ores, spawners, chests and lava stay. Needs server X-Ray")));
+  public final Setting.Slider opacity = grouped("X-Ray", add(new Setting.Slider("Block opacity", 0.15f, 0.03f, 0.6f, 0.01f, "How solid the terrain stays in X-Ray")));
   private final Setting.Toggle[] kinds = new Setting.Toggle[XRayState.NAMES.length];
 
   /** The two staff keybinds. They exist in Controls (and in the mods menu) only while staff mode is on. */

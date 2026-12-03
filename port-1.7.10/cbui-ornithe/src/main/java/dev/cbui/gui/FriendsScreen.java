@@ -26,7 +26,7 @@ import org.lwjgl.input.Mouse;
  * by name. Drawn and hit-tested in one pass: every frame it records where each button is, and a click runs the one under the mouse.
  */
 public final class FriendsScreen extends GuiScreen {
-  private static final ResourceLocation LOGO = new ResourceLocation("cbui", "logo_white.png");
+  private static final ResourceLocation LOGO = new ResourceLocation("cbui", "logo_mark.png"); // luka V2: one mark everywhere (white stays for tinted icons)
   private static final int PURPLE = 0xFF8942DA, MUTED = 0xFFA0A8B5, GREEN = 0xFF4DDB6A;
   private static final float ROW = 24;
 
@@ -97,6 +97,7 @@ public final class FriendsScreen extends GuiScreen {
       Fonts.bold(14).drawStringWithShadow("FRIENDS", px + 27, py + 8, 0xFFD9C2FF);
       String status = !moduleOn() ? "Luka Online is off" : LukaNet.status();
       boolean ok = moduleOn() && LukaNet.connected();
+      status = fit(font, status, pw - 120);
       font.drawStringWithShadow(status, px + pw - 10 - font.getStringWidth(status) - 8, py + 11, ok ? GREEN : MUTED);
       Draw.rounded(px + pw - 16, py + 13, px + pw - 10, py + 19, 3, ok ? GREEN : 0xFF5C6370);
 
@@ -126,7 +127,12 @@ public final class FriendsScreen extends GuiScreen {
       }
 
       String note = LukaNet.lastAction();
-      if (!note.isEmpty() && !note.equals("...")) font.drawStringWithShadow(note, px + 10, py + ph - 17, 0xFFD9C2FF);
+      if (!note.isEmpty() && !note.equals("...")) {
+        // wrapped beside DONE (2026-12-03, owner: the text after adding someone ran out of the panel)
+        java.util.List<String> lines = wrap(font, note, pw - 80, 2);
+        float ny = lines.size() > 1 ? py + ph - 23 : py + ph - 17;
+        for (String line : lines) { font.drawStringWithShadow(line, px + 10, ny, 0xFFD9C2FF); ny += 10; }
+      }
       button("DONE", px + pw - 62, py + ph - 21, 54, 15, mouseX, mouseY, false, new Runnable() {
         @Override public void run() { close(); }
       });
@@ -226,7 +232,7 @@ public final class FriendsScreen extends GuiScreen {
 
   private void drawAdd(float top, int mx, int my) {
     LukaFontRenderer font = Fonts.regular();
-    font.drawStringWithShadow("Add a friend by their Minecraft name. They need to use luka.", px + 12, top + 2, MUTED);
+    font.drawStringWithShadow(fit(font, "Add a friend by Minecraft name. They need luka too.", pw - 24), px + 12, top + 2, MUTED);
     float fy = top + 18;
     Draw.rounded(px + 10, fy, px + pw - 80, fy + 16, 3, 0xFF1A151F);
     dev.luka.compat.Compat.setPosition(nameField, (int) px + 14, (int) fy + 4);
@@ -235,7 +241,44 @@ public final class FriendsScreen extends GuiScreen {
     button("SEND", px + pw - 74, fy, 62, 16, mx, my, false, new Runnable() {
       @Override public void run() { sendRequest(); }
     });
-    if (!LukaNet.connected()) font.drawStringWithShadow(LukaNet.needsMicrosoftAccount() ? "Friends need a Microsoft account." : "Not connected to luka online right now.", px + 12, fy + 26, 0xFFFF8A8A);
+    if (!LukaNet.connected()) {
+      float ey = fy + 26;
+      for (String line : wrap(font, LukaNet.needsMicrosoftAccount() ? "Friends need a Microsoft account." : "Not connected to luka online right now.", pw - 24, 2)) {
+        font.drawStringWithShadow(line, px + 12, ey, 0xFFFF8A8A);
+        ey += 10;
+      }
+    }
+  }
+
+  /** The text cut to maxW with "..." when it is wider. */
+  private static String fit(LukaFontRenderer font, String text, float maxW) {
+    if (font.getStringWidth(text) <= maxW) return text;
+    String cut = text;
+    while (cut.length() > 1 && font.getStringWidth(cut + "...") > maxW) cut = cut.substring(0, cut.length() - 1);
+    return cut.trim() + "...";
+  }
+
+  /** The text broken into lines no wider than maxW, at most maxLines (the last one cut with "..." when more is left). */
+  private static java.util.List<String> wrap(LukaFontRenderer font, String text, float maxW, int maxLines) {
+    java.util.List<String> lines = new java.util.ArrayList<>();
+    String[] words = text.split(" ");
+    StringBuilder cur = new StringBuilder();
+    int i = 0;
+    for (; i < words.length; i++) {
+      String next = cur.length() == 0 ? words[i] : cur + " " + words[i];
+      if (cur.length() > 0 && font.getStringWidth(next) > maxW) {
+        lines.add(cur.toString());
+        cur = new StringBuilder(words[i]);
+        if (lines.size() == maxLines) break;
+      } else cur = new StringBuilder(next);
+    }
+    if (lines.size() < maxLines) lines.add(fit(font, cur.toString(), maxW));
+    else {
+      StringBuilder rest = new StringBuilder(lines.remove(maxLines - 1));
+      for (; i < words.length; i++) rest.append(' ').append(words[i]);
+      lines.add(fit(font, rest.toString(), maxW));
+    }
+    return lines;
   }
 
   private void sendRequest() {

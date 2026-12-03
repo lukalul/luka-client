@@ -50,14 +50,14 @@ public final class HitboxesModule extends FeatureModule implements Features.Sync
   private static final String KEY_NAME = "Flip hitboxes";
 
   public final Setting.Toggle hideWithHud = grouped(ALL, add(new Setting.Toggle("Hide when HUD is hidden", true,
-      "No hitboxes while F1 hides the HUD")));
+      "")));
   public final Setting.Toggle shrinkFar = grouped(ALL, add(new Setting.Toggle("Shrink lines far away", true,
-      "Lines further than about 4 blocks get thinner with distance, down to 1 pixel; off keeps one width everywhere")));
+      "Thinner past about 4 blocks, down to 1 pixel")));
   public final Setting.Toggle reachMargin = grouped(ALL, add(new Setting.Toggle("Include reach margin", true,
       "Grow boxes to the area attacks really hit")));
   /** Only meant something while F3+B flipped a state inside the module; since 2026-12-02 it switches the module. */
   public final Setting.Toggle rememberToggle = Setting.showWhen(grouped(ALL, add(new Setting.Toggle("Remember toggle after restart", true,
-      "Keep the toggle state between sessions"))), () -> false);
+      ""))), () -> false);
   /** Runtime state (flipped by F3+B or the hitbox key, drives "When toggled"); saved for "Remember toggle", never listed. */
   public final Setting.Toggle toggled = Setting.showWhen(grouped(ALL, add(new Setting.Toggle("Toggle state", false,
       "Flipped by F3+B or the hitbox key; drives \"When toggled\""))), () -> false);
@@ -103,65 +103,65 @@ public final class HitboxesModule extends FeatureModule implements Features.Sync
     String x = base ? "" : title + " - ";
     if (!base) {
       g.ownVisibility = main(title, new Setting.Toggle(x + "Use own visibility", false,
-          "Off: this category is drawn when Default's boxes are. On: pick its own visibility"));
+          "Off: drawn when Default's boxes are"));
     }
     g.visibility = main(title, Setting.tip(new Setting.Choice(x + "Visibility", HitboxGroup.ALWAYS, HitboxGroup.VISIBILITY),
-        "When boxes of this kind are drawn"));
+        ""));
     if (!base) Setting.showWhen(g.visibility, () -> g.ownVisibility.get());
     if (arrows) {
-      g.stuckArrows = main(title, new Setting.Toggle(x + "Arrows stuck in blocks", true, "Also draw arrows that have landed"));
+      g.stuckArrows = main(title, new Setting.Toggle(x + "Arrows stuck in blocks", true, ""));
     }
     if (!base) {
       g.ownLook = main(title, new Setting.Toggle(x + "Use own look", false,
-          "Off: this category uses Default's colours and lines. On: shows and uses this category's own style rows"));
+          "Off: uses Default's colours and lines"));
     }
     // a category's style rows are listed only while it has its own look (Default always has one); values are kept either way
     final java.util.function.BooleanSupplier styled = base ? () -> true : () -> g.ownLook.get();
     g.pattern = more(title, styled, Setting.tip(new Setting.Choice(x + "Line pattern", HitboxGroup.SOLID, HitboxGroup.PATTERNS),
-        "Solid or dashed lines"));
+        ""));
     g.dash = more(title, () -> styled.getAsBoolean() && HitboxGroup.DASHED.equals(g.pattern.get()),
-        new Setting.Slider(x + "Dash length", 10F, 1F, 20F, 1F, "Length of dashes and gaps"));
+        new Setting.Slider(x + "Dash length", 10F, 1F, 20F, 1F, ""));
     g.throughModel = more(title, styled, new Setting.Toggle(x + "Show through own model", false,
         "Draw in front of the entity's model; blocks still cover it"));
     g.aimedColours = more(title, styled, new Setting.Toggle(x + "Aimed-at colours", false,
-        "Change colour when aimed at: use separate colours for the entity under the crosshair (shows their rows)"));
+        "Separate colours for the entity under the crosshair"));
     g.hitColours = more(title, styled, new Setting.Toggle(x + "Hit-cooldown colours", false,
-        "Change colour on hit cooldown: use separate colours while it flashes after a hit (shows their rows)"));
+        "Separate colours while it flashes after a hit"));
     final java.util.function.BooleanSupplier aimed = () -> styled.getAsBoolean() && g.aimedColours.get();
     final java.util.function.BooleanSupplier hit = () -> styled.getAsBoolean() && g.hitColours.get();
-    g.fill = more(title, styled, new Setting.Toggle(x + "Fill faces", false, "Fill the box sides"));
+    g.fill = more(title, styled, new Setting.Toggle(x + "Fill faces", false, ""));
     final java.util.function.BooleanSupplier fill = () -> styled.getAsBoolean() && g.fill.get();
-    g.fillColour = more(title, fill, new Setting.Color(x + "Fill colour", 0x3FFFFFFF, "Colour of the box sides"));
+    g.fillColour = more(title, fill, new Setting.Color(x + "Fill colour", 0x3FFFFFFF, ""));
     g.fillAimed = more(title, () -> fill.getAsBoolean() && aimed.getAsBoolean(), new Setting.Color(x + "Fill colour, aimed at", 0x3FFFFFFF,
-        "Side colour while it is under the crosshair"));
+        ""));
     g.fillHit = more(title, () -> fill.getAsBoolean() && hit.getAsBoolean(), new Setting.Color(x + "Fill colour, hit cooldown", 0x3FFF5555,
-        "Side colour while it recovers from a hit"));
-    g.edges = more(title, styled, new Setting.Toggle(x + "Box edges", true, "Draw the box edges"));
+        ""));
+    g.edges = more(title, styled, new Setting.Toggle(x + "Box edges", true, ""));
     final java.util.function.BooleanSupplier edges = () -> styled.getAsBoolean() && g.edges.get();
-    g.edgeColour = more(title, edges, new Setting.Color(x + "Edge colour", 0xFFFFFFFF, "Colour of the box edges"));
+    g.edgeColour = more(title, edges, new Setting.Color(x + "Edge colour", 0xFFFFFFFF, ""));
     g.edgeAimed = more(title, () -> edges.getAsBoolean() && aimed.getAsBoolean(), new Setting.Color(x + "Edge colour, aimed at", 0xFFFFFFFF,
-        "Edge colour while it is under the crosshair"));
+        ""));
     g.edgeHit = more(title, () -> edges.getAsBoolean() && hit.getAsBoolean(), new Setting.Color(x + "Edge colour, hit cooldown", 0xFFFF5555,
-        "Edge colour while it recovers from a hit"));
+        ""));
     g.edgeWidth = more(title, edges, new Setting.Slider(x + "Edge width", 1F, .5F, 3F, .25F, "1 is about vanilla's line width"));
     g.eye = base ? main(title, new Setting.Toggle(x + "Eye line", true, "The red line at eye height"))
-        : more(title, styled, new Setting.Toggle(x + "Eye line", true, "Mark the eye height"));
+        : more(title, styled, new Setting.Toggle(x + "Eye line", true, ""));
     final java.util.function.BooleanSupplier eye = () -> styled.getAsBoolean() && g.eye.get();
-    g.eyeColour = more(title, eye, new Setting.Color(x + "Eye line colour", 0xFFFF0000, "Colour of the eye-height mark"));
+    g.eyeColour = more(title, eye, new Setting.Color(x + "Eye line colour", 0xFFFF0000, ""));
     g.eyeAimed = more(title, () -> eye.getAsBoolean() && aimed.getAsBoolean(), new Setting.Color(x + "Eye line colour, aimed at", 0xFFFF0000,
-        "Eye line colour while it is under the crosshair"));
+        ""));
     g.eyeHit = more(title, () -> eye.getAsBoolean() && hit.getAsBoolean(), new Setting.Color(x + "Eye line colour, hit cooldown", 0xFFFF5555,
-        "Eye line colour while it recovers from a hit"));
-    g.eyeWidth = more(title, eye, new Setting.Slider(x + "Eye line width", 1F, .5F, 3F, .25F, "Thickness of the eye-height mark"));
+        ""));
+    g.eyeWidth = more(title, eye, new Setting.Slider(x + "Eye line width", 1F, .5F, 3F, .25F, ""));
     g.look = base ? main(title, new Setting.Toggle(x + "Look direction", true, "The blue line showing where it faces"))
-        : more(title, styled, new Setting.Toggle(x + "Look direction", true, "Line showing where it faces"));
+        : more(title, styled, new Setting.Toggle(x + "Look direction", true, ""));
     final java.util.function.BooleanSupplier look = () -> styled.getAsBoolean() && g.look.get();
-    g.lookColour = more(title, look, new Setting.Color(x + "Look line colour", 0xFF0000FF, "Colour of the facing line"));
+    g.lookColour = more(title, look, new Setting.Color(x + "Look line colour", 0xFF0000FF, ""));
     g.lookAimed = more(title, () -> look.getAsBoolean() && aimed.getAsBoolean(), new Setting.Color(x + "Look line colour, aimed at", 0xFF0000FF,
-        "Facing line colour while it is under the crosshair"));
+        ""));
     g.lookHit = more(title, () -> look.getAsBoolean() && hit.getAsBoolean(), new Setting.Color(x + "Look line colour, hit cooldown", 0xFFFF5555,
-        "Facing line colour while it recovers from a hit"));
-    g.lookWidth = more(title, look, new Setting.Slider(x + "Look line width", 1F, .5F, 3F, .25F, "Thickness of the facing line"));
+        ""));
+    g.lookWidth = more(title, look, new Setting.Slider(x + "Look line width", 1F, .5F, 3F, .25F, ""));
     return g;
   }
 

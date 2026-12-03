@@ -30,6 +30,7 @@
     "CpsKeyBindingMixin",
     "SessionLogMixin",
     "OptimalPresetMinecraftMixin",
+    "FrameLimiterMixin",
     "HitFixMinecraftMixin",
     "HitFixNetworkAccess",
     "MinecraftResizeInvoker",
@@ -63,8 +64,11 @@
     "AnimationsStarsMixin",
     "AnimationsFogMixin",
     "ClearLiquidFogMixin",
+    "CustomWeatherMixin",
+    "FogControlColourMixin",
     "GuiNewChatMixin",
     "MovementInputMixin",
+    "SnapTapMovementInputMixin", "CosmeticsCapeMixin",
     "GuiAchievementMixin",
     "FontRendererMixin",
     "NickHiderFontRendererMixin",
@@ -147,7 +151,10 @@
     "ServerGridMultiplayerMixin",
     "MouseMovementMouseHelperMixin",
     "BreakProgressControllerAccessor",
-    "BreakProgressRenderGlobalMixin"
+    "BreakProgressRenderGlobalMixin",
+    "RenderScaleEntityRendererMixin",
+    "RenderScaleMinecraftAccessor",
+    "ParticlesEffectRendererMixin", "ParticlesEntityMixin", "ParticlesPotionMixin", "ParticlesAttackMixin", "ParticlesPlayerMixin", "ParticlesNetHandlerMixin", "ParticlesRenderGlobalMixin", "ViewOverlaysEntityFireMixin"
   ],
   "injectors": {
     "defaultRequire": 1

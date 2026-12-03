@@ -20,13 +20,13 @@ public final class NickHiderModule extends FeatureModule {
   private static volatile NickHiderModule instance;
 
   public final Setting.Toggle hideName = grouped("Name", add(new Setting.Toggle(
-      "Hide my name", true, "Draw the fake name below wherever your name shows: chat, tab list, nametag, scoreboard")));
+      "Hide my name", true, "Shows the fake name in chat, tab list, nametag and scoreboard")));
   public final Setting.Text fakeName = grouped("Name", add(new Setting.Text(
-      "Fake name", "You", "Shown instead of your name; & colour codes work (&b, &l...)")));
+      "Fake name", "You", "& colour codes work (&b, &l...)")));
   public final Setting.Toggle hideOwnSkin = grouped("Skins", add(new Setting.Toggle(
-      "Hide my skin", false, "Show the default skin on yourself")));
+      "Hide my skin", false, "Shows the default skin instead")));
   public final Setting.Toggle hideOtherSkins = grouped("Skins", add(new Setting.Toggle(
-      "Hide other skins", false, "Show the default skin on every other player")));
+      "Hide other skins", false, "")));
 
   /** Texts holding the name, and what they become. Render thread only. */
   private final HashMap<String, String> cache = new HashMap<String, String>();

@@ -21,7 +21,11 @@ import net.minecraft.client.renderer.texture.TextureUtil;
 import net.minecraft.client.resources.IReloadableResourceManager;
 import net.minecraft.client.resources.IResourceManager;
 import net.minecraft.client.resources.IResourceManagerReloadListener;
+import net.minecraft.entity.Entity;
+import net.minecraft.util.BlockPos;
+import net.minecraft.util.MathHelper;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.world.biome.BiomeGenBase;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -126,7 +130,7 @@ public final class CustomSky implements IResourceManagerReloadListener {
                 continue;
             }
             try {
-                manager.getResource(layer.texture).getInputStream().close();
+                layer.bottomTexel = bottomTexel(manager.getResource(layer.texture).getInputStream());
                 layers.add(layer);
             } catch (IOException e) {
                 LOG.warn("Skipping sky layer {}: no texture {}", path, layer.texture);
@@ -154,10 +158,20 @@ public final class CustomSky implements IResourceManagerReloadListener {
         WorldClient world = mc.theWorld;
         double worldTime = world.getWorldTime() + partialTicks;
         float rain = world.getRainStrength(partialTicks);
+        float thunder = Math.max(0.0F, Math.min(rain, world.getThunderStrength(partialTicks)));
         float angle = world.getCelestialAngle(partialTicks) * 360.0F;
+        long now = System.nanoTime();
+        boolean snap = lastWorld.get() != world;
+        float seconds = snap ? 0.0F : Math.max(0.0F, Math.min(1.0F, (now - lastFrame) / 1.0E9F));
+        if (snap) lastWorld = new java.lang.ref.WeakReference<>(world);
+        lastFrame = now;
+        if (snap || now - lastSample >= SAMPLE_NANOS) {
+            lastSample = now;
+            samplePosition(mc, world, layers);
+        }
         GlStateManager.disableCull();
         for (SkyLayer layer : layers) {
-            float brightness = layer.brightness(worldTime, rain);
+            float brightness = layer.brightness(worldTime, rain, thunder, playerBiome, playerY, seconds, snap);
             if (brightness < 1.0E-4F) continue;
             mc.getTextureManager().bindTexture(layer.texture);
             layer.blend.apply(brightness);
@@ -166,12 +180,101 @@ public final class CustomSky implements IResourceManagerReloadListener {
             GlStateManager.rotate(-90.0F, 0.0F, 1.0F, 0.0F);
             if (layer.rotate) GlStateManager.rotate(angle * layer.speed, layer.axisX, layer.axisY, layer.axisZ);
             GlStateManager.rotate(90.0F, 0.0F, 1.0F, 0.0F);
-            drawCube();
+            drawCube(layer.bottomTexel);
             GlStateManager.popMatrix();
         }
         GlStateManager.enableBlend();
         GlStateManager.enableCull();
         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+    }
+
+    /** The player's biome and Y for biomes/heights conditions are read at most this often (5 times a second). */
+    private static final long SAMPLE_NANOS = 200_000_000L;
+    private static java.lang.ref.WeakReference<WorldClient> lastWorld = new java.lang.ref.WeakReference<>(null);
+    private static long lastFrame, lastSample;
+    private static int playerBiome = -1, playerY;
+
+    private static void samplePosition(Minecraft mc, WorldClient world, List<SkyLayer> layers) {
+        boolean needed = false;
+        for (SkyLayer layer : layers) needed |= layer.usesPosition();
+        if (!needed) return;
+        Entity viewer = mc.getRenderViewEntity();
+        if (viewer == null) {
+            playerBiome = -1;
+            return;
+        }
+        int x = MathHelper.floor_double(viewer.posX), z = MathHelper.floor_double(viewer.posZ);
+        playerY = MathHelper.floor_double(viewer.posY);
+        try {
+            BiomeGenBase biome = world.getBiomeGenForCoords(new BlockPos(x, playerY, z));
+            playerBiome = biome != null ? biome.biomeID : -1;
+        } catch (RuntimeException e) {
+            playerBiome = -1;
+        }
+    }
+
+    /**
+     * How much of the sun (or moon) to draw: 1 above the horizon, fading to 0 as it sinks under it. With vanilla's dark
+     * lower sky switched off for a custom sky, nothing else hides it down there (2026-11-30 report: moon under the player).
+     */
+    public static float celestialFade(boolean sun, float partialTicks) {
+        WorldClient world = Minecraft.getMinecraft().theWorld;
+        if (world == null || !active()) return 1.0F;
+        double height = Math.cos(world.getCelestialAngle(partialTicks) * Math.PI * 2.0);
+        if (!sun) height = -height;
+        return (float) Math.max(0.0, Math.min(1.0, (height + 0.05) / 0.2));
+    }
+
+    /**
+     * What to draw for the bottom face of a sky picture: null for the picture itself; {-1} for nothing (empty cell); else
+     * the texture coordinate of one texel to stretch over the whole face. Sky overlay packs keep a plain colour there with
+     * a credit line or a placeholder (eum3: "original sky by ..." on blue; others black or white); OptiFine hides it under
+     * its dark lower sky, so drawing it showed text and black or white blocks under the player (2026-11-30). When most of
+     * the cell is one colour, the face is drawn in that colour, so it carries on from the lower sides without the text.
+     */
+    static float[] bottomTexel(java.io.InputStream in) {
+        try {
+            java.awt.image.BufferedImage image = javax.imageio.ImageIO.read(in);
+            if (image == null) return null;
+            int w = image.getWidth() / 3, h = image.getHeight() / 2;
+            if (w < 1 || h < 1) return new float[] {-1};
+            int n = 0, alpha = 0;
+            int[] argb = new int[256], xs = new int[256], ys = new int[256];
+            for (int y = 0; y < 16; y++) {
+                for (int x = 0; x < 16; x++) {
+                    xs[n] = x * w / 16 + w / 32;
+                    ys[n] = y * h / 16 + h / 32;
+                    argb[n] = image.getRGB(xs[n], ys[n]);
+                    alpha += argb[n] >>> 24;
+                    n++;
+                }
+            }
+            if (alpha / n < 20) return new float[] {-1};
+            int best = -1, bestCount = 0;
+            for (int i = 0; i < n; i += 7) {
+                int count = 0;
+                for (int j = 0; j < n; j++) if (close(argb[i], argb[j])) count++;
+                if (count > bestCount) {
+                    bestCount = count;
+                    best = i;
+                }
+            }
+            if (bestCount < n * 85 / 100) return null;
+            return new float[] {(xs[best] + 0.5F) / image.getWidth(), (ys[best] + 0.5F) / image.getHeight()};
+        } catch (Throwable unreadable) {
+            return null;
+        } finally {
+            try {
+                in.close();
+            } catch (java.io.IOException ignored) {
+            }
+        }
+    }
+
+    private static boolean close(int p, int q) {
+        for (int shift = 0; shift < 32; shift += 8)
+            if (Math.abs(((p >>> shift) & 255) - ((q >>> shift) & 255)) > 16) return false;
+        return true;
     }
 
     /**
@@ -185,13 +288,18 @@ public final class CustomSky implements IResourceManagerReloadListener {
     /**
      * A 3x2 texture grid: top row bottom, top, south; bottom row west, north, east. All six faces, the pack's own pictures,
      * as OptiFine and Skyboxify draw it; vanilla's lower sky is switched off while a custom sky is on (cbui
-     * SkyHorizonRenderGlobalMixin), so looking down shows the pack's sky, not a dark square.
+     * SkyHorizonRenderGlobalMixin), so looking down shows the pack's sky, not a dark square. A plain bottom is drawn in its one
+     * colour (see bottomTexel).
      */
-    private static void drawCube() {
+    private static void drawCube(float[] bottom) {
         Tessellator tessellator = Tessellator.getInstance();
         WorldRenderer buffer = tessellator.getWorldRenderer();
         buffer.begin(7, DefaultVertexFormats.POSITION_TEX);
-        face(buffer, -100, -100, -100, -100, -100, 100, 100, -100, 100, 100, -100, -100, 0, 0);
+        if (bottom == null) face(buffer, -100, -100, -100, -100, -100, 100, 100, -100, 100, 100, -100, -100, 0, 0);
+        else if (bottom.length == 2) {
+            double[][] corners = {{-100, -100}, {-100, 100}, {100, 100}, {100, -100}};
+            for (double[] c : corners) buffer.pos(c[0] * SCALE, -100 * SCALE, c[1] * SCALE).tex(bottom[0], bottom[1]).endVertex();
+        }
         face(buffer, -100, 100, -100, -100, -100, -100, 100, -100, -100, 100, 100, -100, 1, 1);
         face(buffer, 100, 100, 100, 100, -100, 100, -100, -100, 100, -100, 100, 100, 2, 0);
         face(buffer, -100, 100, 100, -100, 100, -100, 100, 100, -100, 100, 100, 100, 1, 0);

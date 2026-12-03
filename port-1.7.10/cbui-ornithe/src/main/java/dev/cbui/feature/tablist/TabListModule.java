@@ -23,21 +23,24 @@ public final class TabListModule extends FeatureModule {
   private static volatile TabListModule instance;
 
   public final Setting.Toggle pingNumber = grouped("Ping", add(new Setting.Toggle(
-      "Ping as number", true, "Show each player's ping in ms instead of the signal bars")));
+      "Ping as number", true, "In ms, instead of the signal bars")));
   public final Setting.Slider goodPing = grouped("Ping", add(new Setting.Slider(
       "Good ping", DEFAULT_GOOD, 10, 300, 10, "Ping up to this is green (here and in the Ping box)")));
   public final Setting.Slider badPing = grouped("Ping", add(new Setting.Slider(
-      "Bad ping", DEFAULT_BAD, 50, 1000, 10, "Ping above this is red; between good and bad it is yellow (here and in the Ping box)")));
+      "Bad ping", DEFAULT_BAD, 50, 1000, 10, "Ping above this is red, in between is yellow (also in the Ping box)")));
   public final Setting.Toggle tintRows = grouped("Rows", add(new Setting.Toggle(
-      "Tint rows by ping", false, "Colour each row lightly green, yellow or red by its ping")));
+      "Tint rows by ping", false, "")));
   public final Setting.Toggle highlightMe = grouped("Rows", add(new Setting.Toggle(
-      "Highlight my row", true, "Mark your own row in the list")));
+      "Highlight my row", true, "")));
   public final Setting.Color highlightColor = grouped("Rows", add(new Setting.Color(
-      "Highlight color", 0x708942DA, "Colour of your own row")));
+      "Highlight color", 0x708942DA, "")));
   public final Setting.Toggle background = grouped("Look", add(new Setting.Toggle(
-      "List background", true, "The dark box around the whole list")));
+      "List background", true, "")));
   public final Setting.Toggle borders = grouped("Look", add(new Setting.Toggle(
       "Row borders", true, "The light box behind each row that draws the grid")));
+  /** Same saved name as the hidden shared "Text shadow" row every card carries, so a saved value still applies. */
+  public final Setting.Toggle shadow = grouped("Look", add(new Setting.Toggle(
+      "Text shadow", true, "")));
 
   private static int row = -1;
   private static final String[] PING_TEXT = new String[1000];
@@ -84,7 +87,7 @@ public final class TabListModule extends FeatureModule {
     int ms = info.responseTime;
     String text = ms < 0 ? "?" : pingText(ms);
     net.minecraft.client.gui.FontRenderer font = Minecraft.getMinecraft().fontRendererObj;
-    font.drawStringWithShadow(text, x + 10 - font.getStringWidth(text), y, ms < 0 ? UNKNOWN : m.pingColor(ms));
+    font.drawString(text, x + 10 - font.getStringWidth(text), y, ms < 0 ? UNKNOWN : m.pingColor(ms), m.shadow.get());
     return 0;
   }
 
@@ -94,6 +97,12 @@ public final class TabListModule extends FeatureModule {
     if (list == null || index >= list.size()) return null;
     Object entry = list.get(index);
     return entry instanceof GuiPlayerInfo ? (GuiPlayerInfo) entry : null;
+  }
+
+  /** False when the list's text is drawn without its drop shadow. */
+  public static boolean shadow() {
+    TabListModule m = active();
+    return m == null || m.shadow.get();
   }
 
   private int pingColor(int ms) {

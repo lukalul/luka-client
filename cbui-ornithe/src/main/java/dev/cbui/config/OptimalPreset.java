@@ -48,9 +48,26 @@ public final class OptimalPreset {
     try {
       apply();
       System.out.println("[CBUI] new player: optimal video settings applied");
+      lighterForWeakGpu();
     } catch (Throwable error) {
       Cbui.reportOnce("optimal settings", error);
     }
+  }
+
+  /**
+   * A new player on an integrated or entry-level graphics chip (render/WeakGpu) also gets render distance 6 instead of 8.
+   * Only here, on the very first start: never on Reset, never over a saved setting.
+   */
+  private static void lighterForWeakGpu() {
+    String gpu = dev.cbui.render.WeakGpu.currentName();
+    if (!dev.cbui.render.WeakGpu.isWeak(gpu)) return;
+    Minecraft mc = Minecraft.getMinecraft();
+    GameSettings g = mc.gameSettings;
+    if (g == null) return;
+    g.renderDistanceChunks = 6;
+    g.saveOptions();
+    if (mc.theWorld != null && mc.renderGlobal != null) mc.renderGlobal.loadRenderers();
+    System.out.println("[CBUI] new player on a light graphics chip (" + gpu + "): render distance 6");
   }
 
   /** Sets the preset, saves options.txt and cbui.json, and rebuilds the world when one is loaded. */

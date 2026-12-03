@@ -13,9 +13,9 @@ import net.minecraft.client.multiplayer.ServerData;
 /** After a kick, a server restart or a lost connection, joins the same server again after a short countdown (Escape cancels). */
 public final class AutoReconnectModule extends FeatureModule implements Features.Synced {
   public final Setting.Slider delay = add(new Setting.Slider(
-      "Delay", 5f, 1f, 60f, 1f, "Seconds to wait on the disconnect screen before trying again"));
+      "Delay", 5f, 1f, 60f, 1f, "Seconds to wait before trying again"));
   public final Setting.Slider attempts = add(new Setting.Slider(
-      "Attempts", 5f, 1f, 30f, 1f, "How many times in a row to try before giving up"));
+      "Attempts", 5f, 1f, 30f, 1f, ""));
 
   private ServerData last;
   private int ticksLeft = -1;

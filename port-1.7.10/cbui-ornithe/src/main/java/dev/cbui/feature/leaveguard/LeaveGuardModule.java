@@ -23,15 +23,15 @@ public final class LeaveGuardModule extends FeatureModule {
 
   private final Setting.Toggle onButton = add(new Setting.Toggle(
       "Ask on the button itself", false,
-      "Turn the leave button into a second-click question instead of opening a screen"));
+      "Click the leave button twice instead of opening a confirm screen"));
   private final Setting.Toggle inWorlds = add(new Setting.Toggle(
-      "Ask in singleplayer", true, "Confirm before leaving a local world"));
+      "Ask in singleplayer", true, ""));
   private final Setting.Toggle onServers = add(new Setting.Toggle(
-      "Ask on servers", true, "Confirm before disconnecting from a server"));
+      "Ask on servers", true, ""));
   private final Setting.Slider delay = add(new Setting.Slider(
       "Confirm delay", 0, 0, 10, 0.1f, "Seconds before the confirm button can be pressed"));
   private final Setting.Toggle leaveFirst = add(new Setting.Toggle(
-      "Leave button first", false, "Put the leave button on the left and the back button on the right"));
+      "Leave button first", false, ""));
 
   /** Pause menu whose leave button currently shows the question, or null. */
   private GuiScreen questionMenu;

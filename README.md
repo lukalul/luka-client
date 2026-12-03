@@ -60,8 +60,18 @@ On 1.7.10, in the same automated test window (1080p, render distance 12):
 | The game on its own | 720 to 910 |
 | luka with the Vulkan renderer | 2,090 to 2,120 |
 
+## Credits and inspiration
+
+Some luka features were inspired by other clients and mods. The ideas are theirs; luka's code was written from scratch (code luka does reuse is listed in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md)). Thanks to:
+
+- [AxolotlClient](https://github.com/AxolotlClient): the smooth Keystrokes animation.
+- CheatBreaker: the Particles settings (crit and sharpness stars when you attack or are hit, multipliers).
+- Badlion Client and Minecraft 1.7: Old Animations' 1.7-style heart flashing.
+- Lunar Client and Badlion Client: the server protocols luka understands (Apollo, Badlion's mod rules), so servers made for them work with luka too.
+- Snap Tap (Wooting / Razer keyboards): the Snap Tap movement option.
+
 ## Open source
 
-luka's mods and launcher, for 1.8.9 and 1.7.10, are here; the Vulkan renderer has [its own repository](https://github.com/lukalul/luka-vulkan). Releases are served from [client.luka.wtf](https://client.luka.wtf). See [what luka connects to](PRIVACY.md) and [how to build it](BUILDING.md).
+luka's mods and launcher for 1.8.9 and 1.7.10 are here (the 1.21.11 source follows soon); the Vulkan renderer has [its own repository](https://github.com/lukalul/luka-vulkan), the new launcher [its own](https://github.com/lukalul/luka-launcher), and luka's version of VulkanMod for 1.21.11 [its own](https://github.com/lukalul/vulkanmod-luka). Releases are served from [client.luka.wtf](https://client.luka.wtf). See [what luka connects to](PRIVACY.md) and [how to build it](BUILDING.md).
 
 Licensed under [GPL-3.0](LICENSE), with the terms in [NOTICE](NOTICE). Not affiliated with Mojang or Microsoft.

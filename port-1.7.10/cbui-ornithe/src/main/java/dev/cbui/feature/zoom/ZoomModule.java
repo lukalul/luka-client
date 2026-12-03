@@ -21,49 +21,49 @@ public final class ZoomModule extends FeatureModule implements Features.Synced {
   private static final float MOST = 500f;
 
   private final Setting.Choice keyMode = grouped("Keys", add(Setting.tip(new Setting.Choice("Key mode", HOLD, HOLD, SWITCH),
-      "Keep the key down, or tap it to start and stop zooming")));
+      "")));
 
   private final Setting.Slider power = grouped("Main zoom", add(new Setting.Slider("Magnification", 4, 1, 50, 1,
-      "How many times closer the main zoom brings things")));
+      "")));
   private final Setting.Slider inSeconds = grouped("Main zoom", add(new Setting.Slider("Ease-in time", 1, 0, 5, 0.05f,
-      "Seconds to reach full magnification; 0 snaps")));
+      "In seconds; 0 snaps")));
   private final Setting.Slider outSeconds = grouped("Main zoom", add(new Setting.Slider("Ease-out time", 0.5f, 0, 5, 0.05f,
-      "Seconds to return to the normal view; 0 snaps")));
+      "")));
   private final Setting.Choice inCurve = grouped("Main zoom", adv(Setting.tip(
-      new Setting.Choice("Ease-in curve", "Expo out", ZoomRamp.CURVES), "Shape of the zoom-in motion")));
+      new Setting.Choice("Ease-in curve", "Expo out", ZoomRamp.CURVES), "")));
   private final Setting.Choice outCurve = grouped("Main zoom", adv(Setting.tip(
-      new Setting.Choice("Ease-out curve", "Expo out", ZoomRamp.CURVES), "Shape of the zoom-out motion")));
+      new Setting.Choice("Ease-out curve", "Expo out", ZoomRamp.CURVES), "")));
   private final Setting.Toggle bigHand = grouped("Main zoom", add(new Setting.Toggle("Magnify held item", true,
-      "Scale the hand and held item with the world")));
+      "")));
 
   private final Setting.Toggle wheel = grouped("Wheel steps", add(new Setting.Toggle("Mouse wheel refines zoom", true,
-      "Scroll while zoomed to go closer or further")));
+      "")));
   private final Setting.Toggle keysOnly = grouped("Wheel steps", adv(new Setting.Toggle("Refine with keys only", false,
-      "Leave the wheel alone and use the step keys instead")));
+      "Use the step keys instead of the wheel")));
   private final Setting.Toggle keepSteps = grouped("Wheel steps", adv(new Setting.Toggle("Keep wheel steps", false,
       "Start the next zoom at the last stepped magnification")));
   private final Setting.Slider maxSteps = grouped("Wheel steps", adv(new Setting.Slider("Max wheel steps", 10, 0, 50, 1,
-      "How many steps closer than the base magnification you can go")));
+      "")));
   private final Setting.Slider stepPercent = grouped("Wheel steps", adv(new Setting.Slider("Step factor (%)", 150, 100, 500, 1,
-      "How much each step multiplies the magnification")));
+      "")));
   private final Setting.Slider glide = grouped("Wheel steps", adv(new Setting.Slider("Step glide speed", 70, 0, 100, 1,
-      "How fast a step settles; 100 jumps straight there")));
+      "100 jumps straight there")));
 
   private final Setting.Slider slowAim = grouped("Aim and camera", add(new Setting.Slider("Slow aim when magnified (%)", 100, 0, 100, 1,
-      "How strongly mouse speed drops as you zoom in")));
+      "")));
   private final Setting.Toggle calmBob = grouped("Aim and camera", add(new Setting.Toggle("Steady head-bob", true,
-      "Reduce walking bob while zoomed")));
+      "")));
   private final Setting.Slider smoothAim = grouped("Aim and camera", add(new Setting.Slider("Smooth aim while zoomed", 0, 0, 100, 1,
-      "Mouse smoothing during the main zoom; 0 turns it off")));
+      "Mouse smoothing; 0 turns it off")));
 
   private final Setting.Slider cinePower = grouped("Cinematic zoom", add(new Setting.Slider("Cinematic zoom magnification", 4, 1, 50, 1,
-      "How many times closer the cinematic zoom brings things")));
+      "")));
   private final Setting.Slider cineIn = grouped("Cinematic zoom", add(new Setting.Slider("Cinematic zoom in time", 10, 0, 30, 0.5f,
-      "Seconds the cinematic zoom takes to arrive")));
+      "")));
   private final Setting.Slider cineOut = grouped("Cinematic zoom", add(new Setting.Slider("Cinematic zoom out time", 1, 0, 30, 0.5f,
-      "Seconds it takes to pull back")));
+      "")));
   private final Setting.Toggle cineHideHud = grouped("Cinematic zoom", add(new Setting.Toggle("Hide HUD in cinematic zoom", true,
-      "Clear the screen while the cinematic zoom is active")));
+      "")));
 
   private final KeyBinding magnifyKey = new KeyBinding("Zoom: magnify", Keyboard.KEY_C, "luka");
   private final KeyBinding cinematicKey = new KeyBinding("Zoom: cinematic zoom", Keyboard.KEY_NONE, "luka");

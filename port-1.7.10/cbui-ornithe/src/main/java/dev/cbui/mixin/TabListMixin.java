@@ -1,6 +1,9 @@
 package dev.cbui.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.cbui.feature.tablist.TabListModule;
+import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.GuiIngame;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -56,5 +59,16 @@ public abstract class TabListMixin {
       require = 0)
   private int cbui$ping(int x, int y, int u, int v, int width, int height) {
     return TabListModule.ping(x, y, width);
+  }
+
+  /** Names and scores (the only text after the "playerList" profiler section starts): no drop shadow when Text shadow is off. */
+  @WrapOperation(
+      method = "renderGameOverlay",
+      slice = @Slice(from = @At(value = "CONSTANT", args = "stringValue=playerList")),
+      at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/FontRenderer;drawStringWithShadow(Ljava/lang/String;III)I"),
+      require = 0)
+  private int cbui$shadow(FontRenderer font, String text, int x, int y, int color, Operation<Integer> original) {
+    if (TabListModule.shadow()) return original.call(font, text, x, y, color);
+    return font.drawString(text, x, y, color, false);
   }
 }

@@ -31,7 +31,7 @@ abstract class LabelModule extends AbstractHudModule {
     this.sample = sample;
     brackets = bracketOption
         ? grouped("Text", add(Setting.tip(new Setting.Choice("Brackets", BRACKETS_OFF, BRACKETS_OFF, BRACKETS_ALWAYS, BRACKETS_NO_BOX),
-            "Off: no brackets. Always: like [120 FPS]. When background is off: plain text in the box, [120 FPS] without it")))
+            "Always: [120 FPS]. When background is off: brackets only without the box")))
         : null;
   }
 
@@ -72,7 +72,7 @@ abstract class LabelModule extends AbstractHudModule {
     boolean auto = BRACKETS_NO_BOX.equals(mode), box = background.get();
     boolean b = BRACKETS_ALWAYS.equals(mode) || auto && !box;
     boolean fit = auto && !box;
-    boolean font = minecraftFont.get() || dev.cbui.font.LukaFontRenderer.minecraft;
+    boolean font = minecraftFont.get();
     noShadow = auto && box;
     if (styled && b == bracketed && fit == fitText && font == vanillaFont) return false;
     styled = true;

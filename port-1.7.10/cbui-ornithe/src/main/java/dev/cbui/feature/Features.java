@@ -22,6 +22,7 @@ public final class Features {
   public static void syncAll() {
     // hcfopt and bakeplus follow Video Settings > Performance (not a module: works whether or not any card is on)
     try { dev.cbui.config.SiblingLimits.sync(); } catch (Throwable ignored) { /* reported inside */ }
+    ToggleKey.tickAll(); // the Chat / Scoreboard hide keys, also while those cards are off
     for (int i = 0, n = ALL.size(); i < n; i++) {
       AbstractHudModule m = ALL.get(i);
       if (m instanceof Synced) {
@@ -45,11 +46,14 @@ public final class Features {
     add(new dev.cbui.feature.skyhorizon.SkyHorizonModule());
     add(new dev.cbui.feature.worldfx.WorldEffectsModule());
     add(new dev.cbui.feature.viewoverlays.ViewOverlaysModule());
+    add(new dev.cbui.feature.particles.ParticlesModule());
     add(new dev.cbui.feature.grounditems.GroundItemsModule());
     add(new dev.cbui.feature.leveldigits.LevelDigitsModule());
     add(new dev.cbui.feature.blockoverlay.BlockOverlayModule());
     add(new dev.cbui.feature.breakprogress.BreakProgressModule());
     add(new dev.cbui.feature.skyclock.SkyClockModule());
+    add(new dev.cbui.feature.customweather.CustomWeatherModule());
+    add(new dev.cbui.feature.fogcontrol.FogControlModule());
     add(new dev.cbui.feature.soundmixer.SoundMixerModule());
     add(new dev.cbui.feature.fusetimer.FuseTimerModule());
     add(new dev.cbui.feature.labels.LabelsModule());
@@ -77,6 +81,8 @@ public final class Features {
     if (dev.cbui.Release.SOCIAL) add(new dev.cbui.feature.online.LukaOnlineModule());
     add(new dev.cbui.feature.hideblocks.HideBlocksModule());
     if (!dev.cbui.feature.discord.DiscordStatusModule.APP_ID.isEmpty()) add(new dev.cbui.feature.discord.DiscordStatusModule());
+    add(new dev.cbui.feature.snaptap.SnapTapModule());
+    add(new dev.cbui.feature.renderscale.RenderScaleModule());
     // FEATURES-REGISTER (one line per feature, added during integration): add(new LookAroundModule());
     try { dev.cbui.feature.bridge.BridgeFeatures.merge(ALL); } catch (Throwable error) { dev.cbui.Cbui.reportOnce("merge nametag cards", error); }
     LOOKUP.clear();

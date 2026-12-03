@@ -78,6 +78,10 @@ public final class ConfigStore {
     JsonObject options = new JsonObject();
     options.addProperty("hideAchievements", GlobalOptions.hideAchievements);
     options.addProperty("textShadow", GlobalOptions.textShadow);
+    options.addProperty("uiFont", GlobalOptions.uiFont);
+    options.addProperty("menuAnimations", GlobalOptions.menuAnimations);
+    options.addProperty("hubHelpSeen", GlobalOptions.hubHelpSeen);
+    options.addProperty("hudHelpSeen", GlobalOptions.hudHelpSeen);
     options.addProperty("borderless", GlobalOptions.borderless);
     options.addProperty("chunkPace", GlobalOptions.chunkPace);
     options.addProperty("tileDistance", GlobalOptions.tileDistance);
@@ -98,6 +102,8 @@ public final class ConfigStore {
     options.addProperty("fewerAmbientEffects", GlobalOptions.fewerAmbientEffects);
     options.addProperty("particleCollisions", GlobalOptions.particleCollisions);
     options.addProperty("highPriority", GlobalOptions.highPriority);
+    options.addProperty("preciseFpsCap", GlobalOptions.preciseFpsCap);
+    options.addProperty("gameThreadBoost", GlobalOptions.gameThreadBoost);
     options.addProperty("leavesMode", GlobalOptions.leavesMode);
     options.addProperty("clearGlass", GlobalOptions.clearGlass);
     options.addProperty("resolution", GlobalOptions.resolution);
@@ -151,6 +157,8 @@ public final class ConfigStore {
         for (java.util.Map.Entry<String, com.google.gson.JsonElement> feature : options.getAsJsonObject("packFeatures").entrySet())
           GlobalOptions.packFeatures.put(feature.getKey(), feature.getValue().getAsBoolean());
       if (options.has("highPriority")) GlobalOptions.highPriority = options.get("highPriority").getAsBoolean();
+      if (options.has("preciseFpsCap")) GlobalOptions.preciseFpsCap = options.get("preciseFpsCap").getAsBoolean();
+      if (options.has("gameThreadBoost")) GlobalOptions.gameThreadBoost = options.get("gameThreadBoost").getAsBoolean();
       if (options.has("hideFoliage")) GlobalOptions.hideFoliage = options.get("hideFoliage").getAsBoolean();
       if (options.has("hideStuckArrows")) GlobalOptions.hideStuckArrows = options.get("hideStuckArrows").getAsBoolean();
       if (options.has("hideGroundArrows")) GlobalOptions.hideGroundArrows = options.get("hideGroundArrows").getAsBoolean();
@@ -166,6 +174,11 @@ public final class ConfigStore {
       if (options.has("chunkPace")) GlobalOptions.chunkPace = options.get("chunkPace").getAsInt();
       if (options.has("borderless")) GlobalOptions.borderless = options.get("borderless").getAsBoolean();
       if (options.has("textShadow")) GlobalOptions.textShadow = options.get("textShadow").getAsBoolean();
+      if (options.has("uiFont")) GlobalOptions.uiFont = options.get("uiFont").getAsInt();
+      if (options.has("menuAnimations")) GlobalOptions.menuAnimations = options.get("menuAnimations").getAsBoolean();
+      if (options.has("hubHelpSeen")) GlobalOptions.hubHelpSeen = options.get("hubHelpSeen").getAsBoolean();
+      if (options.has("hudHelpSeen")) GlobalOptions.hudHelpSeen = options.get("hudHelpSeen").getAsBoolean();
+      GlobalOptions.applyFont();
       if (options.has("disabledAnimations") && options.get("disabledAnimations").isJsonArray()) {
         GlobalOptions.disabledAnimations.clear();
         for (JsonElement key : options.getAsJsonArray("disabledAnimations"))

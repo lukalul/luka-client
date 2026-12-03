@@ -231,6 +231,12 @@ final class GameRunner {
     java.util.Properties launch = Installer.launchProperties(home);
     List<String> command = new ArrayList<>();
     command.add(javaExecutable());
+    // IPv4 sockets for the game's connections (2026-12-03, players: ExitLag lowers ping on Lunar but not on luka): without
+    // this Java on Windows opens IPv6 dual-stack sockets even to IPv4 servers, and ping-reducing tunnels (ExitLag, WTFast,
+    // Mudfish ...) only redirect plain IPv4 ones. It was dropped once because server lookups failed with it; the real
+    // cause of those was Mojang's blocklist breaking JNDI on Java 25, fixed in hcfopt (SrvLookup). A player who needs
+    // IPv6 can put -Djava.net.preferIPv4Stack=false in the Java options: theirs come later and win.
+    command.add("-Djava.net.preferIPv4Stack=true");
     StringBuilder classpath = new StringBuilder();
     for (String entry : lines(new File(home, "classpath.txt"))) {
       if (classpath.length() > 0) classpath.append(File.pathSeparatorChar);
@@ -266,6 +272,14 @@ final class GameRunner {
     boolean shadowPages = false;
     for (String arg : command) if (arg.startsWith("-XX:StackShadowPages=")) shadowPages = true;
     if (!shadowPages) command.add("-XX:StackShadowPages=32");
+    // Generational ZGC instead of Java's default G1 (2026-12-03, rig travel test on 1.21.11: loading chunks while moving,
+    // G1 paused 10-15 ms every ~2 s = 14-17 frames over 10 ms in 30 s, worst 16-24 ms; ZGC 0 over 10 ms, worst 8-9 ms,
+    // same average FPS, also with a 2 GB heap). Only on PCs with 8+ CPU threads: limited to 4 threads ZGC stuttered as
+    // much as G1 and was ~5 % slower; with 8 it was 0 frames over 10 ms vs 17-21 at ~3 % lower average FPS.
+    // A GC the player picks in SETTINGS replaces it (addPlayerJavaArgs).
+    boolean gc = false;
+    for (String arg : command) if (arg.matches("-XX:\\+Use\\w*GC")) gc = true;
+    if (!gc && Runtime.getRuntime().availableProcessors() >= 8) command.add("-XX:+UseZGC");
     File launcherJar = Main.launcherJar();
     if (launcherJar != null) command.add("-Dluka.launcher=" + launcherJar.getAbsolutePath());
     command.add("-Dluka.home=" + root.getAbsolutePath());
@@ -340,13 +354,16 @@ final class GameRunner {
     if (version.modern) return modernCommand(libs, assets, natives);
     List<String> command = new ArrayList<>();
     command.add(javaExecutable());
+    // IPv4 sockets for the game's connections (2026-12-03, players: ExitLag lowers ping on Lunar but not on luka): without
+    // this Java on Windows opens IPv6 dual-stack sockets even to IPv4 servers, and ping-reducing tunnels (ExitLag, WTFast,
+    // Mudfish ...) only redirect plain IPv4 ones. It was dropped once because server lookups failed with it; the real
+    // cause of those was Mojang's blocklist breaking JNDI on Java 25, fixed in hcfopt (SrvLookup). A player who needs
+    // IPv6 can put -Djava.net.preferIPv4Stack=false in the Java options: theirs come later and win.
+    command.add("-Djava.net.preferIPv4Stack=true");
     for (String arg : lines(new File(home, "jvmargs.txt"))) {
       // the Windows toolkit package only exists on Windows; opening it elsewhere only prints a warning
       if (!Platform.windows() && arg.contains("sun.awt.windows")) continue;
-      // older installs have -Djava.net.preferIPv4Stack=true in their jvmargs.txt. It stops Java from talking to IPv6
-      // DNS servers, and when Windows lists one of those first, the game's server lookup (SRV records such as
-      // pvp.land -> na-east.pvp.land) fails, so the server list cannot ping and joining hangs. Connections still go
-      // over IPv4 without it (Java prefers IPv4 addresses by default).
+      // set once above (older installs also have it in their jvmargs.txt)
       if (arg.startsWith("-Djava.net.preferIPv4Stack")) continue;
       command.add(arg);
     }

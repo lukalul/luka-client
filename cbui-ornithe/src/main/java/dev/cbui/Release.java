@@ -4,8 +4,11 @@ package dev.cbui;
 public final class Release {
   /** Luka Online: sign-in (verified with Mojang), friends, and the luka icon beside other luka players' nametags. */
   public static final boolean SOCIAL = true;
-  /** Capes and the Cosmetics screen: the service does not hand them out yet. */
-  public static final boolean COSMETICS = false;
+  /**
+   * Capes (luka capes on luka players, the Cosmetics screen). Safe before the service has them: a service without the cosmetics
+   * endpoints answers 404, which means no capes and one line in the Cosmetics screen, nothing else.
+   */
+  public static final boolean COSMETICS = true;
   /** Direct messages between friends: not on the service yet. */
   public static final boolean MESSAGES = true;
   /** The Discord application Rich Presence shows under ("Playing luka"); empty = no Discord status. */

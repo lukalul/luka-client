@@ -27,20 +27,20 @@ public final class BetterHurtCamModule extends FeatureModule implements Features
       "Enable HurtCam", true, "Old setting, replaced by the Camera card's two hurt tilt rows")), () -> false);
   public final Setting.Slider multiplier = add(new Setting.Slider(
       "HurtCam multiplier", 1f, -10f, 10f, .1f,
-      "Multiplies the damage-camera rotation; 0 removes it and negative values reverse it"));
+      "0 removes the hurt tilt; negative values reverse it"));
   public final Setting.Toggle heartBlink = add(new Setting.Toggle(
-      "Health bar blinking", true, "Allow the vanilla hearts to blink after damage"));
+      "Health bar blinking", true, ""));
   /** The old raw choice, kept only so a saved "OLD" carries over to {@link #tilt}; never listed. */
   public final Setting.Choice type = Setting.showWhen(add(Setting.tip(
       new Setting.Choice("HurtCam type", "YAW_BASED", "OLD", "YAW_BASED"),
       "Old setting, replaced by \"HurtCam tilt\"")), () -> false);
   public final Setting.Toggle oldTypeIn18 = add(new Setting.Toggle(
       "Use OLD HurtCam type", true,
-      "Always tilt the camera to the same side when hurt, whatever \"HurtCam tilt\" says"));
+      "Always tilt to the same side, whatever \"HurtCam tilt\" says"));
   public static final String SAME_SIDE = "Same side every time", TOWARD_HIT = "Away from the hit";
   public final Setting.Choice tilt = Setting.showWhen(add(Setting.tip(
       new Setting.Choice("HurtCam tilt", TOWARD_HIT, SAME_SIDE, TOWARD_HIT),
-      "Same side every time: the old camera shake. Away from the hit: the camera leans according to where the hit came from")),
+      "Same side: the old shake. Away from the hit: leans away from where it came from")),
       () -> !oldTypeIn18.get());
 
   /** Set once the 2026-12-02 merge into the Camera card has been applied to this config (see {@link #sync}). Never listed. */

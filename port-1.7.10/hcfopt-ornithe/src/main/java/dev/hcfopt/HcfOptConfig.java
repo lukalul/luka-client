@@ -42,6 +42,22 @@ public final class HcfOptConfig {
     /** Fancy clouds drawn from a cached display list instead of being tessellated every frame. */
     public boolean cloudMeshCache = true;
 
+    /**
+     * Mobs (not players) that were not drawn in the last frame and are more than {@link #tickCullDistance} blocks away
+     * skip their client tick; only their position steps towards the server's and their animation values move on.
+     */
+    public boolean tickCulling = true;
+    public double tickCullDistance = 6.0;
+
+    /** Per-entity answers to "in water / in lava / inside a block / in fire" kept until it moves or a nearby block changes. */
+    public boolean blockCheckCache = true;
+
+    /** A particle's block collision boxes and "in fire" answer kept while it stays in the same blocks and none of them changed. */
+    public boolean particleCollisionCache = false;
+
+    /** Particles outside the camera's view are not drawn (plain OpenGL only; the Vulkan renderer culls them by visible sections). */
+    public boolean particleFrustumCulling = true;
+
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     static HcfOptConfig load() {
@@ -85,6 +101,7 @@ public final class HcfOptConfig {
         maxFarParticleSpawnsPerTick = clamp(maxFarParticleSpawnsPerTick, 0, 32000);
         particleNearExemptionDistance = distance(particleNearExemptionDistance, 32.0);
         particleMaxDistance = Math.max(particleNearExemptionDistance, distance(particleMaxDistance, 96.0));
+        tickCullDistance = Math.max(6.0, Math.min(64.0, distance(tickCullDistance, 6.0)));
     }
 
     private static int clamp(int value, int min, int max) {

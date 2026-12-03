@@ -43,27 +43,27 @@ public abstract class AbstractHudModule {
   private int holdCode;
   /** Second key next to the on/off switch: while held (no screen open) a hidden box shows and a shown box hides. */
   private final Setting.Key holdKey =
-      add(new Setting.Key("Hold to show", 0, "While this key is held, a hidden box shows and a shown box hides (only with no screen open)"));
+      add(new Setting.Key("Hold to show", 0, "Held: a hidden box shows and a shown box hides (no screen open)"));
   protected final Setting.Toggle background =
-      grouped("Background", add(new Setting.Toggle("Background", true, "A dark box behind the module")));
+      grouped("Background", add(new Setting.Toggle("Background", true, "")));
   protected final Setting.Color backgroundColor =
-      grouped("Background", adv(new Setting.Color("Background color", 0x6F000000, "Colour and see-through amount of the box")));
+      grouped("Background", adv(new Setting.Color("Background color", 0x6F000000, "")));
   protected final Setting.Slider radius =
-      grouped("Background", adv(new Setting.Slider("Corner radius", 2, 0, 8, .5f, "How round the corners of the box are")));
+      grouped("Background", adv(new Setting.Slider("Corner radius", 2, 0, 8, .5f, "")));
   protected final Setting.Slider padding =
-      grouped("Background", adv(new Setting.Slider("Padding", 4, 0, 10, .5f, "Space between the text and the edge of the box")));
-  protected final Setting.Toggle border = grouped("Border", adv(new Setting.Toggle("Border", false, "A thin outline around the box")));
-  protected final Setting.Color borderColor = grouped("Border", adv(new Setting.Color("Border color", 0x9F8641D5, "Colour of the outline")));
+      grouped("Background", adv(new Setting.Slider("Padding", 4, 0, 10, .5f, "")));
+  protected final Setting.Toggle border = grouped("Border", adv(new Setting.Toggle("Border", false, "")));
+  protected final Setting.Color borderColor = grouped("Border", adv(new Setting.Color("Border color", 0x9F8641D5, "")));
   protected final Setting.Toggle chromaBorder =
-      grouped("Border", adv(new Setting.Toggle("Chroma border", false, "Cycle the outline through rainbow colours")));
-  protected final Setting.Color textColor = grouped("Text", add(new Setting.Color("Text color", 0xFFFFFFFF, "Colour of the text")));
+      grouped("Border", adv(new Setting.Toggle("Chroma border", false, "")));
+  protected final Setting.Color textColor = grouped("Text", add(new Setting.Color("Text color", 0xFFFFFFFF, "")));
   protected final Setting.Toggle chromaText =
-      grouped("Text", add(new Setting.Toggle("Chroma text", false, "Cycle the text through rainbow colours")));
+      grouped("Text", add(new Setting.Toggle("Chroma text", false, "")));
   protected final Setting.Slider chromaSpeed =
-      grouped("Text", adv(new Setting.Slider("Chroma speed", 4, 1, 10, 1, "How fast the rainbow moves (higher is faster)")));
-  protected final Setting.Toggle textShadow = grouped("Text", adv(new Setting.Toggle("Text shadow", true, "A dark shadow behind the letters so they stay readable")));
+      grouped("Text", adv(new Setting.Slider("Chroma speed", 4, 1, 10, 1, "")));
+  protected final Setting.Toggle textShadow = grouped("Text", adv(new Setting.Toggle("Text shadow", true, "")));
   protected final Setting.Toggle minecraftFont =
-      grouped("Text", adv(new Setting.Toggle("Minecraft font", true, "On: the blocky Minecraft font. Off: the smooth Roboto font")));
+      grouped("Text", adv(new Setting.Toggle("Minecraft font", true, "Off: the smooth Roboto font")));
 
   /** Puts a setting under a menu heading; returns it so declarations stay one expression. */
   protected static <S extends Setting<?>> S grouped(String group, S setting) {
@@ -372,24 +372,46 @@ public abstract class AbstractHudModule {
       FontRenderer font = mc.fontRendererObj;
       return dev.luka.compat.Compat.drawString(font, text, x, y, color, textShadow.get());
     }
-    return textShadow.get()
-        ? Fonts.regular().drawStringWithShadow(text, x, y, color)
-        : Fonts.regular().drawString(text, x, y, color);
+    boolean was = dev.cbui.font.LukaFontRenderer.moduleRoboto;
+    dev.cbui.font.LukaFontRenderer.moduleRoboto = true;
+    try {
+      return textShadow.get()
+          ? Fonts.regular().drawStringWithShadow(text, x, y, color)
+          : Fonts.regular().drawString(text, x, y, color);
+    } finally {
+      dev.cbui.font.LukaFontRenderer.moduleRoboto = was;
+    }
   }
 
+  /**
+   * The module's own "Minecraft font" switch decides (2026-12-03: it used to be overridden by the client font, so
+   * switching it off did nothing for players on the Minecraft client font).
+   */
   private boolean useVanilla() {
-    return (minecraftFont.get() || dev.cbui.font.LukaFontRenderer.minecraft) && mc.fontRendererObj != null;
+    return minecraftFont.get() && mc.fontRendererObj != null;
   }
 
   protected final int textWidth(String text) {
     if (useVanilla()) return mc.fontRendererObj.getStringWidth(text);
-    return Fonts.regular().getStringWidth(text);
+    boolean was = dev.cbui.font.LukaFontRenderer.moduleRoboto;
+    dev.cbui.font.LukaFontRenderer.moduleRoboto = true;
+    try {
+      return Fonts.regular().getStringWidth(text);
+    } finally {
+      dev.cbui.font.LukaFontRenderer.moduleRoboto = was;
+    }
   }
 
   /** Height of one text row (the shadow fits inside it). */
   protected final int lineHeight() {
     if (useVanilla()) return mc.fontRendererObj.FONT_HEIGHT;
-    return Fonts.regular().lineHeight();
+    boolean was = dev.cbui.font.LukaFontRenderer.moduleRoboto;
+    dev.cbui.font.LukaFontRenderer.moduleRoboto = true;
+    try {
+      return Fonts.regular().lineHeight();
+    } finally {
+      dev.cbui.font.LukaFontRenderer.moduleRoboto = was;
+    }
   }
 
   /** Distance between the tops of two text rows. */

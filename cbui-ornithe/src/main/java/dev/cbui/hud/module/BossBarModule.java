@@ -19,7 +19,7 @@ public final class BossBarModule extends AbstractHudModule {
 
   public BossBarModule() {
     super("Boss bar", true, Anchor.TOP_CENTER, 0, 2, BAR, 15);
-    background.set(false);
+    background.setDefault(false);
     instance = this;
   }
 

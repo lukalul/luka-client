@@ -24,9 +24,9 @@ public final class InstantReplayModule extends FeatureModule implements Features
   private static final int[] SECONDS = {30, 60, 90, 120, 180};
 
   public final Setting.Choice length = add(Setting.tip(new Setting.Choice("Clip length", "1:30", LENGTHS),
-      "How much of the last moments a clip keeps"));
+      ""));
   private final Setting.Key keyRow = grouped("Key", add(new Setting.Key("Save clip key", 0,
-      "Click, then press a key; pressing it in game saves the last moments as a replay clip. Escape clears it")));
+      "")));
 
   private static final String KEY_NAME = "Save instant replay clip";
 

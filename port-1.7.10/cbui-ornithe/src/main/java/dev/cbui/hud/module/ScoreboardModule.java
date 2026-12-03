@@ -29,10 +29,14 @@ public final class ScoreboardModule extends AbstractHudModule {
   private static final int TEXT = 0xFFFFFFFF; // opaque white (vanilla's 0x20FFFFFF constant is a low-alpha tint that dims rows)
   private static volatile ScoreboardModule instance;
 
-  private final Setting.Toggle hideNumbers = grouped("Display", add(new Setting.Toggle("Hide red score numbers", false, "Remove the red numbers on the right of the scoreboard")));
-  private final Setting.Toggle shadow = grouped("Text", adv(new Setting.Toggle("Text shadow", false, "A dark shadow behind the letters")));
-  private final Setting.Toggle bg = grouped("Background", add(new Setting.Toggle("Background", true, "A dark box behind the scoreboard")));
-  private final Setting.Color bgColor = grouped("Background", adv(new Setting.Color("Background color", 0x50000000, "Colour and see-through amount of the box")));
+  private final Setting.Toggle hideNumbers = grouped("Display", add(new Setting.Toggle("Hide red score numbers", false, "")));
+  private final Setting.Toggle shadow = grouped("Text", adv(new Setting.Toggle("Text shadow", false, "")));
+  private final Setting.Toggle bg = grouped("Background", add(new Setting.Toggle("Background", true, "")));
+  private final Setting.Color bgColor = grouped("Background", adv(new Setting.Color("Background color", 0x50000000, "")));
+
+  /** Hides and shows the server's sidebar (the card's switch); see ToggleKey. */
+  private final Setting.Key hideKey = dev.cbui.feature.ToggleKey.attach(this, grouped("Key", add(new Setting.Key("Hide scoreboard key", 0,
+      "Hides the server's sidebar and shows it again"))), "scoreboard-key.txt", "Hide scoreboard");
 
   private final List<Setting<?>> visible = new ArrayList<>();
 
@@ -48,11 +52,12 @@ public final class ScoreboardModule extends AbstractHudModule {
   public ScoreboardModule() {
     super("Scoreboard", true, Anchor.CENTER_RIGHT, 0, 0, 60, 40);
     // The inherited text/background settings do not apply; this module has its own.
-    background.set(false);
+    background.setDefault(false);
     visible.add(hideNumbers);
     visible.add(shadow);
     visible.add(bg);
     visible.add(bgColor);
+    visible.add(hideKey);
     instance = this;
   }
 
@@ -90,7 +95,7 @@ public final class ScoreboardModule extends AbstractHudModule {
   @Override
   public void resetSettings() {
     super.resetSettings();
-    background.set(false);
+    background.setDefault(false);
   }
 
   @Override

@@ -31,35 +31,35 @@ public final class BreakProgressModule extends FeatureModule {
   static final String GROW = "Grow", FILL = "Fill up", WHOLE = "Whole block";
   static final String PERCENT = "Percent", TIME = "Time left", BOTH = "Both";
 
-  private final Setting.Toggle box = grouped("Box", add(new Setting.Toggle("Show box", true, "A box on the block that shows the progress")));
+  private final Setting.Toggle box = grouped("Box", add(new Setting.Toggle("Show box", true, "")));
   private final Setting.Choice style = Setting.showWhen(grouped("Box", add(Setting.tip(new Setting.Choice("Box style", GROW, GROW, FILL, WHOLE),
-      "Grow: from the middle to the full block. Fill up: rises from the bottom. Whole block: full size, only the colour changes"))),
+      "Grow: from the middle. Fill up: from the bottom. Whole block: colour only"))),
       () -> box.get());
   private final Setting.Color startColor = Setting.showWhen(grouped("Box", add(new Setting.Color("Start colour", 0x55FF3B3B,
-      "Colour at the start (with its see-through amount)"))), () -> box.get());
+      ""))), () -> box.get());
   private final Setting.Color doneColor = Setting.showWhen(grouped("Box", add(new Setting.Color("Done colour", 0x5543FF6B,
-      "Colour when the block is about to break"))), () -> box.get());
+      "Colour just before the block breaks"))), () -> box.get());
   private final Setting.Toggle outline = Setting.showWhen(grouped("Box", add(new Setting.Toggle("Outline", true,
-      "A solid line around the box in the same colour"))), () -> box.get());
+      ""))), () -> box.get());
   private final Setting.Slider outlineWidth = Setting.showWhen(grouped("Box", add(new Setting.Slider("Outline width", 2, 1, 5, .5f,
-      "Thickness of the outline"))), () -> box.get() && outline.get());
+      ""))), () -> box.get() && outline.get());
 
-  private final Setting.Toggle text = grouped("Label", add(new Setting.Toggle("Show label", true, "Text on the block")));
+  private final Setting.Toggle text = grouped("Label", add(new Setting.Toggle("Show label", true, "")));
   private final Setting.Choice textShows = Setting.showWhen(grouped("Label", add(Setting.tip(new Setting.Choice("Label shows", PERCENT, PERCENT, TIME, BOTH),
       "The percentage, the time left (estimated from your speed), or both"))), () -> text.get());
   private final Setting.Toggle textGradient = Setting.showWhen(grouped("Label", add(new Setting.Toggle("Label follows progress colour", true,
-      "The text takes the box's colour (at full strength); off: the colour below"))), () -> text.get());
-  private final Setting.Color textColor = Setting.showWhen(grouped("Label", add(new Setting.Color("Label colour", 0xFFFFFFFF, "Colour of the text"))),
+      "Off: the text uses Label colour"))), () -> text.get());
+  private final Setting.Color textColor = Setting.showWhen(grouped("Label", add(new Setting.Color("Label colour", 0xFFFFFFFF, ""))),
       () -> text.get() && !textGradient.get());
-  private final Setting.Slider textSize = Setting.showWhen(grouped("Label", add(new Setting.Slider("Label size", 1, .5f, 3, .1f, "Size of the text"))),
+  private final Setting.Slider textSize = Setting.showWhen(grouped("Label", add(new Setting.Slider("Label size", 1, .5f, 3, .1f, ""))),
       () -> text.get());
-  private final Setting.Toggle textShadow = Setting.showWhen(grouped("Label", add(new Setting.Toggle("Label shadow", true, "A dark shadow behind the letters"))),
+  private final Setting.Toggle textShadow = Setting.showWhen(grouped("Label", add(new Setting.Toggle("Label shadow", true, ""))),
       () -> text.get());
 
   private final Setting.Toggle throughWalls = grouped("Look", add(new Setting.Toggle("Visible through blocks", true,
-      "Draw over blocks in front (the box and label never hide behind the block itself)")));
+      "")));
   private final Setting.Toggle others = grouped("Look", add(new Setting.Toggle("Other players", false,
-      "Also show other players' breaking (from the server, in steps of 10 %)")));
+      "Also show other players' breaking, in steps of 10 %")));
 
   // progress speed for "time left": the last progress values per tick
   private float lastProgress = -1;

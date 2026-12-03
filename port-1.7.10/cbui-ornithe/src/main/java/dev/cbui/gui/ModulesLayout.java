@@ -48,9 +48,13 @@ public final class ModulesLayout {
     this.strip = compact ? 41 : 49;
   }
 
+  /** Card height: preview (28), name, one row of buttons. */
+  public static final int CARD_HEIGHT = 70;
+
   public static ModulesLayout fit(int width, int height) {
     int outside = width < 240 ? 4 : 6;
-    int panelWidth = Math.min(370, Math.max(180, width - outside * 2));
+    // 400 wide holds four card columns (UI review 2026-12-03: only 6 of 63 cards fitted at GUI scale Large)
+    int panelWidth = Math.min(400, Math.max(180, width - outside * 2));
     boolean compact = height < 300;
     // The whole block (logo, toolbar, panel) is centred on tall windows; the panel height is capped so it never stretches to the bottom edge.
     // Room above the toolbar for the luka logo (drawn 31 above it): at GUI scale 3 on 1080p the panel used to take it.
@@ -63,10 +67,11 @@ public final class ModulesLayout {
     int panelHeight = Math.max(64, bottom - panelY);
     if (panelY + panelHeight > height - outside)
       panelY = Math.max(31, height - outside - panelHeight);
-    int inset = 4, gap = 4, columns = panelWidth >= 276 ? 3 : panelWidth >= 184 ? 2 : 1;
+    int inset = 4, gap = 4, columns = panelWidth >= 364 ? 4 : panelWidth >= 276 ? 3 : panelWidth >= 184 ? 2 : 1;
     int cardWidth = (panelWidth - inset * 2 - gap * (columns - 1)) / columns;
-    // 88 is the least height where the name and the two button rows do not overlap
-    int cardHeight = compact ? 88 : Math.max(88, Math.min(108, cardWidth * 108 / 116));
+    // one button row under the preview and the name (the card itself opens its options): 70 high, so three rows of
+    // four cards fit at GUI scale Large on 1080p
+    int cardHeight = CARD_HEIGHT;
     return new ModulesLayout(
         (width - panelWidth) / 2,
         panelY,

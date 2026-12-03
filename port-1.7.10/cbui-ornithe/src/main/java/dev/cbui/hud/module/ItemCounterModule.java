@@ -10,24 +10,24 @@ import net.minecraft.item.ItemStack;
 /** How many ender pearls, golden apples and arrows are in the inventory (the other half of the HCF kit next to the potion counter). */
 public final class ItemCounterModule extends AbstractHudModule {
   private static final float DEFAULT_WARN = 2;
-  private final Setting.Toggle pearls = grouped("Count", add(new Setting.Toggle("Ender pearls", true, "Show how many ender pearls you carry")));
-  private final Setting.Toggle apples = grouped("Count", add(new Setting.Toggle("Golden apples", true, "Show how many golden apples you carry (enchanted ones included)")));
-  private final Setting.Toggle arrows = grouped("Count", add(new Setting.Toggle("Arrows", false, "Show how many arrows you carry")));
+  private final Setting.Toggle pearls = grouped("Count", add(new Setting.Toggle("Ender pearls", true, "")));
+  private final Setting.Toggle apples = grouped("Count", add(new Setting.Toggle("Golden apples", true, "Enchanted ones included")));
+  private final Setting.Toggle arrows = grouped("Count", add(new Setting.Toggle("Arrows", false, "")));
   private final Setting.Slider pearlsBelow = Setting.showWhen(grouped("Warning", add(new Setting.Slider("Pearls warn below", DEFAULT_WARN, 0, 16, 1,
-      "Turn the pearl count red when you hold fewer than this (0: never)"))), () -> pearls.get());
+      "The count turns red below this; 0: never"))), () -> pearls.get());
   private final Setting.Slider applesBelow = Setting.showWhen(grouped("Warning", add(new Setting.Slider("Apples warn below", DEFAULT_WARN, 0, 64, 1,
-      "Turn the golden apple count red when you hold fewer than this (0: never)"))), () -> apples.get());
+      ""))), () -> apples.get());
   private final Setting.Slider arrowsBelow = Setting.showWhen(grouped("Warning", add(new Setting.Slider("Arrows warn below", DEFAULT_WARN, 0, 256, 1,
-      "Turn the arrow count red when you hold fewer than this (0: never)"))), () -> arrows.get());
-  private final Setting.Color warnColor = grouped("Warning", adv(new Setting.Color("Warning color", 0xFFFF5555, "Colour of a count that is low")));
+      ""))), () -> arrows.get());
+  private final Setting.Color warnColor = grouped("Warning", adv(new Setting.Color("Warning color", 0xFFFF5555, "")));
   /**
    * The one shared value of older versions, kept (never listed) so a saved config can be read: the first time the
    * per-item values are used they start from it, unless one was already changed.
    */
   private final Setting.Slider legacyWarnBelow = Setting.showWhen(add(new Setting.Slider("Warn below", DEFAULT_WARN, 0, 16, 1,
-      "Older shared warning value, copied into the per-item values once")), () -> false);
+      "")), () -> false);
   private final Setting.Toggle migrated = Setting.showWhen(add(new Setting.Toggle("Per-item warnings", false,
-      "Set once the shared warning value was copied into the per-item values")), () -> false);
+      "")), () -> false);
 
   private int pearlCount = -1, appleCount = -1, arrowCount = -1;
   private String pearlText = "", appleText = "", arrowText = "";

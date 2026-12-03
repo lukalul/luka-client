@@ -73,12 +73,11 @@ public final class PackIndex implements AutoCloseable {
 
     private static List<PackRecord> scan(File root) {
         ArrayList<PackRecord> out = new ArrayList<>(); scanInto(root, root, 0, out, "");
-        File extra = ExtraPacks.root(root);
-        if (extra != null) {
-            // the standard launcher's packs, read only, under the folder ".minecraft"; a top-level pack of the same name here wins
-            ArrayList<PackRecord> more = new ArrayList<>(); scanInto(extra, extra, 0, more, ExtraPacks.FOLDER + "/");
-            Set<String> own = ExtraPacks.ownNames(root);
-            for (PackRecord p : more) if (!p.folderPath.equals(ExtraPacks.FOLDER) || !own.contains(p.name.toLowerCase(Locale.ROOT))) out.add(p);
+        Set<String> own = ExtraPacks.ownNames(root);
+        for (ExtraPacks.Extra extra : ExtraPacks.roots(root)) {
+            // packs of the extra folders (the standard launcher's, the player's own), read only, each under its label; a top-level pack of the same name here wins
+            ArrayList<PackRecord> more = new ArrayList<>(); scanInto(extra.dir, extra.dir, 0, more, extra.label + "/");
+            for (PackRecord p : more) if (!p.folderPath.equals(extra.label) || !own.contains(p.name.toLowerCase(Locale.ROOT))) out.add(p);
         }
         out.sort(Comparator.comparing(a -> a.relativePath.toLowerCase(Locale.ROOT))); return Collections.unmodifiableList(out);
     }
@@ -96,8 +95,7 @@ public final class PackIndex implements AutoCloseable {
 
     private static List<String> scanFolders(File root) {
         ArrayList<String> out = new ArrayList<>(); folderInto(root, root, 0, out, "");
-        File extra = ExtraPacks.root(root);
-        if (extra != null) { out.add(ExtraPacks.FOLDER); folderInto(extra, extra, 0, out, ExtraPacks.FOLDER + "/"); }
+        for (ExtraPacks.Extra extra : ExtraPacks.roots(root)) { out.add(extra.label); folderInto(extra.dir, extra.dir, 0, out, extra.label + "/"); }
         return Collections.unmodifiableList(out);
     }
     private static void folderInto(File root, File dir, int depth, List<String> out, String prefix) {
@@ -128,8 +126,9 @@ public final class PackIndex implements AutoCloseable {
     private static String flatten(String json) { return json.replaceAll("[{}\\[\\]\\\"]", "").replace("text:", "").replace("\\n", " "); }
 
     private static long signature(File root) {
-        File extra = ExtraPacks.root(root);
-        return treeSignature(root, 0) * 31 + (extra == null ? 0 : treeSignature(extra, 0));
+        long s = treeSignature(root, 0);
+        for (ExtraPacks.Extra extra : ExtraPacks.roots(root)) s = s * 31 + extra.label.hashCode() + treeSignature(extra.dir, 0);
+        return s;
     }
     private static long treeSignature(File dir, int depth) {
         if (!dir.exists()) return 0; long s = dir.lastModified() ^ dir.length(); File[] fs = dir.listFiles(); if (fs == null) return s;

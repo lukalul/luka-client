@@ -8,7 +8,7 @@ import java.util.List;
 public abstract class Setting<T> {
     private final String name;
     protected String tooltipText;
-    private final T defaultValue;
+    private T defaultValue;
     private T value;
     private boolean advanced;
     private String group = "";
@@ -34,6 +34,13 @@ public abstract class Setting<T> {
     public final boolean shown() { try { return shownWhen == null || shownWhen.getAsBoolean(); } catch (Throwable error) { return true; } }
     public final T defaultValue() { return defaultValue; }
     public final void markAdvanced() { advanced = true; }
+    /** Back in the basic list (a module that wants a shared fine-tuning row up front, e.g. Keystrokes' colours). */
+    public final void markBasic() { advanced = false; }
+    /**
+     * A module's own default for a shared setting, and its value now (2026-12-03, UI review: modules called set(false)
+     * in their constructor, so a fresh install showed the reset icon on untouched rows and RESET MODULE gave the wrong look).
+     */
+    public final void setDefault(T value) { defaultValue = value; set(value); }
     /** Heading the menu draws above (and a box around) neighbouring settings with the same group. */
     public final String group() { return group; }
     public final void setGroup(String group) { this.group = group == null ? "" : group; }

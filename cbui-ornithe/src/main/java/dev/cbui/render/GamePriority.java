@@ -34,6 +34,12 @@ public final class GamePriority {
     }
   }
 
+  /** Rig: callstatic dev.cbui.render.GamePriority rigApply true|false. */
+  public static String rigApply(String on) {
+    apply(Boolean.parseBoolean(on));
+    return "aboveNormal=" + on;
+  }
+
   private static void init() throws Throwable {
     Class<?> linkerType, arenaType, lookupType, descriptorType, layoutType, valueLayoutType, segmentType, optionType;
     try {

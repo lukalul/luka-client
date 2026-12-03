@@ -28,21 +28,21 @@ public final class HurtTintModule extends FeatureModule {
   private static final String KINDS = "Colours per hit kind";
 
   public final Setting.Color colour = add(new Setting.Color("Hurt overlay colour", GAME_FLASH,
-      "Tint painted on a mob or player when it takes damage; alpha sets strength"));
+      "Opacity sets the strength"));
   public final Setting.Toggle fade = add(new Setting.Toggle("Fade the overlay", false,
-      "Let the tint die away instead of cutting off"));
+      ""));
   public final Setting.Slider fadeTicks = add(new Setting.Slider("Fade length (ticks)", 10, 1, 10, 1,
       "Over how many final ticks of the hurt animation the tint fades"));
   public final Setting.Toggle fadeOnDeath = add(new Setting.Toggle("Fade on death too", false,
-      "Also fade the tint while an entity is dying (needs Fade the overlay)"));
+      "Needs Fade the overlay"));
   public final Setting.Toggle byKind = add(new Setting.Toggle("Colour by hit kind", false,
-      "Pick the tint from how the hit landed"));
+      ""));
   public final Setting.Color regular = grouped(KINDS, add(new Setting.Color("Regular hit", GAME_FLASH,
       "Tint for ordinary hits and anything not recognised")));
   public final Setting.Color critical = grouped(KINDS, add(new Setting.Color("Critical hit", 0x66CFA62B,
-      "Tint when the hit threw critical sparkles")));
+      "")));
   public final Setting.Color blocked = grouped(KINDS, add(new Setting.Color("Hit while blocking", 0x99000000,
-      "Tint for a player struck during a sword block")));
+      "")));
 
   public HurtTintModule() {
     super("DamageTint", true);

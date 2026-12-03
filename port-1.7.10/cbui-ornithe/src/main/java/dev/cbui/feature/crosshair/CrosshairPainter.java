@@ -55,7 +55,10 @@ final class CrosshairPainter {
   void drawProfile(CrosshairSet p, boolean lowHealth, float partialTicks) {
     ScaledResolution resolution = Compat.scaled(mc);
     int scale = resolution.getScaleFactor();
-    CrosshairArt.Picture picture = IMPORTED == p.shapeIndex() ? art.picture(p.slot) : null;
+    int shapeIndex = p.shapeIndex();
+    boolean custom = shapeIndex == CrosshairSet.CUSTOM_INDEX;
+    // A painted canvas is a picture too: one canvas cell per GUI pixel, like imported art.
+    CrosshairArt.Picture picture = IMPORTED == shapeIndex ? art.picture(p.slot) : custom ? p.drawn() : null;
     int cells = picture != null ? picture.side : p.canvasCells();
     float cell = p.ownSize.get() ? p.size.get() : scale;
     if (!p.exact.get()) cell = Math.max(1F, Math.round(cell));
@@ -68,7 +71,8 @@ final class CrosshairPainter {
     float fracY = centreY - (float) Math.floor(centreY);
 
     Cached cached = cache[p.slot];
-    long key = keyOf(p, picture != null ? art.version() : -1, cells, cell, fracX, fracY, lowHealth);
+    int pictureVersion = custom ? p.drawing.get().hashCode() : picture != null ? art.version() : -1;
+    long key = keyOf(p, pictureVersion, cells, cell, fracX, fracY, lowHealth);
     if (cached.key != key || cached.shape == null) {
       build(cached, p, picture, cells, cell, fracX, fracY, lowHealth);
       cached.key = key;

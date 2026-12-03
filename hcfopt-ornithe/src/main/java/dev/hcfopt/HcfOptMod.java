@@ -19,6 +19,7 @@ public final class HcfOptMod implements ClientModInitializer {
     public void onInitializeClient() {
         try {
             CONFIG = HcfOptConfig.load();
+            TickCull.refresh();
             BenchmarkController.loadIfPresent();
             LOG.info("HCF Optimizer initialized (masterEnabled={})", CONFIG.masterEnabled);
         } catch (Throwable t) {

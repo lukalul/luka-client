@@ -14,6 +14,7 @@ public final class GlobalStyle {
     "Text color", "Chroma text", "Chroma speed", "Minecraft font", "Brackets"
   };
 
+  @SuppressWarnings("unchecked")
   public static List<Setting<?>> build(List<AbstractHudModule> modules) {
     List<Setting<?>> out = new ArrayList<>();
     for (String name : NAMES) {
@@ -25,6 +26,10 @@ public final class GlobalStyle {
       if (source == null) continue;
       Setting<?> copy = copyOf(source);
       if (copy != null) {
+        // seeded with the value most modules share, not the first module's (2026-12-03, UI review: changing only
+        // Keystrokes, the first module, changed the STYLE row and the menu's own colour)
+        Object common = value(name, modules);
+        if (common != null && common.getClass() == copy.get().getClass()) ((Setting<Object>) copy).set(common);
         copy.setGroup(source.group());
         out.add(copy);
       }
@@ -66,6 +71,19 @@ public final class GlobalStyle {
       for (Setting<?> s : m.settings())
         if (s.name().equals(global.name()) && s.getClass() == global.getClass())
           ((Setting<Object>) s).set(global.get());
+  }
+
+  /** The client-wide value of a style row: the value most modules that have it share (ties: the earlier one), or null. */
+  public static Object value(String name, List<AbstractHudModule> modules) {
+    java.util.Map<Object, Integer> counts = new java.util.LinkedHashMap<>();
+    for (AbstractHudModule m : modules)
+      for (Setting<?> s : m.settings())
+        if (s.name().equals(name)) { counts.merge(s.get(), 1, Integer::sum); break; }
+    Object best = null;
+    int bestCount = 0;
+    for (java.util.Map.Entry<Object, Integer> e : counts.entrySet())
+      if (e.getValue() > bestCount) { best = e.getKey(); bestCount = e.getValue(); }
+    return best;
   }
 
   private GlobalStyle() {}

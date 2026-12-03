@@ -1,6 +1,9 @@
 package dev.cbui.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.cbui.feature.tablist.TabListModule;
+import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.GuiPlayerTabOverlay;
 import net.minecraft.client.network.NetworkPlayerInfo;
 import org.spongepowered.asm.mixin.Mixin;
@@ -67,5 +70,15 @@ public abstract class TabListMixin {
       require = 0)
   private int cbui$ping(int x, int y, int u, int v, int width, int height) {
     return TabListModule.ping(x, y, width);
+  }
+
+  /** Header, names, footer and scores: drawn without the drop shadow when the Text shadow row is off. */
+  @WrapOperation(
+      method = {"renderPlayerlist", "drawScoreboardValues"},
+      at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/FontRenderer;drawStringWithShadow(Ljava/lang/String;FFI)I"),
+      require = 0)
+  private int cbui$shadow(FontRenderer font, String text, float x, float y, int color, Operation<Integer> original) {
+    if (TabListModule.shadow()) return original.call(font, text, x, y, color);
+    return font.drawString(text, x, y, color, false);
   }
 }

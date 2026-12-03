@@ -42,7 +42,11 @@ Set-Content "$obj\build.cmd" $cmd -Encoding ascii
 cmd /c "$obj\build.cmd"
 if ($LASTEXITCODE -ne 0) { throw "native build failed ($LASTEXITCODE)" }
 
-$p = Start-Process -FilePath "$out\stub.exe" -ArgumentList '--pack', "`"$payload`"", $Version, "`"$out\Luka.exe`"" -Wait -PassThru -NoNewWindow
+# 2026-12-03: Luka.exe is the plain stub (it only starts the launcher); Luka-Setup.exe installs the payload folder next to
+# it. The one-file Luka.exe (stub + packed payload) is still made as Luka-onefile.exe for anyone who wants it, but is not
+# shipped: antivirus engines flagged its appended, compressed payload and its unpack-and-replace step.
+Copy-Item "$out\stub.exe" "$out\Luka.exe"
+Set-Content "$payload\.version" $Version -NoNewline -Encoding ascii
+$p = Start-Process -FilePath "$out\stub.exe" -ArgumentList '--pack', "`"$payload`"", $Version, "`"$out\Luka-onefile.exe`"" -Wait -PassThru -NoNewWindow
 if ($p.ExitCode -ne 0) { throw "packing failed ($($p.ExitCode))" }
-$size = (Get-Item "$out\Luka.exe").Length / 1MB
-'Luka.exe: {0:n1} MB' -f $size
+'Luka.exe: {0:n0} KB (plain), payload: {1:n1} MB' -f ((Get-Item "$out\Luka.exe").Length / 1KB), ((Get-ChildItem $payload -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)

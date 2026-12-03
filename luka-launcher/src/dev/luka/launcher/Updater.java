@@ -18,6 +18,11 @@ final class Updater {
   }
   private Updater() {}
 
+  /** The last list this launcher fetched and checked (for NextLauncher), or null. */
+  private static volatile String lastList;
+
+  static String lastList() { return lastList; }
+
   /** Updates are not optional: when the launcher on disk is not the published one, the new one is fetched and started. */
   static synchronized void check(File root, String manifestUrl, String currentVersion, Listener listener) throws Exception {
     if (manifestUrl == null || manifestUrl.trim().isEmpty()) { listener.status("Updates off"); return; }
@@ -28,6 +33,7 @@ final class Updater {
       return;
     }
     String json = Manifests.open(Http.get(manifestUrl.trim(), null), new File(root, "manifest.json"), manifestUrl.trim());
+    lastList = json;
     Map<String,String> launcher = object(json, "launcher");
     String clientId = Http.str(json, "msClientId");
     if (clientId != null && !clientId.trim().isEmpty()) listener.clientId(clientId.trim());
@@ -55,7 +61,7 @@ final class Updater {
     }
   }
 
-  private static void download(String address, File target, String sha, boolean jar) throws IOException {
+  static void download(String address, File target, String sha, boolean jar) throws IOException {
     target.getParentFile().mkdirs();
     URL url = secureUrl(address);
     HttpURLConnection c = null;
@@ -86,7 +92,7 @@ final class Updater {
     return url;
   }
 
-  private static boolean matches(File file, String expected) throws IOException {
+  static boolean matches(File file, String expected) throws IOException {
     if (!file.isFile()) return false;
     try {
       MessageDigest md = MessageDigest.getInstance("SHA-512");

@@ -14,13 +14,13 @@ public final class SaturationModule extends FeatureModule implements Features.Sy
   static volatile SaturationModule instance;
 
   final Setting.Toggle saturation = add(new Setting.Toggle(
-      "Saturation overlay", true, "A gold outline on the hunger icons: how much saturation is left before hunger drops"));
+      "Saturation overlay", true, "A gold outline on the hunger icons shows saturation left"));
   final Setting.Toggle exhaustion = add(new Setting.Toggle(
-      "Exhaustion bar", false, "Off by default: a light see-through bar behind the hunger icons showing how close the next saturation (or hunger) point is to being used up. Estimated on your side, servers do not send it"));
+      "Exhaustion bar", false, "A faint bar behind the hunger icons; estimated, servers do not send it"));
   final Setting.Toggle foodValues = add(new Setting.Toggle(
-      "Hunger and saturation restored", true, "While holding food, the hunger and saturation eating it would add flash on the bar"));
+      "Hunger and saturation restored", true, "While holding food, what eating it would add flashes on the bar"));
   final Setting.Toggle healthRestored = add(new Setting.Toggle(
-      "Potential health restored", false, "While holding food, the health it could heal back over time flashes on the hearts"));
+      "Potential health restored", false, "While holding food, the health it could heal flashes on the hearts"));
 
   public SaturationModule() {
     super("Saturation", true);

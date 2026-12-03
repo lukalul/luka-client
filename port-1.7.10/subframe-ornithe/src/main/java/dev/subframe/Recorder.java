@@ -43,6 +43,8 @@ final class Recorder {
     static final int REC_PACKET = 1, REC_TICK = 2, REC_FRAME = 3, REC_JOIN = 4, REC_TICKSTART = 5, REC_PARTICLE = 6, REC_EMITTER = 7;
     /** luka HUD input (keys, clicks, mouse, block breaking), see InputBridge; older readers skip it. */
     static final int REC_INPUT = 8;
+    /** luka users shown while recording (JSON, see LukaBridge): {long t; UTF json}. */
+    static final int REC_LUKA = 9;
 
     static volatile Recorder active;
 
@@ -812,6 +814,15 @@ final class Recorder {
                 d.writeInt(liveNo); // last: older SubFrame versions ignore it (Recording reads it by the record's length)
             }
         });
+        final String luka = LukaBridge.capture();
+        if (luka != null) {
+            emit(REC_LUKA, new Body() {
+                public void write(DataOutputStream d) throws IOException {
+                    d.writeLong(t);
+                    d.writeUTF(luka);
+                }
+            });
+        }
         final int[] input = InputBridge.capture(nowNs);
         if (input != null) {
             emit(REC_INPUT, new Body() {

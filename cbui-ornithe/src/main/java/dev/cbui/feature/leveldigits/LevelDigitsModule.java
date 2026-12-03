@@ -9,7 +9,7 @@ public final class LevelDigitsModule extends FeatureModule {
   /** Repeats the card's own switch, so it is listed only while it is off (a value saved by an older version). */
   private final Setting.Toggle digits = Setting.showWhen(add(new Setting.Toggle(
       "Digits instead of numerals", true,
-      "Show levels as 1, 2, 3 rather than I, II, III on enchantments and potions. Turn this back on and use the card's switch instead")),
+      "Old switch: turn it back on and use the card's switch instead")),
       () -> !this.digits.get());
 
   public LevelDigitsModule() {

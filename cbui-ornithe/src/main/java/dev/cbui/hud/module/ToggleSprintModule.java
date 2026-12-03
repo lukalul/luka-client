@@ -33,13 +33,13 @@ public final class ToggleSprintModule extends LabelModule {
 
   private final Setting.Choice sprintMode = grouped("Sprint", add(Setting.tip(
       new Setting.Choice("Sprint", TOGGLE, TOGGLE, ALWAYS, OFF),
-      "Toggle: tap the sprint key to keep sprinting. Always: sprints whenever you move forward, nothing to press. Off: vanilla sprinting")));
+      "Always: sprint whenever you move forward. Off: vanilla sprinting")));
   private final Setting.Toggle toggleSneak = grouped("Sneak", add(new Setting.Toggle(
-      "Toggle sneak", false, "Tap the sneak key to keep sneaking, tap again to stop")));
+      "Toggle sneak", false, "")));
   private final Setting.Toggle inContainers = grouped("Sneak", add(new Setting.Toggle(
-      "Sneak in containers", false, "Sneak automatically while a chest, furnace, crafting table or inventory is open")));
+      "Sneak in containers", false, "")));
   private final Setting.Toggle showLabel = grouped("Display", add(new Setting.Toggle(
-      "Show label", true, "Show the status text, like [Sprinting (Toggled)] (off: still works, nothing is drawn)")));
+      "Show label", true, "Off: sprint still works, nothing is drawn")));
   private final Setting.Text sprintToggledText = line("Sprinting (toggled)", "[Sprinting (Toggled)]", "Shown while toggle sprint is on");
   private final Setting.Text sprintAlwaysText = line("Sprinting (always)", "[Sprinting (Always)]", "Shown while sprinting with Sprint set to Always");
   private final Setting.Text sprintHeldText = line("Sprinting (held)", "[Sprinting (Key Held)]", "Shown while you hold the sprint key");
@@ -61,7 +61,10 @@ public final class ToggleSprintModule extends LabelModule {
 
   public ToggleSprintModule() {
     super("Toggle sprint", true, Anchor.BOTTOM_CENTER, 0, -50, "[Sprinting (Toggled)]", false);
-    background.set(false);
+    background.setDefault(false);
+    // the label's look up front (2026-12-03, players: "can't change the font and text shadow")
+    textShadow.markBasic();
+    minecraftFont.markBasic();
     instance = this;
   }
 

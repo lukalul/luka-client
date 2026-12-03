@@ -24,19 +24,19 @@ public final class SteadyCamModule extends FeatureModule implements Features.Syn
 
   /** The game's View bobbing, kept in step with {@code gameSettings.viewBobbing} by {@link #sync} (no longer on Video Settings). */
   private final Setting.Toggle viewBobbing = grouped(BOBBING, add(new Setting.Toggle(
-      "View bobbing", true, "The camera and your hand sway as you walk. The game's own option: it works whether this card is on or off")));
+      "View bobbing", true, "The game's own option: works whether this card is on or off")));
   private final Setting.Toggle viewBobOff = grouped(BOBBING, add(new Setting.Toggle(
-      "Camera walking bob off", false, "Keep the view steady while you walk; the hand still bobs")));
+      "Camera walking bob off", false, "")));
   private final Setting.Toggle handBobOff = grouped(BOBBING, add(new Setting.Toggle(
-      "Hand walking bob off", false, "Keep the held item steady while you walk")));
+      "Hand walking bob off", false, "")));
   private final Setting.Toggle mapHandStill = grouped(BOBBING, add(new Setting.Toggle(
-      "Hand still while holding a map", false, "No hand bob while a map is in your hand")));
+      "Hand still while holding a map", false, "")));
   private final Setting.Toggle verticalBobOnly = grouped(BOBBING, add(new Setting.Toggle(
       "Up-and-down bob only", false, "Remove the side-to-side sway of the bob, for view and hand")));
   private final Setting.Toggle viewHurtOff = grouped(HURT, add(new Setting.Toggle(
-      "Camera hurt tilt off", false, "The view does not tilt when you take damage. The \"Toggle HurtCam\" key in Controls flips both hurt tilts")));
+      "Camera hurt tilt off", false, "The \"Toggle HurtCam\" key in Controls flips both hurt tilts")));
   private final Setting.Toggle handHurtOff = grouped(HURT, add(new Setting.Toggle(
-      "Hand hurt tilt off", false, "The held item does not jolt when you take damage")));
+      "Hand hurt tilt off", false, "")));
   /** Declared in the constructor so it comes after the hurt camera rows taken from BetterHurtCam. */
   private final Setting.Toggle rigidHand;
 

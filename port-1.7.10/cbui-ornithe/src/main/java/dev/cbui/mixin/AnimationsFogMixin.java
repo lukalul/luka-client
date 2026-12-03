@@ -17,7 +17,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Clears or moves distance fog and clears the fog inside water and lava. Blindness is a game mechanic, so its fog is left alone. */
+/**
+ * Clears or moves distance fog (Fog start / Fog end rows), clears the fog inside water and lava, and applies Fog Control's
+ * density sliders on top. Blindness is a game mechanic, so its fog is left alone. The 999 pass (black fog) is not distance fog.
+ */
 @Mixin(EntityRenderer.class)
 public abstract class AnimationsFogMixin {
   @Shadow private float farPlaneDistance;
@@ -27,24 +30,40 @@ public abstract class AnimationsFogMixin {
     boolean terrain = GlobalOptions.animationEnabled("terrain_fog"), liquid = GlobalOptions.animationEnabled("fluid_fog");
     dev.cbui.config.AnimationOptions.distanceFogCleared = false;
     boolean adjusted = GlobalOptions.fogStart != 75 || GlobalOptions.fogEnd != 100;
-    if (terrain && liquid && !adjusted) return;
+    // Fog Control: distance fog start/end times this factor, water fog density times that one (1 = untouched)
+    float distanceFactor = dev.cbui.feature.fogcontrol.FogControlModule.distanceFactor();
+    float waterFactor = dev.cbui.feature.fogcontrol.FogControlModule.waterFactor();
+    if (terrain && liquid && !adjusted && distanceFactor == 1F && waterFactor == 1F) return;
     Minecraft mc = Minecraft.getMinecraft();
     EntityLivingBase viewer = mc.renderViewEntity;
     if (viewer == null || mc.theWorld == null) return;
     if (viewer.isPotionActive(Potion.blindness)) return;
     Block block = dev.cbui.feature.viewoverlays.ViewOverlaysModule.fogBlock(ActiveRenderInfo.getBlockAtEntityViewpoint(mc.theWorld, viewer, partialTicks));
     Material material = block.getMaterial();
+    boolean netherFog = mc.theWorld.provider.doesXZShowFog((int) viewer.posX, (int) viewer.posZ);
     if (material == Material.water || material == Material.lava) {
       if (!liquid) GlStateManager.setFogDensity(0.0F);
+      else if (material == Material.water && waterFactor != 1F)
+        GlStateManager.setFogDensity(dev.cbui.feature.fogcontrol.FogControlModule.vanillaWaterDensity(viewer) * waterFactor);
     } else if (!terrain && startCoords != -1) {
       dev.cbui.config.AnimationOptions.distanceFogCleared = true;
       GlStateManager.setFogStart(100000.0F);
       GlStateManager.setFogEnd(100001.0F);
-    } else if (adjusted && startCoords != -1 && !mc.theWorld.provider.doesXZShowFog((int) viewer.posX, (int) viewer.posZ)) {
+    } else if (startCoords >= 0 && startCoords != 999 && ((adjusted && !netherFog) || distanceFactor != 1F)) {
       float far = cbui$fogDistance(mc, viewer, partialTicks);
-      float start = far * GlobalOptions.fogStart / 100F;
-      GlStateManager.setFogStart(start);
-      GlStateManager.setFogEnd(Math.max(start + 1F, far * GlobalOptions.fogEnd / 100F));
+      float start, end;
+      if (netherFog) { // the game's own close fog (Fog start / Fog end leave it alone)
+        start = far * 0.05F;
+        end = Math.min(far, 192.0F) * 0.5F;
+      } else if (adjusted) {
+        start = far * GlobalOptions.fogStart / 100F;
+        end = Math.max(start + 1F, far * GlobalOptions.fogEnd / 100F);
+      } else {
+        start = far * 0.75F;
+        end = far;
+      }
+      GlStateManager.setFogStart(start * distanceFactor);
+      GlStateManager.setFogEnd(end * distanceFactor);
     }
   }
 

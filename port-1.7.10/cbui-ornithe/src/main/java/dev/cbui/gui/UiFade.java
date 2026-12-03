@@ -11,6 +11,11 @@ public final class UiFade {
   }
 
   public float update(boolean forward, long now) {
+    if (!dev.cbui.config.GlobalOptions.menuAnimations) {
+      value = forward ? 1f : 0f;
+      last = now;
+      return value;
+    }
     if (last == 0) last = now;
     float step = Math.min(1f, (now - last) / (float) duration);
     last = now;

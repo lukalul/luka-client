@@ -8,9 +8,9 @@ import net.minecraft.util.MovingObjectPosition;
 public final class ReachModule extends ValueModule {
     private static final String[] EMPTY = {"-", "-.-", "-.--", "-.---"};
     private final Setting.Slider decimals = grouped("Display", add(new Setting.Slider("Decimals", 1, 0, 3, 1,
-        "How many digits after the point, like 3 (0), 3.1 (1) or 3.12 (2)")));
+        "")));
     private final Setting.Slider clearAfter = grouped("Display", add(new Setting.Slider("Clear after", 0, 0, 30, 1,
-        "Seconds after the last hit before the reach is cleared (0: keep showing the last hit)")));
+        "Seconds after the last hit; 0 keeps the last hit shown")));
     private boolean wasSwinging;
     private double last = -1;
     private long lastHit;

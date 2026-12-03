@@ -65,13 +65,18 @@ public final class Borderless {
     // its fullscreen switch fails halfway ("Couldn't toggle fullscreen"): wait for it, the per-frame tick tries again
     if (want && pendingEnable && mc.getFramebuffer() == null) return;
     if (want && pendingEnable) {
+      // start-up with the setting on
       pendingEnable = false;
       if (!mc.isFullScreen()) pylonToggle(mc);
       applied = true;
-    } else if (!want && applied) {
-      applied = false;
-      // leave the borderless fullscreen this class entered; the next F11 is exclusive again
-      if (mc.isFullScreen()) pylonToggle(mc);
+    } else if (swapKind) {
+      // the switch changed while fullscreen: stay fullscreen, in the other kind (pylon picks the kind when entering)
+      swapKind = false;
+      if (mc.isFullScreen()) {
+        pylonToggle(mc);
+        pylonToggle(mc);
+      }
+      applied = want && mc.isFullScreen();
     }
     pylonNudge(display, mc);
   }
@@ -161,12 +166,38 @@ public final class Borderless {
   }
 
   /** The borderless setting changed (menu switch, or the saved setting at start-up). */
-  public static void apply(boolean on) {
-    want = on;
-    pendingEnable = on;
+  /** At start-up, with the setting saved on: the borderless fullscreen from the first frames, as before. */
+  public static void startup() {
+    want = true;
+    pendingEnable = true;
     windowed = false;
     sync();
   }
+
+  /**
+   * The Video Settings switch. luka V2 (players: "do not change the fullscreen state when borderless fullscreen is
+   * toggled"): it only picks the kind of fullscreen. In a window nothing changes now (F11 or Fullscreen then uses the
+   * chosen kind); in fullscreen the game stays fullscreen and changes kind.
+   */
+  public static void apply(boolean on) {
+    Minecraft mc = Minecraft.getMinecraft();
+    boolean full = mc != null && (mc.isFullScreen() || applied);
+    want = on;
+    windowed = false;
+    if (pylon() != null) {
+      pendingEnable = false;
+      swapKind = full;
+    } else {
+      pendingEnable = on && full;          // real fullscreen -> the borderless window
+      returnToFullscreen = !on && applied; // the borderless window -> real fullscreen
+    }
+    sync();
+  }
+
+  /** pylon: the next sync re-enters fullscreen in the newly chosen kind (exclusive or borderless). */
+  private static boolean swapKind;
+  /** No pylon: leaving the borderless window goes to real fullscreen, not to a window. */
+  private static boolean returnToFullscreen;
 
   /**
    * F11 with the setting on. In real fullscreen it leaves fullscreen (the borderless window returns by itself); otherwise it switches
@@ -211,7 +242,15 @@ public final class Borderless {
         if (applied) {
           setBorderless(false);
           applied = false;
+          if (returnToFullscreen && !fullscreen) {
+            long now = System.currentTimeMillis();
+            lastToggle = now;
+            internalToggle = true;
+            try { mc.toggleFullscreen(); } finally { internalToggle = false; }
+            fullscreen = true;
+          }
         }
+        returnToFullscreen = false;
         wasFullscreen = fullscreen;
         return;
       }

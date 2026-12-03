@@ -30,6 +30,7 @@
     "CpsKeyBindingMixin",
     "SessionLogMixin",
     "OptimalPresetMinecraftMixin",
+    "FrameLimiterMixin",
     "MinecraftResizeInvoker",
     "PylonDisplayMixin",
     "StallLogMinecraftMixin",
@@ -67,9 +68,13 @@
     "AnimationsStarsMixin",
     "AnimationsFogMixin",
     "ClearLiquidFogMixin",
+    "CustomWeatherMixin",
+    "CustomWeatherArgentumMixin",
+    "FogControlColourMixin",
     "GuiNewChatMixin",
     "ArgentumPylonFullscreenMixin",
     "MovementInputMixin",
+    "SnapTapMovementInputMixin", "CosmeticsLayerCapeMixin",
     "GuiAchievementMixin",
     "FontRendererMixin",
     "NickHiderFontRendererMixin",
@@ -141,7 +146,7 @@
     "LabelsRenderInvoker",
     "LabelsRendererLivingEntityMixin",
     "LabelsGuiInventoryMixin",
-    "OldAnimationsGuiIngameMixin",
+    "OldAnimationsGuiIngameMixin", "GuiIngameHealthAccessor", "LivingLastDamageAccessor",
     "OldAnimationsEntityRendererMixin",
     "OldAnimationsRenderPlayerMixin",
     "OldAnimationsModelBipedMixin",
@@ -164,7 +169,10 @@
     "ServerGridMultiplayerMixin",
     "MouseMovementMouseHelperMixin",
     "BreakProgressControllerAccessor",
-    "BreakProgressRenderGlobalMixin"
+    "BreakProgressRenderGlobalMixin",
+    "RenderScaleEntityRendererMixin",
+    "RenderScaleMinecraftAccessor",
+    "ParticlesEffectRendererMixin", "ParticlesEntityMixin", "ParticlesPotionMixin", "ParticlesAttackMixin", "ParticlesNetHandlerMixin", "ParticlesRenderGlobalMixin", "ViewOverlaysEntityFireMixin"
   ],
   "injectors": {
     "defaultRequire": 1

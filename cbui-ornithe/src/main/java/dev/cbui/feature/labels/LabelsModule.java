@@ -22,33 +22,33 @@ import net.minecraft.util.EnumChatFormatting;
  * {@link LabelPainter}; while off nothing here runs and labels stay vanilla. Labels of primed TNT are never touched.
  */
 public final class LabelsModule extends FeatureModule {
-  private final Setting.Toggle hideAll = add(new Setting.Toggle("Hide all nametags", false, "No labels over any entity"));
+  private final Setting.Toggle hideAll = add(new Setting.Toggle("Hide all nametags", false, ""));
   // the draw range is Video Settings > Performance "Nametag distance" (one control, 2026-12-02, owner)
   final Setting.Slider size = add(new Setting.Slider("Size", 1, 0.25f, 3, 0.05f, "1 is the vanilla size"));
   final Setting.Slider shift = add(new Setting.Slider("Vertical shift", 0, -10, 10, 0.25f, "Moves the label up (positive) or down"));
-  final Setting.Toggle shadow = add(new Setting.Toggle("Shadow under letters", false, "Font shadow on the label text"));
-  private final Setting.Toggle ownName = add(new Setting.Toggle("Show my own name", true, "Your name over your head in third person"));
-  final Setting.Toggle walls = add(new Setting.Toggle("Blocked by walls", false, "Blocks in front of a label hide it (off: a faint label shows through walls, as in vanilla)"));
+  final Setting.Toggle shadow = add(new Setting.Toggle("Shadow under letters", false, ""));
+  private final Setting.Toggle ownName = add(new Setting.Toggle("Show my own name", true, ""));
+  final Setting.Toggle walls = add(new Setting.Toggle("Blocked by walls", false, "Off: a faint label shows through walls, as in vanilla"));
   private final Setting.Toggle onModel = add(new Setting.Toggle("On inventory model", false,
       "Your name above the model in the inventory screen"));
 
   private final Setting.Toggle f1Players = grouped("With HUD hidden (F1)", add(new Setting.Toggle("Hide players' names", true,
-      "While F1 hides the HUD")));
+      "")));
   private final Setting.Toggle f1Stands = grouped("With HUD hidden (F1)", add(new Setting.Toggle("Hide armor stand names", true,
-      "While F1 hides the HUD")));
+      "")));
   private final Setting.Toggle f1Others = grouped("With HUD hidden (F1)", add(new Setting.Toggle("Hide mob and other names", true,
-      "While F1 hides the HUD")));
+      "")));
 
-  final Setting.Toggle box = grouped("Label box", add(new Setting.Toggle("Box behind name", true, "The dark box behind the text")));
-  final Setting.Color boxColour = grouped("Label box", add(new Setting.Color("Box colour", 0x3F000000, "Colour and opacity of the box")));
-  final Setting.Toggle rounded = grouped("Label box", add(new Setting.Toggle("Round box corners", false, "Rounded instead of square corners")));
-  final Setting.Slider roundness = grouped("Label box", add(new Setting.Slider("Corner roundness", 3, 0, 10, 1, "How round the corners are")));
+  final Setting.Toggle box = grouped("Label box", add(new Setting.Toggle("Box behind name", true, "")));
+  final Setting.Color boxColour = grouped("Label box", add(new Setting.Color("Box colour", 0x3F000000, "")));
+  final Setting.Toggle rounded = grouped("Label box", add(new Setting.Toggle("Round box corners", false, "")));
+  final Setting.Slider roundness = grouped("Label box", add(new Setting.Slider("Corner roundness", 3, 0, 10, 1, "")));
   final Setting.Slider padSides = grouped("Label box", add(new Setting.Slider("Side padding", 0, 0, 10, 1,
-      "Extra space left and right of the text")));
+      "")));
   final Setting.Slider padEnds = grouped("Label box", add(new Setting.Slider("Top and bottom padding", 0, 0, 10, 1,
-      "Extra space above and below the text")));
+      "")));
 
-  final Setting.Color nameColour = grouped("Name text", add(new Setting.Color("Name colour", 0xFFFFFFFF, "Colour of the label text")));
+  final Setting.Color nameColour = grouped("Name text", add(new Setting.Color("Name colour", 0xFFFFFFFF, "")));
   final Setting.Toggle forceColour = grouped("Name text", add(new Setting.Toggle("Force this colour", false,
       "Ignore colour codes and team colours in names")));
 

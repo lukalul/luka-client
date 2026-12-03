@@ -10,7 +10,7 @@ import dev.cbui.hud.Anchor;
 public final class GuiBlurModule extends AbstractHudModule {
     public GuiBlurModule() {
         super("Menu Blur", false, Anchor.TOP_LEFT, 0, 0, 0, 0);
-        background.set(false);
+        background.setDefault(false);
     }
 
     @Override public boolean hasHud() { return false; }

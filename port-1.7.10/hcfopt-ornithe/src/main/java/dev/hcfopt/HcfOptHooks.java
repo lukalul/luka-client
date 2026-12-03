@@ -32,10 +32,43 @@ public final class HcfOptHooks {
 
     private HcfOptHooks() { }
 
+    /** Client tick time and count since the last {@link #rigReset()} (rig A/B of tick culling and the block-check cache). */
+    public static long statTickNanos;
+    public static int statTicks;
+    private static Object lastWorld;
+
+    /** One line of counters for the rig: {@code callstatic dev.hcfopt.HcfOptHooks rigStats}. */
+    public static String rigStats() {
+        return "ticks=" + statTicks + " tickUs=" + (statTicks == 0 ? 0 : statTickNanos / 1000 / statTicks)
+                + " culled=" + TickCull.culled + " cacheHits=" + BlockCheckCache.hits + " cacheMisses=" + BlockCheckCache.misses
+                + " tickCull=" + TickCull.on + " blockCache=" + BlockCheckCache.on
+                + String.format(" stepCulled=%.3f stepResumed=%.3f stepFull=%.3f resumed=%d", TickCull.rigStepCulled,
+                        TickCull.rigStepResumed, TickCull.rigStepFull, TickCull.rigResumed)
+                + " verified=" + BlockCheckCache.rigChecked + " mismatches=" + BlockCheckCache.rigMismatches;
+    }
+
+    public static void rigReset() {
+        statTickNanos = 0;
+        statTicks = 0;
+        TickCull.culled = 0;
+        BlockCheckCache.hits = 0;
+        BlockCheckCache.misses = 0;
+        TickCull.rigStepCulled = TickCull.rigStepResumed = TickCull.rigStepFull = 0;
+        TickCull.rigResumed = 0;
+        BlockCheckCache.rigChecked = 0;
+        BlockCheckCache.rigMismatches = 0;
+    }
+
     public static void onTickStart() {
         try {
+            Object world = Minecraft.getMinecraft().theWorld;
+            if (world != lastWorld) {
+                lastWorld = world;
+                BlockCheckCache.worldChanged();
+            }
             clientTick++;
             farParticleSpawns = 0;
+            ParticleBench.tick();
             BenchmarkController.onTickStart();
         } catch (Throwable t) {
             HcfOptMod.problemOnce("tick-start", t);
@@ -44,6 +77,8 @@ public final class HcfOptHooks {
 
     public static void onTickEnd(long elapsedNanos) {
         try {
+            statTickNanos += elapsedNanos;
+            statTicks++;
             BenchmarkController.onTickEnd(elapsedNanos);
         } catch (Throwable t) {
             HcfOptMod.problemOnce("tick-end", t);

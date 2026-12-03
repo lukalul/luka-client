@@ -12,7 +12,7 @@ public final class HotbarWheelModule extends FeatureModule {
   private static final String GROUP = "Mouse wheel";
 
   private final Setting.Toggle locked = grouped(GROUP, add(new Setting.Toggle(
-      "Wheel does not change slot", false, "Turning the wheel leaves the selected hotbar slot alone")));
+      "Wheel does not change slot", false, "")));
   private final Setting.Toggle flipped = grouped(GROUP, add(new Setting.Toggle(
       "Flip wheel direction", false, "Wheel up goes right along the hotbar, wheel down goes left")));
   private final Setting.Toggle clamped = grouped(GROUP, add(new Setting.Toggle(

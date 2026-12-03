@@ -1,0 +1,299 @@
+package dev.cbui.feature.particles;
+
+import dev.cbui.Cbui;
+import dev.cbui.feature.FeatureModule;
+import dev.cbui.feature.Features;
+import dev.cbui.hud.Setting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.entity.EntityPlayerSP;
+import net.minecraft.client.particle.EntityFX;
+import net.minecraft.client.particle.EntitySpellParticleFX;
+import net.minecraft.enchantment.EnchantmentHelper;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.Items;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.EnumParticleTypes;
+
+/**
+ * CheatBreaker-style particle settings: sprint dust, block break bits, the crit and sharpness stars of a hit (on you and on
+ * the one you hit, set apart) and the burst of a splash potion. Every default leaves vanilla's particles as they are.
+ *
+ * <p>Every crit and sharpness burst of 1.8.9 goes through {@code EffectRenderer.emitParticleAtEntity}: your own client draws
+ * one when you hit a player, and the server sends one (animation 4 or 5) to everyone near the one hit, you included. A burst
+ * on you is "when damaged"; a burst on the entity you hit last (within a short window, so the server's echo counts) is
+ * "when attacking"; any other burst is left alone.
+ */
+public final class ParticlesModule extends FeatureModule {
+  private static final String GENERAL = "General particles";
+  private static final String ATTACK = "Attack particles";
+  private static final String EFFECT = "Effect particles";
+  static final String OFF = "Off", VANILLA = "Vanilla", OVERRIDE = "Override", ALWAYS = "Always";
+
+  /** How long after your hit a burst on that entity still counts as yours (the server's echo comes one ping later). */
+  private static final long HIT_WINDOW_MS = 1500;
+  /** A burst the server sends for a hit on you that this module already drew itself is dropped within this time. */
+  private static final long SELF_REPEAT_MS = 250;
+  /** Vanilla tries 16 stars a tick for 3 ticks per burst. */
+  private static final int VANILLA_PER_TICK = 16;
+  /** How far the player who hit you can stand (squared blocks). */
+  private static final double REACH_SQ = 6.0 * 6.0;
+
+  private final Setting.Toggle sprint = grouped(GENERAL, add(new Setting.Toggle(
+      "Show sprinting particles", true, "")));
+  private final Setting.Toggle blockBreak = grouped(GENERAL, add(new Setting.Toggle(
+      "Show block breaking particles", true, "")));
+  // 2026-12-03, owner: "removes all particle effects that would be shown in first person ... if you have potion
+  // effects on you, or you get hit by sharpness or crits"
+  private final Setting.Toggle firstPerson = grouped(GENERAL, add(new Setting.Toggle(
+      "Hide own particles in first person", false,
+      "Your potion swirls and the crit/sharpness stars of your fights. F5 still shows them.")));
+
+  private final Setting.Choice whenDamaged = grouped(ATTACK, add(Setting.tip(new Setting.Choice(
+      "Show when damaged", VANILLA, OFF, VANILLA, OVERRIDE),
+      "Crit and sharpness stars on you. Override uses the rows below.")));
+  private final Setting.Choice whenAttacking = grouped(ATTACK, add(Setting.tip(new Setting.Choice(
+      "Show when attacking", VANILLA, OFF, VANILLA, OVERRIDE),
+      "Crit and sharpness stars on what you hit. Override uses the rows below.")));
+  private final Setting.Choice sharpness = Setting.showWhen(grouped(ATTACK, add(Setting.tip(new Setting.Choice(
+      "Sharpness particles", VANILLA, OFF, VANILLA, ALWAYS),
+      "Always: on every hit with a sharpness, smite or bane weapon."))),
+      () -> overrides());
+  private final Setting.Slider sharpnessMultiplier = Setting.showWhen(grouped(ATTACK, add(new Setting.Slider(
+      "Sharpness multiplier", 1, 0, 10, 0.5f, ""))),
+      () -> overrides());
+  private final Setting.Choice crit = Setting.showWhen(grouped(ATTACK, add(Setting.tip(new Setting.Choice(
+      "Crit particles", VANILLA, OFF, VANILLA, ALWAYS),
+      "Always: on every hit, critical or not."))),
+      () -> overrides());
+  private final Setting.Slider critMultiplier = Setting.showWhen(grouped(ATTACK, add(new Setting.Slider(
+      "Crit multiplier", 1, 0, 10, 0.5f, ""))),
+      () -> overrides());
+
+  private final Setting.Toggle splash = grouped(EFFECT, add(new Setting.Toggle(
+      "Show splash particles", true, "")));
+  private final Setting.Slider instantOpacity = Setting.showWhen(grouped(EFFECT, add(new Setting.Slider(
+      "Instant splash opacity", 100, 0, 100, 1, "Instant health and harming potions."))),
+      () -> splash.get());
+  private final Setting.Slider normalOpacity = Setting.showWhen(grouped(EFFECT, add(new Setting.Slider(
+      "Normal splash opacity", 100, 0, 100, 1, "Every other splash potion."))),
+      () -> splash.get());
+
+  /** The entity you hit last and when (client clock). */
+  private Entity lastTarget;
+  private long lastHitAt;
+  /** When this module last drew its own crit or sharpness burst on you. */
+  private long selfCritAt = Long.MIN_VALUE / 2, selfSharpAt = Long.MIN_VALUE / 2;
+  /** Opacity for the spell particles of the splash being spawned right now, or below 0 outside a splash. */
+  private static float splashAlpha = -1f;
+
+  public ParticlesModule() { super("Particles", true); }
+
+  @Override public String category() { return "VISUALS"; }
+
+  @Override public String searchWords() { return "crit sharpness splash potion sprint block break hit damage"; }
+
+  /** The module when it exists and is switched on, otherwise null. */
+  /** The live particle count, as F3 shows it (test rig: callstatic). */
+  public static String debugParticles() {
+    return net.minecraft.client.Minecraft.getMinecraft().effectRenderer.getStatistics();
+  }
+
+  public static ParticlesModule active() {
+    try {
+      ParticlesModule module = Features.get(ParticlesModule.class);
+      return module != null && module.enabled() ? module : null;
+    } catch (Throwable failure) {
+      return null;
+    }
+  }
+
+  private boolean overrides() {
+    return OVERRIDE.equals(whenDamaged.get()) || OVERRIDE.equals(whenAttacking.get());
+  }
+
+  // ---- general ----
+
+  public static boolean hideSprint() {
+    ParticlesModule module = active();
+    return module != null && !module.sprint.get();
+  }
+
+  public static boolean hideBlockBreak() {
+    ParticlesModule module = active();
+    return module != null && !module.blockBreak.get();
+  }
+
+  /** From EntityLivingBase.updatePotionEffects: true when this potion swirl is your own and you look through your own eyes. */
+  public static boolean hideOwnSwirl(Entity entity) {
+    ParticlesModule module = active();
+    return module != null && module.hidingOwn() && entity == Minecraft.getMinecraft().thePlayer;
+  }
+
+  /** "Hide own particles in first person" is on and the camera is first person (F5 shows everything). */
+  private boolean hidingOwn() {
+    return firstPerson.get() && Minecraft.getMinecraft().gameSettings.thirdPersonView == 0;
+  }
+
+  // ---- hits ----
+
+  /** From EffectRenderer.emitParticleAtEntity: true when vanilla's burst should not be added (hidden or redrawn here). */
+  public static boolean takeOverBurst(Entity entity, EnumParticleTypes type) {
+    if (entity == null || (type != EnumParticleTypes.CRIT && type != EnumParticleTypes.CRIT_MAGIC)) return false;
+    ParticlesModule module = active();
+    if (module == null) return false;
+    try {
+      return module.takeOver(entity, type == EnumParticleTypes.CRIT_MAGIC);
+    } catch (Throwable error) {
+      Cbui.reportOnce("Particles hit stars", error);
+      return false;
+    }
+  }
+
+  private boolean takeOver(Entity entity, boolean sharp) {
+    EntityPlayerSP me = Minecraft.getMinecraft().thePlayer;
+    if (me == null) return false;
+    long now = Minecraft.getSystemTime();
+    boolean onMe = entity == me;
+    String context;
+    if (onMe) context = whenDamaged.get();
+    else if (entity == lastTarget && now - lastHitAt <= HIT_WINDOW_MS) context = whenAttacking.get();
+    else return false;
+    if (hidingOwn()) return true; // stars on you or on what you just hit, in first person
+    if (VANILLA.equals(context)) return false;
+    if (OFF.equals(context)) return true;
+    String kind = (sharp ? sharpness : crit).get();
+    if (OFF.equals(kind)) return true;
+    if (ALWAYS.equals(kind)) {
+      if (!onMe) return true; // your hits draw their own burst in attacked()
+      if (now - (sharp ? selfSharpAt : selfCritAt) <= SELF_REPEAT_MS) return true;
+    }
+    float times = multiplier(sharp);
+    if (Math.abs(times - 1f) < 1e-3f) return false;
+    burst(entity, sharp, times);
+    return true;
+  }
+
+  /** From PlayerControllerMP.attackEntity, before the game handles the hit. */
+  public static void onAttack(EntityPlayer attacker, Entity target) {
+    if (attacker == null || target == null) return;
+    ParticlesModule module = active();
+    if (module == null) return;
+    try {
+      module.attacked(attacker, target);
+    } catch (Throwable error) {
+      Cbui.reportOnce("Particles attack", error);
+    }
+  }
+
+  private void attacked(EntityPlayer attacker, Entity target) {
+    if (attacker != Minecraft.getMinecraft().thePlayer) return;
+    lastTarget = target;
+    lastHitAt = Minecraft.getSystemTime();
+    if (!OVERRIDE.equals(whenAttacking.get()) || hidingOwn()) return;
+    if (attacker.isSpectator() || !(target instanceof EntityLivingBase) || !target.canAttackWithItem() || !target.isEntityAlive()) return;
+    if (ALWAYS.equals(crit.get())) burst(target, false, multiplier(false));
+    if (ALWAYS.equals(sharpness.get()) && damageBonus(attacker.getHeldItem(), target) > 0f) burst(target, true, multiplier(true));
+  }
+
+  /** From NetHandlerPlayClient.handleEntityStatus, after the game applied it. Status 2 is "was hurt". */
+  public static void onStatus(Entity entity, int status) {
+    if (status != 2 || entity == null) return;
+    ParticlesModule module = active();
+    if (module == null) return;
+    try {
+      module.hurt(entity);
+    } catch (Throwable error) {
+      Cbui.reportOnce("Particles hurt", error);
+    }
+  }
+
+  /** "Always" on you: the server only sends stars for real crits and sharpness hits, so a melee hit on you draws its own. */
+  private void hurt(Entity entity) {
+    EntityPlayerSP me = Minecraft.getMinecraft().thePlayer;
+    if (me == null || entity != me || !OVERRIDE.equals(whenDamaged.get())) return;
+    boolean critAlways = ALWAYS.equals(crit.get());
+    boolean sharpAlways = ALWAYS.equals(sharpness.get());
+    if (!critAlways && !sharpAlways) return;
+    EntityPlayer hitter = likelyHitter(me);
+    if (hitter == null) return; // fall, fire, arrows and mobs keep vanilla's stars only
+    long now = Minecraft.getSystemTime();
+    if (critAlways) {
+      burst(me, false, multiplier(false));
+      selfCritAt = now;
+    }
+    if (sharpAlways && damageBonus(hitter.getHeldItem(), me) > 0f) {
+      burst(me, true, multiplier(true));
+      selfSharpAt = now;
+    }
+  }
+
+  /** The player who most likely just hit you: the closest one in reach who is mid-swing. */
+  private static EntityPlayer likelyHitter(EntityPlayerSP me) {
+    EntityPlayer best = null;
+    double bestSq = REACH_SQ;
+    for (EntityPlayer player : me.worldObj.playerEntities) {
+      if (player == me || !player.isSwingInProgress) continue;
+      double distanceSq = player.getDistanceSqToEntity(me);
+      if (distanceSq <= bestSq) {
+        best = player;
+        bestSq = distanceSq;
+      }
+    }
+    return best;
+  }
+
+  /** The weapon's extra damage from sharpness, smite or bane against this target (what makes the game throw blue stars). */
+  private static float damageBonus(ItemStack held, Entity target) {
+    if (held == null || !(target instanceof EntityLivingBase)) return 0f;
+    return EnchantmentHelper.getModifierForCreature(held, ((EntityLivingBase) target).getCreatureAttribute());
+  }
+
+  private float multiplier(boolean sharp) {
+    float times = (sharp ? sharpnessMultiplier : critMultiplier).get();
+    return Math.max(0f, Math.min(10f, times));
+  }
+
+  private static void burst(Entity entity, boolean sharp, float times) {
+    int perTick = Math.round(VANILLA_PER_TICK * times);
+    if (perTick <= 0) return;
+    Minecraft mc = Minecraft.getMinecraft();
+    if (mc.theWorld == null || mc.effectRenderer == null) return;
+    mc.effectRenderer.addEffect(new HitSparks(mc.theWorld, entity, sharp ? EnumParticleTypes.CRIT_MAGIC : EnumParticleTypes.CRIT, perTick));
+  }
+
+  // ---- splash potions ----
+
+  /** From RenderGlobal.playAuxSFX before it runs: true when a potion splash should play only its sound. */
+  public static boolean splashStart(int sfx, int data) {
+    splashAlpha = -1f;
+    if (sfx != 2002) return false;
+    ParticlesModule module = active();
+    if (module == null) return false;
+    try {
+      if (!module.splash.get()) return true;
+      boolean instant = Items.potionitem != null && Items.potionitem.isEffectInstant(data);
+      float alpha = Math.max(0f, Math.min(1f, (instant ? module.instantOpacity : module.normalOpacity).get() / 100f));
+      if (alpha < 1f) splashAlpha = alpha;
+    } catch (Throwable error) {
+      Cbui.reportOnce("Particles splash", error);
+    }
+    return false;
+  }
+
+  /** From RenderGlobal.playAuxSFX when it returns. */
+  public static void splashEnd() { splashAlpha = -1f; }
+
+  /**
+   * From EffectRenderer.addEffect: fades the burst particles of the splash being spawned (set before the particle is filed,
+   * so it lands with the see-through particles like vanilla's faint ones). True when it should not be added at all.
+   */
+  public static boolean splashParticle(EntityFX particle) {
+    float alpha = splashAlpha;
+    if (alpha < 0f || !(particle instanceof EntitySpellParticleFX)) return false;
+    if (alpha <= 0f) return true;
+    particle.setAlphaF(alpha);
+    return false;
+  }
+}

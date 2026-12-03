@@ -10,8 +10,8 @@ import dev.cbui.hud.Setting;
  * owner: right-click CPS in the same module, each side can be turned off).
  */
 public final class CpsModule extends ValueModule {
-  private final Setting.Toggle showLeft = grouped("Display", add(new Setting.Toggle("Left clicks", true, "Count left clicks (shown first)")));
-  private final Setting.Toggle showRight = grouped("Display", add(new Setting.Toggle("Right clicks", true, "Count right clicks (shown after the left count)")));
+  private final Setting.Toggle showLeft = grouped("Display", add(new Setting.Toggle("Left clicks", true, "")));
+  private final Setting.Toggle showRight = grouped("Display", add(new Setting.Toggle("Right clicks", true, "")));
   /** The old "Buttons" choice (Left / Right / Both), kept hidden so a saved choice carries over once. */
   private final Setting.Choice oldButtons = Setting.showWhen(add(new Setting.Choice("Buttons", "", "", "Left", "Right", "Both")), () -> false);
   private int lastLeft = -1, lastRight = -1;

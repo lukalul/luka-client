@@ -22,9 +22,9 @@ public final class NoGlintModule extends FeatureModule implements Features.Synce
   public final Setting.Toggle hand = add(new Setting.Toggle("Hand and inventory", true,
       "No shine on the item in your hand, the hotbar and items in menus"));
   public final Setting.Toggle world = add(new Setting.Toggle("Players, armour and dropped items", true,
-      "No shine on armour and held items of every player (you in third person too), mobs, item frames and items on the ground. This is the part that saves FPS"));
+      "Everything else in the world. This is the part that saves FPS"));
   private final Setting.Key keyRow = grouped("Key", add(new Setting.Key("Glint toggle key", 0,
-      "Click, then press a key; pressing it in game hides or shows the enchantment shine. Escape clears it")));
+      "")));
 
   private int code;
   private KeyBinding key;

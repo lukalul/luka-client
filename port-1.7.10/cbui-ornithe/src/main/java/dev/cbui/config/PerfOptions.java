@@ -24,6 +24,8 @@ public final class PerfOptions {
     list.add(grp("Frame rate", choice("Container FPS", FpsContexts.index(GlobalOptions.containerFps), FpsContexts.CHOICES, 0, "Frame rate cap while a chest, furnace, crafting table or your inventory is open. Off: the normal limit")));
     list.add(grp("Frame rate", choice("HUD editor FPS", FpsContexts.index(GlobalOptions.hudEditorFps), FpsContexts.CHOICES, 0, "Frame rate cap while the HUD editor is open. Off: the normal limit")));
     list.add(grp("Frame rate", toggle("Above normal priority", GlobalOptions.highPriority, true, "Asks Windows to favour the game over ordinary background programs. Removes nearly all stutter over 4 ms in a crowd. Voice chat and recording keep working")));
+    list.add(grp("Frame rate", toggle("Precise FPS cap", GlobalOptions.preciseFpsCap, false, "Holds your Max Framerate on an exact schedule: the game sleeps until just before each frame is due and waits out the last fraction of a millisecond, so frames come at even intervals. Uses a little more CPU while capped. No effect when Unlimited")));
+    list.add(grp("Frame rate", toggle("Game thread boost", GlobalOptions.gameThreadBoost, false, "Registers the game with Windows' multimedia scheduler (the way games and audio programs ask to run on time), so busy background programs interrupt it less. Undone when switched off or when the game closes")));
     if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("astatine"))
       list.add(grp("Frame rate", toggle("Low latency", LowLatency.on(), false, "Waits for the graphics card to finish each frame before reading your mouse and keys, so what you do shows up sooner (like NVIDIA Reflex). Can cost FPS when the graphics card is the limit; with an FPS cap it usually costs nothing")));
     list.add(grp("Frame rate", slider("HUD refresh rate", GlobalOptions.hudRefresh, 30, 250, 10, "How many times a second the luka HUD boxes are redrawn; in between the last picture is reused, which saves a lot at high FPS. 250 redraws every frame. Default 120")));
@@ -74,6 +76,7 @@ public final class PerfOptions {
     if (VideoOptions.applyAnimation(s)) return;
     if (VideoOptions.applyParticle(s)) return;
     if (VideoOptions.applyAstatine(s)) return;
+    if (dev.cbui.feature.renderscale.RenderScaleModule.applyVideoRow(s)) return;
     if (VideoOptions.applyPackFeature(s)) { refreshResources = true; return; }
     save = true;
     if (n.equals("Max FPS")) g.limitFramerate = Math.round((Float) s.get());
@@ -125,6 +128,10 @@ public final class PerfOptions {
     } else if (n.equals("Above normal priority")) {
       GlobalOptions.highPriority = (Boolean) s.get();
       dev.cbui.render.GamePriority.apply(GlobalOptions.highPriority);
+    } else if (n.equals("Precise FPS cap")) {
+      GlobalOptions.preciseFpsCap = (Boolean) s.get();
+    } else if (n.equals("Game thread boost")) {
+      GlobalOptions.gameThreadBoost = (Boolean) s.get();
     } else if (n.equals("Limit FPS when unfocused")) GlobalOptions.unfocusedLimit = (Boolean) s.get();
     else if (n.equals("Main menu FPS")) GlobalOptions.menuFps = FpsContexts.value((String) s.get());
     else if (n.equals("Pause menu FPS")) GlobalOptions.pauseFps = FpsContexts.value((String) s.get());

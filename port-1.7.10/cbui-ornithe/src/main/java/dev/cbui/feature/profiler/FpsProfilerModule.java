@@ -12,11 +12,10 @@ import net.minecraft.client.settings.KeyBinding;
 public final class FpsProfilerModule extends FeatureModule {
   public final Setting.Toggle showIndicator = add(new Setting.Toggle(
       "Show recording message", true,
-      "While recording, a red PROFILING message is shown at the top of the screen. The profiler measures frame times, GPU time per phase "
-          + "(world, entities, particles, GUI) and which mod the game thread is busy in, and saves a report to config/luka-profile-<time>.txt"));
+      "A red PROFILING line while recording; reports go to config/luka-profile-*.txt"));
 
   private final Setting.Key keyRow = add(new Setting.Key(
-      "Profiler key", 0, "Click, then press the key that starts and stops recording; Escape clears it"));
+      "Profiler key", 0, "Starts and stops recording"));
 
   public FpsProfilerModule() {
     super("FPS Profiler", true);

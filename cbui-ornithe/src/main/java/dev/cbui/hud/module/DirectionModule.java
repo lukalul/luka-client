@@ -17,9 +17,9 @@ public final class DirectionModule extends AbstractHudModule {
   private final Setting.Choice names = grouped("Display", add(Setting.tip(new Setting.Choice("Names", SHORT_NAMES, SHORT_NAMES, LONG_NAMES),
       "Short: N, NE, E... Long: North, North-East, East...")));
   private final Setting.Toggle showAxis = grouped("Display", add(new Setting.Toggle("Show axis", false,
-      "Add the coordinate axis you face, like +X/-Z (the numbers that grow as you walk forward)")));
+      "Like +X/-Z: the numbers that grow as you walk forward")));
   private final Setting.Toggle showDegrees = grouped("Display", add(new Setting.Toggle("Show degrees", false,
-      "Add the compass bearing in degrees: north 0, east 90, south 180, west 270")));
+      "North 0, east 90, south 180, west 270")));
   private int index, degrees;
   /** The middle text and what it was built from (rebuilt only when one of them changes). */
   private String middle = "N";

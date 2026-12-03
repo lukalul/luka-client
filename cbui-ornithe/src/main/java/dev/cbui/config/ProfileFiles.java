@@ -44,8 +44,45 @@ public final class ProfileFiles {
     return names;
   }
 
+  /** Profiles are a few hundred KB at most; a bigger file in the folder is not one (shared files are dropped in by hand). */
+  public static final long MAX_BYTES = 4L << 20;
+
   public JsonObject load(String name) throws IOException {
-    return JsonFiles.read(file(name));
+    File source = file(name);
+    if (source.length() > MAX_BYTES) throw new IOException(kind + " file is too big: " + source.getName());
+    return JsonFiles.read(source);
+  }
+
+  /**
+   * Shared profiles are files dropped into the folder (2026-12-03, owner: "open the folder and just see your profiles ...
+   * shared, imported and exported"). A download often gets a name the list cannot use ("my pvp (1).json"), so such
+   * files are renamed to the nearest allowed name. Returns how many were renamed.
+   */
+  public int fixNames() {
+    File[] files = directory.listFiles((dir, name) -> name.toLowerCase(Locale.ROOT).endsWith(".json"));
+    if (files == null) return 0;
+    int fixed = 0;
+    for (File f : files) {
+      String base = f.getName().substring(0, f.getName().length() - 5);
+      if (valid(base)) continue;
+      String clean = base.replaceAll("[^a-zA-Z0-9 _\\-\\[\\]]", " ").replaceAll(" +", " ").trim();
+      if (clean.length() > 34) clean = clean.substring(0, 34).trim();
+      if (clean.length() < 3 || !valid(clean)) clean = "Shared " + clean;
+      clean = clean.trim();
+      String name = clean;
+      for (int n = 2; existing(name) != null || !valid(name); n++) name = clean + " " + n;
+      if (f.renameTo(file(name))) fixed++;
+    }
+    return fixed;
+  }
+
+  private static boolean valid(String name) {
+    try {
+      ensureName(name);
+      return true;
+    } catch (IllegalArgumentException e) {
+      return false;
+    }
   }
 
   public void save(String name, JsonObject value) throws IOException {

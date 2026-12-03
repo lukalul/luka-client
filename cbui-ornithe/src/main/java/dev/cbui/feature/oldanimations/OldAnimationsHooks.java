@@ -86,6 +86,29 @@ public final class OldAnimationsHooks {
     return timer >= 10 && (timer / 3) % 2 == 1;
   }
 
+  /**
+   * How far the white "lost" hearts reach while they flash. 1.8 keeps the health from before a whole run of hits (every hit
+   * within a second extends it), so in a combo most of the bar flashes; 1.7 (and Badlion's 1.7 animations) shows only the
+   * last hit's loss (2026-12-03 player report: "the amount of hearts that flash is way more than Badlion's").
+   */
+  public static int flashedHealth(int original) {
+    OldAnimationsModule m = OldAnimationsModule.active();
+    if (m == null || !m.healthFlashing.get()) return original;
+    EntityPlayerSP player = Minecraft.getMinecraft().thePlayer;
+    if (player == null) return original;
+    float health = player.getHealth();
+    int out;
+    if (player.hurtResistantTime <= 0) out = (int) Math.ceil(health);
+    else out = (int) Math.ceil(Math.min(health + ((dev.cbui.mixin.LivingLastDamageAccessor) player).cbui$lastDamage(), player.getMaxHealth()));
+    if (player.hurtResistantTime > 0) lastFlash = "health=" + health + " 1.8 would flash up to " + original + ", 1.7 up to " + out + " (hurt timer " + player.hurtResistantTime + ")";
+    return out;
+  }
+
+  private static volatile String lastFlash = "none";
+
+  /** Test rig (callstatic): the last flash computed while hurt. */
+  public static String debugFlash() { return lastFlash; }
+
   // ---- sneaking pose: no vanilla 1.8 body shift while smooth sneaking is on ----
   public static boolean sneakPose(boolean original) {
     if (!original) return false;

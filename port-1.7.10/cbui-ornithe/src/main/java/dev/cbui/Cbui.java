@@ -17,7 +17,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 public final class Cbui implements ClientModInitializer {
-    public static final String VERSION = "1.9.0";
+    public static final String VERSION = "2.0.0";
     private static final Set<String> REPORTED = new HashSet<>();
     private static boolean vanillaMenuOnce;
     private static HudManager hud;
@@ -68,7 +68,7 @@ public final class Cbui implements ClientModInitializer {
 
     private static boolean priorityApplied;
 
-    public static void tick() { if (!priorityApplied) { priorityApplied = true; dev.cbui.render.GamePriority.apply(dev.cbui.config.GlobalOptions.highPriority); dev.cbui.config.VideoOptions.startup(); } dev.cbui.server.ServerRulesBridge.refresh(); dev.cbui.render.EntityCull.tick(); ensureKeys(); keepOurMenuSafely(); noticeServerRules(); try { dev.cbui.feature.Features.syncAll(); } catch (Throwable error) { reportOnce("feature sync", error); } if (profileKey != null) try { if (dev.cbui.feature.Features.on(dev.cbui.feature.profiler.FpsProfilerModule.class)) Profiler.poll(profileKey.getKeyCode()); } catch (Throwable error) { reportOnce("profiler", error); } if (hud != null) try { hud.tick(); if(menuKey!=null&&menuKey.isPressed()&&!(Minecraft.getMinecraft().currentScreen instanceof ModuleMenu))Minecraft.getMinecraft().displayGuiScreen(new ModuleMenu()); if(cosmeticsKey!=null&&cosmeticsKey.isPressed()&&Minecraft.getMinecraft().currentScreen==null)Minecraft.getMinecraft().displayGuiScreen(new dev.cbui.gui.CosmeticsScreen(null)); } catch(Throwable error) { reportOnce("HUD tick", error); } }
+    public static void tick() { dev.cbui.render.GameThreadBoost.apply(dev.cbui.config.GlobalOptions.gameThreadBoost); if (!priorityApplied) { priorityApplied = true; dev.cbui.render.GamePriority.apply(dev.cbui.config.GlobalOptions.highPriority); dev.cbui.config.VideoOptions.startup(); } dev.cbui.server.ServerRulesBridge.refresh(); dev.cbui.render.EntityCull.tick(); ensureKeys(); keepOurMenuSafely(); noticeServerRules(); try { dev.cbui.feature.Features.syncAll(); } catch (Throwable error) { reportOnce("feature sync", error); } if (profileKey != null) try { if (dev.cbui.feature.Features.on(dev.cbui.feature.profiler.FpsProfilerModule.class)) Profiler.poll(profileKey.getKeyCode()); } catch (Throwable error) { reportOnce("profiler", error); } if (hud != null) try { hud.tick(); if(menuKey!=null&&menuKey.isPressed()&&!(Minecraft.getMinecraft().currentScreen instanceof ModuleMenu))Minecraft.getMinecraft().displayGuiScreen(new ModuleMenu()); if(cosmeticsKey!=null&&cosmeticsKey.isPressed()&&Minecraft.getMinecraft().currentScreen==null)Minecraft.getMinecraft().displayGuiScreen(new dev.cbui.gui.CosmeticsScreen(null)); } catch(Throwable error) { reportOnce("HUD tick", error); } }
 
     private static void noticeServerRules() {
         try {

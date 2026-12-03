@@ -14,11 +14,11 @@ import net.minecraft.potion.PotionEffect;
  * resistance potions too. The count is refreshed on the tick, never while drawing, and turns red when it drops below the warning level.
  */
 public final class PotionCounterModule extends AbstractHudModule {
-  private final Setting.Slider warnBelow = grouped("Warning", add(new Setting.Slider("Warn below", 8, 0, 36, 1, "Turn the health potion count red when you hold fewer than this")));
-  private final Setting.Color warnColor = grouped("Warning", adv(new Setting.Color("Warning color", 0xFFFF5555, "Colour of the count when it is low")));
+  private final Setting.Slider warnBelow = grouped("Warning", add(new Setting.Slider("Warn below", 8, 0, 36, 1, "The count turns red below this")));
+  private final Setting.Color warnColor = grouped("Warning", adv(new Setting.Color("Warning color", 0xFFFF5555, "")));
   private final Setting.Toggle numbersOnly = grouped("Display", add(new Setting.Toggle("Numbers only", false, "Show just the count (12) instead of \"Health potions: 12\"")));
-  private final Setting.Toggle showSpeed = grouped("Also count", add(new Setting.Toggle("Count speed potions", false, "Add your speed potions to the list")));
-  private final Setting.Toggle showFireRes = grouped("Also count", add(new Setting.Toggle("Count fire resistance potions", false, "Add your fire resistance potions to the list")));
+  private final Setting.Toggle showSpeed = grouped("Also count", add(new Setting.Toggle("Count speed potions", false, "")));
+  private final Setting.Toggle showFireRes = grouped("Also count", add(new Setting.Toggle("Count fire resistance potions", false, "")));
 
   private int health = -1, speed = -1, fireRes = -1;
   private boolean numbersShown;

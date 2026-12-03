@@ -48,6 +48,9 @@ final class Recording {
     long[] inputT = new long[0];
     int[][] inputData = new int[0][];
     int inputCount;
+    long[] lukaT = new long[0];
+    String[] lukaData = new String[0];
+    int lukaCount;
     /** Wall-clock time at which each client tick started in the live game. */
     final java.util.HashMap<Integer, Long> tickStart = new java.util.HashMap<Integer, Long>();
 
@@ -237,6 +240,18 @@ final class Recording {
                         inputT[inputCount] = it;
                         inputData[inputCount] = v;
                         inputCount++;
+                        break;
+                    }
+                    case Recorder.REC_LUKA: {
+                        long lt = d.readLong();
+                        String json = d.readUTF();
+                        if (lukaCount == lukaT.length) {
+                            lukaT = java.util.Arrays.copyOf(lukaT, Math.max(16, lukaCount * 2));
+                            lukaData = java.util.Arrays.copyOf(lukaData, lukaT.length);
+                        }
+                        lukaT[lukaCount] = lt;
+                        lukaData[lukaCount] = json;
+                        lukaCount++;
                         break;
                     }
                     case Recorder.REC_JOIN:

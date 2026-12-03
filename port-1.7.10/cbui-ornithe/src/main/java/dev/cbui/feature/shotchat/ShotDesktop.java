@@ -64,6 +64,14 @@ public final class ShotDesktop {
     else new ProcessBuilder("xdg-open", target.getAbsolutePath()).start();
   }
 
+  /** Opens the folder of a file with that file selected (Windows, macOS); elsewhere just the folder. */
+  public static void reveal(File target) throws IOException {
+    String os = os();
+    if (os.contains("win")) new ProcessBuilder("explorer.exe", "/select," + target.getAbsolutePath()).start();
+    else if (os.contains("mac")) new ProcessBuilder("open", "-R", target.getAbsolutePath()).start();
+    else open(target.getParentFile());
+  }
+
   /** Copies the picture itself to the clipboard. */
   static void copyImage(File file) throws Exception {
     String os = os();

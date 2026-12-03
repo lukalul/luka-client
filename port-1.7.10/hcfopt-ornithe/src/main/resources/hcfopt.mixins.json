@@ -21,7 +21,17 @@
     "WorldLightMixin",
     "RenderGlobalMixin",
     "OslServerRaceMixin",
-    "OslIntegratedServerMixin"
+    "OslIntegratedServerMixin",
+    "TickCullWorldMixin",
+    "TickCullDrawnMixin",
+    "TickCullPassMixin",
+    "EntityLivingTickCullMixin",
+    "EntityBlockCheckMixin",
+    "BlockChangeChunkMixin",
+    "BlockChangeWorldClientMixin",
+    "ParticleStateMixin",
+    "ParticleMoveMixin",
+    "ClippingHelperAccessor"
   ],
   "injectors": {
     "defaultRequire": 0

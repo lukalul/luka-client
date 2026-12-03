@@ -30,7 +30,7 @@ public final class SoundMixerModule extends FeatureModule {
   private final Setting.Slider[] sliders;
 
   private final Setting.Toggle louder = grouped("Limits", add(new Setting.Toggle("Allow above 100 %", false,
-      "Lets boosted sounds go past vanilla's loudest level. Restart a sound to hear the change.")));
+      "Past vanilla's loudest level. Restart a sound to hear the change.")));
 
   {
     slider("Combat", SoundGroups.PLAYERS_HURT, "Damage, fall and death sounds of players.");
@@ -95,7 +95,7 @@ public final class SoundMixerModule extends FeatureModule {
 
   /** Set once "Throws" has been given the "Bow and arrow" value it was part of before it had its own slider. Never listed. */
   private final Setting.Toggle throwsSplit = Setting.showWhen(add(new Setting.Toggle("Throws slider set", false,
-      "Internal: the throws slider has taken over the bow slider's old value")), () -> false);
+      "")), () -> false);
 
   private void slider(String heading, String label, String tooltip) {
     // the long "Blocks and items" list is kept under More options; combat, world, creatures and music stay in view

@@ -15,11 +15,11 @@ public final class OldAnimationsModule extends FeatureModule {
   public final Setting.Toggle glintRendering = grouped("Animations",
       add(new Setting.Toggle("Glint Rendering", true, "Enchanted items use the 1.7 glint.")));
   public final Setting.Toggle healthFlashing = grouped("Animations",
-      add(new Setting.Toggle("Health Flashing", true, "Your hearts blink the way they did in 1.7 after you take damage.")));
+      add(new Setting.Toggle("Health Flashing", true, "Hearts blink after damage, as in 1.7.")));
   public final Setting.Toggle smoothSneaking = grouped("Animations",
-      add(new Setting.Toggle("Smooth Sneaking", true, "Your camera lowers gradually when you sneak, and sneaking players use their 1.7 pose.")));
+      add(new Setting.Toggle("Smooth Sneaking", true, "The camera lowers gradually; sneaking players use the 1.7 pose.")));
   public final Setting.Toggle longerUnsneak = grouped("Animations",
-      add(new Setting.Toggle("Longer Unsneak", true, "When you stop sneaking, your camera takes a few ticks to rise back to standing height (needs Smooth Sneaking).")));
+      add(new Setting.Toggle("Longer Unsneak", true, "The camera rises slowly after sneaking. Needs Smooth Sneaking.")));
   public final Setting.Toggle blockHitting = grouped("Items",
       add(new Setting.Toggle("Block Hitting", true, "Swings your arm even if you're using an item.")));
   public final Setting.Toggle firstPersonTransforms = grouped("Items",
@@ -27,7 +27,7 @@ public final class OldAnimationsModule extends FeatureModule {
   public final Setting.Toggle thirdPersonTransforms = grouped("Items",
       add(new Setting.Toggle("Third Person Item Transforms", true, "Players and mobs hold items the way they did in 1.7.")));
   public final Setting.Toggle alwaysSwing = grouped("Miscellaneous",
-      add(new Setting.Toggle("Always Swing", false, "Your arm swings on every left click, even when vanilla 1.8 would skip the swing.")));
+      add(new Setting.Toggle("Always Swing", false, "Swing on every left click, even when 1.8 would skip it.")));
 
   private static volatile OldAnimationsModule instance;
 

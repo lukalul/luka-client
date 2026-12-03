@@ -36,18 +36,18 @@ public final class FuseTimerModule extends FeatureModule {
   private static final float NAMETAG_SCALE = 0.016666668f * 1.6f;
 
   private final Setting.Choice unit = add(Setting.tip(new Setting.Choice(
-      "Show time in", UNIT_S, UNIT_S, UNIT_T, UNIT_MS), "Unit of the countdown number"));
+      "Show time in", UNIT_S, UNIT_S, UNIT_T, UNIT_MS), ""));
   private final Setting.Choice layout = add(Setting.tip(new Setting.Choice(
       "Text layout", LAYOUT_PLAIN, LAYOUT_PLAIN, LAYOUT_SUFFIX, LAYOUT_BRACKETS, LAYOUT_BRACKETS_SUFFIX,
-      LAYOUT_NAMED, LAYOUT_FUSE), "How the label is worded. \"unit\" stands for the unit picked above"));
+      LAYOUT_NAMED, LAYOUT_FUSE), "\"unit\" stands for the unit picked above"));
   private final Setting.Slider decimals = add(new Setting.Slider(
-      "Decimals", 2, 0, 3, 1, "Digits after the decimal point"));
+      "Decimals", 2, 0, 3, 1, ""));
   private final Setting.Slider correction = add(new Setting.Slider(
       "Fuse correction (ticks)", 0, -80, 80, 1, "Match servers whose TNT burns longer or shorter"));
   private final Setting.Color startColour = grouped("Colours", add(new Setting.Color(
-      "Colour at start", 0xFF00FF00, "Colour while plenty of time is left")));
+      "Colour at start", 0xFF00FF00, "")));
   private final Setting.Color endColour = grouped("Colours", add(new Setting.Color(
-      "Colour at end", 0xFFFF0000, "Colour just before it explodes")));
+      "Colour at end", 0xFFFF0000, "")));
   private final Setting.Slider size = add(new Setting.Slider(
       "Label size", 1, 0.5f, 3, 0.1f, "1 is the normal nametag size"));
 

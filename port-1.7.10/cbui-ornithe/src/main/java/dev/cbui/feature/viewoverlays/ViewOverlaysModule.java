@@ -26,27 +26,29 @@ public final class ViewOverlaysModule extends FeatureModule {
   private static final String PUMPKIN = "Pumpkin";
 
   private final Setting.Toggle handWithoutHud = grouped(ARM, add(new Setting.Toggle(
-      "Draw arm when F1 hides HUD", false, "Your hand and held item stay visible while the HUD is hidden.")));
+      "Draw arm when F1 hides HUD", false, "")));
   private final Setting.Slider invisibleArm = grouped(ARM, add(new Setting.Slider(
-      "Invisible arm visibility", 0, 0, 100, 1, "How much of your bare arm shows while invisible. 0 is vanilla (hidden).")));
+      "Invisible arm visibility", 0, 0, 100, 1, "0 is vanilla (hidden).")));
   private final Setting.Toggle clearWater = grouped(WATER, add(new Setting.Toggle(
       "Clear underwater view", false, "Drops the rippling texture over the screen underwater.")));
   private final Setting.Toggle clearWaterFog = grouped(WATER, add(new Setting.Toggle(
-      "Clear water", false, "See through water as if it were air: no blue fog or short view distance (and no ripple texture). The water itself still shows.")));
+      "Clear water", false, "No blue fog or short view underwater. The water itself still shows.")));
   private final Setting.Toggle clearLava = grouped(LAVA, add(new Setting.Toggle(
-      "Clear lava", false, "See through lava as if it were air: no red fog or short view distance. The lava and its surface still show.")));
+      "Clear lava", false, "No red fog or short view in lava. The lava itself still shows.")));
   private final Setting.Toggle fireproofNoFlames = grouped(FIRE, add(new Setting.Toggle(
-      "No flames when fireproof", false, "Skips the flames on screen in creative mode or with fire resistance.")));
+      "No flames when fireproof", false, "In creative mode or with fire resistance.")));
   private final Setting.Slider flameStrength = grouped(FIRE, add(new Setting.Slider(
-      "Flame strength", 100, 0, 100, 1, "How visible the on-screen flames are. 0 never draws them.")));
+      "Flame strength", 100, 0, 100, 1, "On-screen flames. 0 never draws them.")));
   private final Setting.Slider flameDrop = grouped(FIRE, add(new Setting.Slider(
-      "Lower the flames", 0, 0, 50, 1, "Pushes the on-screen flames further down.")));
+      "Lower the flames", 0, 0, 50, 1, "")));
+  private final Setting.Toggle fireOnEntities = grouped(FIRE, add(new Setting.Toggle(
+      "Fire on other entities", true, "Burning players and mobs (you in third person). Off hides them.")));
   private final Setting.Slider blockBrightness = grouped(BLOCK, add(new Setting.Slider(
-      "Block view brightness", 10, 0, 100, 1, "How light the block texture is when your head is stuck in a block.")));
+      "Block view brightness", 10, 0, 100, 1, "When your head is stuck in a block.")));
   private final Setting.Slider portalStrength = grouped(PORTAL, add(new Setting.Slider(
-      "Swirl strength", 100, 0, 100, 1, "How strong the purple portal overlay gets. 0 hides it.")));
+      "Swirl strength", 100, 0, 100, 1, "The purple portal overlay. 0 hides it.")));
   private final Setting.Slider pumpkinStrength = grouped(PUMPKIN, add(new Setting.Slider(
-      "Pumpkin mask strength", 100, 0, 100, 1, "How visible the pumpkin view is. 0 hides it.")));
+      "Pumpkin mask strength", 100, 0, 100, 1, "0 hides it.")));
 
   /**
    * Set when the bare-arm check let an invisible player's arm through, and used up by the next arm draw. On 1.7.10
@@ -148,6 +150,12 @@ public final class ViewOverlaysModule extends FeatureModule {
   public float flameAlpha(float vanillaAlpha) {
     float strength = fraction(flameStrength);
     return strength >= 1f ? vanillaAlpha : vanillaAlpha * strength;
+  }
+
+  /** True when the flames drawn on burning entities in the world should be skipped. */
+  public static boolean hideEntityFire() {
+    ViewOverlaysModule module = active();
+    return module != null && !module.fireOnEntities.get();
   }
 
   /** The flame quad is one unit tall; the slider moves it down by that fraction of its height. */

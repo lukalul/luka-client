@@ -10,6 +10,7 @@ public final class HcfOptApi {
 
     public static void setMasterEnabled(boolean enabled) {
         HcfOptMod.config().masterEnabled = enabled;
+        TickCull.refresh();
     }
 
     public static boolean isEnabled(String key) {
@@ -20,6 +21,10 @@ public final class HcfOptApi {
         if ("itemRenderCap".equals(key)) return c.itemRenderCap;
         if ("particleCaps".equals(key)) return c.particleCaps;
         if ("cloudMeshCache".equals(key)) return c.cloudMeshCache;
+        if ("tickCulling".equals(key)) return c.tickCulling;
+        if ("blockCheckCache".equals(key)) return c.blockCheckCache;
+        if ("particleCollisionCache".equals(key)) return c.particleCollisionCache;
+        if ("particleFrustumCulling".equals(key)) return c.particleFrustumCulling;
         throw new IllegalArgumentException("Unknown HCFOpt toggle: " + key);
     }
 
@@ -31,7 +36,12 @@ public final class HcfOptApi {
         else if ("itemRenderCap".equals(key)) c.itemRenderCap = enabled;
         else if ("particleCaps".equals(key)) c.particleCaps = enabled;
         else if ("cloudMeshCache".equals(key)) c.cloudMeshCache = enabled;
+        else if ("tickCulling".equals(key)) c.tickCulling = enabled;
+        else if ("blockCheckCache".equals(key)) c.blockCheckCache = enabled;
+        else if ("particleCollisionCache".equals(key)) c.particleCollisionCache = enabled;
+        else if ("particleFrustumCulling".equals(key)) c.particleFrustumCulling = enabled;
         else throw new IllegalArgumentException("Unknown HCFOpt toggle: " + key);
+        TickCull.refresh();
     }
 
     public static void setAllOptimizations(boolean enabled) {
@@ -42,6 +52,11 @@ public final class HcfOptApi {
         c.itemRenderCap = enabled;
         c.particleCaps = enabled;
         c.cloudMeshCache = enabled;
+        c.tickCulling = enabled;
+        c.blockCheckCache = enabled;
+        c.particleCollisionCache = enabled;
+        c.particleFrustumCulling = enabled;
+        TickCull.refresh();
     }
 
     // ---- luka's Video Settings > Performance (cbui calls followLuka by name, see keep-shipped.pro) ----

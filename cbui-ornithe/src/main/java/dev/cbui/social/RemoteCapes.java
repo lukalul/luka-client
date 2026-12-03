@@ -3,11 +3,8 @@ package dev.cbui.social;
 import dev.cbui.Cbui;
 import dev.cbui.feature.Features;
 import dev.cbui.feature.online.LukaOnlineModule;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -17,44 +14,69 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.util.ResourceLocation;
 
 /**
- * Capes that luka's service hands to other luka players (by rank, or one they were given). The art is downloaded once per cape id on a
- * background thread; the render thread only turns the finished picture into a texture and steps through the frames of an animated cape.
+ * Capes that luka's service hands to luka players (their rank's, or one they were given, as {@link LukaNet.CapeRef}). The picture is
+ * downloaded once per picture hash on a background thread; the render thread only turns the finished picture into a texture and steps
+ * through the frames of an animated cape. A picture in Minecraft's 64 x 32 cape layout (any multiple) is cut down to its 22 x 17 cape
+ * area, the grid {@code CapeLayer} draws with.
  */
 public final class RemoteCapes {
   private static final class Sheet {
     volatile int[] pixels;
-    volatile int width, frameHeight, frames, frameTime;
-    volatile boolean failed;
+    volatile int width, frameHeight, frames, frameMs;
+    volatile boolean failed, loading;
+    volatile long failedAt;
+    volatile int tries;
     DynamicTexture texture;
     ResourceLocation location;
     int shown = -1;
   }
 
+  private static final long RETRY_MS = 120_000L;
+  private static final int MAX_TRIES = 3;
   private static final Map<String, Sheet> sheets = new ConcurrentHashMap<String, Sheet>();
 
   private RemoteCapes() {}
 
   /** The texture of this player's luka cape, or null (not a luka user, no cape, capes switched off, or still downloading). Render thread only. */
+  /** Test rig (callstatic): each cape picture's state, and which players are known with which cape. */
+  public static String debug() {
+    StringBuilder b = new StringBuilder("sheets:");
+    for (Map.Entry<String, Sheet> e : sheets.entrySet()) {
+      Sheet s = e.getValue();
+      b.append(' ').append(e.getKey(), 0, Math.min(8, e.getKey().length())).append(s.pixels != null ? "=ok" : s.failed ? "=failed" : s.loading ? "=loading" : "=new")
+          .append('(').append(s.width).append('x').append(s.frameHeight).append(",t").append(s.tries).append(')');
+    }
+    return b.append(" | players: ").append(LukaNet.debugCapes()).toString();
+  }
+
   public static ResourceLocation textureFor(UUID player) {
+    if (!dev.cbui.Release.COSMETICS) return null;
     try {
       LukaOnlineModule module = Features.get(LukaOnlineModule.class);
       if (module == null || !module.enabled() || !module.showCapes()) return null;
       LukaNet.Info info = LukaNet.info(player);
-      if (info == null || !validId(info.cape)) return null;
-      Sheet sheet = sheets.get(info.cape);
+      LukaNet.CapeRef cape = info == null ? null : info.capeRef;
+      if (cape == null) return null;
+      Sheet sheet = sheets.get(cape.art);
       if (sheet == null) {
         if (sheets.size() > 40) return null;
         sheet = new Sheet();
-        sheets.put(info.cape, sheet);
-        load(info.cape, sheet);
+        sheets.put(cape.art, sheet);
+      }
+      if (sheet.pixels == null) {
+        // a download that failed is tried again a little later, a few times at most (no request storm when the service is down)
+        if (!sheet.loading && (sheet.tries == 0 || sheet.failed && sheet.tries < MAX_TRIES && System.currentTimeMillis() - sheet.failedAt > RETRY_MS)) {
+          sheet.loading = true;
+          sheet.tries++;
+          load(cape, sheet);
+        }
         return null;
       }
-      if (sheet.failed || sheet.pixels == null) return null;
       if (sheet.texture == null) {
         sheet.texture = new DynamicTexture(sheet.width, sheet.frameHeight);
-        sheet.location = Minecraft.getMinecraft().getTextureManager().getDynamicTextureLocation("luka_rcape_" + info.cape, sheet.texture);
+        sheet.location = Minecraft.getMinecraft().getTextureManager().getDynamicTextureLocation("luka_rcape_" + cape.art.substring(0, 12), sheet.texture);
       }
-      int frame = sheet.frames <= 1 ? 0 : (int) ((System.currentTimeMillis() / (50L * sheet.frameTime)) % sheet.frames);
+      int frame = sheet.frames <= 1 ? 0 : (int) ((System.currentTimeMillis() / sheet.frameMs) % sheet.frames);
       if (frame != sheet.shown) {
         sheet.shown = frame;
         System.arraycopy(sheet.pixels, frame * sheet.frameHeight * sheet.width, sheet.texture.getTextureData(), 0, sheet.width * sheet.frameHeight);
@@ -67,34 +89,45 @@ public final class RemoteCapes {
     }
   }
 
-  /** 1 to 32 letters, digits or underscores (a loop, not a regex: this runs for every player every frame). */
-  private static boolean validId(String id) {
-    int n = id.length();
-    if (n == 0 || n > 32) return false;
-    for (int i = 0; i < n; i++) {
-      char c = id.charAt(i);
-      if (!(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_')) return false;
+  /**
+   * The frames of a cape picture as ARGB rows, cut to the cape area: {pixels, width, frameHeight}. {@code frames} pictures are stacked
+   * downwards. A frame twice as wide as tall is Minecraft's 64 x 32 layout (the cape area is its top-left 22 x 17 part); anything else is
+   * taken as the cape area already. Null when the picture is not usable.
+   */
+  static Object[] cut(BufferedImage image, int frames) {
+    if (image == null || frames < 1) return null;
+    int w = image.getWidth(), fh = image.getHeight() / frames;
+    if (w < 22 || w > 1024 || fh < 11 || fh * frames > image.getHeight()) return null;
+    int cw = w, ch = fh;
+    if (w == fh * 2) {
+      if (w % 64 != 0) return null;
+      int s = w / 64;
+      cw = 22 * s;
+      ch = 17 * s;
     }
-    return true;
+    int[] out = new int[cw * ch * frames];
+    for (int f = 0; f < frames; f++) image.getRGB(0, f * fh, cw, ch, out, f * cw * ch, cw);
+    return new Object[] {out, cw, ch};
   }
 
-  private static void load(final String id, final Sheet sheet) {
+  private static void load(final LukaNet.CapeRef cape, final Sheet sheet) {
     Thread thread = new Thread(new Runnable() {
       @Override public void run() {
         try {
-          byte[] png = LukaNet.fetch("/cdn/capes/" + id + "/cape.png");
-          JsonObject meta = new JsonParser().parse(new String(LukaNet.fetch("/cdn/capes/" + id + "/cape.json"), StandardCharsets.UTF_8)).getAsJsonObject();
-          int fh = meta.get("fh").getAsInt(), frames = meta.get("frames").getAsInt(), time = Math.max(1, meta.get("frametime").getAsInt());
-          BufferedImage image = ImageIO.read(new ByteArrayInputStream(png));
-          int w = image.getWidth();
-          if (w < 22 || w > 1024 || fh < 17 || frames < 1 || frames > 64 || image.getHeight() < fh * frames) throw new IllegalStateException("bad cape sheet");
-          sheet.pixels = image.getRGB(0, 0, w, fh * frames, null, 0, w);
-          sheet.width = w;
-          sheet.frameHeight = fh;
-          sheet.frames = frames;
-          sheet.frameTime = time;
+          BufferedImage image = ImageIO.read(new ByteArrayInputStream(LukaNet.fetch(cape.path())));
+          Object[] cut = cut(image, cape.frames);
+          if (cut == null) throw new IllegalStateException("bad cape picture");
+          sheet.width = (Integer) cut[1];
+          sheet.frameHeight = (Integer) cut[2];
+          sheet.frames = cape.frames;
+          sheet.frameMs = Math.max(20, cape.frameMs);
+          sheet.pixels = (int[]) cut[0];
+          sheet.failed = false;
         } catch (Throwable error) {
           sheet.failed = true;
+          sheet.failedAt = System.currentTimeMillis();
+        } finally {
+          sheet.loading = false;
         }
       }
     }, "luka-cape-download");

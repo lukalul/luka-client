@@ -24,12 +24,12 @@ public final class ChatMacrosModule extends FeatureModule {
   private final int[] codes = new int[8];
   public final Setting.Slider cooldown = add(new Setting.Slider(
       "Cooldown (ms)", 1000f, 200f, 5000f, 100f,
-      "Send preset chat messages or /commands with eight keys; this is the shared delay between sends"));
+      "Shared delay between two macro sends"));
   public final Setting.Toggle sendInMenus = add(new Setting.Toggle(
-      "Send in menus", false, "Allow macro keys while a menu or chat screen is open"));
+      "Send in menus", false, ""));
   public final Setting.Toggle showBlockedMessage = add(new Setting.Toggle(
       "Show a message when a macro is blocked by the cooldown", false,
-      "Show a local status message when the shared cooldown blocks a macro"));
+      ""));
 
   private KeyBinding[] keys;
   private long lastSent;
@@ -43,7 +43,7 @@ public final class ChatMacrosModule extends FeatureModule {
           : "Text sent by Macro " + (i + 1) + "; leave empty to disable this slot";
       macros[i] = grouped("Macro " + (i + 1), add(new Setting.Text("Macro " + (i + 1), "", tip)));
       keyRows[i] = grouped("Macro " + (i + 1), add(new Setting.Key("Macro " + (i + 1) + " key", 0,
-          "Click, then press the key that sends this macro; Escape clears it")));
+          "")));
     }
     loadCodes();
     for (int i = 0; i < keyRows.length; i++) {

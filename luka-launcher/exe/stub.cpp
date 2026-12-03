@@ -329,19 +329,89 @@ std::wstring homeFolder() {
     return home;
 }
 
-bool startLauncher(const std::wstring &home, const std::wstring &arguments) {
+// The launcher's own exit code for "it already showed the player what went wrong" (Main.startFailed).
+constexpr DWORD TOLD_PLAYER = 75;
+
+/** One line per start in <home>\luka\start.log (the newest start only), for help requests. */
+void logStart(const std::wstring &home, const std::wstring &line) {
+    std::wstring dir = home + L"\\luka";
+    CreateDirectoryW(home.c_str(), nullptr);
+    CreateDirectoryW(dir.c_str(), nullptr);
+    HANDLE f = CreateFileW((dir + L"\\start.log").c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return;
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    wchar_t stamp[64];
+    swprintf_s(stamp, L"%04d-%02d-%02d %02d:%02d:%02d  ", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    std::wstring text = stamp + line + L"\r\n";
+    int bytes = WideCharToMultiByte(CP_UTF8, 0, text.c_str(), (int)text.size(), nullptr, 0, nullptr, nullptr);
+    std::string utf8(bytes, '\0');
+    WideCharToMultiByte(CP_UTF8, 0, text.c_str(), (int)text.size(), utf8.data(), bytes, nullptr, nullptr);
+    DWORD written = 0;
+    WriteFile(f, utf8.data(), (DWORD)utf8.size(), &written, nullptr);
+    CloseHandle(f);
+}
+
+std::wstring systemText(DWORD error) {
+    wchar_t *buffer = nullptr;
+    FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, nullptr, error, 0,
+                   (LPWSTR)&buffer, 0, nullptr);
+    std::wstring text = buffer ? buffer : L"";
+    if (buffer) LocalFree(buffer);
+    while (!text.empty() && (text.back() == L'\n' || text.back() == L'\r' || text.back() == L' ')) text.pop_back();
+    return text;
+}
+
+/**
+ * Starts the launcher (Java) and watches its first seconds: javaw has no console, so a launcher that cannot start or
+ * closes at once would otherwise show the player nothing at all (2026-12-03 report: "it won't launch"). Returns what to
+ * tell the player, or an empty text when it is running (or closed normally).
+ */
+std::wstring startLauncher(const std::wstring &home, const std::wstring &arguments) {
     std::wstring app = home + L"\\app";
-    std::wstring command = L"\"" + app + L"\\runtime\\bin\\javaw.exe\" -Xshare:auto -Dsun.java2d.d3d=false -Dluka.home=\"" + home + L"\\luka\" -Dluka.app=\"" + app + L"\"";
+    std::wstring java = app + L"\\runtime\\bin\\javaw.exe";
+    std::wstring command = L"\"" + java + L"\" -Xshare:auto -Dsun.java2d.d3d=false -Dluka.home=\"" + home + L"\\luka\" -Dluka.app=\"" + app + L"\"";
     wchar_t manifest[2048];
     if (GetEnvironmentVariableW(L"LUKA_MANIFEST", manifest, 2048)) command += std::wstring(L" -Dluka.manifest=\"") + manifest + L"\"";
     command += L" -cp \"" + app + L"\\luka-boot.jar\" dev.luka.launcher.Boot " + arguments;
+    std::wstring help = L"\n\nIf this keeps happening, ask on luka's Discord and send this file:\n" + home + L"\\luka\\launcher.log";
     STARTUPINFOW si{sizeof si};
     PROCESS_INFORMATION pi{};
-    if (!CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, 0, nullptr, app.c_str(), &si, &pi)) return false;
+    if (!CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, 0, nullptr, app.c_str(), &si, &pi)) {
+        DWORD error = GetLastError();
+        logStart(home, L"could not start Java, error " + std::to_wstring(error) + L" (" + systemText(error) + L"): " + command);
+        switch (error) {
+            case ERROR_FILE_NOT_FOUND:
+            case ERROR_PATH_NOT_FOUND:
+            case 225:  // ERROR_VIRUS_INFECTED
+            case 226:  // ERROR_VIRUS_DELETED
+                return L"luka's Java (javaw.exe) is missing. Your antivirus may have removed it.\n\n"
+                       L"Run Luka-Setup.exe again. If it happens again, allow this folder in your antivirus:\n" + app + help;
+            case ERROR_ACCESS_DENIED:
+            case 1260:  // ERROR_ACCESS_DISABLED_BY_POLICY
+            case 4551:  // ERROR_SYSTEM_INTEGRITY_POLICY_VIOLATION (Smart App Control, App Control)
+                return L"Windows blocked luka from starting (Smart App Control, your antivirus or a policy on this PC).\n\n"
+                       L"Allow luka in Windows Security (App & browser control) or in your antivirus, then start luka again.\n\nBlocked file:\n" + java + help;
+            default:
+                return L"Could not start luka's launcher: " + systemText(error) + L" (error " + std::to_wstring(error) + L")." + help;
+        }
+    }
     AllowSetForegroundWindow(pi.dwProcessId);
     CloseHandle(pi.hThread);
+    std::wstring problem;
+    if (WaitForSingleObject(pi.hProcess, 8000) == WAIT_OBJECT_0) {
+        DWORD code = 0;
+        GetExitCodeProcess(pi.hProcess, &code);
+        logStart(home, L"launcher closed within 8 s, exit code " + std::to_wstring(code));
+        if (code != 0 && code != TOLD_PLAYER) {
+            problem = L"luka's launcher closed right after starting (exit code " + std::to_wstring(code) + L").\n\n"
+                      L"Your antivirus may be blocking luka's Java, or a file is damaged: run Luka-Setup.exe again." + help;
+        }
+    } else {
+        logStart(home, L"launcher running");
+    }
     CloseHandle(pi.hProcess);
-    return true;
+    return problem;
 }
 
 void fail(const std::wstring &text) { MessageBoxW(nullptr, text.c_str(), L"luka", MB_ICONERROR | MB_OK); }
@@ -361,8 +431,18 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int) {
     if (!readAll(selfPath(), self) || self.size() < sizeof(Footer)) { fail(L"Could not read Luka.exe."); return 1; }
     Footer footer;
     memcpy(&footer, self.data() + self.size() - sizeof footer, sizeof footer);
-    if (memcmp(footer.magic, MAGIC, 8) != 0) { fail(L"This copy of Luka.exe is incomplete. Please download it again."); return 1; }
     std::wstring home = homeFolder();
+    if (memcmp(footer.magic, MAGIC, 8) != 0) {
+        // the plain Luka.exe (2026-12-03): nothing packed inside, Luka-Setup.exe put the launcher in place. It only starts
+        // it, so antivirus engines no longer see a program that unpacks and replaces files (VirusTotal flags: overlay,
+        // packed/obfuscated, self-delete)
+        DWORD attributes = GetFileAttributesW((home + L"\\app\\luka-boot.jar").c_str());
+        if (attributes == INVALID_FILE_ATTRIBUTES) { fail(L"luka's files are missing. Please run Luka-Setup.exe again."); return 1; }
+        std::wstring problem = startLauncher(home, commandLine ? commandLine : L"");
+        if (!problem.empty()) { ReleaseMutex(single); fail(problem); return 1; }
+        ReleaseMutex(single);
+        return 0;
+    }
     std::wstring version = widen(std::string(footer.version, strnlen(footer.version, sizeof footer.version)));
 
     std::vector<char> stamp;
@@ -390,7 +470,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int) {
         Gdiplus::GdiplusShutdown(token);
         if (!job.ok) { fail(job.error); return 1; }
     }
-    if (!startLauncher(home, commandLine ? commandLine : L"")) { fail(L"Could not start the launcher."); return 1; }
+    std::wstring problem = startLauncher(home, commandLine ? commandLine : L"");
+    if (!problem.empty()) { ReleaseMutex(single); fail(problem); return 1; }
     ReleaseMutex(single);
     return 0;
 }

@@ -6,6 +6,39 @@ public final class GlobalOptions {
   public static volatile boolean hideAchievements;
   /** False removes the drop shadow from all vanilla-font text (chat, hotbar counts, tooltips, nametags and the HUD). */
   public static volatile boolean textShadow = true;
+  /**
+   * luka V2 (2026-12-03, players: "everything would look better than the vanilla font"): the font of luka's menus and HUD,
+   * 0 luka's own (Roboto), 1 Minecraft's; -1 = not chosen yet, asked once on the title screen (FontChoiceScreen) and
+   * Minecraft's until then. A HUD module's own "Minecraft font" switch still wins.
+   */
+  public static volatile int uiFont = -1;
+  /** luka V2: the menu's fades and intro animations; off shows everything at once. */
+  public static volatile boolean menuAnimations = true;
+  /**
+   * UI review 2026-12-03: the hub's and the HUD editor's help plates show by themselves until the player has used that
+   * screen once (left it after it was shown); after that only behind a small "?".
+   */
+  public static volatile boolean hubHelpSeen, hudHelpSeen;
+
+  /**
+   * The player picked a font (first-launch screen or the STYLE "Font" row): every HUD module's own "Minecraft font"
+   * switch follows, so the choice covers the HUD too (each module can still be changed on its own afterwards).
+   */
+  @SuppressWarnings("unchecked")
+  public static void fontChosenForHud() {
+    try {
+      boolean minecraft = uiFont != 0;
+      for (dev.cbui.hud.AbstractHudModule m : dev.cbui.Cbui.hud().modules())
+        for (dev.cbui.hud.Setting<?> s : m.settings())
+          if (s.name().equals("Minecraft font") && s instanceof dev.cbui.hud.Setting.Toggle) ((dev.cbui.hud.Setting.Toggle) s).set(minecraft);
+    } catch (Throwable ignored) {
+      // no HUD yet
+    }
+  }
+
+  public static void applyFont() {
+    dev.cbui.font.LukaFontRenderer.minecraft = uiFont != 0;
+  }
 
   /** The colours picked last, newest first (the palette's "recent" row). */
   public static final java.util.List<Integer> recentColors = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -38,6 +71,10 @@ public final class GlobalOptions {
   public static final java.util.Map<String, Boolean> packFeatures = new java.util.concurrent.ConcurrentHashMap<String, Boolean>();
   /** Runs the game at Windows' Above normal process priority. */
   public static volatile boolean highPriority = true;
+  /** FPS cap on a fixed schedule: sleep, then a short spin (render/FrameLimiter). */
+  public static volatile boolean preciseFpsCap = false;
+  /** Render thread registered with Windows' multimedia scheduler as a game (render/GameThreadBoost). */
+  public static volatile boolean gameThreadBoost = false;
   /** Cap the frame rate at 30 while the window is not focused. */
   public static volatile boolean unfocusedLimit = true;
   /** Performance tab: frame rate caps for the main menu, pause menu, containers and HUD editor (0 = off). See FpsContexts. */

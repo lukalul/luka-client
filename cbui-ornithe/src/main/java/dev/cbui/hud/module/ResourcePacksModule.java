@@ -9,7 +9,7 @@ import net.minecraft.client.resources.ResourcePackRepository;
 
 /** Lists the resource packs currently loaded, highest priority first, so a pack swap is visible at a glance. */
 public final class ResourcePacksModule extends AbstractHudModule {
-  private final Setting.Slider maxLines = grouped("Display", add(new Setting.Slider("Max packs", 5, 1, 12, 1, "How many active packs to list")));
+  private final Setting.Slider maxLines = grouped("Display", add(new Setting.Slider("Max packs", 5, 1, 12, 1, "")));
   private final Setting.Slider maxWidth = grouped("Display", adv(new Setting.Slider("Max width", 160, 60, 300, 10, "Longer pack names are cut short with ...")));
 
   private final List<String> names = new ArrayList<>();

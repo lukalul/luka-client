@@ -19,7 +19,7 @@ import net.minecraft.util.ChatComponentText;
  * Replaces the crosshair with one of three profiles picked by what the player aims at, or restyles the game's own
  * crosshair. Profiles draw a built-in shape or a picture from luka/crosshair (drawn by the player or imported from another crosshair mod's config).
  */
-public final class CrosshairModule extends FeatureModule {
+public final class CrosshairModule extends FeatureModule implements Features.Synced {
   private static final String PLAIN = "Plain crosshair";
   private static final String DRAWINGS = "Imported drawings";
   private static final int NEUTRAL = 0;
@@ -30,13 +30,13 @@ public final class CrosshairModule extends FeatureModule {
   private static final int RESCAN_TICKS = 40;
 
   public final Setting.Toggle restyle = Setting.showWhen(plain(new Setting.Toggle("Restyle the plain crosshair", false,
-      "When no profile applies, draw the game's own crosshair with the options below")), () -> !defaultOn());
+      "When no profile applies, style the game's crosshair with the rows below")), () -> !defaultOn());
   public final Setting.Toggle plainSnap = plainRow(new Setting.Toggle("Plain - snap to centre", true,
-      "Line the crosshair up with the window's middle pixel"));
+      ""));
   public final Setting.Toggle plainInvert = plainRow(new Setting.Toggle("Plain - invert background", true,
-      "Show the crosshair as the inverse of what is behind it"));
+      "Draw it as the inverse of what is behind it"));
   public final Setting.Color plainTint = plainRowIf(() -> plainInvert.get(), new Setting.Color("Plain - invert tint", 0xFFFFFFFF,
-      "Tint applied to the inverted crosshair"));
+      ""));
   public final Setting.Color plainColour = plainRowIf(() -> !plainInvert.get(), new Setting.Color("Plain - colour", 0xFFFFFFFF,
       "Colour used when inversion is off"));
   public final Setting.Toggle plainOwnSize = plainRow(new Setting.Toggle("Plain - own size", false,
@@ -44,13 +44,12 @@ public final class CrosshairModule extends FeatureModule {
   public final Setting.Slider plainSize = plainRowIf(() -> plainOwnSize.get(), new Setting.Slider("Plain - size", 2F, .5F, 6F, .5F,
       "GUI scale to draw at; 2 is the Normal GUI scale"));
   public final Setting.Toggle plainThird = plainRow(new Setting.Toggle("Plain - third person", true,
-      "Also show it in third person"));
+      ""));
   public final Setting.Toggle plainSpectator = HAS_SPECTATOR ? plainRow(new Setting.Toggle("Plain - always in spectator",
-      false, "Show it the whole time while spectating, not only over entities and containers")) : null;
+      false, "Not only over entities and containers")) : null;
   /** Works as a button: switching it on imports once and it turns itself back off on the next tick. */
   public final Setting.Toggle importNow = grouped(DRAWINGS, add(new Setting.Toggle("Import drawn crosshairs now", false,
-      "Click to copy drawn crosshairs from another crosshair mod's config into luka/crosshair once; it switches itself back off"
-          + " and a chat line says what was found")));
+      "Copies drawn crosshairs from another crosshair mod once, then turns off")));
 
   final CrosshairSet normal = profile(0, "Default", true);
   final CrosshairSet ally = profile(1, "Ally", false);
@@ -107,28 +106,35 @@ public final class CrosshairModule extends FeatureModule {
     // a profile's rows are listed only while it is switched on; values are kept either way
     final java.util.function.BooleanSupplier live = () -> p.on.get();
     p.shape = mainIf(title, live, Setting.tip(new Setting.Choice(x + "shape", "Cross", CrosshairSet.SHAPES),
-        "Built-in shape, or the art in luka/crosshair/" + file + ".png"));
-    p.colour = mainIf(title, live, new Setting.Color(x + "colour", 0xFFFFFFFF, "Colour of the built-in shape"));
-    p.reach = moreIf(title, live, new Setting.Slider(x + "reach", 4F, 1F, 31F, 1F, "Distance from the centre, in cells"));
-    p.lineWidth = moreIf(title, live, new Setting.Slider(x + "line width", 1F, 1F, 7F, 1F,
-        "Thickness of the lines, in cells; even values draw like the next odd one"));
+        "Built-in shape, the art in luka/crosshair/" + file + ".png, or your own painted canvas"));
+    final java.util.function.BooleanSupplier painted = () -> live.getAsBoolean() && p.shapeIndex() == CrosshairSet.CUSTOM_INDEX;
+    final java.util.function.BooleanSupplier builtIn = () -> live.getAsBoolean() && p.shapeIndex() != CrosshairSet.CUSTOM_INDEX;
+    p.editDrawing = mainIf(title, painted, new Setting.Toggle(x + "edit canvas", false,
+        "Opens the canvas editor to paint it pixel by pixel"));
+    // the painted canvas itself; never listed, only saved
+    p.drawing = Setting.showWhen(more(title, new Setting.Text(x + "canvas drawing", CrosshairCanvas.DEFAULT,
+        "")), () -> false);
+    p.colour = mainIf(title, live, new Setting.Color(x + "colour", 0xFFFFFFFF, ""));
+    p.reach = moreIf(title, builtIn, new Setting.Slider(x + "reach", 4F, 1F, 31F, 1F, "Distance from the centre, in cells"));
+    p.lineWidth = moreIf(title, builtIn, new Setting.Slider(x + "line width", 1F, 1F, 7F, 1F,
+        "In cells; even values draw like the next odd one"));
     p.gap = moreIf(title, () -> live.getAsBoolean() && p.shapeIndex() <= 1, new Setting.Slider(x + "middle gap", 0F, 0F, 15F, 1F,
         "Empty cells around the centre (crosses only)"));
     p.keepMiddle = moreIf(title, () -> live.getAsBoolean() && p.shapeIndex() <= 1, new Setting.Toggle(x + "keep middle pixel", false,
         "Fill the centre even with a gap (crosses only)"));
-    p.canvas = moreIf(title, live, Setting.tip(new Setting.Choice(x + "canvas", "Medium", CrosshairSet.CANVASES),
-        "Size of the drawing area for built-in shapes: 7, 15, 31 or 63 cells"));
-    p.turn = moreIf(title, live, new Setting.Slider(x + "turn", 0F, 0F, 360F, 1F, "Clockwise rotation in degrees"));
-    p.border = moreIf(title, live, new Setting.Toggle(x + "border", false, "Outline around the shape"));
-    p.borderWidth = moreIf(title, () -> live.getAsBoolean() && p.border.get(), new Setting.Slider(x + "border width", .5F, 0F, 1F, .01F, "Outline width in cells"));
-    p.borderColour = moreIf(title, () -> live.getAsBoolean() && p.border.get(), new Setting.Color(x + "border colour", 0xFF000000, "Outline colour"));
+    p.canvas = moreIf(title, builtIn, Setting.tip(new Setting.Choice(x + "canvas", "Medium", CrosshairSet.CANVASES),
+        "Drawing area for built-in shapes: 7, 15, 31 or 63 cells"));
+    p.turn = moreIf(title, live, new Setting.Slider(x + "turn", 0F, 0F, 360F, 1F, "Clockwise, in degrees"));
+    p.border = moreIf(title, live, new Setting.Toggle(x + "border", false, ""));
+    p.borderWidth = moreIf(title, () -> live.getAsBoolean() && p.border.get(), new Setting.Slider(x + "border width", .5F, 0F, 1F, .01F, "In cells"));
+    p.borderColour = moreIf(title, () -> live.getAsBoolean() && p.border.get(), new Setting.Color(x + "border colour", 0xFF000000, ""));
     p.invert = moreIf(title, live, new Setting.Toggle(x + "invert background", true,
-        "Show the shape as the inverse of what is behind it"));
-    p.invertTint = moreIf(title, () -> live.getAsBoolean() && p.invert.get(), new Setting.Color(x + "invert tint", 0xFFFFFFFF, "Tint applied to the inverted shape"));
-    p.lowHealth = moreIf(title, live, new Setting.Toggle(x + "low health tint", false, "Recolour the shape when health is low"));
+        "Draw it as the inverse of what is behind it"));
+    p.invertTint = moreIf(title, () -> live.getAsBoolean() && p.invert.get(), new Setting.Color(x + "invert tint", 0xFFFFFFFF, ""));
+    p.lowHealth = moreIf(title, live, new Setting.Toggle(x + "low health tint", false, ""));
     p.lowHealthAt = moreIf(title, () -> live.getAsBoolean() && p.lowHealth.get(), new Setting.Slider(x + "low health at", 6F, 1F, 20F, 1F,
         "Health points at or below which the tint applies"));
-    p.lowHealthColour = moreIf(title, () -> live.getAsBoolean() && p.lowHealth.get(), new Setting.Color(x + "low health colour", 0xFFFF3C3C, "Colour used at low health"));
+    p.lowHealthColour = moreIf(title, () -> live.getAsBoolean() && p.lowHealth.get(), new Setting.Color(x + "low health colour", 0xFFFF3C3C, ""));
     p.bowSpread = moreIf(title, live, new Setting.Toggle(x + "bow spread", false, "Split the crosshair apart while drawing a bow"));
     p.spread = moreIf(title, () -> live.getAsBoolean() && p.bowSpread.get(), new Setting.Slider(x + "spread distance", 3F, 1F, 10F, .01F,
         "How far the pieces start apart, in cells"));
@@ -136,10 +142,10 @@ public final class CrosshairModule extends FeatureModule {
     p.size = moreIf(title, () -> live.getAsBoolean() && p.ownSize.get(), new Setting.Slider(x + "size", 2F, .5F, 6F, .5F, "GUI scale to draw at; 2 is the Normal GUI scale"));
     p.exact = moreIf(title, () -> live.getAsBoolean() && p.ownSize.get(), new Setting.Toggle(x + "exact sizing", false,
         "Use the exact size instead of rounding to whole pixels"));
-    p.thirdPerson = moreIf(title, live, new Setting.Toggle(x + "third person", true, "Also show it in third person"));
+    p.thirdPerson = moreIf(title, live, new Setting.Toggle(x + "third person", true, ""));
     if (HAS_SPECTATOR) {
       p.spectator = moreIf(title, live, new Setting.Toggle(x + "always in spectator", false,
-          "Show it the whole time while spectating, not only over entities and containers"));
+          "Not only over entities and containers"));
     }
     return p;
   }
@@ -161,6 +167,22 @@ public final class CrosshairModule extends FeatureModule {
   }
 
   // ---------------------------------------------------------------- ticking: import switch and file watching
+
+  /** Runs every tick even while the card is off, so a profile's "edit canvas" switch always opens the editor. */
+  @Override
+  public void sync() {
+    try {
+      CrosshairSet[] profiles = {normal, ally, foe};
+      for (CrosshairSet p : profiles) {
+        if (p == null || p.editDrawing == null || !p.editDrawing.get()) continue;
+        p.editDrawing.set(false);
+        mc.displayGuiScreen(new CrosshairCanvasScreen(mc.currentScreen, p));
+        return;
+      }
+    } catch (Throwable error) {
+      Cbui.reportOnce("crosshair canvas editor", error);
+    }
+  }
 
   @Override
   public void tick() {

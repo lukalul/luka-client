@@ -17,14 +17,14 @@ public final class PotionModule extends AbstractHudModule {
   private static final String SAMPLE_NAME = "Speed II", SAMPLE_TIME = "1:24";
   static final String ORDER_RECEIVED = "As received", ORDER_SHORTEST = "Shortest first", ORDER_LONGEST = "Longest first", ORDER_NAME = "By name";
   private static final ResourceLocation INVENTORY = new ResourceLocation("textures/gui/container/inventory.png");
-  private final Setting.Toggle icons = grouped("Display", add(new Setting.Toggle("Show icons", true, "Draw the icon of each effect next to its name and time")));
-  private final Setting.Toggle showNames = grouped("Display", add(new Setting.Toggle("Show names", true, "Show each effect's name above its time (off: icon and time only)")));
+  private final Setting.Toggle icons = grouped("Display", add(new Setting.Toggle("Show icons", true, "")));
+  private final Setting.Toggle showNames = grouped("Display", add(new Setting.Toggle("Show names", true, "")));
   private final Setting.Choice order = grouped("Display", add(Setting.tip(new Setting.Choice("Order", ORDER_RECEIVED, ORDER_RECEIVED, ORDER_SHORTEST, ORDER_LONGEST, ORDER_NAME),
-      "The order of the effects: as the server sent them, by time left, or by name")));
-  private final Setting.Toggle blink = grouped("Ending soon", add(new Setting.Toggle("Blink when ending", false, "Blink an effect that is about to run out")));
+      "")));
+  private final Setting.Toggle blink = grouped("Ending soon", add(new Setting.Toggle("Blink when ending", false, "")));
   private final Setting.Slider blinkBelow = Setting.showWhen(grouped("Ending soon", add(new Setting.Slider("Blink below", 5, 1, 30, 1,
-      "Seconds left at which an effect starts to blink"))), () -> blink.get());
-  private final Setting.Color timeColor = grouped("Text", add(new Setting.Color("Time color", 0xFFAAAAAA, "Colour of the time under each effect's name")));
+      "In seconds left"))), () -> blink.get());
+  private final Setting.Color timeColor = grouped("Text", add(new Setting.Color("Time color", 0xFFAAAAAA, "")));
 
   /** One active effect as drawn; the objects are reused from tick to tick. */
   private static final class Entry {

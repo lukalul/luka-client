@@ -276,7 +276,7 @@ public final class LogSender {
     if (!f.isFile() || f.length() > MAX_TEXT) return;
     byte[] data = LogScrub.gzipText(java.nio.file.Files.readAllBytes(f.toPath()), new LogScrub.TextEdit() {
       @Override public String apply(String text) {
-        return LogScrub.clean(withoutChat(text));
+        return LogScrub.personal(LogScrub.clean(withoutChat(text)));
       }
     });
     zip.putNextEntry(new ZipEntry(name));
@@ -287,7 +287,7 @@ public final class LogSender {
 
 
   private static void putText(ZipOutputStream zip, String name, String text) throws IOException {
-    text = LogScrub.clean(text);
+    text = LogScrub.personal(LogScrub.clean(text));
     zip.putNextEntry(new ZipEntry(name));
     zip.write(text.getBytes(StandardCharsets.UTF_8));
     zip.closeEntry();

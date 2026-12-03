@@ -31,11 +31,15 @@ public abstract class RenderGlobalMixin {
     @Redirect(method = "renderSky(F)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/texture/TextureManager;bindTexture(Lnet/minecraft/util/ResourceLocation;)V", ordinal = 1))
     private void customsky$sun(TextureManager textures, ResourceLocation location) {
         textures.bindTexture(CustomSky.celestial(location, true));
+        float fade = CustomSky.celestialFade(true, 1.0F);
+        if (fade < 1.0F) org.lwjgl.opengl.GL11.glColor4f(1.0F, 1.0F, 1.0F, fade * (1.0F - Minecraft.getMinecraft().theWorld.getRainStrength(1.0F)));
     }
 
     @Redirect(method = "renderSky(F)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/texture/TextureManager;bindTexture(Lnet/minecraft/util/ResourceLocation;)V", ordinal = 2))
     private void customsky$moon(TextureManager textures, ResourceLocation location) {
         textures.bindTexture(CustomSky.celestial(location, false));
+        float fade = CustomSky.celestialFade(false, 1.0F);
+        if (fade < 1.0F) org.lwjgl.opengl.GL11.glColor4f(1.0F, 1.0F, 1.0F, fade * (1.0F - Minecraft.getMinecraft().theWorld.getRainStrength(1.0F)));
     }
 
     /** A pack's sky brings its own stars. */

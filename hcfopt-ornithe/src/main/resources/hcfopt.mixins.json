@@ -17,7 +17,16 @@
     "RenderManagerMixin",
     "RenderGlobalCloudsMixin",
     "OslServerRaceMixin",
-    "OslIntegratedServerMixin"
+    "OslIntegratedServerMixin",
+    "TickCullWorldMixin",
+    "TickCullDrawnMixin",
+    "TickCullPassMixin",
+    "EntityLivingTickCullMixin",
+    "EntityBlockCheckMixin",
+    "BlockChangeChunkMixin",
+    "BlockChangeWorldClientMixin",
+    "ParticleStateMixin",
+    "ParticleMoveMixin"
   ],
   "injectors": {
     "defaultRequire": 0

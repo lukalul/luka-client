@@ -26,27 +26,27 @@ public final class WorldEffectsModule extends FeatureModule {
   static final int VANILLA_WIDENING = 0xFF40FF80;
 
   private final Setting.Toggle hideBolts = grouped(BOLT, add(new Setting.Toggle(
-      "Hide bolts", false, "Lightning strikes leave no visible bolt.")));
+      "Hide bolts", false, "")));
   private final Setting.Color boltColour = grouped(BOLT, add(new Setting.Color(
-      "Bolt colour", VANILLA_BOLT, "Tint and see-through level of lightning bolts.")));
+      "Bolt colour", VANILLA_BOLT, "")));
   private final Setting.Toggle hideCast = grouped(ROD, add(new Setting.Toggle(
-      "Hide bobber and line", false, "Nothing of a cast rod is drawn.")));
+      "Hide bobber and line", false, "")));
   private final Setting.Slider lineWidth = grouped(ROD, add(new Setting.Slider(
-      "Line thickness", 1, 0.1f, 5, 0.1f, "How thick the fishing line is drawn.")));
+      "Line thickness", 1, 0.1f, 5, 0.1f, "")));
   private final Setting.Color lineColour = grouped(ROD, add(new Setting.Color(
-      "Line colour", VANILLA_LINE, "Colour of the fishing line.")));
+      "Line colour", VANILLA_LINE, "")));
   private final Setting.Toggle hideStill = grouped(STILL, add(new Setting.Toggle(
-      "Hide still border", false, "Do not draw the border while it is not moving.")));
+      "Hide still border", false, "")));
   private final Setting.Color stillColour = grouped(STILL, add(new Setting.Color(
-      "Still border colour", VANILLA_STILL, "Tint of a border that is not moving.")));
+      "Still border colour", VANILLA_STILL, "")));
   private final Setting.Toggle hideClosing = grouped(CLOSING, add(new Setting.Toggle(
-      "Hide closing border", false, "Do not draw the border while it shrinks.")));
+      "Hide closing border", false, "")));
   private final Setting.Color closingColour = grouped(CLOSING, add(new Setting.Color(
-      "Closing border colour", VANILLA_CLOSING, "Tint of a shrinking border.")));
+      "Closing border colour", VANILLA_CLOSING, "")));
   private final Setting.Toggle hideWidening = grouped(WIDENING, add(new Setting.Toggle(
-      "Hide widening border", false, "Do not draw the border while it grows.")));
+      "Hide widening border", false, "")));
   private final Setting.Color wideningColour = grouped(WIDENING, add(new Setting.Color(
-      "Widening border colour", VANILLA_WIDENING, "Tint of a growing border.")));
+      "Widening border colour", VANILLA_WIDENING, "")));
 
   /** What the line pass changed, so {@link #afterLine} undoes exactly that. */
   private boolean lineWidened, lineBlended;
