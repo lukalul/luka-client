@@ -2,6 +2,10 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.0.6
+**Fixes**
+- The Loam Bedwars overlay's menu text shows on the Vulkan renderer instead of white boxes (1.8.9).
+
 ## 2.0.5
 **Fixes**
 - HUD text in luka's font is crisp again: the box behind it no longer turns see-through around the letters (the pale rim), and the text sits on whole screen pixels (1.8.9 and 1.7.10).
