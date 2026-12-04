@@ -43,6 +43,42 @@ public abstract class TabListMixin {
     return TabListModule.pingColumn(width);
   }
 
+  /**
+   * 2026-12-04 (owner: "why are the pings fucked"): vanilla keeps the list within the screen width minus 50 and squeezes
+   * the columns when the names are wider, so long names ("[Member] name", a large GUI scale) ran under the ping bars.
+   * Instead the columns keep their full width and the whole list is drawn smaller to fit. The second Math.min argument is
+   * that limit (the first Math.min, the 80-player cut, never equals it).
+   */
+  @org.spongepowered.asm.mixin.Unique private int cbui$listWidth;
+  @org.spongepowered.asm.mixin.Unique private boolean cbui$fitPushed;
+
+  @org.spongepowered.asm.mixin.injection.Inject(method = "renderPlayerlist", at = @At("HEAD"), require = 0)
+  private void cbui$fitStart(int width, net.minecraft.scoreboard.Scoreboard scoreboard, net.minecraft.scoreboard.ScoreObjective objective,
+      org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+    cbui$listWidth = width;
+  }
+
+  @ModifyArg(method = "renderPlayerlist", at = @At(value = "INVOKE", target = "Ljava/lang/Math;min(II)I"), index = 1, require = 0)
+  private int cbui$fitWidth(int natural, int limit) {
+    int width = cbui$listWidth;
+    if (limit != width - 50 || natural <= limit || limit <= 0 || cbui$fitPushed) return limit;
+    float scale = limit / (float) natural;
+    net.minecraft.client.renderer.GlStateManager.pushMatrix();
+    net.minecraft.client.renderer.GlStateManager.translate(width / 2f, 10f, 0f);
+    net.minecraft.client.renderer.GlStateManager.scale(scale, scale, 1f);
+    net.minecraft.client.renderer.GlStateManager.translate(-width / 2f, -10f, 0f);
+    cbui$fitPushed = true;
+    return natural;
+  }
+
+  @org.spongepowered.asm.mixin.injection.Inject(method = "renderPlayerlist", at = @At("RETURN"), require = 0)
+  private void cbui$fitDone(int width, net.minecraft.scoreboard.Scoreboard scoreboard, net.minecraft.scoreboard.ScoreObjective objective,
+      org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+    if (!cbui$fitPushed) return;
+    cbui$fitPushed = false;
+    net.minecraft.client.renderer.GlStateManager.popMatrix();
+  }
+
   @ModifyArg(
       method = "renderPlayerlist",
       at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiPlayerTabOverlay;drawRect(IIIII)V"),

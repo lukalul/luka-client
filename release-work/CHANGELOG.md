@@ -2,6 +2,10 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.1.5
+**Fixed**
+- Tab list (1.8.9): with many players and long ranked names, names no longer run under the ping bars. When the list is too wide for the screen it is drawn a little smaller instead of squeezing the columns.
+
 ## 2.1.4
 **Fixed**
 - Servers that block protocol translators ("You are playing through a protocol translator") no longer kick luka: luka only sends its own plugin messages to servers that ask for them, like Lunar Client.
