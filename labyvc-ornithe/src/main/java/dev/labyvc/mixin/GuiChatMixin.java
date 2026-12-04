@@ -25,7 +25,7 @@ public abstract class GuiChatMixin extends GuiScreen {
 
     @Shadow public abstract void onAutocompleteResponse(String[] completions);
 
-    @Unique private boolean labyvc$dragging;
+    @Unique private int labyvc$dragTarget;
     @Unique private int labyvc$dragOffX;
     @Unique private int labyvc$dragOffY;
 
@@ -42,36 +42,54 @@ public abstract class GuiChatMixin extends GuiScreen {
 
     @Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true, require = 0)
     private void labyvc$dragStart(int mouseX, int mouseY, int button, CallbackInfo ci) {
-        if (button != 0 || LukaBridge.isPresent()) return;
+        if (button != 0) return;
         VoiceChatModule mod = VoiceChatModule.INSTANCE;
-        if (mod == null || !mod.isEnabled() || !mod.settings.hudEnabled) return;
-        int[] b = VoiceChatHud.computeBounds(Minecraft.getMinecraft(), false);
-        if (mouseX >= b[0] && mouseX <= b[0] + b[2] && mouseY >= b[1] && mouseY <= b[1] + b[3]) {
-            labyvc$dragging = true;
-            labyvc$dragOffX = mouseX - b[0];
-            labyvc$dragOffY = mouseY - b[1];
-            ci.cancel();
+        if (mod == null || !mod.isEnabled()) return;
+        Minecraft mc = Minecraft.getMinecraft();
+        if (!LukaBridge.isPresent() && mod.settings.hudEnabled) {
+            int[] b = VoiceChatHud.computeBounds(mc, false);
+            if (b[2] > 0 && b[3] > 0 && mouseX >= b[0] && mouseX <= b[0] + b[2] && mouseY >= b[1] && mouseY <= b[1] + b[3]) {
+                labyvc$dragTarget = 1;
+                labyvc$dragOffX = mouseX - b[0];
+                labyvc$dragOffY = mouseY - b[1];
+                ci.cancel();
+                return;
+            }
+        }
+        if (mod.settings.showSpeakingIcon && VoiceChatHud.activeStatusIcon(mod) != null) {
+            int[] ib = VoiceChatHud.computeIconBounds(mc);
+            if (mouseX >= ib[0] && mouseX <= ib[0] + ib[2] && mouseY >= ib[1] && mouseY <= ib[1] + ib[3]) {
+                labyvc$dragTarget = 2;
+                labyvc$dragOffX = mouseX - ib[0];
+                labyvc$dragOffY = mouseY - ib[1];
+                ci.cancel();
+            }
         }
     }
 
     @Inject(method = "drawScreen", at = @At("RETURN"), require = 0)
     private void labyvc$dragUpdate(int mouseX, int mouseY, float partialTicks, CallbackInfo ci) {
-        if (!labyvc$dragging) return;
+        if (labyvc$dragTarget == 0) return;
         VoiceChatModule mod = VoiceChatModule.INSTANCE;
         if (mod == null || !Mouse.isButtonDown(0)) {
-            labyvc$dragging = false;
+            labyvc$dragTarget = 0;
             if (mod != null) mod.settings.save();
             return;
         }
-        int[] b = VoiceChatHud.computeBounds(Minecraft.getMinecraft(), false);
-        mod.settings.hudX = Math.max(0, Math.min(width - b[2], mouseX - labyvc$dragOffX));
-        mod.settings.hudY = Math.max(0, Math.min(height - b[3], mouseY - labyvc$dragOffY));
+        if (labyvc$dragTarget == 1) {
+            int[] b = VoiceChatHud.computeBounds(Minecraft.getMinecraft(), false);
+            mod.settings.hudX = Math.max(0, Math.min(width - b[2], mouseX - labyvc$dragOffX));
+            mod.settings.hudY = Math.max(0, Math.min(height - b[3], mouseY - labyvc$dragOffY));
+        } else if (labyvc$dragTarget == 2) {
+            mod.settings.iconX = Math.max(0, Math.min(width - VoiceChatHud.ICON_SIZE, mouseX - labyvc$dragOffX));
+            mod.settings.iconY = Math.max(0, Math.min(height - VoiceChatHud.ICON_SIZE, mouseY - labyvc$dragOffY));
+        }
     }
 
     @Inject(method = "onGuiClosed", at = @At("HEAD"), require = 0)
     private void labyvc$dragEnd(CallbackInfo ci) {
-        if (labyvc$dragging) {
-            labyvc$dragging = false;
+        if (labyvc$dragTarget != 0) {
+            labyvc$dragTarget = 0;
             if (VoiceChatModule.INSTANCE != null) VoiceChatModule.INSTANCE.settings.save();
         }
     }

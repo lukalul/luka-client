@@ -33,6 +33,8 @@ public class JavaSoundOutputDevice extends AudioDevice {
     private byte[] outBytes;
     private int currentFrameSamples;
     private boolean frameDirty;
+    private boolean activePlayback;
+    private int silentBytesWritten;
 
     public JavaSoundOutputDevice(DeviceInfo info) {
         this.info = info;
@@ -49,8 +51,8 @@ public class JavaSoundOutputDevice extends AudioDevice {
             if (opened == null) {
                 opened = (SourceDataLine) AudioSystem.getLine(dataInfo);
             }
-            // ~120ms stereo 16-bit buffer for jitter resilience without noticeable latency
-            int bufferBytes = (format.sampleRate / 1000) * 120 * 4;
+            // ~80ms stereo 16-bit buffer (4 frames) to keep latency low with jitter headroom
+            int bufferBytes = (format.sampleRate / 1000) * 80 * 4;
             opened.open(jsFormat, bufferBytes);
             opened.start();
             this.line = opened;
@@ -152,7 +154,11 @@ public class JavaSoundOutputDevice extends AudioDevice {
     }
 
     public void endFrame() {
-        if (!isOpen() || !frameDirty || currentFrameSamples <= 0) return;
+        if (!isOpen()) return;
+        if (!frameDirty || currentFrameSamples <= 0) {
+            writeTrailingSilence();
+            return;
+        }
         int byteCount = currentFrameSamples * 4;
         if (outBytes == null || outBytes.length < byteCount) {
             outBytes = new byte[byteCount];
@@ -169,9 +175,43 @@ public class JavaSoundOutputDevice extends AudioDevice {
             outBytes[idx + 3] = (byte) ((r >> 8) & 0xFF);
         }
         line.write(outBytes, 0, byteCount);
+        activePlayback = true;
+        silentBytesWritten = 0;
+    }
+
+    private void writeTrailingSilence() {
+        if (!activePlayback || line == null || !line.isOpen()) return;
+        int frameBytes = frameSamples * 4;
+        if (outBytes == null || outBytes.length < frameBytes) {
+            outBytes = new byte[frameBytes];
+        }
+        Arrays.fill(outBytes, 0, frameBytes, (byte) 0);
+        int toWrite = Math.min(frameBytes, line.available());
+        if (toWrite > 0) {
+            line.write(outBytes, 0, toWrite);
+            silentBytesWritten += toWrite;
+        }
+        if (silentBytesWritten >= frameBytes * 6) {
+            activePlayback = false;
+            silentBytesWritten = 0;
+            line.flush();
+        }
+    }
+
+    public void flushSilence() {
+        if (line != null && line.isOpen()) {
+            if (outBytes != null) {
+                Arrays.fill(outBytes, (byte) 0);
+            }
+            line.flush();
+        }
+        activePlayback = false;
+        silentBytesWritten = 0;
     }
 
     public void close() {
+        activePlayback = false;
+        silentBytesWritten = 0;
         if (line != null) {
             try {
                 line.stop();

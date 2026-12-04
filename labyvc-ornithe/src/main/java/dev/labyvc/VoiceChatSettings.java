@@ -27,11 +27,15 @@ public final class VoiceChatSettings {
     public int pushToTalkKey = Keyboard.KEY_V;
     public boolean hudEnabled = true;
     public boolean displayAllPlayers = false;
+    public boolean showSpeakingIcon = true;
+    public boolean iconOnlyWhenSpeaking = true;
     public boolean useBackupServer = false;
     public String selectedInputDevice = "";
     public String selectedOutputDevice = "";
     public int hudX = 6;
     public int hudY = 6;
+    public int iconX = -1;
+    public int iconY = -1;
 
     private File configFile;
 
@@ -68,11 +72,15 @@ public final class VoiceChatSettings {
             if (obj.has("pushToTalkKey")) pushToTalkKey = obj.get("pushToTalkKey").getAsInt();
             if (obj.has("hudEnabled")) hudEnabled = obj.get("hudEnabled").getAsBoolean();
             if (obj.has("displayAllPlayers")) displayAllPlayers = obj.get("displayAllPlayers").getAsBoolean();
+            if (obj.has("showSpeakingIcon")) showSpeakingIcon = obj.get("showSpeakingIcon").getAsBoolean();
+            if (obj.has("iconOnlyWhenSpeaking")) iconOnlyWhenSpeaking = obj.get("iconOnlyWhenSpeaking").getAsBoolean();
             if (obj.has("useBackupServer")) useBackupServer = obj.get("useBackupServer").getAsBoolean();
             if (obj.has("selectedInputDevice")) selectedInputDevice = obj.get("selectedInputDevice").getAsString();
             if (obj.has("selectedOutputDevice")) selectedOutputDevice = obj.get("selectedOutputDevice").getAsString();
             if (obj.has("hudX")) hudX = obj.get("hudX").getAsInt();
             if (obj.has("hudY")) hudY = obj.get("hudY").getAsInt();
+            if (obj.has("iconX")) iconX = obj.get("iconX").getAsInt();
+            if (obj.has("iconY")) iconY = obj.get("iconY").getAsInt();
         } catch (Exception ignored) {
         }
     }
@@ -98,11 +106,15 @@ public final class VoiceChatSettings {
             obj.addProperty("pushToTalkKey", pushToTalkKey);
             obj.addProperty("hudEnabled", hudEnabled);
             obj.addProperty("displayAllPlayers", displayAllPlayers);
+            obj.addProperty("showSpeakingIcon", showSpeakingIcon);
+            obj.addProperty("iconOnlyWhenSpeaking", iconOnlyWhenSpeaking);
             obj.addProperty("useBackupServer", useBackupServer);
             obj.addProperty("selectedInputDevice", selectedInputDevice == null ? "" : selectedInputDevice);
             obj.addProperty("selectedOutputDevice", selectedOutputDevice == null ? "" : selectedOutputDevice);
             obj.addProperty("hudX", hudX);
             obj.addProperty("hudY", hudY);
+            obj.addProperty("iconX", iconX);
+            obj.addProperty("iconY", iconY);
             Files.write(configFile.toPath(), GSON.toJson(obj).getBytes(StandardCharsets.UTF_8));
         } catch (Exception ignored) {
         }

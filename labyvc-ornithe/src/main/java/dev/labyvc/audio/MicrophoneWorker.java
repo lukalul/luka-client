@@ -29,6 +29,7 @@ public final class MicrophoneWorker extends AudioWorker implements MinecraftInst
     public short[] previousSamples;
     public final int frameSize;
     public long lastVoiceTime;
+    public volatile long lastTalkingTime;
     public int sequence;
     public boolean previousActive;
 
@@ -106,6 +107,7 @@ public final class MicrophoneWorker extends AudioWorker implements MinecraftInst
             }
         }
         if (captured && (module.settings.micTester || shouldTransmit()) && isEncoderOpen()) {
+            lastTalkingTime = System.currentTimeMillis();
             if (sequence < 1) sequence = 0;
             byte[] encoded = encoder.encode(samples);
             sendFrame(encoded, sequence++);
@@ -149,7 +151,7 @@ public final class MicrophoneWorker extends AudioWorker implements MinecraftInst
         }
         long now = System.nanoTime();
         if (detected) { lastVoiceTime = now; return true; }
-        return now - lastVoiceTime < 501L;
+        return now - lastVoiceTime < 350_000_000L;
     }
 
     public void initialize() {
@@ -175,6 +177,10 @@ public final class MicrophoneWorker extends AudioWorker implements MinecraftInst
             if (loopFuture != null) loopFuture.cancel(true);
             loopFuture = executor.submit(this::runLoop);
         }
+    }
+
+    public boolean isTalking() {
+        return lastTalkingTime + 250L > System.currentTimeMillis();
     }
 
     public boolean isEncoderOpen() {

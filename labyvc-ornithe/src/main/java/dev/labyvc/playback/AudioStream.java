@@ -96,12 +96,19 @@ public abstract class AudioStream implements MinecraftInstance {
     }
 
     public void read(short[] destination, int offset, int length) {
-        DecodedFrame frame = frames.peek();
-        if (frame == null) throw new IllegalStateException("No frame available");
-        if (length > frame.samples.length - frame.readOffset) throw new IllegalStateException("Not enough samples to read");
-        System.arraycopy(frame.samples, frame.readOffset, destination, 0, length);
-        frame.readOffset += length;
-        if (frame.readOffset == frame.samples.length) frames.remove(frame);
+        int remaining = length;
+        int dstOffset = offset;
+        while (remaining > 0) {
+            DecodedFrame frame = frames.peek();
+            if (frame == null) throw new IllegalStateException("No frame available");
+            int available = frame.samples.length - frame.readOffset;
+            int toCopy = Math.min(remaining, available);
+            System.arraycopy(frame.samples, frame.readOffset, destination, dstOffset, toCopy);
+            frame.readOffset += toCopy;
+            dstOffset += toCopy;
+            remaining -= toCopy;
+            if (frame.readOffset >= frame.samples.length) frames.remove(frame);
+        }
     }
 
     public int availableSamples() {
@@ -112,6 +119,10 @@ public abstract class AudioStream implements MinecraftInstance {
 
     public void drainPending() {
         while (!pending.isEmpty()) pending.poll().run();
+        // Prevent runaway jitter-buffer lag if packets arrive in a burst
+        while (frames.size() > 4) {
+            frames.poll();
+        }
     }
 
     public void update() {

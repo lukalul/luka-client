@@ -108,7 +108,7 @@ public final class LabyVcCommand {
         ChatNotify.info("\u00a7f/labyvc mute <player>");
         ChatNotify.info("\u00a7f/labyvc mic list|<idx/name>|vol <0-200>|mode <push|detect|always>|test|denoise");
         ChatNotify.info("\u00a7f/labyvc speaker list|<idx/name>|vol <0-200>|stereo|proximity <8-32>|compressor|realistic|echo|muffle");
-        ChatNotify.info("\u00a7f/labyvc hud [toggle|all|move|pos <x> <y>] \u00a78| \u00a7f/labyvc server [main|backup]");
+        ChatNotify.info("\u00a7f/labyvc hud [toggle|all|icon|iconmode|move|pos <x> <y>|iconpos <x> <y>|reset] \u00a78| \u00a7f/labyvc server [main|backup]");
     }
 
     private static void printStatus(VoiceChatModule mod) {
@@ -231,6 +231,32 @@ public final class LabyVcCommand {
             ChatNotify.info("HUD position set to \u00a7f" + mod.settings.hudX + ", " + mod.settings.hudY);
             return;
         }
+        if (args.length >= 2 && "iconmode".equalsIgnoreCase(args[1])) {
+            mod.settings.iconOnlyWhenSpeaking = !mod.settings.iconOnlyWhenSpeaking;
+            mod.settings.save();
+            ChatNotify.info("Corner icon mode: \u00a7f" + (mod.settings.iconOnlyWhenSpeaking ? "Only when speaking" : "All status icons"));
+            return;
+        }
+        if (args.length >= 2 && "icon".equalsIgnoreCase(args[1])) {
+            mod.settings.showSpeakingIcon = !mod.settings.showSpeakingIcon;
+            mod.settings.save();
+            ChatNotify.info("Speaking icon: " + (mod.settings.showSpeakingIcon ? "\u00a7aON" : "\u00a7cOFF"));
+            return;
+        }
+        if (args.length >= 3 && "iconpos".equalsIgnoreCase(args[1]) && "reset".equalsIgnoreCase(args[2])) {
+            mod.settings.iconX = -1;
+            mod.settings.iconY = -1;
+            mod.settings.save();
+            ChatNotify.info("Speaking icon position reset to bottom-left");
+            return;
+        }
+        if (args.length >= 4 && "iconpos".equalsIgnoreCase(args[1])) {
+            mod.settings.iconX = Math.max(0, Integer.parseInt(args[2]));
+            mod.settings.iconY = Math.max(0, Integer.parseInt(args[3]));
+            mod.settings.save();
+            ChatNotify.info("Speaking icon position set to \u00a7f" + mod.settings.iconX + ", " + mod.settings.iconY);
+            return;
+        }
         if (args.length >= 2 && "all".equalsIgnoreCase(args[1])) {
             mod.settings.displayAllPlayers = !mod.settings.displayAllPlayers;
             mod.settings.save();
@@ -298,7 +324,7 @@ public final class LabyVcCommand {
                 if (o.startsWith(prefix)) out.add(o);
             }
         } else if ("hud".equals(sub)) {
-            for (String o : new String[]{"toggle", "all", "move", "pos"}) {
+            for (String o : new String[]{"toggle", "all", "icon", "iconmode", "move", "pos", "iconpos"}) {
                 if (o.startsWith(prefix)) out.add(o);
             }
         } else if ("server".equals(sub)) {

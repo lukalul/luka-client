@@ -109,8 +109,10 @@ public final class LabyVcMod implements ClientModInitializer {
     }
 
     public static void onRenderOverlay(float partialTicks) {
-        if (LukaBridge.isPresent()) return;
-        VoiceChatHud.renderStandalone(partialTicks);
+        if (!LukaBridge.isPresent()) {
+            VoiceChatHud.renderStandalone(partialTicks);
+        }
+        VoiceChatHud.renderStatusIcon(partialTicks);
     }
 
     public static void onConnect() {
@@ -122,10 +124,12 @@ public final class LabyVcMod implements ClientModInitializer {
     }
 
     public static void onDisconnect() {
+        VoiceChatHud.clearTalkCache();
         if (VoiceChatModule.INSTANCE != null) VoiceChatModule.INSTANCE.onDisconnectTeardown();
     }
 
     public static void onWorldChange() {
+        VoiceChatHud.clearTalkCache();
         if (VoiceChatModule.INSTANCE != null) VoiceChatModule.INSTANCE.onWorldReset();
     }
 }

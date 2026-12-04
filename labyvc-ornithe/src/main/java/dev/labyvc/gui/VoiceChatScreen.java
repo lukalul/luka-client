@@ -38,7 +38,7 @@ public final class VoiceChatScreen extends GuiScreen {
         colLeft = width / 2 - bw - gutter / 2;
         colRight = width / 2 + gutter / 2;
 
-        int totalNeeded = 224;
+        int totalNeeded = 244;
         int top = Math.max(8, (height - totalNeeded) / 2);
         panelTop = top;
 
@@ -79,11 +79,15 @@ public final class VoiceChatScreen extends GuiScreen {
         sec3Y = y;
         y += 10;
         buttonList.add(new GuiButton(17, colLeft, y, bw, bh, "Move HUD"));
-        buttonList.add(new GuiButton(15, colRight, y, bw, bh, "Server: " + (s.useBackupServer ? "Backup (voice2)" : "Main (voice)")));
+        buttonList.add(new GuiButton(18, colRight, y, bw, bh,
+                "Icon: " + (s.showSpeakingIcon ? (s.iconOnlyWhenSpeaking ? "\u00a7aSpeaking\u00a7r" : "\u00a7aStatus\u00a7r") : "\u00a7cOFF\u00a7r")));
         y += row;
 
-        buttonList.add(new GuiButton(16, colLeft, y, bw, bh, "Reconnect Now"));
-        buttonList.add(new GuiButton(99, colRight, y, bw, bh, "Done"));
+        buttonList.add(new GuiButton(15, colLeft, y, bw, bh, "Server: " + (s.useBackupServer ? "Backup (voice2)" : "Main (voice)")));
+        buttonList.add(new GuiButton(16, colRight, y, bw, bh, "Reconnect Now"));
+        y += row;
+
+        buttonList.add(new GuiButton(99, width / 2 - bw / 2, y, bw, bh, "Done"));
         panelBottom = Math.min(height - 6, y + bh + 8);
     }
 
@@ -165,6 +169,18 @@ public final class VoiceChatScreen extends GuiScreen {
             case 17:
                 mc.displayGuiScreen(new VoiceChatHudMoveScreen(this));
                 return;
+            case 18:
+                if (!s.showSpeakingIcon) {
+                    s.showSpeakingIcon = true;
+                    s.iconOnlyWhenSpeaking = true;
+                } else if (s.iconOnlyWhenSpeaking) {
+                    s.iconOnlyWhenSpeaking = false;
+                } else {
+                    s.showSpeakingIcon = false;
+                    s.iconOnlyWhenSpeaking = true;
+                }
+                s.save();
+                break;
             case 99:
                 mc.displayGuiScreen(null);
                 return;

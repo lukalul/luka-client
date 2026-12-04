@@ -3,7 +3,6 @@ package dev.labyvc.luka;
 import dev.cbui.hud.AbstractHudModule;
 import dev.cbui.hud.Anchor;
 import dev.cbui.hud.Setting;
-import dev.cbui.render.Draw;
 import dev.labyvc.InputActivationMode;
 import dev.labyvc.LabyVcMod;
 import dev.labyvc.VoiceChatModule;
@@ -40,6 +39,8 @@ public final class LukaVoiceChatModule extends AbstractHudModule {
     private final Setting.Toggle muffle;
 
     private final Setting.Toggle displayAllPlayers;
+    private final Setting.Toggle speakingIcon;
+    private final Setting.Toggle iconOnlyWhenSpeaking;
     private final Setting.Toggle useBackupServer;
     private final Setting.Toggle reconnectNow;
 
@@ -58,6 +59,8 @@ public final class LukaVoiceChatModule extends AbstractHudModule {
         VoiceChatModule mod = VoiceChatModule.INSTANCE;
         VoiceChatSettings s = mod.settings;
         super.enabled(s.enabled);
+        background.setDefault(false);
+        background.set(false);
 
         List<String> inNames = enumerateNames(DeviceType.INPUT, inputChoices);
         String defaultIn = inNames.get(0);
@@ -104,6 +107,10 @@ public final class LukaVoiceChatModule extends AbstractHudModule {
                 realisticEnabled::get)));
 
         displayAllPlayers = grouped("HUD", add(new Setting.Toggle("Display all players", s.displayAllPlayers, "Show all nearby players in the Voice Chat HUD")));
+        speakingIcon = grouped("HUD", add(new Setting.Toggle("Speaking icon", s.showSpeakingIcon, "Show microphone/status icon in the corner")));
+        iconOnlyWhenSpeaking = grouped("HUD", add(Setting.showWhen(
+                new Setting.Toggle("Icon only speaking", s.iconOnlyWhenSpeaking, "Only show the corner icon while you are speaking"),
+                speakingIcon::get)));
 
         useBackupServer = grouped("Connection", adv(new Setting.Toggle("Use backup server", s.useBackupServer, "Connect via voice2.labymod.net")));
         reconnectNow = grouped("Connection", adv(new Setting.Toggle("Reconnect now", false, "Toggle to force a fresh connection")));
@@ -138,8 +145,13 @@ public final class LukaVoiceChatModule extends AbstractHudModule {
     }
 
     @Override
+    protected boolean padded() {
+        return background.get();
+    }
+
+    @Override
     protected boolean nothingToShow() {
-        return !enabled() || !hudVisible();
+        return !enabled() || !hudVisible() || VoiceChatHud.collectEntries(mc, false).isEmpty();
     }
 
     @Override
@@ -174,6 +186,8 @@ public final class LukaVoiceChatModule extends AbstractHudModule {
         s.echo = echo.get();
         s.muffle = muffle.get();
         s.displayAllPlayers = displayAllPlayers.get();
+        s.showSpeakingIcon = speakingIcon.get();
+        s.iconOnlyWhenSpeaking = iconOnlyWhenSpeaking.get();
         s.pushToTalkKey = pushToTalk.code();
 
         String act = inputActivation.get();
@@ -229,58 +243,25 @@ public final class LukaVoiceChatModule extends AbstractHudModule {
     protected void draw(float partialTicks, boolean editor) {
         Minecraft mc = Minecraft.getMinecraft();
         List<VoiceChatHud.Entry> entries = VoiceChatHud.collectEntries(mc, editor);
-        String status = VoiceChatHud.connectionStatus();
-        boolean connected = editor || "Connected".equals(status);
+        if (entries.isEmpty()) {
+            size(0f, 0f);
+            return;
+        }
 
         int lh = lineHeight();
-        int rowStep = lh + 3;
-        int headerGap = 3;
-        int barW = 28;
-        int dotSize = 4;
-
-        String header = "Voice Chat (" + entries.size() + ")";
-        float maxW = Math.max(132f, textWidth(header) + 12f);
-        if (!connected) {
-            maxW = Math.max(maxW, textWidth(status) + 8f);
-        } else {
-            for (VoiceChatHud.Entry e : entries) {
-                float needed = dotSize + 5 + textWidth(e.name) + 10 + barW;
-                if (needed > maxW) maxW = needed;
-            }
+        float maxW = 0f;
+        for (VoiceChatHud.Entry e : entries) {
+            float needed = VoiceChatHud.NAME_OFFSET_X + textWidth(e.name);
+            if (needed > maxW) maxW = needed;
         }
-
-        int bodyRows = connected ? Math.max(1, entries.size()) : 1;
-        float totalH = lh + headerGap + (bodyRows - 1) * rowStep + lh;
+        float totalH = entries.size() * VoiceChatHud.ROW_STEP - (VoiceChatHud.ROW_STEP - VoiceChatHud.HEAD_BOX);
         size(maxW, totalH);
 
-        float cy = 0f;
-        text(header, 0, cy, textColor.get());
-        cy += lh + headerGap;
-
-        if (!connected) {
-            text(status, 0, cy, 0xFFFF6B6B);
-            return;
-        }
-        if (entries.isEmpty()) {
-            text("No speakers nearby", 0, cy, 0xFF9EA4B0);
-            return;
-        }
+        int cy = 0;
         for (VoiceChatHud.Entry e : entries) {
-            int dotColor = e.muted ? 0xFFFF5555 : (e.talking ? 0xFF55FF55 : 0xFF7D8390);
-            float dotY = cy + (lh - dotSize) * 0.5f;
-            Draw.rounded(0, dotY, dotSize, dotY + dotSize, 1.5f, dotColor);
-
-            int nameColor = e.self ? 0xFFB57BFF : textColor.get();
-            text(e.name, dotSize + 5, cy, nameColor);
-
-            float barX = maxW - barW;
-            float barY = cy + (lh - 3f) * 0.5f;
-            Draw.rounded(barX, barY, barX + barW, barY + 3f, 1.5f, 0x38FFFFFF);
-            float fill = barW * e.level;
-            if (fill > 0.5f) {
-                Draw.rounded(barX, barY, barX + fill, barY + 3f, 1.5f, e.muted ? 0xFFFF5555 : 0xFF55FF55);
-            }
-            cy += rowStep;
+            VoiceChatHud.drawPlayerHead(mc, e.skin, 0, cy, e.talking, e.muted);
+            text(e.name, VoiceChatHud.NAME_OFFSET_X, cy + (VoiceChatHud.HEAD_BOX - lh) * 0.5f, textColor.get());
+            cy += VoiceChatHud.ROW_STEP;
         }
     }
 }

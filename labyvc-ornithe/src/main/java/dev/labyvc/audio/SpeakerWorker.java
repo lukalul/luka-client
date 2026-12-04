@@ -58,11 +58,23 @@ public final class SpeakerWorker extends AudioWorker implements MinecraftInstanc
     }
 
     @Override public void processFrame() {
-        if (!VoiceChatModule.INSTANCE.isEnabled() || streams.streams.isEmpty()) return;
         JavaSoundOutputDevice output = manager.outputDevice;
         if (output == null || !output.isOpen()) return;
+        if (!VoiceChatModule.INSTANCE.isEnabled()) {
+            output.flushSilence();
+            return;
+        }
+        if (streams.streams.isEmpty()) {
+            output.beginFrame(output.origin, 0.0f);
+            output.endFrame();
+            return;
+        }
         boolean testing = VoiceChatModule.INSTANCE.settings.micTester;
-        if (!testing && controller.isCurrentChannelProximity() && mc.thePlayer == null) return;
+        if (!testing && controller.isCurrentChannelProximity() && mc.thePlayer == null) {
+            output.beginFrame(output.origin, 0.0f);
+            output.endFrame();
+            return;
+        }
         beginFrame(output);
         try {
             output.referenceDistance = VoiceChatModule.INSTANCE.settings.proximity / 2.0f;
@@ -80,6 +92,7 @@ public final class SpeakerWorker extends AudioWorker implements MinecraftInstanc
             }
             for (Map.Entry<UUID, PlayerAudioStream> entry : streams.streams.entrySet()) {
                 PlayerAudioStream stream = entry.getValue();
+                if (stream.userInfo.isSelf() && !testing) continue;
                 if (!stream.filterChain.hasTail() || stream.filterChain.isActive()) continue;
                 UUID tailId = new UUID(entry.getKey().getMostSignificantBits(), entry.getKey().getLeastSignificantBits() + 1L);
                 if (!output.canSubmit(tailId)) continue;

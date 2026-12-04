@@ -90,6 +90,12 @@ public class VoiceChatCoreTest {
 
         List<String> mic = LabyVcCommand.tabComplete("/labyvc mic t");
         Assert.assertTrue(mic.contains("test"));
+
+        List<String> hud = LabyVcCommand.tabComplete("/labyvc hud ");
+        Assert.assertTrue(hud.contains("icon"));
+        Assert.assertTrue(hud.contains("iconmode"));
+        Assert.assertTrue(hud.contains("iconpos"));
+        Assert.assertTrue(hud.contains("move"));
     }
 
     @Test
@@ -105,6 +111,10 @@ public class VoiceChatCoreTest {
     public void defaultsDisabledAndBridgeSafeWithoutCbui() {
         VoiceChatSettings settings = new VoiceChatSettings();
         Assert.assertFalse("Voice Chat must be disabled by default", settings.enabled);
+        Assert.assertTrue("Speaking icon should be enabled by default", settings.showSpeakingIcon);
+        Assert.assertTrue("Speaking icon should default to only-when-speaking", settings.iconOnlyWhenSpeaking);
+        Assert.assertEquals(-1, settings.iconX);
+        Assert.assertEquals(-1, settings.iconY);
         LukaBridge.sync();
         LukaBridge.onEnabledChanged(true);
         Assert.assertFalse(LukaBridge.openMenu());

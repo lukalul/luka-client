@@ -7,6 +7,7 @@ import dev.labyvc.channel.model.Channel;
 import dev.labyvc.client.VoiceSessionManager;
 import dev.labyvc.client.user.VoiceUserInfo;
 import dev.labyvc.client.user.VoiceUserInfoCache;
+import dev.labyvc.gui.VoiceChatHud;
 import dev.labyvc.playback.realistic.RealisticAudioStream;
 import dev.labyvc.util.MinecraftInstance;
 import dev.labyvc.util.SessionHelper;
@@ -106,6 +107,7 @@ public final class AudioStreamManager implements MinecraftInstance {
         stream.accept(data, sequence);
         stream.receivedBytes += data.length;
         stream.receivedPackets++;
+        VoiceChatHud.recordTalk(playerId);
     }
 
     public void update() {
