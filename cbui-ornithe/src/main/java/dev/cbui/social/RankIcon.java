@@ -36,6 +36,20 @@ public final class RankIcon {
     }
   }
 
+  /** Like {@link #colorFor(Entity)} for a player known only by id (the tab list): their rank colour, or -1. */
+  public static int colorFor(java.util.UUID id) {
+    try {
+      if (id == null) return -1;
+      LukaOnlineModule module = Features.get(LukaOnlineModule.class);
+      if (module == null || !module.enabled() || !module.showIcons()) return -1;
+      LukaNet.Info info = LukaNet.info(id);
+      return info == null ? -1 : Ranks.get(info.rank).color;
+    } catch (Throwable error) {
+      Cbui.reportOnce("rank icon", error);
+      return -1;
+    }
+  }
+
   /** The mark tinted with a colour (0xRRGGBB), for screens: {@code size} units square at (x, y). */
   public static void blit(float x, float y, float size, int rgb, float alpha) {
     GlStateManager.enableBlend();

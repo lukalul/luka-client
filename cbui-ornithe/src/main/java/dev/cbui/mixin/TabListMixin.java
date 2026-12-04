@@ -72,12 +72,43 @@ public abstract class TabListMixin {
     return TabListModule.ping(x, y, width);
   }
 
+  /**
+   * The luka logo in the tab list (2026-12-04, owner): a luka player's name gets a small gap in front (measured with the
+   * name, so the columns make room), and the logo in their rank colour is drawn in it, as on their name tag. Follows Luka
+   * Online's icon switch. The names given a gap this frame, to the colour of their logo.
+   */
+  @org.spongepowered.asm.mixin.Unique private static final String CBUI_ICON_GAP = "   ";
+  @org.spongepowered.asm.mixin.Unique private static final java.util.Map<String, Integer> CBUI_ICONS = new java.util.HashMap<>();
+
+  @org.spongepowered.asm.mixin.injection.Inject(method = "getPlayerName", at = @At("RETURN"), cancellable = true, require = 0)
+  private void cbui$lukaGap(NetworkPlayerInfo info, org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<String> cir) {
+    try {
+      if (info == null || info.getGameProfile() == null) return;
+      int rgb = dev.cbui.social.RankIcon.colorFor(info.getGameProfile().getId());
+      if (rgb < 0) return;
+      String padded = CBUI_ICON_GAP + cir.getReturnValue();
+      if (CBUI_ICONS.size() > 512) CBUI_ICONS.clear();
+      CBUI_ICONS.put(padded, rgb);
+      cir.setReturnValue(padded);
+    } catch (Throwable ignored) {
+      // the plain name
+    }
+  }
+
   /** Header, names, footer and scores: drawn without the drop shadow when the Text shadow row is off. */
   @WrapOperation(
       method = {"renderPlayerlist", "drawScoreboardValues"},
       at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/FontRenderer;drawStringWithShadow(Ljava/lang/String;FFI)I"),
       require = 0)
   private int cbui$shadow(FontRenderer font, String text, float x, float y, int color, Operation<Integer> original) {
+    Integer logo = text == null ? null : CBUI_ICONS.get(text);
+    if (logo != null) { // a luka player's name: the logo in the gap in front of it
+      try {
+        dev.cbui.social.RankIcon.blit(x + 1, y, 8, logo, 1f);
+      } catch (Throwable ignored) {
+        // the name still draws
+      }
+    }
     if (TabListModule.shadow()) return original.call(font, text, x, y, color);
     return font.drawString(text, x, y, color, false);
   }

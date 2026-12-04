@@ -2,6 +2,10 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.1.1
+**New**
+- The luka logo shows next to luka players' names in the tab list, in their rank colour (1.8.9).
+
 ## 2.1.0
 **New**
 - Resource packs: a cleaner screen with three buttons. Drag packs into Selected, drag them up or down to reorder, drag them back out to remove, or drop one on a folder to move it there.
