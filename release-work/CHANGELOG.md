@@ -2,6 +2,10 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.1.6
+**Fixed**
+- Microsoft sign-in: "Sign-in failed: invalid_grant" right after pressing Yes on Microsoft's page. The launcher (2.0.1) and the in-game account screen now wait until you have finished on the page.
+
 ## 2.1.5
 **Fixed**
 - Tab list (1.8.9): with many players and long ranked names, names no longer run under the ping bars. When the list is too wide for the screen it is drawn a little smaller instead of squeezing the columns.

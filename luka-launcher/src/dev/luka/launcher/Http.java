@@ -72,7 +72,7 @@ final class Http {
     int code = c.getResponseCode();
     InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
     String text = in == null ? "" : read(in);
-    if (code >= 400 && !(url.contains("oauth2") && text.contains("authorization_pending")) && !text.contains("slow_down")) {
+    if (code >= 400 && !(url.contains("oauth2") && (text.contains("authorization_pending") || text.contains("invalid_grant"))) && !text.contains("slow_down")) {
       throw new IOException("HTTP " + code + " from " + url + ": " + text);
     }
     return text;

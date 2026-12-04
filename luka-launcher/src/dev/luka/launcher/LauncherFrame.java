@@ -64,7 +64,7 @@ final class LauncherFrame extends JFrame {
   static final Color WARN = new Color(0xF2A93B);
   /** Public source of the Vulkan renderer (AGPL-3.0-only); the About page links to it. */
   static final String VULKAN_SOURCE_URL = "https://github.com/lukalul/luka-vulkan";
-  static final String VERSION = "2.0.0"; // package-visible: GameRunner reports it with launch telemetry
+  static final String VERSION = "2.0.1"; // package-visible: GameRunner reports it with launch telemetry
 
   /** "26.3 (beta)" for versions luka has just come out on, else the plain version. */
   static String versionName(GameVersion v) {

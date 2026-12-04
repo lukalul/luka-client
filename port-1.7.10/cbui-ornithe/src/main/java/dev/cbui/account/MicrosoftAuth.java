@@ -59,6 +59,12 @@ public final class MicrosoftAuth {
     log.accept("device code issued, waiting for the person to enter it");
     prompt.accept(userCode, url == null ? "https://www.microsoft.com/link" : url);
     long deadline = System.currentTimeMillis() + expires * 1000L;
+    // 2026-12-05 (players on Windows and Linux: "invalid_grant" right after pressing Yes on Microsoft's page): while a new
+    // player is still on the "Let this app access your info?" page, login.live.com answers the poll with invalid_grant
+    // ("user interaction is required ... grant the client application access") instead of authorization_pending. Accounts
+    // that allowed the app before never see that page. The poll keeps waiting through it; only an invalid_grant that lasts
+    // three minutes is a real refusal.
+    long refusedSince = 0L;
     while (System.currentTimeMillis() < deadline && !cancelled.getAsBoolean()) {
       Thread.sleep(interval * 1000L);
       Map<String, String> poll = new LinkedHashMap<>();
@@ -69,6 +75,18 @@ public final class MicrosoftAuth {
       String access = Http.str(answer, "access_token");
       if (access != null) return finish(access, Http.str(answer, "refresh_token"), status);
       String error = Http.str(answer, "error");
+      if ("invalid_grant".equals(error)) {
+        if (refusedSince == 0L) {
+          refusedSince = System.currentTimeMillis();
+          log.accept("token poll: invalid_grant (still on Microsoft's page), waiting");
+          status.accept("Finish on Microsoft's page: press Yes to let luka sign in");
+        }
+        if (System.currentTimeMillis() - refusedSince < 180_000L) continue;
+        log.accept("token poll: invalid_grant did not clear");
+        throw new IOException("Microsoft did not let luka sign in. Open account.microsoft.com in your browser, finish any "
+            + "security check it asks for, then sign in again.");
+      }
+      refusedSince = 0L;
       if (error != null && !error.equals("authorization_pending") && !error.equals("slow_down")) {
         log.accept("token poll error: " + error + " " + Http.str(answer, "error_description"));
         throw new IOException("Sign-in failed: " + error);
