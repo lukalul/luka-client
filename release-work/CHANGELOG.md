@@ -2,6 +2,11 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.0.5
+**Fixes**
+- HUD text in luka's font is crisp again: the box behind it no longer turns see-through around the letters (the pale rim), and the text sits on whole screen pixels (1.8.9 and 1.7.10).
+- The Vulkan renderer now writes in the log which OpenGL features an add-on overlay asked for that it does not do yet, so overlays like Loam can be fixed from a player's logs (1.8.9).
+
 ## 2.0.4
 **Fixes**
 - Replays show every particle again on the Vulkan renderer: particle culling is off while a replay is open (1.8.9 and 1.7.10).

@@ -32,7 +32,11 @@ public final class GlStateManager {
 
   public static void enableBlend() { GL11.glEnable(GL11.GL_BLEND); }
   public static void disableBlend() { GL11.glDisable(GL11.GL_BLEND); }
-  public static void blendFunc(int source, int dest) { GL11.glBlendFunc(source, dest); }
+  public static void blendFunc(int source, int dest) {
+    // while a HUD or tab list picture is painted, alpha adds up (see dev.cbui.hud.HudCache.painting)
+    if (dev.cbui.hud.HudCache.painting || dev.cbui.hud.TabCache.painting) { OpenGlHelper.glBlendFunc(source, dest, GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA); return; }
+    GL11.glBlendFunc(source, dest);
+  }
   public static void tryBlendFuncSeparate(int sourceRgb, int destRgb, int sourceAlpha, int destAlpha) { OpenGlHelper.glBlendFunc(sourceRgb, destRgb, sourceAlpha, destAlpha); }
 
   public static void enableAlpha() { GL11.glEnable(GL11.GL_ALPHA_TEST); }

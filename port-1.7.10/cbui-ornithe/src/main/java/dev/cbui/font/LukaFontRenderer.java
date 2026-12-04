@@ -88,17 +88,18 @@ public final class LukaFontRenderer {
     public float drawCenteredWithShadow(String text,float center,float y,int color){return drawStringWithShadow(text,center-getStringWidth(text)/2f,y,color);}
     private float draw(String text,float x,float y,int baseColor,boolean shadow){
         if(text==null||text.isEmpty())return x;ensure();if(texture==null)return x;if(menuText)y-=requestedSize*0.08f;
+        place(x,y);float startX=x;x=placedX;y=placedY;
         GlStateManager.enableBlend();GlStateManager.tryBlendFuncSeparate(770,771,1,0);GlStateManager.enableTexture2D();GlStateManager.bindTexture(texture.getGlTextureId());
         if(listsOk){
             try{
                 // HUD text barely changes between frames: the quads are compiled once into a display list (colours baked in) and replayed at (x, y)
-                String key=(shadow?"s"+Float.floatToIntBits(shadowOffset()):"n")+baseColor+'|'+text;ListEntry e=lists.get(key);
+                String key=(shadow?"s"+Float.floatToIntBits(shadowOffset())+"/"+shadowAlpha:"n")+baseColor+'|'+text;ListEntry e=lists.get(key);
                 if(e==null){e=compile(text,baseColor,shadow);lists.put(key,e);}
                 GlStateManager.pushMatrix();GlStateManager.translate(x,y,0);GL11.glCallList(e.id);GlStateManager.popMatrix();
-                GlStateManager.color(1,1,1,1);return x+e.width;
+                GlStateManager.color(1,1,1,1);return startX+e.width;
             }catch(Throwable error){listsOk=false;Cbui.reportOnce("font display lists (switched to immediate drawing)",error);}
         }
-        return drawImmediate(text,x,y,baseColor,shadow);
+        return drawImmediate(text,x,y,baseColor,shadow)-(x-startX);
     }
     private static final class ListEntry{final int id;final float width;ListEntry(int id,float width){this.id=id;this.width=width;}}
     private boolean listsOk=true;
@@ -128,10 +129,33 @@ public final class LukaFontRenderer {
      * and about half as opaque, whatever the GUI scale and the HUD module's own size (a resized box used to blow
      * the shadow up with it). The offset is part of the display-list key, so compiled shadows follow it.
      */
-    private float shadowOffset(){return 1f/(Math.max(1,cacheFactor)*Math.max(0.05f,moduleScale));}
+    private float shadowOffset(){return pixel;}
+    /**
+     * Whole screen pixels (2026-12-04, owner: the FPS box text "almost looks like it's artifacting"). The atlas holds each
+     * letter for exact screen pixels, but text often starts between two (centred text, padding, a module's position or
+     * size), and linear filtering then smeared every letter differently. The start is moved onto the nearest pixel, read
+     * from the current model-view matrix (GUI units times the GUI scale = screen pixels), and the shadow is one screen
+     * pixel at whatever scale the matrix holds.
+     */
+    private void place(float x,float y){
+        placedX=x;placedY=y;int f=Math.max(1,cacheFactor);pixel=1f/f;
+        try{
+            MATRIX.clear();GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX,MATRIX);
+            float sx=MATRIX.get(0),sy=MATRIX.get(5),tx=MATRIX.get(12),ty=MATRIX.get(13);
+            if(Math.abs(sx)<1e-4f||Math.abs(sy)<1e-4f||MATRIX.get(1)!=0f||MATRIX.get(4)!=0f)return; // rotated or flat: leave it
+            pixel=1f/(f*Math.abs(sx));
+            if(!snap)return;
+            placedX=(Math.round((sx*x+tx)*f)/(float)f-tx)/sx;placedY=(Math.round((sy*y+ty)*f)/(float)f-ty)/sy;
+        }catch(Throwable ignored){/* no matrix to read: draw where asked */}
+    }
+    private static final java.nio.FloatBuffer MATRIX=org.lwjgl.BufferUtils.createFloatBuffer(16);
+    private float pixel=0.5f,placedX,placedY;
+    /** Rig switches: snap to whole pixels, shadow opacity (0-255 of the text's own). */
+    public static volatile boolean snap=true;
+    public static volatile int shadowAlpha=140;
     /** The HUD module's own scale while it draws (AbstractHudModule.renderAt), 1 elsewhere. Render thread only. */
     public static float moduleScale=1f;
-    private static int shadowColor(int base){int a=base>>>24;if(a==0)a=255;return (a*140/255)<<24|((base&0xFCFCFC)>>2);}
+    private static int shadowColor(int base){int a=base>>>24;if(a==0)a=255;return (a*shadowAlpha/255)<<24|((base&0xFCFCFC)>>2);}
     private float emit(VertexBuffer wr,String text,float x,float y,int baseColor,boolean flat){
         float cursor=x;int color=baseColor;int a=color>>>24&255;if(a==0)a=255;int r=color>>>16&255,gr=color>>>8&255,b=color&255;
         for(int i=0,n=text.length();i<n;i++){
