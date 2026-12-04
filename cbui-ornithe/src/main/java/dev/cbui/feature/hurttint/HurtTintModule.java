@@ -29,6 +29,13 @@ public final class HurtTintModule extends FeatureModule {
 
   public final Setting.Color colour = add(new Setting.Color("Hurt overlay colour", GAME_FLASH,
       "Opacity sets the strength"));
+  /**
+   * 2026-12-04 (owner: "make it so you can make it affect armor"): 1.8 leaves worn armour out of the hurt colour (its
+   * layer asks the renderer not to tint it); 1.7 tinted it. On: the armour layer takes the overlay too
+   * (HurtTintArmorMixin).
+   */
+  public final Setting.Toggle armour = add(new Setting.Toggle("Tint armour too", false,
+      "The hurt colour also covers worn armour, as in 1.7"));
   public final Setting.Toggle fade = add(new Setting.Toggle("Fade the overlay", false,
       ""));
   public final Setting.Slider fadeTicks = add(new Setting.Slider("Fade length (ticks)", 10, 1, 10, 1,
@@ -56,6 +63,12 @@ public final class HurtTintModule extends FeatureModule {
   @Override
   public String searchWords() {
     return "hit color hit colour hurt color hurt colour red flash damage tint";
+  }
+
+  /** True when worn armour should take the hurt overlay too. */
+  public static boolean tintArmour() {
+    HurtTintModule module = active();
+    return module != null && module.armour.get();
   }
 
   /** The module when it exists and should act, else null. */

@@ -55,9 +55,16 @@ public final class ParticlesModule extends FeatureModule {
   private final Setting.Choice whenAttacking = grouped(ATTACK, add(Setting.tip(new Setting.Choice(
       "Show when attacking", VANILLA, OFF, VANILLA, OVERRIDE),
       "Crit and sharpness stars on what you hit. Override uses the rows below.")));
+  /**
+   * 2026-12-04 (owner: "always sharpness particles ... on every hit, whether you have sharpness or not"): a plain switch,
+   * without the Override mode. Every hit you land draws sharpness stars; on a real sharpness weapon the game's own burst
+   * is replaced by this one, so there is never a double. "Show when attacking: Off" still hides them.
+   */
+  private final Setting.Toggle alwaysSharpness = grouped(ATTACK, add(new Setting.Toggle(
+      "Always sharpness particles", false, "Sharpness stars on every hit you land, enchanted weapon or not.")));
   private final Setting.Choice sharpness = Setting.showWhen(grouped(ATTACK, add(Setting.tip(new Setting.Choice(
       "Sharpness particles", VANILLA, OFF, VANILLA, ALWAYS),
-      "Always: on every hit with a sharpness, smite or bane weapon."))),
+      "Always: on every hit, enchanted weapon or not."))),
       () -> overrides());
   private final Setting.Slider sharpnessMultiplier = Setting.showWhen(grouped(ATTACK, add(new Setting.Slider(
       "Sharpness multiplier", 1, 0, 10, 0.5f, ""))),
@@ -160,8 +167,10 @@ public final class ParticlesModule extends FeatureModule {
     else if (entity == lastTarget && now - lastHitAt <= HIT_WINDOW_MS) context = whenAttacking.get();
     else return false;
     if (hidingOwn()) return true; // stars on you or on what you just hit, in first person
-    if (VANILLA.equals(context)) return false;
     if (OFF.equals(context)) return true;
+    // Always sharpness particles: your hits draw their own burst in attacked(), so the game's is left out
+    if (sharp && !onMe && alwaysSharpness.get()) return true;
+    if (VANILLA.equals(context)) return false;
     String kind = (sharp ? sharpness : crit).get();
     if (OFF.equals(kind)) return true;
     if (ALWAYS.equals(kind)) {
@@ -190,10 +199,11 @@ public final class ParticlesModule extends FeatureModule {
     if (attacker != Minecraft.getMinecraft().thePlayer) return;
     lastTarget = target;
     lastHitAt = Minecraft.getSystemTime();
-    if (!OVERRIDE.equals(whenAttacking.get()) || hidingOwn()) return;
+    boolean override = OVERRIDE.equals(whenAttacking.get());
+    if (!override && !alwaysSharpness.get() || OFF.equals(whenAttacking.get()) || hidingOwn()) return;
     if (!(target instanceof EntityLivingBase) || !target.canAttackWithItem() || !target.isEntityAlive()) return;
-    if (ALWAYS.equals(crit.get())) burst(target, false, multiplier(false));
-    if (ALWAYS.equals(sharpness.get()) && damageBonus(attacker, target) > 0f) burst(target, true, multiplier(true));
+    if (override && ALWAYS.equals(crit.get())) burst(target, false, multiplier(false));
+    if (alwaysSharpness.get() || override && ALWAYS.equals(sharpness.get())) burst(target, true, override ? multiplier(true) : 1f);
   }
 
   /** From NetHandlerPlayClient.handleEntityStatus, after the game applied it. Status 2 is "was hurt". */
@@ -222,7 +232,7 @@ public final class ParticlesModule extends FeatureModule {
       burst(me, false, multiplier(false));
       selfCritAt = now;
     }
-    if (sharpAlways && damageBonus(hitter, me) > 0f) {
+    if (sharpAlways) {
       burst(me, true, multiplier(true));
       selfSharpAt = now;
     }

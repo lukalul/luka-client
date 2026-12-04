@@ -2,6 +2,11 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.0.7
+**New**
+- DamageTint: "Tint armour too" puts the hit colour on worn armour as well, like in 1.7 (1.8.9; armour on 1.7.10 already takes it).
+- Particles: "Always sharpness particles" shows sharpness stars on every hit you land, enchanted weapon or not. "Sharpness particles: Always" now also means every hit.
+
 ## 2.0.6
 **Fixes**
 - The Loam Bedwars overlay's menu text shows on the Vulkan renderer instead of white boxes (1.8.9).
