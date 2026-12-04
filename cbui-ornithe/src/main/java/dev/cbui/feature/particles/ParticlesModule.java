@@ -48,7 +48,7 @@ public final class ParticlesModule extends FeatureModule {
   // effects on you, or you get hit by sharpness or crits"
   private final Setting.Toggle firstPerson = grouped(GENERAL, add(new Setting.Toggle(
       "Hide own particles in first person", false,
-      "Your potion swirls and the crit/sharpness stars of your fights. F5 still shows them.")));
+      "Your potion swirls and the crit/sharpness stars on you when you get hit. Stars on players you hit still show. F5 shows everything.")));
 
   private final Setting.Choice whenDamaged = grouped(ATTACK, add(Setting.tip(new Setting.Choice(
       "Show when damaged", VANILLA, OFF, VANILLA, OVERRIDE),
@@ -167,7 +167,9 @@ public final class ParticlesModule extends FeatureModule {
     if (onMe) context = whenDamaged.get();
     else if (entity == lastTarget && now - lastHitAt <= HIT_WINDOW_MS) context = whenAttacking.get();
     else return false;
-    if (hidingOwn()) return true; // stars on you or on what you just hit, in first person
+    // stars on you, in first person (owner 2026-12-04: "you should not see sharpness particles from [a] hit on you. If you
+    // hit someone else, there should be sharpness particles"): the ones on what you hit are left to the rows below
+    if (onMe && hidingOwn()) return true;
     if (OFF.equals(context)) return true;
     // Always sharpness particles: your hits draw their own burst in attacked(), so the game's is left out
     if (sharp && !onMe && alwaysSharpness.get()) return true;
@@ -201,7 +203,7 @@ public final class ParticlesModule extends FeatureModule {
     lastTarget = target;
     lastHitAt = Minecraft.getSystemTime();
     boolean override = OVERRIDE.equals(whenAttacking.get());
-    if (!override && !alwaysSharpness.get() || OFF.equals(whenAttacking.get()) || hidingOwn()) return;
+    if (!override && !alwaysSharpness.get() || OFF.equals(whenAttacking.get())) return;
     if (attacker.isSpectator() || !(target instanceof EntityLivingBase) || !target.canAttackWithItem() || !target.isEntityAlive()) return;
     if (override && ALWAYS.equals(crit.get())) burst(target, false, multiplier(false));
     if (alwaysSharpness.get() || override && ALWAYS.equals(sharpness.get())) burst(target, true, override ? multiplier(true) : 1f);
@@ -222,7 +224,7 @@ public final class ParticlesModule extends FeatureModule {
   /** "Always" on you: the server only sends stars for real crits and sharpness hits, so a melee hit on you draws its own. */
   private void hurt(Entity entity) {
     EntityPlayerSP me = Minecraft.getMinecraft().thePlayer;
-    if (me == null || entity != me || !OVERRIDE.equals(whenDamaged.get())) return;
+    if (me == null || entity != me || !OVERRIDE.equals(whenDamaged.get()) || hidingOwn()) return;
     boolean critAlways = ALWAYS.equals(crit.get());
     boolean sharpAlways = ALWAYS.equals(sharpness.get());
     if (!critAlways && !sharpAlways) return;

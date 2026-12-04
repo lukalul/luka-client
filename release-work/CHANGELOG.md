@@ -2,6 +2,10 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.0.9
+**Fixes**
+- "Hide own particles in first person" only hides particles on you (your potion swirls, the stars when you get hit). The crit and sharpness stars on players you hit show again.
+
 ## 2.0.8
 **New**
 - Coordinates: Show X, Show Y and Show Z switches, so you can show only the values you want (with Show facing for the direction). One value alone reads like "Y: 64".
