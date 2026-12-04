@@ -183,6 +183,7 @@ public class ModuleMenu extends GuiScreen {
   }
 
   private boolean startInHud;
+  private String startModule;
   /** The transparent hub (logo, friends, MODS, cosmetics) over the live HUD, which can be dragged right there; MODS opens the full panel. */
   private boolean hubMode, hubShown;
   private float hubX, hubY, hubW, hubH;
@@ -190,6 +191,13 @@ public class ModuleMenu extends GuiScreen {
   /** Opens straight into the HUD editor (used by the HUD button of the main menu). */
   public ModuleMenu inHud() {
     startInHud = true;
+    return this;
+  }
+
+  /** Opens straight into the settings page of a specific module card. */
+  public ModuleMenu openModule(String moduleName) {
+    startModule = moduleName;
+    hubMode = false;
     return this;
   }
 
@@ -237,6 +245,18 @@ public class ModuleMenu extends GuiScreen {
       buildCards();
       if (modsOnly) category = "MODS";
       filterCards();
+      if (startModule != null) {
+        String target = startModule;
+        startModule = null;
+        for (Card c : allCards) {
+          if (c.name.equalsIgnoreCase(target)) {
+            backStack.clear();
+            backStack.push(new Object[] {View.CARDS, null});
+            show(View.SETTINGS, c);
+            break;
+          }
+        }
+      }
     } catch (Throwable error) {
       fallback("initialization", error);
     }
