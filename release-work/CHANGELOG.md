@@ -2,6 +2,10 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.1.8
+**Fixed**
+- Servers whose address points to several places (like faithfulmc.net) no longer fail with "No such host is known": luka picks the first one that works, as the rules for these records say, instead of always the first one listed.
+
 ## 2.1.7
 **Fixed**
 - Minecraft 1.21.11 on Vulkan: a crash a few seconds after starting ("Index ... out of bounds for length 3"), when the window changed size while the game was starting.
