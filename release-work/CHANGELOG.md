@@ -2,6 +2,12 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.0.8
+**New**
+- Coordinates: Show X, Show Y and Show Z switches, so you can show only the values you want (with Show facing for the direction). One value alone reads like "Y: 64".
+**Fixes**
+- Fireworks follow the Firework sparks switch: with it off (or particles on Minimal) a firework's explosion no longer shows sparks (1.8.9).
+
 ## 2.0.7
 **New**
 - DamageTint: "Tint armour too" puts the hit colour on worn armour as well, like in 1.7 (1.8.9; armour on 1.7.10 already takes it).

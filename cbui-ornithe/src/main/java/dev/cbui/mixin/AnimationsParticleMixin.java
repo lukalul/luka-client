@@ -26,6 +26,21 @@ public abstract class AnimationsParticleMixin {
         || (type != null && !AnimationOptions.particleEnabled(type))) cir.setReturnValue(null);
   }
 
+  /**
+   * 2026-12-04 (owner: "with all particles off you still see firework particles"): a firework's explosion is not spawned
+   * by type. WorldClient.makeFireworks adds a StarterFX straight to the effect renderer, and that adds its SparkFX and
+   * flash (OverlayFX) the same way, so the per-type rows never saw them. They follow the Fireworks spark row (and the
+   * Minimal setting, which this page promises is fully off).
+   */
+  @Inject(method = "addEffect", at = @At("HEAD"), cancellable = true, require = 0)
+  private void cbui$filterFirework(EntityFX effect, CallbackInfo ci) {
+    if (!(effect instanceof net.minecraft.client.particle.EntityFirework.StarterFX
+        || effect instanceof net.minecraft.client.particle.EntityFirework.SparkFX
+        || effect instanceof net.minecraft.client.particle.EntityFirework.OverlayFX)) return;
+    if (Minecraft.getMinecraft().gameSettings.particleSetting == 2
+        || !AnimationOptions.particleEnabled(EnumParticleTypes.FIREWORKS_SPARK)) ci.cancel();
+  }
+
   @Inject(method = "addBlockDestroyEffects", at = @At("HEAD"), cancellable = true, require = 0)
   private void cbui$filterBlockDestroy(BlockPos pos, IBlockState state, CallbackInfo ci) {
     if (!GlobalOptions.animationEnabled("item_block_break")) ci.cancel();
