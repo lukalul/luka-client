@@ -2,6 +2,10 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.1.3
+**Fixed**
+- Vulkan (1.8.9): replay renders at a high render distance no longer run out of memory, and start much faster. Empty chunk sections (most of them in a replay) are skipped instead of being built one by one.
+
 ## 2.1.2
 **New**
 - Saturation: "Show saturation: Number" shows the saturation you have left as a plain number (14, 13, ...) in its own box, right of the hunger bar. At 0 your hunger starts to drop: time to eat. "Hunger bar" keeps the gold outlines.
