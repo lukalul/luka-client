@@ -2,6 +2,10 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.1.9
+**Fixed**
+- Microsoft sign-in in the launcher: it now opens Microsoft's sign-in page in its own window instead of the code at microsoft.com/link. That page said "signed in" without asking to let luka use the account, so for some players nothing happened afterwards. The new window asks, and finishes the sign-in by itself (launcher 2.0.2, Windows and Linux).
+
 ## 2.1.8
 **Fixed**
 - Servers whose address points to several places (like faithfulmc.net) no longer fail with "No such host is known": luka picks the first one that works, as the rules for these records say, instead of always the first one listed.
