@@ -64,6 +64,11 @@ public final class SubFrameMod implements ClientModInitializer {
     static boolean showIndicator = true;
     /** Chests and other containers the recorded player opened are drawn over the replay picture (and so in renders). */
     static boolean showContainers = true;
+    /** Discord compatibility for rendered videos (Encoders.discordArgs), and the size a blended render aims under. */
+    static boolean discord = false;
+    static int discordMb = 10;
+    /** The sizes the Discord size button steps through: Discord's free limit, then common Nitro and server limits. */
+    static final int[] DISCORD_SIZES = {10, 25, 50, 100, 500};
     static boolean captureLive = Boolean.getBoolean("subframe.diff");
     static int liveStride = 8;
     static String ffmpegPath = "ffmpeg";
@@ -451,6 +456,8 @@ public final class SubFrameMod implements ClientModInitializer {
         hevcLossless = bool(p, "hevcLossless", hevcLossless);
         showIndicator = bool(p, "showIndicator", showIndicator);
         showContainers = bool(p, "showContainers", showContainers);
+        discord = bool(p, "discord", discord);
+        discordMb = integer(p, "discordMb", discordMb, 1, 100000);
         disableVignette = bool(p, "disableVignette", disableVignette);
         captureLive = bool(p, "captureLive", captureLive) || Boolean.getBoolean("subframe.diff");
         ffmpegPath = p.getProperty("ffmpegPath", ffmpegPath);
@@ -511,6 +518,8 @@ public final class SubFrameMod implements ClientModInitializer {
         p.setProperty("hevcLossless", Boolean.toString(hevcLossless));
         p.setProperty("showIndicator", Boolean.toString(showIndicator));
         p.setProperty("showContainers", Boolean.toString(showContainers));
+        p.setProperty("discord", Boolean.toString(discord));
+        p.setProperty("discordMb", Integer.toString(discordMb));
         p.setProperty("disableVignette", Boolean.toString(disableVignette));
         p.setProperty("captureLive", Boolean.toString(captureLive));
         p.setProperty("ffmpegPath", ffmpegPath);

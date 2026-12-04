@@ -2,6 +2,15 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.1.0
+**New**
+- Resource packs: a cleaner screen with three buttons. Drag packs into Selected, drag them up or down to reorder, drag them back out to remove, or drop one on a folder to move it there.
+- Replays: Discord compatibility. "Discord: ON" makes a video that plays inside Discord (H.264, normal colours, starts at once). "Max size" (10, 25, 50, 100 or 500 MB) fits a normal render under that size. Raw-frame renders keep their quality, so they have no size to pick.
+**Fixes**
+- Ctrl+click copy of a chat line copies plain text: no colour codes.
+- Your own chat lines no longer ping you, also in Party and Guild chat on Hypixel.
+- Copying a screenshot is much faster: the picture goes to the clipboard directly instead of being saved and read back first, and the copy helper no longer fails to start on some PCs (which made every copy slow).
+
 ## 2.0.9
 **Fixes**
 - "Hide own particles in first person" only hides particles on you (your potion swirls, the stars when you get hit). The crit and sharpness stars on players you hit show again.

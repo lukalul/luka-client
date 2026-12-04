@@ -43,7 +43,7 @@ final class ReplayMenuScreen extends GuiScreen {
 
     private static final int RESUME = 0, OPTIONS = 1, FPS_BTN = 2, SUB_BTN = 3, RENDER = 4, QUIT = 5, BLEND_BTN = 6, OUT_BTN = 7, ENC_BTN = 8, GAME_MENU_BTN = 9,
             RES_BTN = 11, CONTAINERS_BTN = 12, WEIGHT_BTN = 13, INTENSITY_BTN = 14, LOSSLESS_BTN = 15, PRESET_BTN = 16, ADV_BTN = 17, CROSS_BTN = 18,
-            STYLE_BTN = 19;
+            STYLE_BTN = 19, DISCORD_BTN = 20, DISCORD_SIZE_BTN = 21;
     /** Rows of render settings (the right column), on either page. */
     private static final int RIGHT_ROWS = 8;
     /** Render size presets (0 x 0 = the window's size); any other size is typed into the box beside the button. */
@@ -55,7 +55,7 @@ final class ReplayMenuScreen extends GuiScreen {
     private static boolean advanced;
 
     private GuiButton presetButton, fpsButton, subButton, blendButton, styleButton, outButton, encButton, resButton, containersButton, weightButton,
-            intensityButton, losslessButton, crossButton, advButton;
+            intensityButton, losslessButton, crossButton, advButton, discordButton, discordSizeButton;
     /** Where each render setting button of the shown page is: id -> {x, y, width} (hover help). */
     private final Map<Integer, int[]> where = new HashMap<Integer, int[]>();
     /** Layout: where the title, the two column headings and the hint line go (two columns when the screen is wide enough). */
@@ -136,7 +136,9 @@ final class ReplayMenuScreen extends GuiScreen {
         blendButton = add(BLEND_BTN, x, y + 3 * pitch, 200, !advanced);
         styleButton = add(STYLE_BTN, x, y + 4 * pitch, 200, !advanced);
         losslessButton = add(LOSSLESS_BTN, x, y + 5 * pitch, 200, !advanced);
-        containersButton = add(CONTAINERS_BTN, x, y + 6 * pitch, 200, !advanced);
+        // Discord row (2026-12-04): compatibility switch and the size a blended render aims under
+        discordButton = add(DISCORD_BTN, x, y + 6 * pitch, 98, !advanced);
+        discordSizeButton = add(DISCORD_SIZE_BTN, x + 102, y + 6 * pitch, 98, !advanced);
         // advanced page
         subButton = add(SUB_BTN, x, y + pitch, 98, advanced);
         intensityButton = add(INTENSITY_BTN, x + 102, y + pitch, 98, advanced);
@@ -144,6 +146,7 @@ final class ReplayMenuScreen extends GuiScreen {
         outButton = add(OUT_BTN, x, y + 3 * pitch, 200, advanced);
         encButton = add(ENC_BTN, x, y + 4 * pitch, 200, advanced);
         crossButton = add(CROSS_BTN, x, y + 5 * pitch, 200, advanced);
+        containersButton = add(CONTAINERS_BTN, x, y + 6 * pitch, 200, advanced);
         advButton = add(ADV_BTN, x, y + 7 * pitch, 200, true);
     }
 
@@ -311,7 +314,14 @@ final class ReplayMenuScreen extends GuiScreen {
         encButton.displayString = "Encoder: " + Encoders.label();
         outButton.displayString = "Output: " + (SubFrameMod.outputPng ? "PNG images" : "video file");
         containersButton.displayString = "Show opened chests: " + (SubFrameMod.showContainers ? "ON" : "OFF");
-        losslessButton.displayString = "Lossless: " + (SubFrameMod.hevcLossless ? "ON (big files)" : "OFF (smaller files)");
+        losslessButton.displayString = SubFrameMod.discord ? "Lossless: n/a (Discord)"
+                : "Lossless: " + (SubFrameMod.hevcLossless ? "ON (big files)" : "OFF (smaller files)");
+        losslessButton.enabled = !SubFrameMod.discord;
+        discordButton.displayString = "Discord: " + (SubFrameMod.discord ? "ON" : "OFF");
+        // raw frames keep their quality: no size to choose (owner, 2026-12-04)
+        boolean sizeApplies = SubFrameMod.discord && SubFrameMod.blend;
+        discordSizeButton.displayString = sizeApplies ? "Max " + SubFrameMod.discordMb + " MB" : SubFrameMod.discord ? "Size: n/a (raw)" : "Size: n/a";
+        discordSizeButton.enabled = sizeApplies;
         crossButton.displayString = "Crosshair in video: " + (SubFrameMod.crosshairOverlay ? "ON" : "OFF");
         resButton.displayString = "Size: " + (SubFrameMod.renderWidth > 0 ? SubFrameMod.renderWidth + "x" + SubFrameMod.renderHeight
                 : "window " + mc.displayWidth + "x" + mc.displayHeight);
@@ -599,6 +609,23 @@ final class ReplayMenuScreen extends GuiScreen {
                 SubFrameMod.showContainers = !SubFrameMod.showContainers;
                 changed();
                 break;
+            case DISCORD_BTN:
+                SubFrameMod.discord = !SubFrameMod.discord;
+                changed();
+                break;
+            case DISCORD_SIZE_BTN: {
+                int[] sizes = SubFrameMod.DISCORD_SIZES;
+                int next = sizes[0];
+                for (int i = 0; i < sizes.length; i++) {
+                    if (sizes[i] > SubFrameMod.discordMb) {
+                        next = sizes[i];
+                        break;
+                    }
+                }
+                SubFrameMod.discordMb = next;
+                changed();
+                break;
+            }
             case CROSS_BTN:
                 SubFrameMod.crosshairOverlay = !SubFrameMod.crosshairOverlay;
                 changed();
@@ -804,6 +831,12 @@ final class ReplayMenuScreen extends GuiScreen {
                         : "Near-lossless at Quality " + SubFrameMod.gpuQp + " (lower = better): about 5x smaller";
             case CONTAINERS_BTN:
                 return "Draw the chests and inventories the player opened";
+            case DISCORD_BTN:
+                return SubFrameMod.discord ? "Plays inside Discord: H.264 video, normal colours" : "Make a video Discord plays in the app (H.264)";
+            case DISCORD_SIZE_BTN:
+                return !SubFrameMod.discord ? "Turn Discord on first"
+                        : !SubFrameMod.blend ? "Raw frames keep their quality: no size target"
+                        : "The video is made to fit under this size (10 MB = Discord without Nitro)";
             case OUT_BTN:
                 return SubFrameMod.outputPng ? "One PNG picture per frame, in a folder" : "One video file (needs ffmpeg)";
             case ENC_BTN:

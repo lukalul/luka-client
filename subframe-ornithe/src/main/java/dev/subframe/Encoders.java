@@ -353,6 +353,45 @@ final class Encoders {
         return blended ? CPU_BLENDED : CPU_RAW;
     }
 
+    /** The sound track SoundTrack adds afterwards (AAC 192 kbit/s), taken off a Discord size target. */
+    static final int AUDIO_KBPS = 192;
+
+    /**
+     * The video bitrate (kbit/s) that keeps a Discord render of this length under the chosen size: the size in MB (10^6
+     * bytes, below Discord's MiB limits), 92 % of it for container overhead and encoder drift, minus the sound.
+     */
+    static int discordVideoKbps(double seconds) {
+        double totalKbits = SubFrameMod.discordMb * 8_000.0 * 0.92;
+        return (int) Math.max(150, totalKbits / Math.max(0.5, seconds) - AUDIO_KBPS);
+    }
+
+    /**
+     * Discord compatibility (2026-12-04, owner): a file Discord plays in the app. H.264 (Discord does not play HEVC),
+     * 4:2:0 colour, the index at the front (+faststart) so it starts at once. Blended renders aim at the chosen size
+     * with a capped bitrate; raw-frame renders keep their quality (no size target: owner, "if you're using raw frame rate
+     * renders ... you should not be able to choose size"). The graphics card's encoder when it can do this size and
+     * rate, else x264 on the processor.
+     */
+    static String discordArgs(boolean blended, double seconds, int w, int h, int fps) {
+        String mode = SubFrameMod.encoderMode;
+        boolean gpu = ("gpu".equals(mode) || ("auto".equals(mode) && gpuAvailable())) && "nvenc".equals(gpuKind());
+        String common = " -profile:v high -pix_fmt yuv420p -movflags +faststart";
+        String rate;
+        if (blended) {
+            int k = discordVideoKbps(seconds);
+            rate = (gpu ? "-rc cbr " : "") + "-b:v " + k + "k -maxrate " + k + "k -bufsize " + (2 * k) + "k";
+        } else {
+            rate = gpu ? "-tune hq " + cq(SubFrameMod.gpuQp) : "-crf 18";
+        }
+        if (gpu) {
+            String nvenc = "-c:v h264_nvenc -preset p5 " + rate + common;
+            if (gpuMaxFps(nvenc, w, h) >= fps && probe(nvenc)) {
+                return nvenc;
+            }
+        }
+        return "-c:v libx264 -preset " + (blended ? "medium " : "veryfast ") + rate + common;
+    }
+
     static String label() {
         String mode = SubFrameMod.encoderMode;
         if ("cpu".equals(mode)) {

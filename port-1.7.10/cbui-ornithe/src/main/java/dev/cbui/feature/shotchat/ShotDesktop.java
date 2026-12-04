@@ -27,6 +27,7 @@ public final class ShotDesktop {
   /** Puts the PNG named by the environment variable LUKA_SHOT_FILE on the Windows clipboard, as a bitmap and as PNG data. */
   private static final String WINDOWS_COPY =
       "$ErrorActionPreference = 'Stop'\n"
+          + "$ProgressPreference = 'SilentlyContinue'\n"
           + "Add-Type -AssemblyName System.Windows.Forms\n"
           + "Add-Type -AssemblyName System.Drawing\n"
           + "$path = $env:LUKA_SHOT_FILE\n"
@@ -131,6 +132,14 @@ public final class ShotDesktop {
 
   /** Puts a picture still in memory on the clipboard: written to a temporary PNG at once (no waiting for the saved one). */
   static void copyImage(java.awt.image.RenderedImage image) throws Exception {
+    if (os().contains("win")) {
+      try {
+        ClipboardServer.copyPixels(image, false); // raw pixels to the running helper: no PNG encode / decode (2026-12-04)
+        return;
+      } catch (Throwable helperFailed) {
+        // the PNG way below
+      }
+    }
     File temp = File.createTempFile("luka-shot-", ".png");
     temp.deleteOnExit();
     if (!ImageIO.write(image, "png", temp)) throw new IOException("no png writer");

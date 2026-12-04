@@ -3,30 +3,27 @@ package dev.fastpacks.gui;
 /** Pure GUI-coordinate layout used by the screen and its headless self-check. */
 public final class FastPacksLayout {
     public static final int ROW_HEIGHT = 40;
-    public final Rect title, search, nav, breadcrumb, availableHeading, selectedHeading;
-    public final Rect availableList, selectedList, move, background, openFolder, done, refresh, cancel;
+    public final Rect title, search, breadcrumb, availableHeading, selectedHeading;
+    /** One row of buttons (2026-12-04, owner: "remove a lot of the buttons"): Open pack folder, Done, Folders... */
+    public final Rect availableList, selectedList, openFolder, done, folders;
 
     private FastPacksLayout(int width, int height) {
         int m = 6, gap = 4, mid = width / 2;
         title = new Rect(m, 3, width - m, 13);
         int searchWidth = Math.min(220, Math.max(80, width - 2 * m));
         search = new Rect((width - searchWidth) / 2, 16, (width + searchWidth) / 2, 32);
-        nav = new Rect(m, 35, width - m, 55);
-        breadcrumb = new Rect(m, 58, width - m, 68);
-        availableHeading = new Rect(m, 71, mid - gap, 81);
-        selectedHeading = new Rect(mid + gap, 71, width - m, 81);
-        int listBottom = Math.max(83, height - 53);
-        availableList = new Rect(m, 83, mid - gap, listBottom);
-        selectedList = new Rect(mid + gap, 83, width - m, listBottom);
+        breadcrumb = new Rect(m, 36, width - m, 46);
+        availableHeading = new Rect(m, 49, mid - gap, 59);
+        selectedHeading = new Rect(mid + gap, 49, width - m, 59);
+        int listBottom = Math.max(61, height - 29);
+        availableList = new Rect(m, 61, mid - gap, listBottom);
+        selectedList = new Rect(mid + gap, 61, width - m, listBottom);
 
-        int upperY = height - 48, lowerY = height - 24;
+        int lowerY = height - 24;
         int third = Math.max(1, (width - 2 * m - 2 * gap) / 3);
-        move = new Rect(m, upperY, m + third, upperY + 20);
-        background = new Rect(m + third + gap, upperY, m + 2 * third + gap, upperY + 20);
-        openFolder = new Rect(m + 2 * third + 2 * gap, upperY, width - m, upperY + 20);
-        done = new Rect(m, lowerY, m + third, lowerY + 20);
-        refresh = new Rect(m + third + gap, lowerY, m + 2 * third + gap, lowerY + 20);
-        cancel = new Rect(m + 2 * third + 2 * gap, lowerY, width - m, lowerY + 20);
+        openFolder = new Rect(m, lowerY, m + third, lowerY + 20);
+        done = new Rect(m + third + gap, lowerY, m + 2 * third + gap, lowerY + 20);
+        folders = new Rect(m + 2 * third + 2 * gap, lowerY, width - m, lowerY + 20);
     }
 
     public static FastPacksLayout calculate(int width, int height) { return new FastPacksLayout(width, height); }

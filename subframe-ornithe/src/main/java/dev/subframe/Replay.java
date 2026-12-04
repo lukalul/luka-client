@@ -1474,10 +1474,20 @@ final class Replay {
                     File dir = new File(outFile.getParentFile(), outFile.getName().replaceAll("\\.mp4$", "") + "-frames");
                     sink = new PngSink(dir, w, h, outFps);
                 } else {
-                    String args = Encoders.args(SubFrameMod.blend || forcedBlend);
+                    boolean blendedOut = SubFrameMod.blend || forcedBlend;
+                    double videoSeconds = (rangeEndT - rangeStartT) / 1e9;
+                    if (SubFrameMod.maxSeconds > 0) {
+                        videoSeconds = Math.min(videoSeconds, SubFrameMod.maxSeconds);
+                    }
+                    String args = SubFrameMod.discord ? Encoders.discordArgs(blendedOut, videoSeconds, w, h, outFps) : Encoders.args(blendedOut);
+                    if (SubFrameMod.discord) {
+                        SubFrameMod.LOG.info("[render] Discord compatibility: H.264" + (blendedOut ? ", aiming under " + SubFrameMod.discordMb
+                                + " MB for " + String.format(java.util.Locale.ROOT, "%.1f", videoSeconds) + " s" : " (raw frames: no size target)"));
+                    }
                     // H.264 level 6.2 (the top one NVENC accepts) allows about 4.18 M macroblocks per second: raw high-fps renders
                     // (e.g. 960 fps at 1080p) exceed it and NVENC fails with "Invalid Level", leaving an empty file
-                    if (args.contains("h264_nvenc") && Encoders.gpuMaxFps(args, w, h) < outFps) {
+                    // (not for Discord: Discord does not play HEVC, and discordArgs already chose an encoder that takes the rate)
+                    if (!SubFrameMod.discord && args.contains("h264_nvenc") && Encoders.gpuMaxFps(args, w, h) < outFps) {
                         String hevc = Encoders.hevcGpuArgs();
                         if (hevc != null) {
                             SubFrameMod.LOG.warn("[render] " + outFps + " fps at " + w + "x" + h + " is above H.264's limit; using HEVC on the GPU");

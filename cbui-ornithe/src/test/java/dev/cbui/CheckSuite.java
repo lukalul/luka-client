@@ -77,7 +77,11 @@ public final class CheckSuite {
     truth(!dev.cbui.chat.Mentions.mentioned("luka: hello", name), "the sender of a line is not a mention");
     truth(!dev.cbui.chat.Mentions.mentioned("<luka> hello", name), "the sender of a line is not a mention");
     truth(!dev.cbui.chat.Mentions.mentioned("[Owner] luka: hello", name), "a ranked sender is not a mention");
-    truth(dev.cbui.chat.Mentions.mentioned("luka: hello luka", name), "a mention after the sender counts");
+    // 2026-12-04 (owner): your own line never pings, even when it names you again
+    truth(!dev.cbui.chat.Mentions.mentioned("luka: hello luka", name), "your own line never pings");
+    truth(!dev.cbui.chat.Mentions.mentioned("Guild > [MVP+] luka [Officer]: hi", name), "a guild line you sent is not a mention");
+    truth(!dev.cbui.chat.Mentions.mentioned("Party > [MVP+] luka: hi", name), "a party line you sent is not a mention");
+    truth(dev.cbui.chat.Mentions.mentioned("Guild > Other [Member]: luka come", name), "someone else naming you is a mention");
     truth("\u00a7aHi \u00a7eluka\u00a7r\u00a7a!".equals(dev.cbui.chat.Mentions.highlight("\u00a7aHi luka!", name, "")), "name highlight keeps the formatting around it");
     truth("\u00a7eLuka\u00a7r\u00a7b there".equals(dev.cbui.chat.Mentions.highlight("Luka there", name, "\u00a7b")), "name highlight keeps the formatting around it");
     truth("nobody here".equals(dev.cbui.chat.Mentions.highlight("nobody here", name, "")), "name highlight keeps the formatting around it");
