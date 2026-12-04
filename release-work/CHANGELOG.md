@@ -2,6 +2,10 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.1.7
+**Fixed**
+- Minecraft 1.21.11 on Vulkan: a crash a few seconds after starting ("Index ... out of bounds for length 3"), when the window changed size while the game was starting.
+
 ## 2.1.6
 **Fixed**
 - Microsoft sign-in: "Sign-in failed: invalid_grant" right after pressing Yes on Microsoft's page. The launcher (2.0.1) and the in-game account screen now wait until you have finished on the page.
