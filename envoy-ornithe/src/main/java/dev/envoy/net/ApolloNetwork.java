@@ -206,7 +206,9 @@ public final class ApolloNetwork {
 
     private String[] advertisedChannels() {
         if (LunarHost.isLunar()) return new String[0];
-        return new String[] { ApolloProtocol.CHANNEL, EnvoyEvents.CHANNEL };
+        // only what Lunar Client itself announces (2026-12-04): "envoy:events" in the list told servers this is not a plain
+        // 1.8 client; a server that wants those events registers the channel itself (MixinNetworkManager.isUnaskedChannel)
+        return new String[] { ApolloProtocol.CHANNEL };
     }
 
     private void dispatch(Any envelope, String type, int byteCount) {

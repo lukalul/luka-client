@@ -34,6 +34,8 @@ public class MixinNetworkManager {
 
     @Inject(method = "channelInactive", at = @At("HEAD"), require = 0)
     private void envoy$clearConnection(ChannelHandlerContext context, CallbackInfo callback) {
+        SERVER_CHANNELS.clear();
+        HELD_CHANNELS.clear();
         Envoy.onDisconnect();
         try {
             ApolloNetwork.getInstance().onClosed((NetworkManager) (Object) this);
@@ -53,8 +55,41 @@ public class MixinNetworkManager {
     }
 
     private static boolean isBlockedHandshake(Packet packet) {
-        if (!EnvoySettings.blockFreelookHandshake || !(packet instanceof C17PacketCustomPayload)) return false;
-        return ((C17PacketCustomPayload) packet).getChannel().startsWith("freelook:");
+        if (!(packet instanceof C17PacketCustomPayload)) return false;
+        String channel = ((C17PacketCustomPayload) packet).getChannel();
+        if (EnvoySettings.blockFreelookHandshake && channel.startsWith("freelook:")) return true;
+        return isUnaskedChannel(channel);
+    }
+
+    /**
+     * Plugin channels the server has registered on this connection (its REGISTER messages), so luka only talks on a
+     * namespaced channel the server listens on.
+     */
+    private static final Set<String> SERVER_CHANNELS = ConcurrentHashMap.newKeySet();
+    private static final Set<String> HELD_CHANNELS = ConcurrentHashMap.newKeySet();
+
+    /**
+     * 2026-12-04 (owner kicked from shield.wayback.gg: "this client is not allowed. You are playing through a protocol
+     * translator"): a real 1.7/1.8 client never sends namespaced plugin messages ("name:thing") a server did not ask for;
+     * newer clients do, so some servers kick a client that does as a newer client behind a translator. luka sent
+     * "osl:handshake" (OSL) and "freelook:handshake" at join and "envoy:events" each time chat opened or closed. On a real
+     * server, such a message goes out only once the server has registered its channel. "lunar:apollo" stays as Lunar
+     * Client sends it. Singleplayer is left alone (OSL's own handshake works there).
+     */
+    private static boolean isUnaskedChannel(String channel) {
+        if (channel.indexOf(':') < 0 || ApolloProtocol.CHANNEL.equals(channel)) return false;
+        if (net.minecraft.client.Minecraft.getMinecraft().isSingleplayer() || SERVER_CHANNELS.contains(channel)) return false;
+        if (HELD_CHANNELS.add(channel)) {
+            Envoy.LOGGER.info("[Channels] not sending {}: the server has not registered it", channel);
+        }
+        return true;
+    }
+
+    private static void rememberServerChannels(String channel, byte[] data) {
+        if (data == null || (!channel.equalsIgnoreCase("REGISTER") && !channel.equalsIgnoreCase("minecraft:register"))) return;
+        for (String name : new String(data, StandardCharsets.UTF_8).split("\0")) {
+            if (!name.isEmpty()) SERVER_CHANNELS.add(name);
+        }
     }
 
     private static boolean executeLocalCommand(Packet packet) {
@@ -84,6 +119,7 @@ public class MixinNetworkManager {
             String channel = payload.m_45175726();
             if (channel.equals("MC|Brand")) ApolloNetwork.getInstance().onServerName();
             byte[] data = payload.m_98195067();
+            rememberServerChannels(channel, data);
             logFirstPayload(channel, data);
             PayloadKind kind = classify(channel);
             if (kind == PayloadKind.OTHER) return;

@@ -2,6 +2,10 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.1.4
+**Fixed**
+- Servers that block protocol translators ("You are playing through a protocol translator") no longer kick luka: luka only sends its own plugin messages to servers that ask for them, like Lunar Client.
+
 ## 2.1.3
 **Fixed**
 - Vulkan (1.8.9): replay renders at a high render distance no longer run out of memory, and start much faster. Empty chunk sections (most of them in a replay) are skipped instead of being built one by one.

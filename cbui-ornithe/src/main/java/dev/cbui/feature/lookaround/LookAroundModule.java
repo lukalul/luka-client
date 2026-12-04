@@ -257,12 +257,21 @@ public final class LookAroundModule extends FeatureModule implements Features.Sy
     if (now == connection) return;
     connection = now;
     serverSaidNo = false;
+    announced = false;
     if (looking) finish(true);
-    if (now != null) announce(now);
   }
 
-  /** Tells the server this client understands the community freelook switch (Shotbow is left alone). */
+  private boolean announced;
+
+  /**
+   * Tells the server this client understands the community freelook switch (Shotbow is left alone). Only once the server
+   * has registered a "freelook:" channel itself (2026-12-04: a 1.8 client sending namespaced plugin messages to any server
+   * got the owner kicked from shield.wayback.gg as "playing through a protocol translator"; a server with a freelook
+   * plugin lists its channel in the REGISTER it sends on join).
+   */
   private void announce(NetHandlerPlayClient net) {
+    if (announced) return;
+    announced = true;
     String host = host();
     if (host.equals("shotbow.com") || host.endsWith(".shotbow.com") || host.equals("shotbow.net") || host.endsWith(".shotbow.net")) return;
     PacketBuffer register = new PacketBuffer(Unpooled.buffer());
@@ -282,8 +291,19 @@ public final class LookAroundModule extends FeatureModule implements Features.Sy
     return host;
   }
 
-  /** A plugin message arrived on the main thread. */
-  public void serverMessage(String channel) {
+  /** A plugin message arrived on the main thread ({@code payload}: its bytes, read only for REGISTER). */
+  public void serverMessage(String channel, byte[] payload) {
+    if (("REGISTER".equals(channel) || "minecraft:register".equals(channel)) && payload != null) {
+      for (String name : new String(payload, StandardCharsets.UTF_8).split("\0")) {
+        if (name.startsWith("freelook:")) {
+          watchConnection();
+          NetHandlerPlayClient net = mc.getNetHandler();
+          if (net != null) announce(net);
+          return;
+        }
+      }
+      return;
+    }
     if (!QUIT_CHANNEL.equals(channel)) return;
     boolean first = !serverSaidNo;
     serverSaidNo = true;

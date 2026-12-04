@@ -19,7 +19,14 @@ public abstract class LookAroundNetHandlerMixin {
     LookAroundModule look = LookAroundModule.instance();
     if (look == null) return;
     try {
-      look.serverMessage(packet.getChannelName());
+      String channel = packet.getChannelName();
+      byte[] payload = null;
+      if ("REGISTER".equals(channel) || "minecraft:register".equals(channel)) {
+        net.minecraft.network.PacketBuffer data = packet.getBufferData();
+        payload = new byte[data.readableBytes()];
+        data.getBytes(data.readerIndex(), payload);
+      }
+      look.serverMessage(channel, payload);
     } catch (Throwable error) {
       Cbui.reportOnce("freelook server message", error);
     }

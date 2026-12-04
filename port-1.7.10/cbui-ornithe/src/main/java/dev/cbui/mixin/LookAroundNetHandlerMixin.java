@@ -18,7 +18,9 @@ public abstract class LookAroundNetHandlerMixin {
     if (look == null) return;
     try {
       // the channel getter has no readable name in this version's mappings
-      look.serverMessage(packet.m_45175726());
+      String channel = packet.m_45175726();
+      byte[] payload = "REGISTER".equals(channel) || "minecraft:register".equals(channel) ? packet.m_98195067() : null;
+      look.serverMessage(channel, payload);
     } catch (Throwable error) {
       Cbui.reportOnce("freelook server message", error);
     }
