@@ -2,6 +2,10 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.1.2
+**New**
+- Saturation: "Show saturation: Number" shows the saturation you have left as a plain number (14, 13, ...) in its own box, right of the hunger bar. At 0 your hunger starts to drop: time to eat. "Hunger bar" keeps the gold outlines.
+
 ## 2.1.1
 **New**
 - The luka logo shows next to luka players' names in the tab list, in their rank colour (1.8.9).

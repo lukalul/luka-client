@@ -81,7 +81,7 @@ public final class SaturationHud {
   private static SaturationModule active() {
     SaturationModule m = SaturationModule.instance;
     Minecraft mc = Minecraft.getMinecraft();
-    if (m == null || !m.enabled() || mc.thePlayer == null || mc.playerController == null) return null;
+    if (m == null || !m.enabled() || m.numberMode() || mc.thePlayer == null || mc.playerController == null) return null; // Number: in its own box
     if (!mc.playerController.shouldDrawHUD()) return null; // creative and spectator have no hunger bar
     if (mc.thePlayer.ridingEntity instanceof net.minecraft.entity.EntityLivingBase) return null; // mount health replaces it
     return m;
