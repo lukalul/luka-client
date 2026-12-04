@@ -29,8 +29,9 @@ public final class Ranks {
 
   private static Map<String, Rank> defaults() {
     Map<String, Rank> m = new LinkedHashMap<String, Rank>();
-    put(m, "owner", "Owner", 0xFFB000, 100);
+    put(m, "owner", "Owner", 0xFF2B2B, 100);
     put(m, "admin", "Admin", 0xFF4D4D, 90);
+    put(m, "manager", "Manager", 0xFF6EC7, 85);
     put(m, "developer", "Developer", 0x3DD6F5, 80);
     put(m, "moderator", "Moderator", 0x4DDB6A, 70);
     put(m, "contributor", "Contributor", 0xB26FFF, 60);
@@ -38,7 +39,7 @@ public final class Ranks {
     put(m, "partner", "Partner", 0xFF8A3D, 45);
     put(m, "supporter", "Supporter", 0xF5A6E8, 30);
     put(m, "beta", "Beta tester", 0x8FA8FF, 20);
-    put(m, "member", "Member", 0xC9B8F0, 0);
+    put(m, "member", "Member", 0x9655F5, 0);
     return m;
   }
 

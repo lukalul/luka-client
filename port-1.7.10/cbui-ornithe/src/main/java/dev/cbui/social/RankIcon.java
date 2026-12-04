@@ -12,15 +12,24 @@ import dev.luka.compat.DefaultVertexFormats;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.ResourceLocation;
 
-/** The small luka mark drawn left of a luka player's nametag, in the launcher logo's purple. */
+/** The small luka mark drawn left of a luka player's nametag and tab name, in their rank colour (members: the launcher logo's purple). */
 public final class RankIcon {
   private static final ResourceLocation LOGO = new ResourceLocation("cbui", "logo_white.png");
   /** The same mark scaled down cleanly for nametag size (the big one loses its thin ring when the game shrinks it). */
   private static final ResourceLocation SMALL_LOGO = new ResourceLocation("cbui", "logo_white_40.png");
-  /** The launcher logo's purple, #9655F5. */
-  private static final float PURPLE_R = 150 / 255f, PURPLE_G = 85 / 255f, PURPLE_B = 245 / 255f;
 
   private RankIcon() {}
+
+  /** luka's purple, #9655F5: the mark of every player without a staff or special rank. */
+  public static final int MEMBER_PURPLE = 0x9655F5;
+
+  /**
+   * The colour a rank's mark is drawn in. Members always get luka's purple, whatever the server's table says (2026-12-05,
+   * owner: "it should be purple by default for everyone, owner should be red"); other ranks use their table colour.
+   */
+  private static int shown(Ranks.Rank rank) {
+    return "member".equals(rank.id) ? MEMBER_PURPLE : rank.color;
+  }
 
   /** The rank colour (0xRRGGBB) of this entity if it is a luka player whose icon should be shown, else -1. */
   public static int colorFor(Entity owner) {
@@ -29,7 +38,7 @@ public final class RankIcon {
       LukaOnlineModule module = Features.get(LukaOnlineModule.class);
       if (module == null || !module.enabled() || !module.showIcons()) return -1;
       LukaNet.Info info = LukaNet.info(owner.getUniqueID());
-      return info == null ? -1 : Ranks.get(info.rank).color;
+      return info == null ? -1 : shown(Ranks.get(info.rank));
     } catch (Throwable error) {
       Cbui.reportOnce("rank icon", error);
       return -1;
@@ -89,9 +98,10 @@ public final class RankIcon {
     GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
     Tessellator tess = Tessellator.instance;
     VertexBuffer wr = dev.luka.compat.VertexBuffer.INSTANCE;
-    // the luka mark alone, in the launcher logo's purple, on the nametag's own background (no badge behind it)
+    // the luka mark alone, in the player's rank colour (purple for members, the launcher logo's #9655F5; 2026-12-05 owner:
+    // "why is my shit purple in game and orange on tab", the tab list already used the rank colour), no badge behind it
     Minecraft.getMinecraft().getTextureManager().bindTexture(SMALL_LOGO);
-    GlStateManager.color(PURPLE_R, PURPLE_G, PURPLE_B, fill);
+    GlStateManager.color((rgb >> 16 & 255) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f, fill);
     wr.begin(7, DefaultVertexFormats.POSITION_TEX);
     wr.pos(x0, y0 + 10, 0).tex(0, 1).endVertex();
     wr.pos(x0 + 10, y0 + 10, 0).tex(1, 1).endVertex();

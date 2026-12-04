@@ -121,6 +121,8 @@ public final class MouseMovementModule extends AbstractHudModule {
   private int sNext;
   private float speed;
   private long lastFrame;
+  /** Which clock the last frame used: the replay's (InputTrack.now while a replay plays) or the wall clock. */
+  private boolean lastReplaying;
   private Object lastWorld;
   // cached stats text
   private String spdText = "0.0", distText = "0", cpsText = "0 | 0", cmText = "--";
@@ -148,6 +150,15 @@ public final class MouseMovementModule extends AbstractHudModule {
     java.util.Arrays.fill(m.sTime, 0L);
     java.util.Arrays.fill(m.sDist, 0.0);
     m.sNext = 0;
+  }
+
+  /** Test bot: the trail's state (callstatic dev.cbui.hud.module.MouseMovementModule debug). */
+  public static String debug() {
+    MouseMovementModule m = instance;
+    if (m == null) return "no module";
+    return "enabled=" + m.enabled() + " head=" + Math.round(m.headX) + "," + Math.round(m.headY) + " view=" + Math.round(m.viewX) + ","
+        + Math.round(m.viewY) + " points=" + m.pCount + " speed=" + m.speed + " lastFrame=" + m.lastFrame + " now=" + InputTrack.now()
+        + " dist=" + Math.round(m.totalCounts);
   }
 
   /** Mouse counts since the last frame (live through InputTrack.mouse, or recorded in a replay); LWJGL's y points up. */
@@ -192,7 +203,16 @@ public final class MouseMovementModule extends AbstractHudModule {
   @Override protected void draw(float partialTicks, boolean editor) {
     float w = padWidth.get(), h = padHeight.get();
     long now = InputTrack.now();
-    float dt = lastFrame == 0 ? 0 : Math.min(0.1f, (now - lastFrame) / 1000f);
+    // 2026-12-05 (owner: "mouse movement does not show in replays, CPS does"): when a replay starts, now() switches from
+    // the wall clock (~1.8e12 ms) to the replay's clock (from 0), so the first replay frame had dt = -1.8e9 s. That made
+    // the follow view NaN for the rest of the replay (dot and trail drawn nowhere) and left wall-clock times in the speed
+    // samples, so speed stayed 0. A clock switch or a step back now starts the trail over, and dt is never negative.
+    boolean replaying = InputTrack.replaying();
+    if (replaying != lastReplaying || lastFrame != 0 && now < lastFrame) {
+      lastReplaying = replaying;
+      clearTrail();
+    }
+    float dt = lastFrame == 0 ? 0 : Math.max(0f, Math.min(0.1f, (now - lastFrame) / 1000f));
     lastFrame = now;
 
     boolean demo = editor && pCount == 0;
@@ -283,6 +303,11 @@ public final class MouseMovementModule extends AbstractHudModule {
       viewX += (headX - viewX) * a;
       viewY += (headY - viewY) * a;
     }
+    if (Double.isNaN(viewX) || Double.isNaN(viewY) || Double.isInfinite(viewX) || Double.isInfinite(viewY)) {
+      viewX = headX;
+      viewY = headY;
+    }
+    if (Float.isNaN(speed) || Float.isInfinite(speed)) speed = 0;
 
     // a new trail point when the dot moved (at most one every 6 ms)
     int last = (pStart + pCount - 1) % CAP;

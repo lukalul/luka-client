@@ -2,6 +2,12 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.1.10
+**Fixed**
+- Mouse Movement in replays: the dot and trail now move and the speed counts, like in the game. Before, the box only counted distance and stayed empty.
+**Changed**
+- The luka mark next to a player's name is now the same colour on their nametag and in the tab list: luka purple for everyone, staff in their rank colour.
+
 ## 2.1.9
 **Fixed**
 - Microsoft sign-in in the launcher: it now opens Microsoft's sign-in page in its own window instead of the code at microsoft.com/link. That page said "signed in" without asking to let luka use the account, so for some players nothing happened afterwards. The new window asks, and finishes the sign-in by itself (launcher 2.0.2, Windows and Linux).
