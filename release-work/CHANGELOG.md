@@ -2,6 +2,12 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.0.4
+**Fixes**
+- Replays show every particle again on the Vulkan renderer: particle culling is off while a replay is open (1.8.9 and 1.7.10).
+- Text shadows in luka's own font are a clean one-pixel shadow, also on resized HUD modules, instead of a blurry second copy of the text.
+- The Loam Bedwars overlay's text shows on the Vulkan renderer: its text shader now runs there (1.8.9).
+
 ## 2.0.3
 **Fixes**
 - Overlays you add yourself that draw their own text (such as the Loam Bedwars overlay) show their text on the Vulkan renderer again instead of white boxes (1.8.9).

@@ -158,8 +158,10 @@ public abstract class AbstractHudModule {
     try {
       GlStateManager.translate(x, y, 0);
       GlStateManager.scale(scale, scale, 1);
+      dev.cbui.font.LukaFontRenderer.moduleScale = scale; // the smooth font keeps its shadow one screen pixel at any size
       renderBox(partialTicks, editor);
     } finally {
+      dev.cbui.font.LukaFontRenderer.moduleScale = 1F;
       GlStateManager.popMatrix();
     }
   }

@@ -21,12 +21,12 @@ public final class LukaFontRenderer {
     private final Glyph[] glyphs=new Glyph[COUNT]; private DynamicTexture texture; private int lineHeight=10;
     /** Raster multiplier the atlas was built for: glyphs are rasterised at size x built so text stays sharp when the GUI scale magnifies it. */
     private int built; private boolean failed;
-    private int cacheW,cacheH,cacheGui,cacheM=2;
+    private int cacheW,cacheH,cacheGui,cacheM=2,cacheFactor=2;
     private final Map<String,Integer> widthCache=new HashMap<String,Integer>(512);
     public LukaFontRenderer(ResourceLocation source,float size){this.source=source;this.requestedSize=size;}
     private int rasterScale(){
         Minecraft mc=Minecraft.getMinecraft();int w=mc.displayWidth,h=mc.displayHeight,gui=mc.gameSettings.guiScale;
-        if(w!=cacheW||h!=cacheH||gui!=cacheGui){cacheW=w;cacheH=h;cacheGui=gui;cacheM=Math.max(2,Math.min(4,new ScaledResolution(mc).getScaleFactor()));}
+        if(w!=cacheW||h!=cacheH||gui!=cacheGui){cacheW=w;cacheH=h;cacheGui=gui;cacheFactor=new ScaledResolution(mc).getScaleFactor();cacheM=Math.max(2,Math.min(4,cacheFactor));}
         return cacheM;
     }
     private void ensure(){
@@ -90,7 +90,7 @@ public final class LukaFontRenderer {
         if(listsOk){
             try{
                 // HUD text barely changes between frames: the quads are compiled once into a display list (colours baked in) and replayed at (x, y)
-                String key=(shadow?"s":"n")+baseColor+'|'+text;ListEntry e=lists.get(key);
+                String key=(shadow?"s"+Float.floatToIntBits(shadowOffset()):"n")+baseColor+'|'+text;ListEntry e=lists.get(key);
                 if(e==null){e=compile(text,baseColor,shadow);lists.put(key,e);}
                 GlStateManager.pushMatrix();GlStateManager.translate(x,y,0);GL11.glCallList(e.id);GlStateManager.popMatrix();
                 GlStateManager.color(1,1,1,1);return x+e.width;
@@ -106,7 +106,7 @@ public final class LukaFontRenderer {
         GL11.glNewList(id,GL11.GL_COMPILE);
         try{
             WorldRenderer wr=Tessellator.getInstance().getWorldRenderer();wr.begin(GL11.GL_QUADS,DefaultVertexFormats.POSITION_TEX_COLOR);
-            if(shadow)emit(wr,text,1,1,(baseColor&0xFF000000)|((baseColor&0xFCFCFC)>>2),true);
+            if(shadow)emit(wr,text,shadowOffset(),shadowOffset(),shadowColor(baseColor),true);
             end=emit(wr,text,0,0,baseColor,false);
             Tessellator.getInstance().draw();
         }finally{GL11.glEndList();}
@@ -115,10 +115,21 @@ public final class LukaFontRenderer {
     private float drawImmediate(String text,float x,float y,int baseColor,boolean shadow){
         WorldRenderer wr=Tessellator.getInstance().getWorldRenderer();wr.begin(GL11.GL_QUADS,DefaultVertexFormats.POSITION_TEX_COLOR);
         // shadow and text share one batch (one draw call): the shadow pass is emitted first so the text lands on top
-        if(shadow)emit(wr,text,x+1,y+1,(baseColor&0xFF000000)|((baseColor&0xFCFCFC)>>2),true);
+        if(shadow)emit(wr,text,x+shadowOffset(),y+shadowOffset(),shadowColor(baseColor),true);
         float end=emit(wr,text,x,y,baseColor,false);
         Tessellator.getInstance().draw();GlStateManager.color(1,1,1,1);return end;
     }
+    /**
+     * The smooth font's shadow (2026-12-04, owner: the FPS box text "has a background, so weird"): Minecraft's shadow is
+     * one GUI pixel down-right at a quarter of the colour, which suits its blocky letters but drew a second, offset copy
+     * of these smooth ones. Here it is one screen pixel (the atlas is rasterised for the GUI scale, so 1 / that scale)
+     * and about half as opaque, whatever the GUI scale and the HUD module's own size (a resized box used to blow
+     * the shadow up with it). The offset is part of the display-list key, so compiled shadows follow it.
+     */
+    private float shadowOffset(){return 1f/(Math.max(1,cacheFactor)*Math.max(0.05f,moduleScale));}
+    /** The HUD module's own scale while it draws (AbstractHudModule.renderAt), 1 elsewhere. Render thread only. */
+    public static float moduleScale=1f;
+    private static int shadowColor(int base){int a=base>>>24;if(a==0)a=255;return (a*140/255)<<24|((base&0xFCFCFC)>>2);}
     private float emit(WorldRenderer wr,String text,float x,float y,int baseColor,boolean flat){
         float cursor=x;int color=baseColor;int a=color>>>24&255;if(a==0)a=255;int r=color>>>16&255,gr=color>>>8&255,b=color&255;
         for(int i=0,n=text.length();i<n;i++){
