@@ -2,6 +2,15 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.1.13
+**Fixed**
+- Perspective (F5) and Smooth Camera bound to a mouse button now switch right away. Before, the press only counted after the next key on the keyboard (a Minecraft bug).
+- New launcher (2.0.3): if the launcher window turns black, it now reloads its page by itself. If it keeps happening, the launcher draws its window without the graphics card from then on.
+
+## 2.1.12
+**Improved**
+- Much higher FPS on Windows with the Vulkan renderer (1.8.9 and 1.7.10): up to about twice as many frames when the game runs at thousands of FPS. Before, every frame waited for Windows to hand back the window's picture, which capped the frame rate at around 4,000-7,000. Now a frame that would have to wait is still drawn, and the next one is shown instead, so what you see is always the newest frame. VSync works as before.
+
 ## 2.1.11
 **Fixed**
 - Mods that read player names from the tab list (like the Loam stats overlay) get the plain name again. Since 2.1.1 a luka player's name came with extra spaces in front, which luka only needs to make room for its logo in the tab list.

@@ -140,6 +140,7 @@
     "LookAroundRenderInfoMixin",
     "LookAroundRenderManagerMixin",
     "LookAroundMinecraftMixin",
+    "MouseViewKeysMinecraftMixin",
     "LookAroundNetHandlerMixin",
     "LookAroundRenderGlobalMixin",
     "LookAroundArgentumMixin",

@@ -130,6 +130,7 @@
     "LookAroundRenderInfoMixin",
     "LookAroundRenderManagerMixin",
     "LookAroundMinecraftMixin",
+    "MouseViewKeysMinecraftMixin",
     "LookAroundNetHandlerMixin",
     "LabelsRenderMixin",
     "LabelsRenderInvoker",
