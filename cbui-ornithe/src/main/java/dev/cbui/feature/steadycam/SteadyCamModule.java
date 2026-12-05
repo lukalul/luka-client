@@ -21,6 +21,7 @@ public final class SteadyCamModule extends FeatureModule implements Features.Syn
   private static final String HURT = "Hurt camera";
   private static final String HEALTH = "Health bar";
   private static final String TURNING = "Turning";
+  private static final String VIEW = "View";
 
   /** The game's View bobbing, kept in step with {@code gameSettings.viewBobbing} by {@link #sync} (no longer on Video Settings). */
   private final Setting.Toggle viewBobbing = grouped(BOBBING, add(new Setting.Toggle(
@@ -39,6 +40,8 @@ public final class SteadyCamModule extends FeatureModule implements Features.Syn
       "Hand hurt tilt off", false, "")));
   /** Declared in the constructor so it comes after the hurt camera rows taken from BetterHurtCam. */
   private final Setting.Toggle rigidHand;
+  /** Parallax Fix (MC-1846): the first-person camera at the eyes instead of 0.1 block behind them. Last row of the card. */
+  private final Setting.Toggle parallaxFix;
 
   public SteadyCamModule(BetterHurtCamModule hurtCam) {
     // the card was "Shake Tweaks" (UTILITY) before 2026-12-02; CardRenames moves its saved entry
@@ -51,12 +54,14 @@ public final class SteadyCamModule extends FeatureModule implements Features.Syn
     }
     rigidHand = grouped(TURNING, add(new Setting.Toggle(
         "Hand follows the view rigidly", false, "The held item no longer trails behind quick mouse turns")));
+    parallaxFix = grouped(VIEW, add(new Setting.Toggle(
+        "Parallax Fix", false, "Puts the first-person camera at your eyes, not slightly behind your head (MC-1846)")));
   }
 
   @Override public String category() { return "VISUALS"; }
 
   @Override public String searchWords() {
-    return "shake tweaks steady cam bob bobbing view bobbing hurtcam hurt cam better hurt cam damage tilt health bar hearts blink";
+    return "shake tweaks steady cam bob bobbing view bobbing hurtcam hurt cam better hurt cam damage tilt health bar hearts blink parallax fix eyes camera too far back mc-1846";
   }
 
   /** The module when it exists and is switched on, else null. */
@@ -109,6 +114,9 @@ public final class SteadyCamModule extends FeatureModule implements Features.Syn
 
   /** False when the held item should not lag behind the view. */
   public boolean keepsHandLag() { return !rigidHand.get(); }
+
+  /** True when the first-person camera should sit at the eyes (vanilla puts it 0.1 block behind them). */
+  public boolean parallaxFix() { return parallaxFix.get(); }
 
   /** True while the hurt tilt shows on the view or the hand. */
   public boolean hurtTiltShown() { return !viewHurtOff.get() || !handHurtOff.get(); }

@@ -7,6 +7,8 @@ import net.minecraft.client.renderer.EntityRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.Constant;
+import org.spongepowered.asm.mixin.injection.ModifyConstant;
 
 /**
  * the steady camera card: lets each bob and hurt-tilt call of the world pass and the hand pass be skipped on its own, and zeroes
@@ -76,6 +78,22 @@ public abstract class SteadyCamEntityRendererMixin {
       index = 0, require = 0)
   private float cbui$steadyRoll(float angle) {
     return cbui$vertical() ? 0f : angle;
+  }
+
+  /**
+   * Parallax Fix (MC-1846): in first person, orientCamera steps the camera 0.1 block back from the eyes (its only -0.1F,
+   * checked in the bytecode of both versions). The option drops that step, so the view starts at the eyes.
+   * 1.7.10 has no F3 axis crosshair, so nothing else depends on the step.
+   */
+  @ModifyConstant(method = "orientCamera", constant = @Constant(floatValue = -0.1F), require = 0)
+  private float cbui$parallaxFix(float back) {
+    try {
+      SteadyCamModule module = SteadyCamModule.active();
+      return module != null && module.parallaxFix() ? 0f : back;
+    } catch (Throwable error) {
+      Cbui.reportOnce("camera parallax fix", error);
+      return back;
+    }
   }
 
   private static boolean cbui$vertical() {

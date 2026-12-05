@@ -17,7 +17,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 public final class Cbui implements ClientModInitializer {
-    public static final String VERSION = "2.1.16";
+    public static final String VERSION = "2.1.17";
     private static final Set<String> REPORTED = new HashSet<>();
     private static boolean vanillaMenuOnce;
     private static HudManager hud;

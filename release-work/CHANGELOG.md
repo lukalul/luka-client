@@ -2,6 +2,10 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.1.17
+**New**
+- Parallax Fix on the Camera card (off by default): your first-person view now sits at your eyes, not slightly behind your head (Minecraft bug MC-1846). The F3 crosshair still shows with it on.
+
 ## 2.1.16
 **Changed**
 - luka capes now show over Minecraft and OptiFine capes. To show your Minecraft cape instead, pick No cape in Cosmetics.
