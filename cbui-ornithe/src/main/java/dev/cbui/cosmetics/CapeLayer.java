@@ -50,10 +50,11 @@ public final class CapeLayer {
   public static boolean render(AbstractClientPlayer player, float partialTicks) {
     Minecraft mc = Minecraft.getMinecraft();
     if (player.isInvisible() || !player.isWearing(EnumPlayerModelParts.CAPE)) return false;
-    // a cape from your own cape library (only you see it) first. Then the luka cape luka's service says this player wears, except when
-    // they have a Minecraft or OptiFine cape: that one always wins, so a luka cape never covers a cape earned elsewhere.
+    // a cape from your own cape library (only you see it) first, then the luka cape luka's service says this player wears.
+    // 2026-12-05 (owner: "make it so luka capes show over the minecraft capes"): a luka cape now also covers a Minecraft or
+    // OptiFine cape (before, those always won). Picking "No cape" in Cosmetics shows the Minecraft cape again.
     ResourceLocation texture = player == mc.thePlayer ? Capes.current() : null;
-    if (texture == null && !(player.getLocationCape() != null)) texture = dev.cbui.social.RemoteCapes.textureFor(player.getUniqueID());
+    if (texture == null) texture = dev.cbui.social.RemoteCapes.textureFor(player.getUniqueID());
     if (texture == null) return false;
     if (cape == null) {
       cape = new ModelRenderer(BASE, 0, 0);

@@ -2,6 +2,10 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.1.16
+**Changed**
+- luka capes now show over Minecraft and OptiFine capes. To show your Minecraft cape instead, pick No cape in Cosmetics.
+
 ## 2.1.15
 **Fixed**
 - New launcher (2.0.4): pressing Play starts the game right away again. Before, it re-checked your old game logs for sign-in secrets every time, which took 30 seconds or more once one of them got big.

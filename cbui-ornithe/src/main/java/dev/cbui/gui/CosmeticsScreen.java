@@ -133,8 +133,7 @@ public final class CosmeticsScreen extends GuiScreen {
     String name = "";
     for (LukaNet.CapeEntry c : LukaNet.capes()) if (c.id.equals(id)) name = c.name;
     String action = LukaNet.lastAction();
-    boolean gameCape = mc.thePlayer != null && mc.thePlayer.getLocationCape() != null;
-    return (id.isEmpty() ? "No cape" : "Wearing: " + name + (gameCape ? " (your Minecraft cape shows instead)" : ""))
+    return (id.isEmpty() ? "No cape" : "Wearing: " + name)
         + (action.isEmpty() || "...".equals(action) ? "" : "   " + action);
   }
 
