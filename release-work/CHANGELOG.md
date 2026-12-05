@@ -2,6 +2,10 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.1.21
+**Fixed**
+- Protected ("bypass") resource packs now load. Their zip files carry broken names that newer Java refuses, so the pack silently did not show up or load. luka now repairs the zip's file list in a copy and loads that; the pack itself is not changed. Custom colours and connected textures read these packs too.
+
 ## 2.1.20
 **Changed**
 - Sliders in the luka menu can be dragged: hold the mouse on one and move it, instead of only clicking a spot.

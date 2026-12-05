@@ -91,7 +91,7 @@ public final class PackPreviewReader {
     }
 
     private static void readZip(File file, List<PackPreview.Item> out) throws IOException {
-        try (ZipFile zip = new ZipFile(file)) {
+        try (ZipFile zip = dev.fastpacks.pack.SafeZips.open(file)) {
             Map<String, String> best = new HashMap<>();
             Enumeration<? extends ZipEntry> entries = zip.entries();
             while (entries.hasMoreElements()) {

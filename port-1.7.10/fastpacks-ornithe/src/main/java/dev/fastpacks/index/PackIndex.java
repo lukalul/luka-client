@@ -120,7 +120,7 @@ public final class PackIndex implements AutoCloseable {
     }
     private static InputStream entry(File f, String name) throws IOException {
         if (f.isDirectory()) { File child = new File(f, name); return child.isFile() ? new FileInputStream(child) : null; }
-        final ZipFile zip = new ZipFile(f); ZipEntry e = zip.getEntry(name); if (e == null) { zip.close(); return null; }
+        final ZipFile zip = dev.fastpacks.pack.SafeZips.open(f); ZipEntry e = zip.getEntry(name); if (e == null) { zip.close(); return null; }
         InputStream raw = zip.getInputStream(e); return new FilterInputStream(raw) { @Override public void close() throws IOException { try { super.close(); } finally { zip.close(); } } };
     }
     private static String flatten(String json) { return json.replaceAll("[{}\\[\\]\\\"]", "").replace("text:", "").replace("\\n", " "); }

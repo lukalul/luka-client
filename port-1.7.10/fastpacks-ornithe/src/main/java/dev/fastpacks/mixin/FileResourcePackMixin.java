@@ -1,6 +1,7 @@
 package dev.fastpacks.mixin;
 
 import dev.fastpacks.FastPacks;
+import dev.fastpacks.pack.SafeZips;
 import dev.fastpacks.pack.WrappedZips;
 import net.minecraft.client.resources.FileResourcePack;
 import org.spongepowered.asm.mixin.Mixin;
@@ -8,8 +9,10 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
@@ -29,6 +32,12 @@ public abstract class FileResourcePackMixin {
     @Unique private String fastpacks$root;
 
     @Shadow private ZipFile getResourcePackZipFile() throws IOException { throw new AssertionError(); }
+
+    /** Protected ("bypass") packs with broken bytes in the zip index open through a repaired copy (see SafeZips). */
+    @Redirect(method = "getResourcePackZipFile", at = @At(value = "NEW", target = "java/util/zip/ZipFile"), require = 0)
+    private ZipFile fastpacks$open(File file) throws IOException {
+        return SafeZips.open(file);
+    }
 
     @Unique
     private String fastpacks$root() {

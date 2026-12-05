@@ -151,8 +151,22 @@ public final class PackAccess {
         }
     }
 
+    /** FastPacks repairs protected ("bypass") pack zips that new Java refuses to open; use it when it is installed. */
+    private static ZipFile openZip(File zip) throws IOException {
+        try {
+            return new ZipFile(zip);
+        } catch (java.util.zip.ZipException e) {
+            try {
+                return (ZipFile) Class.forName("dev.fastpacks.pack.SafeZips").getMethod("open", File.class).invoke(null, zip);
+            } catch (Throwable t) {
+                e.addSuppressed(t);
+                throw e;
+            }
+        }
+    }
+
     private static void scanZip(File zip, String inPack, SortedSet<String> out) throws IOException {
-        ZipFile zf = new ZipFile(zip);
+        ZipFile zf = openZip(zip);
         try {
             Enumeration<? extends ZipEntry> entries = zf.entries();
             while (entries.hasMoreElements()) {
