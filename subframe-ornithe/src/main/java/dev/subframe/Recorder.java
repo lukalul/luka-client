@@ -648,6 +648,9 @@ final class Recorder {
         try {
             net.minecraft.inventory.Container c = p.inventoryContainer;
             if (c == null) return;
+            // while a chest or menu is open the client drops window-0 slot packets for anything but the hotbar, so its
+            // slots go in as that window's (trackContainer); what changed is written here once it is closed again
+            if (p.openContainer != null && p.openContainer != c) return;
             int n = Math.min(liveSlots.length, c.inventorySlots.size());
             for (int i = 5; i < n; i++) {
                 net.minecraft.item.ItemStack now = c.getSlot(i).getStack();
@@ -658,6 +661,85 @@ final class Recorder {
             slotsSeen = true;
         } catch (Throwable t) {
             SubFrameMod.LOG.error("Recording an inventory change failed", t);
+        }
+    }
+
+    /** The open chest or menu (not the own inventory) whose slots are tracked, and its slots as last written. */
+    private net.minecraft.inventory.Container liveContainer;
+    private net.minecraft.item.ItemStack[] liveContainerSlots;
+    /** The item held on the mouse as last written. */
+    private net.minecraft.item.ItemStack liveCursor;
+    private boolean cursorSeen;
+    /** Mouse position last written (GUI pixels from the screen centre); MIN_VALUE = none since the window opened. */
+    private int livePtrX = Integer.MIN_VALUE, livePtrY = Integer.MIN_VALUE;
+
+    /**
+     * Moving items in a chest or shop (2026-12-05, player report: chest moves never showed in the replay). The client
+     * moves the stacks at once and the server only confirms the click, so the recording kept the window as the server
+     * last sent it. Every tick, each slot of the open window that differs from what the recording last got is written
+     * as the set-slot packet the server would send; the player's own slots are part of that window, so they move with
+     * it. The item held on the mouse is written as the server's cursor packet (window -1).
+     */
+    private void trackContainer(net.minecraft.entity.player.EntityPlayer p) {
+        try {
+            net.minecraft.inventory.Container c = p.openContainer;
+            if (c == null || c == p.inventoryContainer) {
+                liveContainer = null;
+                liveContainerSlots = null;
+            } else {
+                int n = c.inventorySlots.size();
+                if (c != liveContainer || liveContainerSlots == null || liveContainerSlots.length != n) {
+                    // a new window: what it holds came with the server's packets, which are recorded already
+                    liveContainer = c;
+                    liveContainerSlots = new net.minecraft.item.ItemStack[n];
+                    for (int i = 0; i < n; i++) {
+                        net.minecraft.item.ItemStack s = c.getSlot(i).getStack();
+                        liveContainerSlots[i] = s == null ? null : s.copy();
+                    }
+                } else {
+                    for (int i = 0; i < n; i++) {
+                        net.minecraft.item.ItemStack now = c.getSlot(i).getStack();
+                        if (net.minecraft.item.ItemStack.areItemStacksEqual(now, liveContainerSlots[i])) continue;
+                        liveContainerSlots[i] = now == null ? null : now.copy();
+                        packet(new net.minecraft.network.play.server.S2FPacketSetSlot(c.windowId, i, liveContainerSlots[i]));
+                    }
+                }
+            }
+            net.minecraft.item.ItemStack cursor = p.inventory.getItemStack();
+            if (!cursorSeen || !net.minecraft.item.ItemStack.areItemStacksEqual(cursor, liveCursor)) {
+                cursorSeen = true;
+                liveCursor = cursor == null ? null : cursor.copy();
+                packet(new net.minecraft.network.play.server.S2FPacketSetSlot(-1, -1, liveCursor));
+            }
+        } catch (Throwable t) {
+            SubFrameMod.LOG.error("Recording a window change failed", t);
+        }
+    }
+
+    /**
+     * Where the mouse is while a chest, menu or the own inventory is open, so a replay can draw the item held on the
+     * mouse and the slot under it as the player saw them. An empty custom-payload packet on Replay.POINTER with two
+     * shorts: GUI pixels from the screen centre (windows are centred, so this holds at any window size or GUI scale).
+     */
+    private void trackPointer(Minecraft mc) {
+        try {
+            if (!(mc.currentScreen instanceof net.minecraft.client.gui.inventory.GuiContainer) || mc.displayWidth <= 0 || mc.displayHeight <= 0) {
+                livePtrX = livePtrY = Integer.MIN_VALUE;
+                return;
+            }
+            net.minecraft.client.gui.GuiScreen s = mc.currentScreen;
+            int x = (int) (org.lwjgl.input.Mouse.getX() * (float) s.width / mc.displayWidth);
+            int y = (int) (s.height - org.lwjgl.input.Mouse.getY() * (float) s.height / mc.displayHeight - 1);
+            int dx = Math.max(-32000, Math.min(32000, x - s.width / 2)), dy = Math.max(-32000, Math.min(32000, y - s.height / 2));
+            if (dx == livePtrX && dy == livePtrY) return;
+            livePtrX = dx;
+            livePtrY = dy;
+            PacketBuffer b = new PacketBuffer(Unpooled.buffer(4));
+            b.writeShort(dx);
+            b.writeShort(dy);
+            packet(new net.minecraft.network.play.server.S3FPacketCustomPayload(Replay.POINTER, b));
+        } catch (Throwable t) {
+            SubFrameMod.LOG.error("Recording the mouse in a window failed", t);
         }
     }
 
@@ -691,7 +773,9 @@ final class Recorder {
         }
         if (p != null) {
             trackScreens(mc, p);
+            trackContainer(p);
             trackInventory(p);
+            trackPointer(mc);
         }
         updateRing(n);
         if (p == null || !takeOn()) {

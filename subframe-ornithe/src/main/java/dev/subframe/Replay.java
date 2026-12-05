@@ -438,6 +438,7 @@ final class Replay {
         packetIdx = 0;
         recordedContainer = null;
         ownInventoryOpen = false;
+        clearPointer();
         net = new NetworkManager(EnumPacketDirection.CLIENTBOUND);
         channel = new EmbeddedChannel(net);
         net.setConnectionState(EnumConnectionState.PLAY);
@@ -572,6 +573,14 @@ final class Replay {
      * the replay; recordings with no SubFrame marker at all get no chests drawn.
      */
     static final String SCREENS_TRACKED = "subframe|scr";
+    /** The mouse in an open window (since 2026-12-05): two shorts, GUI pixels from the screen centre. */
+    static final String POINTER = "subframe|ptr";
+    /** The recorded mouse in the open window, this tick and the one before (MIN_VALUE: not recorded). */
+    private int ptrX = Integer.MIN_VALUE, ptrY, ptrPrevX, ptrPrevY;
+
+    private void clearPointer() {
+        ptrX = Integer.MIN_VALUE;
+    }
     /** -1 not checked yet, 0 an old recording (no SubFrame markers), 1 closes are recorded. */
     private int screensTracked = -1;
 
@@ -606,10 +615,30 @@ final class Replay {
         }
         if (INVENTORY_OPEN.equals(channel)) {
             ownInventoryOpen = true;
+            clearPointer();
             return true;
         }
         if (INVENTORY_CLOSED.equals(channel)) {
             ownInventoryOpen = false;
+            clearPointer();
+            return true;
+        }
+        if (POINTER.equals(channel)) {
+            // the two shorts are the last four bytes (1.7.10 puts a length before them, 1.8.9 does not)
+            int at = data.length - 4;
+            if (at > POINTER.length()) {
+                int x = (short) (((data[at] & 0xFF) << 8) | (data[at + 1] & 0xFF));
+                int y = (short) (((data[at + 2] & 0xFF) << 8) | (data[at + 3] & 0xFF));
+                if (ptrX == Integer.MIN_VALUE) {
+                    ptrPrevX = x;
+                    ptrPrevY = y;
+                } else {
+                    ptrPrevX = ptrX;
+                    ptrPrevY = ptrY;
+                }
+                ptrX = x;
+                ptrY = y;
+            }
             return true;
         }
         return false;
@@ -688,6 +717,7 @@ final class Replay {
     private void applyPacket(Packet packet) {
         GuiScreen before = mc.currentScreen;
         packet.processPacket(handler);
+        ownSlotInWindow(packet);
         if (ENT_DIAG && ENT_DIAG_ID != 0 && mc.theWorld != null) {
             boolean there = mc.theWorld.getEntityByID(ENT_DIAG_ID) != null;
             if (there != entDiagIdThere) {
@@ -714,6 +744,7 @@ final class Replay {
         // "the screen before", so it stayed over the whole replay and render. Whatever was open before stays.
         if (now instanceof GuiContainer) {
             recordedContainer = (GuiContainer) now;
+            clearPointer();
             containersOpened++;
             if (containersOpened <= 20) {
                 SubFrameMod.LOG.info("[viewer] the recording opened " + now.getClass().getName() + "; drawn over the replay (tick "
@@ -726,6 +757,24 @@ final class Replay {
         if (mc.inGameHasFocus) {
             // closing a screen (displayGuiScreen(null)) grabbed the mouse for play
             mc.setIngameNotInFocus();
+        }
+    }
+
+    /**
+     * The recorder writes the player's own slots as window-0 set-slot packets. While a chest or menu is open the game
+     * only takes the hotbar ones (a server never sends the rest then), so items moved between the own inventory and
+     * a chest stayed where they were in replays. They are put into the own inventory here.
+     */
+    private void ownSlotInWindow(Packet packet) {
+        if (!(packet instanceof net.minecraft.network.play.server.S2FPacketSetSlot) || mc.thePlayer == null) {
+            return;
+        }
+        net.minecraft.network.play.server.S2FPacketSetSlot s = (net.minecraft.network.play.server.S2FPacketSetSlot) packet;
+        net.minecraft.inventory.Container own = mc.thePlayer.inventoryContainer;
+        int slot = s.m_40505239();
+        if (s.m_39751523() == 0 && own != null && mc.thePlayer.openContainer != own
+                && slot >= 0 && slot < own.inventorySlots.size() && !(slot >= 36 && slot < 45)) {
+            own.putStackInSlot(slot, s.m_64707080());
         }
     }
 
@@ -778,6 +827,9 @@ final class Replay {
             }
             g = ownInventoryGui;
         }
+        if (g == null) {
+            clearPointer();
+        }
         if (g == null || !SubFrameMod.showContainers) {
             return;
         }
@@ -786,14 +838,22 @@ final class Replay {
             if (g.width != sr.getScaledWidth() || g.height != sr.getScaledHeight()) {
                 g.setWorldAndResolution(mc, sr.getScaledWidth(), sr.getScaledHeight());
             }
-            if (g == ownInventoryGui) {
+            if (ptrX != Integer.MIN_VALUE) {
+                // the recorded mouse: the item held on it, the slot under it and its tooltip, as the player saw them
+                float f = Math.max(0f, Math.min(1f, partialTick));
+                mouseX = g.width / 2 + Math.round(ptrPrevX + (ptrX - ptrPrevX) * f);
+                mouseY = g.height / 2 + Math.round(ptrPrevY + (ptrY - ptrPrevY) * f);
+            } else if (g == ownInventoryGui) {
                 // the player model looks straight ahead (it follows the mouse)
                 mouseX = ownInventoryGui.modelX();
                 mouseY = ownInventoryGui.modelEyeY();
             }
+            // the game clears the depth buffer before it draws any screen; without it the HUD's hotbar items, drawn
+            // just before, won the depth test and showed through the window, doubled and over its border (2026-12-05)
+            GlStateManager.clear(256);
             GlStateManager.pushMatrix();
             GlStateManager.color(1f, 1f, 1f, 1f);
-            // the mouse is off the slots: no hover highlight, no tooltip; the item held on the cursor is not drawn
+            // with no recorded mouse (older recordings) it is off the slots: no hover highlight, tooltip or held item
             g.drawScreen(mouseX, mouseY, partialTick);
             containerShown = true;
             GlStateManager.popMatrix();

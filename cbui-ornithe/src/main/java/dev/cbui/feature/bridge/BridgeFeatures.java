@@ -129,10 +129,11 @@ public final class BridgeFeatures {
   }
 
   private static BridgeModule combat() {
-    return new BridgeModule("Combat 1.7 Feel", "UTILITY", false, A, "disableMissPenalty")
+    // 2026-12-05 (owner): no hit delay (the miss penalty) is no longer switched here: only the launcher's "No hit delay" setting
+    // or a server's Apollo settings turn it on (CombatState). The card's switch is now "Allow dig and use".
+    return new BridgeModule("Combat 1.7 Feel", "UTILITY", false, A, "allowDigAndUse")
         .after("dev.envoy.module.combat.CombatState", "localSettingsChanged").after(SAVE_CLASS, "save")
-        .toggle("Disable block miss penalty", "disableBlockMissPenalty", false, "Removes the delay after hitting an air-like block. Servers may treat this as unfair")
-        .toggle("Allow dig and use", "allowDigAndUse", false, "Use an item while digging, as in 1.7. May conflict with server anti-cheat");
+        .toggle("Disable block miss penalty", "disableBlockMissPenalty", false, "Removes the delay after hitting an air-like block. Servers may treat this as unfair");
   }
 
   private static BridgeModule motionBlur() {

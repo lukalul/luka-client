@@ -2,6 +2,14 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.1.18
+**Changed**
+- No hit delay (1.8.9) is now set in the launcher only: Settings > Game > No hit delay (new launcher 2.0.5). It is off unless you turn it on there or a server turns it on for everyone. The switch on the Combat 1.7 Feel card is now "Allow dig and use".
+
+**Fixed**
+- Replays: the villager shop window draws correctly on Vulkan, and moving items into and out of chests now shows in replays.
+- New launcher (2.0.5): fewer crashes on PCs with 8 GB of memory and built-in graphics. The game now takes only 1 GB at start there and grows when it needs more, and new players on such PCs start with 2 GB. If the graphics driver still runs out of memory, the launcher says so and tells you what to change.
+
 ## 2.1.17
 **New**
 - Parallax Fix on the Camera card (off by default): your first-person view now sits at your eyes, not slightly behind your head (Minecraft bug MC-1846). The F3 crosshair still shows with it on.

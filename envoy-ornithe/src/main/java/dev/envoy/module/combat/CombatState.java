@@ -10,8 +10,16 @@ public final class CombatState {
 
     private CombatState() { }
 
+    /**
+     * 2026-12-05 (owner: "instead of being able to enable the no hit miss delay while in game, make it so u can only select
+     * from launcher, or if api tells you to do so"): the miss penalty goes only when the launcher's "No hit delay" switch
+     * is on (the launcher passes -Dluka.noHitDelay=true at start) or the server's Apollo settings say so. The old in-game
+     * switch (EnvoySettings.disableMissPenalty, still in old config files) is ignored.
+     */
+    static final boolean LAUNCHER_NO_HIT_DELAY = Boolean.getBoolean("luka.noHitDelay");
+
     public static boolean disableMissPenalty() {
-        return serverPolicy.missPenalty || EnvoySettings.disableMissPenalty;
+        return serverPolicy.missPenalty || LAUNCHER_NO_HIT_DELAY;
     }
 
     public static boolean disableBlockMissPenalty() {
@@ -63,7 +71,7 @@ public final class CombatState {
     private static void reportBit(int bit, String key, int effective, boolean suppliedByServer) {
         if ((reportedValues & bit) == (effective & bit)) return;
         boolean enabled = (effective & bit) != 0;
-        String origin = suppliedByServer ? "server" : (enabled ? "local" : "default");
+        String origin = suppliedByServer ? "server" : (enabled ? (bit == 1 ? "launcher" : "local") : "default");
         Envoy.LOGGER.info("[Combat] {}={} ({})", key, enabled, origin);
     }
 
