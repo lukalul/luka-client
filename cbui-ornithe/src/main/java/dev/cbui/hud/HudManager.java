@@ -24,6 +24,12 @@ public final class HudManager {
     modules.add(new KeystrokesModule()); modules.add(new MouseMovementModule()); modules.add(new CpsModule()); modules.add(new FpsModule()); modules.add(new CoordinatesModule());
     modules.add(new ArmourModule()); modules.add(new PotionModule()); modules.add(new DirectionModule()); modules.add(new ToggleSprintModule()); modules.add(new PotionCounterModule()); modules.add(new ItemCounterModule()); modules.add(new ResourcePacksModule()); modules.add(new PingModule()); modules.add(new MemoryModule()); modules.add(new ClockModule()); modules.add(new ComboModule()); modules.add(new ReachModule()); modules.add(new ServerAddressModule()); modules.add(new ScoreboardModule()); modules.add(new BossBarModule()); modules.add(new GuiBlurModule()); modules.add(new TeamHudModule()); modules.add(new AlertsModule());
     try { modules.addAll(dev.cbui.feature.Features.create()); } catch (Throwable error) { Cbui.reportOnce("feature modules", error); }
+    try {
+      for (AbstractHudModule external : net.fabricmc.loader.api.FabricLoader.getInstance()
+          .getEntrypoints("cbui:module", AbstractHudModule.class)) {
+        if (external != null && find(external.name()) == null) modules.add(external);
+      }
+    } catch (Throwable error) { Cbui.reportOnce("external modules", error); }
     // the block being broken, for Block Break Progress and replays (InputTrack)
     dev.cbui.input.InputTrack.setBreakSource(out -> {
       net.minecraft.client.multiplayer.PlayerControllerMP pc = Minecraft.getMinecraft().playerController;
@@ -156,5 +162,11 @@ public final class HudManager {
   }
 
   public AbstractHudModule find(String name) { for (AbstractHudModule m : modules) if (m.name().equals(name)) return m; return null; }
+  public synchronized void registerExternal(AbstractHudModule module) {
+    if (module != null && find(module.name()) == null) {
+      modules.add(module);
+      HudCache.dirty = true;
+    }
+  }
   public List<AbstractHudModule> modules() { return Collections.unmodifiableList(modules); }
 }
