@@ -116,18 +116,25 @@ public abstract class TabListMixin {
   @org.spongepowered.asm.mixin.Unique private static final String CBUI_ICON_GAP = "   ";
   @org.spongepowered.asm.mixin.Unique private static final java.util.Map<String, Integer> CBUI_ICONS = new java.util.HashMap<>();
 
-  @org.spongepowered.asm.mixin.injection.Inject(method = "getPlayerName", at = @At("RETURN"), cancellable = true, require = 0)
-  private void cbui$lukaGap(NetworkPlayerInfo info, org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<String> cir) {
+  // Only the tab list's own drawing sees the gap (2026-12-05, owner: "Loam is not working anymore"): it used to be added
+  // at getPlayerName's return, so every other mod that asks the tab list for a name (Loam's Bedwars stats overlay does)
+  // got a luka player's name with three spaces in front, your own included.
+  @WrapOperation(
+      method = "renderPlayerlist",
+      at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiPlayerTabOverlay;getPlayerName(Lnet/minecraft/client/network/NetworkPlayerInfo;)Ljava/lang/String;"),
+      require = 0)
+  private String cbui$lukaGap(GuiPlayerTabOverlay self, NetworkPlayerInfo info, Operation<String> original) {
+    String name = original.call(self, info);
     try {
-      if (info == null || info.getGameProfile() == null) return;
+      if (info == null || info.getGameProfile() == null || name == null) return name;
       int rgb = dev.cbui.social.RankIcon.colorFor(info.getGameProfile().getId());
-      if (rgb < 0) return;
-      String padded = CBUI_ICON_GAP + cir.getReturnValue();
+      if (rgb < 0) return name;
+      String padded = CBUI_ICON_GAP + name;
       if (CBUI_ICONS.size() > 512) CBUI_ICONS.clear();
       CBUI_ICONS.put(padded, rgb);
-      cir.setReturnValue(padded);
+      return padded;
     } catch (Throwable ignored) {
-      // the plain name
+      return name; // the plain name
     }
   }
 

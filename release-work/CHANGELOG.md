@@ -2,6 +2,10 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.1.11
+**Fixed**
+- Mods that read player names from the tab list (like the Loam stats overlay) get the plain name again. Since 2.1.1 a luka player's name came with extra spaces in front, which luka only needs to make room for its logo in the tab list.
+
 ## 2.1.10
 **Fixed**
 - Mouse Movement in replays: the dot and trail now move and the speed counts, like in the game. Before, the box only counted distance and stayed empty.
