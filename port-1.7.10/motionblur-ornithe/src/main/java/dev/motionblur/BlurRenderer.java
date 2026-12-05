@@ -112,6 +112,49 @@ public final class BlurRenderer {
 
     private BlurRenderer() { }
 
+    // luka (2026-12-06, an 8 GB Intel UHD laptop closed every time Motion Blur was turned on): on luka's Vulkan
+    // renderer a picture that cannot be made because the PC is out of memory is now skipped instead of crashing the
+    // game. The blur would then show a broken picture, so it switches itself off and says why. Found by reflection:
+    // the mod also runs on OpenGL, where none of this exists.
+    private static java.lang.invoke.MethodHandle skippedPictures;
+    private static boolean skippedLooked;
+    private static int skippedBaseline = -1;
+
+    private static int skippedPictures() {
+        try {
+            if (!skippedLooked) {
+                skippedLooked = true;
+                Class<?> nativeClass = Class.forName("yt.ren.astatine.Native");
+                skippedPictures = java.lang.invoke.MethodHandles.publicLookup().findStatic(nativeClass, "skippedPictures",
+                    java.lang.invoke.MethodType.methodType(int.class));
+            }
+            return skippedPictures == null ? -1 : (int) skippedPictures.invokeExact();
+        } catch (Throwable t) {
+            skippedPictures = null; // OpenGL, or a renderer without the counter
+            return -1;
+        }
+    }
+
+    private static boolean outOfMemory() {
+        int now = skippedPictures();
+        if (now < 0) return false;
+        if (skippedBaseline < 0) skippedBaseline = now;
+        return now > skippedBaseline;
+    }
+
+    private static void giveUp(Minecraft mc) {
+        skippedBaseline = -1;
+        MotionBlur.LOG.warn("MotionBlur: the PC ran out of memory for the blur pictures; turning Motion Blur off");
+        MotionBlur.setEnabled(false);
+        MotionBlur.save();
+        try {
+            if (mc.thePlayer != null) {
+                mc.ingameGUI.getChatGUI().printChatMessage(new net.minecraft.util.ChatComponentText(
+                    "\u00a77Motion blur turned \u00a7coff\u00a77: this PC ran out of memory for it. Close other programs or lower the game's RAM, then try again."));
+            }
+        } catch (Throwable ignored) { }
+    }
+
     /** Called after all world/post processing and before vanilla starts its GUI profiler section. */
     public static void render(Minecraft mc) {
         if (!MotionBlurSettings.enabled) return; // required zero-cost disabled fast path
@@ -119,6 +162,10 @@ public final class BlurRenderer {
             // The settings flag can be switched on without enabledChanged() ever running (a config that loads as
             // enabled): then BlurState stayed off and no frame was ever blended. Keep the two in step here.
             STATE.setEnabled(true);
+            if (outOfMemory()) {
+                giveUp(mc);
+                return;
+            }
             if (selfTest != null) {
                 runSelfTest(mc);
                 return;
@@ -252,6 +299,8 @@ public final class BlurRenderer {
 
     public static void enabledChanged(boolean enabled) {
         STATE.setEnabled(enabled);
+        // pictures skipped before this switch-on do not count; read now, before Hand only makes its layer in renderHand
+        skippedBaseline = enabled ? skippedPictures() : -1;
         lastBlendNanos = 0L;
         lastPlayer = null;
         lastDimension = Integer.MIN_VALUE;

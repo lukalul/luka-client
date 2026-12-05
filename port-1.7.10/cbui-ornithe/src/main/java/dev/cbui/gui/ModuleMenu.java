@@ -2431,6 +2431,12 @@ public class ModuleMenu extends GuiScreen {
   @Override
   protected void mouseClicked(int mx, int my, int button) {
     armedTouched = false;
+    if (sliderDrag != null) { // the release of the last drag never came (screen closed while held): finish it first
+      Runnable end = sliderDragEnd;
+      sliderDrag = null;
+      sliderDragEnd = null;
+      if (end != null) end.run();
+    }
     try {
       clickAt(mx, my, button);
     } finally {
@@ -2613,6 +2619,9 @@ public class ModuleMenu extends GuiScreen {
           if (hit(mx, my, x, line.y, w, 20)) {
             module.scale((float) sliderValue(mx, x + sliderOff(w), w - sliderOff(w) - 4, AbstractHudModule.MIN_SCALE, AbstractHudModule.MAX_SCALE));
             saveCurrent();
+            final AbstractHudModule scaled = module;
+            final int sliderX = x + sliderOff(w), sliderW = w - sliderOff(w) - 4;
+            startSliderDrag(m -> scaled.scale((float) sliderValue(m, sliderX, sliderW, AbstractHudModule.MIN_SCALE, AbstractHudModule.MAX_SCALE)), this::saveCurrent);
             return;
           }
           break;
@@ -2730,6 +2739,15 @@ public class ModuleMenu extends GuiScreen {
     changeNative(setting, mx, x, w);
     afterChange(setting);
     saveCurrent();
+    if (setting instanceof Setting.Slider) {
+      final Setting.Slider slider = (Setting.Slider) setting;
+      final int sliderX = x + sliderOff(w), sliderW = w - sliderOff(w) - 4;
+      startSliderDrag(m -> {
+        float before = slider.get();
+        slider.set((float) sliderValue(m, sliderX, sliderW, slider.min(), slider.max()));
+        if (slider.get() != before) afterChange(slider);
+      }, this::saveCurrent);
+    }
     return true;
   }
 
@@ -2743,6 +2761,17 @@ public class ModuleMenu extends GuiScreen {
   private Setting.Color paletteTarget;
   private int paletteX, paletteY, paletteRowY;
   private boolean paletteAlphaDrag;
+  /**
+   * luka (2026-12-06, owner: sliders should drag, not only jump to the clicked point): the slider grabbed by the last
+   * click. Every mouse move while the button is held sets its value again; the settings are saved once on release.
+   */
+  private java.util.function.IntConsumer sliderDrag;
+  private Runnable sliderDragEnd;
+
+  private void startSliderDrag(java.util.function.IntConsumer move, Runnable end) {
+    sliderDrag = move;
+    sliderDragEnd = end;
+  }
   private static final int PAL_W = 160, PAL_H = 142;
 
   private void openPalette(Setting.Color target, int px, float rowY) {
@@ -2899,7 +2928,13 @@ public class ModuleMenu extends GuiScreen {
             case SLIDER:
             case NUMBER:
               if (mx < x + sliderOff(w)) beginEdit(row, valueText(old), x + w - 110, y);
-              else row.set(typed(sliderValue(mx, x + sliderOff(w), w - sliderOff(w) - 4, row.min, row.max), old));
+              else {
+                row.set(typed(sliderValue(mx, x + sliderOff(w), w - sliderOff(w) - 4, row.min, row.max), old));
+                final ConfigSnapshot.Row dragged = row;
+                final int sliderX = x + sliderOff(w), sliderW = w - sliderOff(w) - 4;
+                // the other mod's own save runs once, on release
+                startSliderDrag(m -> dragged.setLive(typed(sliderValue(m, sliderX, sliderW, dragged.min, dragged.max), dragged.get())), dragged::save);
+              }
               break;
             case DROPDOWN:
               cycle(row, old);
@@ -3233,6 +3268,10 @@ public class ModuleMenu extends GuiScreen {
 
   @Override
   protected void mouseClickMove(int mx, int my, int button, long elapsed) {
+    if (sliderDrag != null) {
+      sliderDrag.accept(mx);
+      return;
+    }
     if (paletteAlphaDrag && paletteTarget != null) {
       paletteAlpha(mx);
       return;
@@ -3253,6 +3292,13 @@ public class ModuleMenu extends GuiScreen {
 
   @Override
   protected void mouseReleased(int mx, int my, int state) {
+    if (sliderDrag != null) {
+      Runnable end = sliderDragEnd;
+      sliderDrag = null;
+      sliderDragEnd = null;
+      if (end != null) end.run();
+      return;
+    }
     if (paletteAlphaDrag) {
       paletteAlphaDrag = false;
       if (paletteTarget != null) dev.cbui.config.GlobalOptions.pushRecentColor(paletteTarget.get());

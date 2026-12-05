@@ -230,6 +230,8 @@ public final class CustomSky implements IResourceManagerReloadListener {
      * a credit line or a placeholder (eum3: "original sky by ..." on blue; others black or white); OptiFine hides it under
      * its dark lower sky, so drawing it showed text and black or white blocks under the player (2026-11-30). When most of
      * the cell is one colour, the face is drawn in that colour, so it carries on from the lower sides without the text.
+     * "One colour" means within 5 of it per channel (2026-12-06): with 16, the dark starry night bottom of snowfault
+     * (starfield03) counted as plain and showed as a flat dark box under the stars. Credit and placeholder cells are exact.
      */
     static float[] bottomTexel(java.io.InputStream in) {
         try {
@@ -272,7 +274,7 @@ public final class CustomSky implements IResourceManagerReloadListener {
 
     private static boolean close(int p, int q) {
         for (int shift = 0; shift < 32; shift += 8)
-            if (Math.abs(((p >>> shift) & 255) - ((q >>> shift) & 255)) > 16) return false;
+            if (Math.abs(((p >>> shift) & 255) - ((q >>> shift) & 255)) > 5) return false;
         return true;
     }
 

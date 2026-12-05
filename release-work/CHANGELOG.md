@@ -2,6 +2,14 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.1.20
+**Changed**
+- Sliders in the luka menu can be dragged: hold the mouse on one and move it, instead of only clicking a spot.
+
+**Fixed**
+- Vulkan: turning on Motion Blur no longer closes the game on PCs that are low on memory (seen on 8 GB laptops with built-in graphics). If the PC runs out of memory for it, Motion Blur turns itself off and says so in chat.
+- Custom skies (Vulkan): night skies with a dark starry bottom, like Snowfault's, no longer show a flat dark box under you.
+
 ## 2.1.19
 **Fixed**
 - Replays: Hypixel shop windows no longer vanish while they are open. Every shop page, category switch and purchase is a new window, and the replay closed the new page when the old one's close came in. Old recordings play back right too.
