@@ -79,14 +79,26 @@ public class MixinNetworkManager {
     private static boolean isUnaskedChannel(String channel) {
         if (channel.indexOf(':') < 0 || ApolloProtocol.CHANNEL.equals(channel)) return false;
         if (net.minecraft.client.Minecraft.getMinecraft().isSingleplayer() || SERVER_CHANNELS.contains(channel)) return false;
+        if (SERVER_CHANNELS.contains(namespaceKey(channel)) || channel.startsWith("hypixel:")) return false;
         if (HELD_CHANNELS.add(channel)) {
             Envoy.LOGGER.info("[Channels] not sending {}: the server has not registered it", channel);
         }
         return true;
     }
 
+    /**
+     * 2026-12-05 (as 1.8.9: Loam's Bedwars overlay gone since 2.1.4): Hypixel's Mod API "hypixel:" channels are never
+     * REGISTERed by the server, which opens with "hypixel:hello"; mods send "hypixel:register" to learn the game. So
+     * "hypixel:" always goes out, and so does any channel whose namespace the server itself has sent on.
+     */
+    private static String namespaceKey(String channel) {
+        int colon = channel.indexOf(':');
+        return colon < 0 ? channel : "namespace " + channel.substring(0, colon + 1).toLowerCase(java.util.Locale.ROOT);
+    }
+
     private static void rememberServerChannels(String channel, byte[] data) {
-        if (data == null || (!channel.equalsIgnoreCase("REGISTER") && !channel.equalsIgnoreCase("minecraft:register"))) return;
+        if (channel.indexOf(':') >= 0) SERVER_CHANNELS.add(namespaceKey(channel));
+        if (data == null ||(!channel.equalsIgnoreCase("REGISTER") && !channel.equalsIgnoreCase("minecraft:register"))) return;
         for (String name : new String(data, StandardCharsets.UTF_8).split("\0")) {
             if (!name.isEmpty()) SERVER_CHANNELS.add(name);
         }

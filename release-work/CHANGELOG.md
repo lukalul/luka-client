@@ -2,6 +2,10 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.1.14
+**Fixed**
+- Mods that read Hypixel's game info (like Loam's Bedwars overlay) work again. Since 2.1.4 luka held back their first message to Hypixel, so they never learned which game you were in and showed the normal tab list instead.
+
 ## 2.1.13
 **Fixed**
 - Perspective (F5) and Smooth Camera bound to a mouse button now switch right away. Before, the press only counted after the next key on the keyboard (a Minecraft bug).

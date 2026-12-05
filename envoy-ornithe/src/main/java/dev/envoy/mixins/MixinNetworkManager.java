@@ -77,13 +77,26 @@ public class MixinNetworkManager {
     private boolean isUnaskedChannel(String channel) {
         if (channel.indexOf(':') < 0 || ApolloProtocol.CHANNEL.equals(channel)) return false;
         if (((NetworkManager) (Object) this).isLocalChannel() || SERVER_CHANNELS.contains(channel)) return false;
+        if (SERVER_CHANNELS.contains(namespaceKey(channel)) || channel.startsWith("hypixel:")) return false;
         if (HELD_CHANNELS.add(channel)) {
             Envoy.LOGGER.info("[Channels] not sending {}: the server has not registered it", channel);
         }
         return true;
     }
 
+    /**
+     * 2026-12-05 (owner: Loam's Bedwars overlay gone since 2.1.4): Hypixel's Mod API is talked over "hypixel:" channels
+     * the server never REGISTERs; the server opens with "hypixel:hello", and 1.8.9 mods (Loam, stats overlays) send
+     * "hypixel:register" to be told the game and map. Holding that message left those mods blind. So "hypixel:" always
+     * goes out, as on any 1.8.9 Forge client, and so does any channel whose namespace the server itself has sent on.
+     */
+    private static String namespaceKey(String channel) {
+        int colon = channel.indexOf(':');
+        return colon < 0 ? channel : "namespace " + channel.substring(0, colon + 1).toLowerCase(java.util.Locale.ROOT);
+    }
+
     private static void rememberServerChannels(String channel, PacketBuffer buffer) {
+        if (channel.indexOf(':') >= 0) SERVER_CHANNELS.add(namespaceKey(channel));
         if (!channel.equalsIgnoreCase("REGISTER") && !channel.equalsIgnoreCase("minecraft:register")) return;
         byte[] bytes = new byte[buffer.readableBytes()];
         buffer.getBytes(buffer.readerIndex(), bytes);
