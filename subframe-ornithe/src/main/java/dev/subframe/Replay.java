@@ -716,6 +716,9 @@ final class Replay {
 
     private void applyPacket(Packet packet) {
         GuiScreen before = mc.currentScreen;
+        if (staleClose(packet)) {
+            return;
+        }
         packet.processPacket(handler);
         ownSlotInWindow(packet);
         if (ENT_DIAG && ENT_DIAG_ID != 0 && mc.theWorld != null) {
@@ -757,6 +760,45 @@ final class Replay {
         if (mc.inGameHasFocus) {
             // closing a screen (displayGuiScreen(null)) grabbed the mouse for play
             mc.setIngameNotInFocus();
+        }
+    }
+
+    private static java.lang.reflect.Field closeWindowId;
+    private static boolean closeWindowIdLooked;
+
+    /**
+     * The game closes whatever window is open on any close-window packet, whichever window it names. Hypixel's shops
+     * open every page, purchase and category as a new window without closing the one before, and the recorder wrote
+     * the close of the page before one tick after the next page had opened: in the replay that close took the new page
+     * away, so the shop vanished for as long as the player then kept it open (2026-12-05, player report). A close that
+     * names another window than the one open is skipped; close 0 (the server closing any window) still applies.
+     */
+    private boolean staleClose(Packet packet) {
+        if (!(packet instanceof net.minecraft.network.play.server.S2EPacketCloseWindow) || mc.thePlayer == null) {
+            return false;
+        }
+        net.minecraft.inventory.Container open = mc.thePlayer.openContainer;
+        if (open == null || open == mc.thePlayer.inventoryContainer) {
+            return false;
+        }
+        if (!closeWindowIdLooked) {
+            closeWindowIdLooked = true;
+            for (java.lang.reflect.Field f : net.minecraft.network.play.server.S2EPacketCloseWindow.class.getDeclaredFields()) {
+                if (f.getType() == int.class && !java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
+                    f.setAccessible(true);
+                    closeWindowId = f;
+                    break;
+                }
+            }
+        }
+        if (closeWindowId == null) {
+            return false;
+        }
+        try {
+            int id = closeWindowId.getInt(packet);
+            return id != 0 && id != open.windowId;
+        } catch (Throwable t) {
+            return false;
         }
     }
 

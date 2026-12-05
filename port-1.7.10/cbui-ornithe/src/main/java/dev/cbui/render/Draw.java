@@ -18,72 +18,123 @@ public final class Draw {
     public static void rounded(float left, float top, float right, float bottom, float radius, int color) {
         float r = Math.max(0, Math.min(radius, Math.min((right-left)/2, (bottom-top)/2)));
         if (r < .75f) { rect(left, top, right, bottom, color); return; }
-        if (batching) { batchRounded(left, top, right, bottom, r, r <= 2.5f ? 3 : r <= 5f ? 2 : 1, color); return; }
+        // luka (2026-12-05, player: scaled-up HUD boxes had blurry/jagged corners): the corner's points and its smooth edge
+        // follow the size on screen (GUI units x GUI scale x the HUD module's own scale), read from the matrix
+        float px = screenPixel();
+        int seg = segments(r / px);
+        float feather = smoothEdges ? px : 0f;
+        if (batching) { batchRounded(left, top, right, bottom, r, seg, feather, color); return; }
         // one convex triangle fan around the box centre: a single draw call, no per-vertex trigonometry
-        int stride = r <= 2.5f ? 3 : r <= 5f ? 2 : 1;
-        float cxl = left + r, cxr = right - r, cyt = top + r, cyb = bottom - r;
         GlStateManager.disableTexture2D();
         GlStateManager.enableBlend();
         GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
         GlStateManager.color((color>>>16&255)/255f, (color>>>8&255)/255f, (color&255)/255f, (color>>>24&255)/255f);
+        boolean drawn = false;
         if (listsOk) {
             try {
-                // the shape depends only on size and radius: compiled once into a display list, replayed at (left, top)
+                // the shape depends only on size, radius, points and edge width: compiled once into a display list, replayed at (left, top)
                 float w = right - left, h = bottom - top;
-                PROBE.set(w, h, r);
+                PROBE.set(w, h, r, seg, feather);
                 Integer id = LISTS.get(PROBE);
                 if (id == null) {
                     int fresh = GL11.glGenLists(1);
                     GL11.glNewList(fresh, GL11.GL_COMPILE);
-                    try { geometry(0, 0, w, h, r, stride); } finally { GL11.glEndList(); }
+                    try { geometry(0, 0, w, h, r, seg, feather); } finally { GL11.glEndList(); }
                     id = fresh;
                     if (LISTS.size() >= 256) {
                         for (Integer stale : LISTS.values()) GL11.glDeleteLists(stale, 1);
                         LISTS.clear();
                     }
-                    LISTS.put(new ShapeKey(w, h, r), id);
+                    LISTS.put(new ShapeKey(w, h, r, seg, feather), id);
                 }
                 GlStateManager.pushMatrix();
                 GlStateManager.translate(left, top, 0);
                 GL11.glCallList(id);
                 GlStateManager.popMatrix();
-                GlStateManager.enableTexture2D();
-                GlStateManager.color(1,1,1,1);
-                return;
+                drawn = true;
             } catch (Throwable error) {
                 listsOk = false;
                 dev.cbui.Cbui.reportOnce("shape display lists (switched to immediate drawing)", error);
             }
         }
-        geometry(left, top, right, bottom, r, stride);
+        if (!drawn) geometry(left, top, right, bottom, r, seg, feather);
+        if (feather > 0) edge(left, top, right, bottom, r, seg, feather, color);
         GlStateManager.enableTexture2D();
         GlStateManager.color(1,1,1,1);
     }
 
+    /** Rig switch: the one-screen-pixel smooth edge around rounded boxes (false = the old hard edge). */
+    public static volatile boolean smoothEdges = true;
+
     private static boolean listsOk = true;
-    private static final ShapeKey PROBE = new ShapeKey(0, 0, 0);
+    private static final ShapeKey PROBE = new ShapeKey(0, 0, 0, 0, 0);
     private static final java.util.HashMap<ShapeKey, Integer> LISTS = new java.util.HashMap<ShapeKey, Integer>();
 
     private static final class ShapeKey {
-        float w, h, r;
-        ShapeKey(float w, float h, float r) { set(w, h, r); }
-        void set(float w, float h, float r) { this.w = w; this.h = h; this.r = r; }
-        @Override public int hashCode() { return (Float.floatToIntBits(w) * 31 + Float.floatToIntBits(h)) * 31 + Float.floatToIntBits(r); }
+        float w, h, r, f; int s;
+        ShapeKey(float w, float h, float r, int s, float f) { set(w, h, r, s, f); }
+        void set(float w, float h, float r, int s, float f) { this.w = w; this.h = h; this.r = r; this.s = s; this.f = f; }
+        @Override public int hashCode() { return ((Float.floatToIntBits(w) * 31 + Float.floatToIntBits(h)) * 31 + Float.floatToIntBits(r)) * 31 + s * 17 + Float.floatToIntBits(f); }
         @Override public boolean equals(Object o) {
             if (!(o instanceof ShapeKey)) return false;
             ShapeKey k = (ShapeKey) o;
-            return k.w == w && k.h == h && k.r == r;
+            return k.w == w && k.h == h && k.r == r && k.s == s && k.f == f;
         }
     }
 
-    /** Emits and draws the fan for a rounded box (positions only; colour and blend state are set by the caller). */
-    private static void geometry(float left, float top, float right, float bottom, float r, int stride) {
-        float cxl = left + r, cxr = right - r, cyt = top + r, cyb = bottom - r;
+    // ---- screen size of a GUI unit: the GUI scale (cached per window size and setting) times the matrix's own scale ----
+    private static int pxW = -1, pxH = -1, pxGui = -1, pxFactor = 1;
+    private static final java.nio.FloatBuffer MATRIX = org.lwjgl.BufferUtils.createFloatBuffer(16);
+
+    /** One screen pixel in the current drawing units (GUI units, divided by any scale the matrix holds). */
+    static float screenPixel() {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.displayWidth != pxW || mc.displayHeight != pxH || mc.gameSettings.guiScale != pxGui) {
+            pxW = mc.displayWidth; pxH = mc.displayHeight; pxGui = mc.gameSettings.guiScale;
+            pxFactor = Math.max(1, dev.luka.compat.Compat.scaled(mc).getScaleFactor());
+        }
+        float scale = 1f;
+        try {
+            MATRIX.clear();
+            GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, MATRIX);
+            float sx = Math.abs(MATRIX.get(0)), sy = Math.abs(MATRIX.get(5));
+            if (sx > 1e-4f && sy > 1e-4f) scale = Math.min(sx, sy);
+        } catch (Throwable ignored) { /* no matrix to read: GUI scale only */ }
+        return 1f / (pxFactor * scale);
+    }
+
+    /** Points per quarter circle for a corner of {@code screenRadius} pixels: straight pieces stay within ~0.2 pixel of the arc. */
+    static int segments(float screenRadius) {
+        if (screenRadius <= 1.5f) return 2;
+        double step = 2 * Math.acos(Math.max(-1, 1 - 0.2 / screenRadius));
+        return Math.max(2, Math.min(MAX_SEG, (int) Math.ceil(Math.PI / 2 / step)));
+    }
+
+    private static final int MAX_SEG = 16;
+    private static final float[][] COS = new float[MAX_SEG + 1][], SIN = new float[MAX_SEG + 1][];
+    static {
+        for (int s = 1; s <= MAX_SEG; s++) {
+            COS[s] = new float[s + 1]; SIN[s] = new float[s + 1];
+            for (int k = 0; k <= s; k++) { COS[s][k] = (float) Math.cos(Math.PI / 2 * k / s); SIN[s][k] = (float) Math.sin(Math.PI / 2 * k / s); }
+        }
+    }
+    private static final float[] RING = new float[8 * (MAX_SEG + 1)], NRM = new float[8 * (MAX_SEG + 1)];
+
+    /** The corner points (moved {@code inset} inwards) and their outward directions into RING / NRM; returns the float count. */
+    private static int ring(float left, float top, float right, float bottom, float r, int seg, float inset) {
+        float cxl = left + r, cxr = right - r, cyt = top + r, cyb = bottom - r, q = r - inset;
+        float[] c = COS[seg], sn = SIN[seg];
         int n = 0;
-        for (int k = 0; k <= 6; k += stride) { RING[n++] = cxl - COS[k]*r; RING[n++] = cyt - SIN[k]*r; }
-        for (int k = 0; k <= 6; k += stride) { RING[n++] = cxr + SIN[k]*r; RING[n++] = cyt - COS[k]*r; }
-        for (int k = 0; k <= 6; k += stride) { RING[n++] = cxr + COS[k]*r; RING[n++] = cyb + SIN[k]*r; }
-        for (int k = 0; k <= 6; k += stride) { RING[n++] = cxl - SIN[k]*r; RING[n++] = cyb + COS[k]*r; }
+        for (int k = 0; k <= seg; k++) { NRM[n] = -c[k]; NRM[n+1] = -sn[k]; RING[n++] = cxl - c[k]*q; RING[n++] = cyt - sn[k]*q; }
+        for (int k = 0; k <= seg; k++) { NRM[n] = sn[k]; NRM[n+1] = -c[k]; RING[n++] = cxr + sn[k]*q; RING[n++] = cyt - c[k]*q; }
+        for (int k = 0; k <= seg; k++) { NRM[n] = c[k]; NRM[n+1] = sn[k]; RING[n++] = cxr + c[k]*q; RING[n++] = cyb + sn[k]*q; }
+        for (int k = 0; k <= seg; k++) { NRM[n] = -sn[k]; NRM[n+1] = c[k]; RING[n++] = cxl - sn[k]*q; RING[n++] = cyb + c[k]*q; }
+        return n;
+    }
+
+    /** Emits and draws the fan for a rounded box (positions only; colour and blend state are set by the caller). */
+    private static void geometry(float left, float top, float right, float bottom, float r, int seg, float feather) {
+        int n = ring(left, top, right, bottom, r, seg, feather / 2);
         float cx = (left+right)/2, cy = (top+bottom)/2;
         VertexBuffer wr = dev.luka.compat.VertexBuffer.INSTANCE;
         wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION);
@@ -97,10 +148,24 @@ public final class Draw {
         Tessellator.instance.draw();
     }
 
-    private static final float[] RING = new float[56];
-    private static final float[] COS = new float[7], SIN = new float[7];
-    static {
-        for (int k = 0; k <= 6; k++) { COS[k] = (float) Math.cos(Math.toRadians(k * 15)); SIN[k] = (float) Math.sin(Math.toRadians(k * 15)); }
+    /**
+     * The smooth edge: a band one screen pixel wide around the fan (half inside, half outside the box's own edge), its
+     * colour fading from the box's to clear, so a corner shows no pixel steps at any size. One small draw of its own,
+     * with the colour on every vertex (the fan's display list stays colour-free).
+     */
+    private static void edge(float left, float top, float right, float bottom, float r, int seg, float feather, int color) {
+        int n = ring(left, top, right, bottom, r, seg, feather / 2);
+        int a = color >>> 24, cr = color >>> 16 & 255, cg = color >>> 8 & 255, cb = color & 255;
+        VertexBuffer wr = dev.luka.compat.VertexBuffer.INSTANCE;
+        wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+        for (int i = 0; i < n; i += 2) {
+            int j = (i + 2) % n;
+            wr.pos(RING[i], RING[i+1], 0).color(cr, cg, cb, a).endVertex();
+            wr.pos(RING[j], RING[j+1], 0).color(cr, cg, cb, a).endVertex();
+            wr.pos(RING[j] + NRM[j]*feather, RING[j+1] + NRM[j+1]*feather, 0).color(cr, cg, cb, 0).endVertex();
+            wr.pos(RING[i] + NRM[i]*feather, RING[i+1] + NRM[i+1]*feather, 0).color(cr, cg, cb, 0).endVertex();
+        }
+        Tessellator.instance.draw();
     }
 
     /** A whole texture drawn into the box at sub-pixel position, tinted with alpha (smooth, nothing snapped to whole pixels). */
@@ -218,14 +283,9 @@ public final class Draw {
         batchLastColor = color;
     }
 
-    /** The same fan as geometry(), with its colour on every vertex. */
-    private static void batchRounded(float left, float top, float right, float bottom, float r, int stride, int color) {
-        float cxl = left + r, cxr = right - r, cyt = top + r, cyb = bottom - r;
-        int n = 0;
-        for (int k = 0; k <= 6; k += stride) { RING[n++] = cxl - COS[k]*r; RING[n++] = cyt - SIN[k]*r; }
-        for (int k = 0; k <= 6; k += stride) { RING[n++] = cxr + SIN[k]*r; RING[n++] = cyt - COS[k]*r; }
-        for (int k = 0; k <= 6; k += stride) { RING[n++] = cxr + COS[k]*r; RING[n++] = cyb + SIN[k]*r; }
-        for (int k = 0; k <= 6; k += stride) { RING[n++] = cxl - SIN[k]*r; RING[n++] = cyb + COS[k]*r; }
+    /** The same fan as geometry() and the same smooth edge as edge(), with the colour on every vertex. */
+    private static void batchRounded(float left, float top, float right, float bottom, float r, int seg, float feather, int color) {
+        int n = ring(left, top, right, bottom, r, seg, feather / 2);
         float cx = (left+right)/2, cy = (top+bottom)/2;
         for (int i = 0; i < n; i += 2) {
             int j = (i + 2) % n;
@@ -233,6 +293,16 @@ public final class Draw {
             batchVertex(RING[j], RING[j+1], color);
             batchVertex(RING[i], RING[i+1], color);
             batchVertex(RING[i], RING[i+1], color);
+        }
+        if (feather > 0) {
+            int clear = color & 0x00FFFFFF;
+            for (int i = 0; i < n; i += 2) {
+                int j = (i + 2) % n;
+                batchVertex(RING[i], RING[i+1], color);
+                batchVertex(RING[j], RING[j+1], color);
+                batchVertex(RING[j] + NRM[j]*feather, RING[j+1] + NRM[j+1]*feather, clear);
+                batchVertex(RING[i] + NRM[i]*feather, RING[i+1] + NRM[i+1]*feather, clear);
+            }
         }
         batchLastWasRect = false;
     }

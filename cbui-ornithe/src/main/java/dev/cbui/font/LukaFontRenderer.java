@@ -36,21 +36,53 @@ public final class LukaFontRenderer {
     /** Drops the atlas and everything compiled from it (display lists hold atlas coordinates). */
     private void release(){
         if(texture!=null){GlStateManager.deleteTexture(texture.getGlTextureId());texture=null;}
+        for(int i=0;i<9;i++)dropSharp(i);
         for(ListEntry e:lists.values())GL11.glDeleteLists(e.id,1);
         lists.clear();widthCache.clear();lastText=null;
     }
-    private void build(int m)throws Exception{
-        int atlas=m<=2?512:1024;
+    private void build(int m)throws Exception{texture=raster(m,glyphs);built=m;}
+    /**
+     * Rasterises the 256 glyphs at size x m into {@code into}; returns the atlas texture. Big multipliers (a HUD box scaled
+     * up) get a bigger atlas.
+     */
+    private DynamicTexture raster(int m,Glyph[] into)throws Exception{
+        int atlas=m<=2?512:requestedSize*m<=48?1024:2048;
         Font font;try(InputStream in=Minecraft.getMinecraft().getResourceManager().getResource(source).getInputStream()){font=Font.createFont(Font.TRUETYPE_FONT,in).deriveFont(requestedSize*m);}
         BufferedImage image=new BufferedImage(atlas,atlas,BufferedImage.TYPE_INT_ARGB);Graphics2D g=image.createGraphics();
         // transparent white, not transparent black: bilinear filtering then never blends a dark fringe into glyph edges
         g.setComposite(AlphaComposite.Src);g.setColor(new Color(255,255,255,0));g.fillRect(0,0,atlas,atlas);g.setComposite(AlphaComposite.SrcOver);
         g.setFont(font);g.setColor(Color.WHITE);g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS,RenderingHints.VALUE_FRACTIONALMETRICS_ON);
-        FontMetrics metrics=g.getFontMetrics();lineHeight=(int)Math.ceil(metrics.getHeight()/(float)m);AtlasPacker packer=new AtlasPacker(atlas,atlas,1);
-        for(int i=0;i<COUNT;i++){char c=(char)i;int advance=Math.max(1,metrics.charWidth(c)),w=Math.max(1,advance+2),h=metrics.getHeight();int[] p=packer.place(w,h);if(p==null)throw new IllegalStateException("Glyph atlas full at "+i);g.drawString(String.valueOf(c),p[0]+1,p[1]+metrics.getAscent());glyphs[i]=new Glyph(p[0],p[1],w,h,advance,atlas,m);}
-        g.dispose();texture=new DynamicTexture(image);built=m;
-        GlStateManager.bindTexture(texture.getGlTextureId());GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_MIN_FILTER,GL11.GL_LINEAR);GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_MAG_FILTER,GL11.GL_LINEAR);
+        FontMetrics metrics=g.getFontMetrics();if(into==glyphs)lineHeight=(int)Math.ceil(metrics.getHeight()/(float)m);AtlasPacker packer=new AtlasPacker(atlas,atlas,1);
+        for(int i=0;i<COUNT;i++){char c=(char)i;int advance=Math.max(1,metrics.charWidth(c)),w=Math.max(1,advance+2),h=metrics.getHeight();int[] p=packer.place(w,h);if(p==null)throw new IllegalStateException("Glyph atlas full at "+i);g.drawString(String.valueOf(c),p[0]+1,p[1]+metrics.getAscent());into[i]=new Glyph(p[0],p[1],w,h,advance,atlas,m);}
+        g.dispose();DynamicTexture made=new DynamicTexture(image);
+        GlStateManager.bindTexture(made.getGlTextureId());GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_MIN_FILTER,GL11.GL_LINEAR);GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_MAG_FILTER,GL11.GL_LINEAR);
+        return made;
     }
+    /**
+     * luka (2026-12-05, player: "when you scale up hud elements (like keystrokes), the text gets blurry"): the atlas is made
+     * for the GUI scale, so a HUD box at 2x or 3x stretched each letter and linear filtering blurred it. When the text is
+     * drawn bigger on screen than the atlas holds, a second atlas at that size is made once (the last one is kept) and
+     * used instead; layout widths still come from the normal atlas, so nothing moves.
+     */
+    private final DynamicTexture[] sharpTex=new DynamicTexture[9];private final Glyph[][] sharpGlyphs=new Glyph[9][];private final long[] sharpUsed=new long[9];private long sharpClock;private boolean sharpFailed;
+    /** Rig switch: false = always the GUI-scale atlas (the old, stretched look). */
+    public static volatile boolean sharpScaled=true;
+    private int sharpFor(float screenScale){
+        if(!sharpScaled||sharpFailed||screenScale<=0)return built;
+        int want=Math.round(screenScale);
+        want=Math.min(want,Math.max(2,(int)(96/Math.max(1f,requestedSize)))); // a glyph at most ~96 pixels tall: the atlas stays 2048 or smaller
+        want=Math.min(want,8);
+        if(want<=built)return built;
+        sharpUsed[want]=++sharpClock;
+        if(sharpTex[want]!=null)return want;
+        try{
+            // at most three sizes kept (boxes at different scales would otherwise rebuild every frame); the oldest goes
+            int kept=0,oldest=-1;for(int i=0;i<9;i++)if(sharpTex[i]!=null){kept++;if(oldest<0||sharpUsed[i]<sharpUsed[oldest])oldest=i;}
+            if(kept>=3)dropSharp(oldest);
+            Glyph[] g=new Glyph[COUNT];sharpTex[want]=raster(want,g);sharpGlyphs[want]=g;return want;
+        }catch(Throwable error){sharpFailed=true;Cbui.reportOnce("sharp font atlas "+source,error);return built;}
+    }
+    private void dropSharp(int i){if(sharpTex[i]!=null){GlStateManager.deleteTexture(sharpTex[i].getGlTextureId());sharpTex[i]=null;sharpGlyphs[i]=null;}}
     /**
      * luka draws all its text with Minecraft's own font (owner's choice, 2026-11-13): every LukaFontRenderer forwards to it
      * at a whole-number scale (1x, 2x for the big brand text), snapped to whole pixels so the pixel font stays crisp. Bold
@@ -87,37 +119,38 @@ public final class LukaFontRenderer {
     private float draw(String text,float x,float y,int baseColor,boolean shadow){
         if(text==null||text.isEmpty())return x;ensure();if(texture==null)return x;if(menuText)y-=requestedSize*0.08f;
         place(x,y);float startX=x;x=placedX;y=placedY;
-        GlStateManager.enableBlend();GlStateManager.tryBlendFuncSeparate(770,771,1,0);GlStateManager.enableTexture2D();GlStateManager.bindTexture(texture.getGlTextureId());
+        int m=sharpFor(placedScale);Glyph[] use=m==built?glyphs:sharpGlyphs[m];DynamicTexture tex=m==built?texture:sharpTex[m];
+        GlStateManager.enableBlend();GlStateManager.tryBlendFuncSeparate(770,771,1,0);GlStateManager.enableTexture2D();GlStateManager.bindTexture(tex.getGlTextureId());
         if(listsOk){
             try{
                 // HUD text barely changes between frames: the quads are compiled once into a display list (colours baked in) and replayed at (x, y)
-                String key=(shadow?"s"+Float.floatToIntBits(shadowOffset())+"/"+shadowAlpha:"n")+baseColor+'|'+text;ListEntry e=lists.get(key);
-                if(e==null){e=compile(text,baseColor,shadow);lists.put(key,e);}
+                String key=(m==built?"":"x"+m+"/")+(shadow?"s"+Float.floatToIntBits(shadowOffset())+"/"+shadowAlpha:"n")+baseColor+'|'+text;ListEntry e=lists.get(key);
+                if(e==null){e=compile(use,text,baseColor,shadow);lists.put(key,e);}
                 GlStateManager.pushMatrix();GlStateManager.translate(x,y,0);GL11.glCallList(e.id);GlStateManager.popMatrix();
                 GlStateManager.color(1,1,1,1);return startX+e.width;
             }catch(Throwable error){listsOk=false;Cbui.reportOnce("font display lists (switched to immediate drawing)",error);}
         }
-        return drawImmediate(text,x,y,baseColor,shadow)-(x-startX);
+        return drawImmediate(use,text,x,y,baseColor,shadow)-(x-startX);
     }
     private static final class ListEntry{final int id;final float width;ListEntry(int id,float width){this.id=id;this.width=width;}}
     private boolean listsOk=true;
     private final LinkedHashMap<String,ListEntry> lists=new LinkedHashMap<String,ListEntry>(256,.75f,true){@Override protected boolean removeEldestEntry(Map.Entry<String,ListEntry> e){if(size()>192){GL11.glDeleteLists(e.getValue().id,1);return true;}return false;}};
-    private ListEntry compile(String text,int baseColor,boolean shadow){
+    private ListEntry compile(Glyph[] use,String text,int baseColor,boolean shadow){
         int id=GL11.glGenLists(1);float end;
         GL11.glNewList(id,GL11.GL_COMPILE);
         try{
             WorldRenderer wr=Tessellator.getInstance().getWorldRenderer();wr.begin(GL11.GL_QUADS,DefaultVertexFormats.POSITION_TEX_COLOR);
-            if(shadow)emit(wr,text,shadowOffset(),shadowOffset(),shadowColor(baseColor),true);
-            end=emit(wr,text,0,0,baseColor,false);
+            if(shadow)emit(use,wr,text,shadowOffset(),shadowOffset(),shadowColor(baseColor),true);
+            end=emit(use,wr,text,0,0,baseColor,false);
             Tessellator.getInstance().draw();
         }finally{GL11.glEndList();}
         return new ListEntry(id,end);
     }
-    private float drawImmediate(String text,float x,float y,int baseColor,boolean shadow){
+    private float drawImmediate(Glyph[] use,String text,float x,float y,int baseColor,boolean shadow){
         WorldRenderer wr=Tessellator.getInstance().getWorldRenderer();wr.begin(GL11.GL_QUADS,DefaultVertexFormats.POSITION_TEX_COLOR);
         // shadow and text share one batch (one draw call): the shadow pass is emitted first so the text lands on top
-        if(shadow)emit(wr,text,x+shadowOffset(),y+shadowOffset(),shadowColor(baseColor),true);
-        float end=emit(wr,text,x,y,baseColor,false);
+        if(shadow)emit(use,wr,text,x+shadowOffset(),y+shadowOffset(),shadowColor(baseColor),true);
+        float end=emit(use,wr,text,x,y,baseColor,false);
         Tessellator.getInstance().draw();GlStateManager.color(1,1,1,1);return end;
     }
     /**
@@ -136,25 +169,25 @@ public final class LukaFontRenderer {
      * pixel at whatever scale the matrix holds.
      */
     private void place(float x,float y){
-        placedX=x;placedY=y;int f=Math.max(1,cacheFactor);pixel=1f/f;
+        placedX=x;placedY=y;int f=Math.max(1,cacheFactor);pixel=1f/f;placedScale=f;
         try{
             MATRIX.clear();GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX,MATRIX);
             float sx=MATRIX.get(0),sy=MATRIX.get(5),tx=MATRIX.get(12),ty=MATRIX.get(13);
             if(Math.abs(sx)<1e-4f||Math.abs(sy)<1e-4f||MATRIX.get(1)!=0f||MATRIX.get(4)!=0f)return; // rotated or flat: leave it
-            pixel=1f/(f*Math.abs(sx));
+            pixel=1f/(f*Math.abs(sx));placedScale=f*Math.min(Math.abs(sx),Math.abs(sy));
             if(!snap)return;
             placedX=(Math.round((sx*x+tx)*f)/(float)f-tx)/sx;placedY=(Math.round((sy*y+ty)*f)/(float)f-ty)/sy;
         }catch(Throwable ignored){/* no matrix to read: draw where asked */}
     }
     private static final java.nio.FloatBuffer MATRIX=org.lwjgl.BufferUtils.createFloatBuffer(16);
-    private float pixel=0.5f,placedX,placedY;
+    private float pixel=0.5f,placedX,placedY,placedScale;
     /** Rig switches: snap to whole pixels, shadow opacity (0-255 of the text's own). */
     public static volatile boolean snap=true;
     public static volatile int shadowAlpha=140;
     /** The HUD module's own scale while it draws (AbstractHudModule.renderAt), 1 elsewhere. Render thread only. */
     public static float moduleScale=1f;
     private static int shadowColor(int base){int a=base>>>24;if(a==0)a=255;return (a*shadowAlpha/255)<<24|((base&0xFCFCFC)>>2);}
-    private float emit(WorldRenderer wr,String text,float x,float y,int baseColor,boolean flat){
+    private float emit(Glyph[] glyphs,WorldRenderer wr,String text,float x,float y,int baseColor,boolean flat){
         float cursor=x;int color=baseColor;int a=color>>>24&255;if(a==0)a=255;int r=color>>>16&255,gr=color>>>8&255,b=color&255;
         for(int i=0,n=text.length();i<n;i++){
             char c=text.charAt(i);if(c=='§'&&i+1<n){i++;if(!flat){color=formatColor(text.charAt(i),baseColor);a=color>>>24&255;if(a==0)a=255;r=color>>>16&255;gr=color>>>8&255;b=color&255;}continue;}if(c>=COUNT)c='?';Glyph q=glyphs[c];if(q==null)continue;

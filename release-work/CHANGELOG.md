@@ -2,6 +2,11 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.1.19
+**Fixed**
+- Replays: Hypixel shop windows no longer vanish while they are open. Every shop page, category switch and purchase is a new window, and the replay closed the new page when the old one's close came in. Old recordings play back right too.
+- HUD boxes scaled up (like Keystrokes at 2x) stay sharp: text in the smooth font is drawn at its real size instead of stretched, and rounded corners have smooth edges at any size.
+
 ## 2.1.18
 **Changed**
 - No hit delay (1.8.9) is now set in the launcher only: Settings > Game > No hit delay (new launcher 2.0.5). It is off unless you turn it on there or a server turns it on for everyone. The switch on the Combat 1.7 Feel card is now "Allow dig and use".

@@ -618,7 +618,9 @@ final class Recorder {
                 packet(new net.minecraft.network.play.server.S3FPacketCustomPayload(Replay.SCREENS_TRACKED, new PacketBuffer(Unpooled.buffer(0))));
             }
             int window = p.openContainer != null && p.openContainer != p.inventoryContainer ? p.openContainer.windowId : 0;
-            if (liveWindow != 0 && window != liveWindow) {
+            // only a real close: a window that replaced the last one (shop pages) came with the server's open packet,
+            // and the game would close the new one on this packet whatever window it names (older viewers)
+            if (liveWindow != 0 && window == 0) {
                 packet(new net.minecraft.network.play.server.S2EPacketCloseWindow(liveWindow));
             }
             liveWindow = window;
