@@ -2,6 +2,10 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.1.15
+**Fixed**
+- New launcher (2.0.4): pressing Play starts the game right away again. Before, it re-checked your old game logs for sign-in secrets every time, which took 30 seconds or more once one of them got big.
+
 ## 2.1.14
 **Fixed**
 - Mods that read Hypixel's game info (like Loam's Bedwars overlay) work again. Since 2.1.4 luka held back their first message to Hypixel, so they never learned which game you were in and showed the normal tab list instead.
