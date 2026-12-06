@@ -1,0 +1,17 @@
+{
+  "required": true,
+  "package": "dev.labyvc.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "minVersion": "0.7.11",
+  "client": [
+    "EntityPlayerSPMixin",
+    "GuiChatMixin",
+    "GuiIngameMixin",
+    "MinecraftMixin",
+    "NetHandlerLoginClientMixin",
+    "NetworkManagerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

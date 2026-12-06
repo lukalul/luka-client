@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "labyvc",
+  "version": "${version}",
+  "name": "LabyVC",
+  "description": "LabyMod Voice Chat ported to Ornithe 1.8.9 with /labyvc command.",
+  "authors": [
+    "0ryz"
+  ],
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "dev.labyvc.LabyVcMod"
+    ],
+    "cbui:module": [
+      "dev.labyvc.luka.LukaVoiceChatModule"
+    ]
+  },
+  "mixins": [
+    "labyvc.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.14.21",
+    "minecraft": "1.8.9"
+  },
+  "license": "GPL-3.0-or-later",
+  "icon": "assets/labyvc/icon.png"
+}
