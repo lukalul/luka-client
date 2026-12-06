@@ -2,6 +2,11 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.1.23
+**Fixed**
+- Linux: the launcher's window now shows up. It started but stayed invisible, because Linux does not draw a window that starts hidden.
+- Linux: shader packs can be turned on (Vulkan). They were switched off there until now.
+
 ## 2.1.22
 **Fixed**
 - Replays: particles (your own hits, crits and the rest) no longer disappear after you skip back or forward, and a render started from the replay menu keeps them too.
