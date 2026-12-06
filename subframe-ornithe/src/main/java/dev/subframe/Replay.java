@@ -1389,6 +1389,7 @@ final class Replay {
             channel.close();
         }
         mc.loadWorld(null);
+        rec.resetParticles();
         connect();
     }
 

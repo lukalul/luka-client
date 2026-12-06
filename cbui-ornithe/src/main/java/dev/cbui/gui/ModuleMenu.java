@@ -55,7 +55,6 @@ public class ModuleMenu extends GuiScreen {
   /** The X that switches a HUD box's module off. */
   private static final int REMOVE_RED = 0xFFFF4A4A;
   private static final int RED = 0xFF8942DA, CARD = 0xD51A151F, MUTED = 0xFFA0A8B5;
-  private static String activeProfileName = "Default";
 
   private enum View {
     HUB,
@@ -78,7 +77,7 @@ public class ModuleMenu extends GuiScreen {
   /** Lunar Client profiles found on this PC ({folder, display name}), offered for import in the profiles view. */
   private List<String[]> lunarProfiles = Collections.emptyList();
   private String lunarStatus = "";
-  private String activeProfile = activeProfileName, category = "ALL", profileError = "";
+  private String activeProfile = dev.cbui.config.ConfigStore.activeProfile(), category = "ALL", profileError = "";
   private Card selected;
   private View view = View.CARDS;
 
@@ -3455,12 +3454,11 @@ public class ModuleMenu extends GuiScreen {
       JsonObject state = Cbui.config().snapshot(Cbui.hud());
       if (renameProfile) {
         profiles.rename((String) editing, name);
-        if (activeProfile.equals(editing)) activeProfile = name;
+        if (activeProfile.equals(editing)) setActive(name);
       } else {
         profiles.create(name, state);
-        activeProfile = name;
+        setActive(name);
       }
-      activeProfileName = activeProfile;
       profileField = null;
       editing = null;
       refreshProfiles();
@@ -3474,7 +3472,7 @@ public class ModuleMenu extends GuiScreen {
       saveCurrent();
       if (name.equals("Default")) Cbui.config().load(Cbui.hud());
       else Cbui.config().apply(Cbui.hud(), profiles.load(name));
-      activeProfile = activeProfileName = name;
+      setActive(name);
     } catch (Exception error) {
       Cbui.reportOnce("profile switch", error);
     }
@@ -3484,7 +3482,7 @@ public class ModuleMenu extends GuiScreen {
     try {
       profiles.delete(name);
       if (activeProfile.equals(name)) {
-        activeProfile = activeProfileName = "Default";
+        setActive("Default");
         Cbui.config().load(Cbui.hud());
       }
       refreshProfiles();
@@ -3534,7 +3532,7 @@ public class ModuleMenu extends GuiScreen {
       saveCurrent();
       int changed = dev.cbui.config.LunarImport.apply(lunar[0], Cbui.hud());
       profiles.save(name, Cbui.config().snapshot(Cbui.hud()));
-      activeProfile = activeProfileName = name;
+      setActive(name);
       refreshProfiles();
       lunarStatus = "COPIED " + changed + " MODULES FROM LUNAR INTO \"" + name.toUpperCase(java.util.Locale.ROOT) + "\"";
     } catch (Exception error) {
@@ -3551,15 +3549,15 @@ public class ModuleMenu extends GuiScreen {
     return name;
   }
 
+  /** Saves into the active profile (ConfigStore sends it to cbui.json for Default, else to the profile's file). */
   private void saveCurrent() {
     if (Cbui.config() == null || Cbui.hud() == null) return;
-    if (activeProfile.equals("Default")) Cbui.config().save(Cbui.hud());
-    else
-      try {
-        profiles.save(activeProfile, Cbui.config().snapshot(Cbui.hud()));
-      } catch (IOException error) {
-        Cbui.reportOnce("profile save", error);
-      }
+    Cbui.config().save(Cbui.hud());
+  }
+
+  private void setActive(String name) {
+    activeProfile = name;
+    if (Cbui.config() != null) Cbui.config().setActiveProfile(name);
   }
 
   private void beginEdit(ConfigSnapshot.Row row, String text, int fx, float fy) {

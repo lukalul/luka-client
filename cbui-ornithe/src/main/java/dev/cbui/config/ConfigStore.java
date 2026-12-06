@@ -12,6 +12,63 @@ public final class ConfigStore {
     this.file = file;
   }
 
+  /**
+   * The profile loaded in the menu ("Default" = config/cbui.json itself). While another profile is active, every save
+   * goes to that profile's file, so loading a shared profile never overwrites the player's own config (2026-12-06: a
+   * player loaded a friend's profile and lost their own: the many save calls kept writing it into cbui.json, and after a
+   * restart that was their Default). Kept in config/cbui/active-profile.txt so it survives a restart.
+   */
+  private static volatile String activeProfile = "Default";
+
+  public static String activeProfile() {
+    return activeProfile;
+  }
+
+  private File profileFile(String name) {
+    return new File(file.getParentFile(), "cbui/profiles/" + name + ".json");
+  }
+
+  private File activeProfileFile() {
+    return new File(file.getParentFile(), "cbui/active-profile.txt");
+  }
+
+  /** Called by the menu after it switches, creates, renames or deletes the active profile. */
+  public void setActiveProfile(String name) {
+    activeProfile = name == null || name.trim().isEmpty() ? "Default" : name;
+    try {
+      File f = activeProfileFile();
+      if ("Default".equals(activeProfile)) {
+        if (f.isFile() && !f.delete()) throw new IOException("Could not delete " + f);
+      } else {
+        File parent = f.getParentFile();
+        if (!parent.isDirectory() && !parent.mkdirs()) throw new IOException("Could not create " + parent);
+        java.nio.file.Files.write(f.toPath(), activeProfile.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      }
+    } catch (Throwable error) {
+      Cbui.reportOnce("active profile save", error);
+    }
+  }
+
+  /** At game start: the player's own config, then the profile that was active when the game closed (if it still exists). */
+  public void loadAtStart(HudManager manager) {
+    load(manager);
+    try {
+      File f = activeProfileFile();
+      if (!f.isFile()) return;
+      String name = new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8).trim();
+      File profile = profileFile(name);
+      if (name.isEmpty() || name.equals("Default") || !profile.isFile() || profile.length() > ProfileFiles.MAX_BYTES) {
+        setActiveProfile("Default");
+        return;
+      }
+      apply(manager, JsonFiles.read(profile));
+      activeProfile = name;
+    } catch (Throwable error) {
+      activeProfile = "Default";
+      Cbui.reportOnce("active profile load", error);
+    }
+  }
+
   public void load(HudManager manager) {
     if (!file.isFile()) return;
     try {
@@ -44,10 +101,12 @@ public final class ConfigStore {
 
   public void save(HudManager manager) {
     try {
-      File parent = file.getParentFile();
+      String active = activeProfile;
+      File target = "Default".equals(active) ? file : profileFile(active);
+      File parent = target.getParentFile();
       if (!parent.isDirectory() && !parent.mkdirs())
         throw new IOException("Could not create " + parent);
-      JsonFiles.writeAtomic(file, snapshot(manager));
+      JsonFiles.writeAtomic(target, snapshot(manager));
     } catch (Throwable error) {
       Cbui.reportOnce("config save", error);
     }

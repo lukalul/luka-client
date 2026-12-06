@@ -2,6 +2,11 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.1.22
+**Fixed**
+- Replays: particles (your own hits, crits and the rest) no longer disappear after you skip back or forward, and a render started from the replay menu keeps them too.
+- Profiles: switching to a profile no longer overwrites your own config. Changes now save into the profile you have selected, and luka remembers that profile the next time you start.
+
 ## 2.1.21
 **Fixed**
 - Protected ("bypass") resource packs now load. Their zip files carry broken names that newer Java refuses, so the pack silently did not show up or load. luka now repairs the zip's file list in a copy and loads that; the pack itself is not changed. Custom colours and connected textures read these packs too.

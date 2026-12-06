@@ -41,6 +41,8 @@ final class Recording {
     /** Recorded particles by tick, class and quantised position; several can share a key. */
     final java.util.HashMap<String, java.util.ArrayList<ParticleState.Rec>> particles =
             new java.util.HashMap<String, java.util.ArrayList<ParticleState.Rec>>();
+    /** Every recorded particle in file order; matching and rebuilding use up {@link #particles}, this refills it. */
+    private final java.util.ArrayList<ParticleState.Rec> allParticles = new java.util.ArrayList<ParticleState.Rec>();
 
     final List<Pkt> packets = new ArrayList<Pkt>();
     final TreeMap<Integer, PlayerState> ticks = new TreeMap<Integer, PlayerState>();
@@ -214,6 +216,7 @@ final class Recording {
                         pr.y = qy / 1024.0;
                         pr.z = qz / 1024.0;
                         q.add(pr);
+                        allParticles.add(pr);
                         break;
                     }
                     case Recorder.REC_EMITTER: {
@@ -413,6 +416,35 @@ final class Recording {
     long tickStartTime(int n) {
         Long t = tickStart.get(n);
         return t == null ? -1 : t;
+    }
+
+    /**
+     * Puts every recorded particle and emitter back, unused. A replay run uses them up (matched or rebuilt),
+     * so each restart (seeking back, starting a render) must refill them or the next run has no particles.
+     */
+    void resetParticles() {
+        particles.clear();
+        keysByTick.clear();
+        for (ParticleState.Rec pr : allParticles) {
+            String key = pr.tick + "|" + pr.cls;
+            java.util.ArrayList<ParticleState.Rec> q = particles.get(key);
+            if (q == null) {
+                q = new java.util.ArrayList<ParticleState.Rec>();
+                particles.put(key, q);
+            }
+            q.add(pr);
+            java.util.HashSet<String> ks = keysByTick.get(pr.tick);
+            if (ks == null) {
+                ks = new java.util.HashSet<String>();
+                keysByTick.put(pr.tick, ks);
+            }
+            ks.add(key);
+        }
+        for (java.util.List<int[]> l : emitters.values()) {
+            for (int[] e : l) {
+                e[2] = 0;
+            }
+        }
     }
 
     /** Removes and returns the recorded particles up to this tick that no replayed spawn claimed. */

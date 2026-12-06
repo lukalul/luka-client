@@ -17,7 +17,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 public final class Cbui implements ClientModInitializer {
-    public static final String VERSION = "2.1.21";
+    public static final String VERSION = "2.1.22";
     private static final Set<String> REPORTED = new HashSet<>();
     private static boolean vanillaMenuOnce;
     private static HudManager hud;
@@ -30,7 +30,7 @@ public final class Cbui implements ClientModInitializer {
         try {
             hud = new HudManager();
             config = new ConfigStore(new java.io.File(Minecraft.getMinecraft().mcDataDir,"config/cbui.json"));
-            config.load(hud);
+            config.loadAtStart(hud);
         }
         catch (Throwable error) { reportOnce("HUD initialization", error); }
     }
