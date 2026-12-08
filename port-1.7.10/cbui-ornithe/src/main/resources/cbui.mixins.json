@@ -156,7 +156,10 @@
     "BreakProgressRenderGlobalMixin",
     "RenderScaleEntityRendererMixin",
     "RenderScaleMinecraftAccessor",
-    "ParticlesEffectRendererMixin", "ParticlesEntityMixin", "ParticlesPotionMixin", "ParticlesAttackMixin", "ParticlesPlayerMixin", "ParticlesNetHandlerMixin", "ParticlesRenderGlobalMixin", "ViewOverlaysEntityFireMixin"
+    "ColourCorrectionEntityRendererMixin",
+    "ScreenTweaksNetHandlerMixin", "ScreenTweaksMinecraftMixin", "ScreenTweaksScreenMixin", "ScreenTweaksContainerMixin", "ScreenTweaksLayersMixin",
+    "ScreenTweaksRendererMixin", "ScreenTweaksHotbarMixin", "ScreenTweaksEnchantMixin",
+    "ParticlesEffectRendererMixin", "ParticlesEntityMixin", "ParticlesPotionMixin", "ParticlesAttackMixin", "ParticlesPlayerMixin", "ParticlesNetHandlerMixin", "ParticlesRenderGlobalMixin", "ParticlesPackColourMixin", "ViewOverlaysEntityFireMixin"
   ],
   "injectors": {
     "defaultRequire": 1

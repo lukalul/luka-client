@@ -54,6 +54,8 @@ public final class LogSender {
   public static final int MAX_ZIP = 7 * 1024 * 1024;
   private static final int MAX_TEXT = 2 * 1024 * 1024;
   private static final long WEEK_MS = 7L * 24 * 3600 * 1000;
+  /** What the Vulkan renderer writes into the game folder when it dies. */
+  private static final String VULKAN_CRASH_FILE = "luka-vulkan-crash.txt";
 
   private final File game;
   /** The luka launcher's folder (launcher.log, the update list), or null without the launcher. */
@@ -83,6 +85,10 @@ public final class LogSender {
       if (parts.contains(Part.CRASHES)) {
         for (File f : newest(new File(game, "crash-reports"), ".txt", null, 3, WEEK_MS)) addText(zip, "crash-reports/" + f.getName(), f, false);
         for (File f : newest(game, ".log", "hs_err_pid", 2, WEEK_MS)) addText(zip, "java-crashes/" + f.getName(), f, false);
+        File vulkanCrash = new File(game, VULKAN_CRASH_FILE);
+        if (vulkanCrash.isFile() && System.currentTimeMillis() - vulkanCrash.lastModified() <= WEEK_MS) {
+          addText(zip, "game/" + VULKAN_CRASH_FILE, vulkanCrash, false);
+        }
       }
       if (parts.contains(Part.PROFILER)) {
         for (File f : newest(new File(game, "config"), ".txt", "luka-profile-", 3, 0)) addText(zip, "fps-profiler/" + f.getName(), f, false);

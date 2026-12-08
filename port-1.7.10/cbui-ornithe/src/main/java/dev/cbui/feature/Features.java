@@ -83,6 +83,8 @@ public final class Features {
     if (!dev.cbui.feature.discord.DiscordStatusModule.APP_ID.isEmpty()) add(new dev.cbui.feature.discord.DiscordStatusModule());
     add(new dev.cbui.feature.snaptap.SnapTapModule());
     add(new dev.cbui.feature.renderscale.RenderScaleModule());
+    add(new dev.cbui.feature.colourcorrection.ColourCorrectionModule());
+    add(new dev.cbui.feature.screentweaks.ScreenTweaksModule());
     // FEATURES-REGISTER (one line per feature, added during integration): add(new LookAroundModule());
     try { dev.cbui.feature.bridge.BridgeFeatures.merge(ALL); } catch (Throwable error) { dev.cbui.Cbui.reportOnce("merge nametag cards", error); }
     LOOKUP.clear();

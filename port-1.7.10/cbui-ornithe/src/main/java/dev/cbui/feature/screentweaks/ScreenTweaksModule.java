@@ -1,0 +1,245 @@
+package dev.cbui.feature.screentweaks;
+
+import dev.cbui.feature.FeatureModule;
+import dev.cbui.hud.Setting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.gui.inventory.GuiContainer;
+import net.minecraft.client.renderer.OpenGlHelper;
+import net.minecraft.client.resources.I18n;
+import org.lwjgl.input.Mouse;
+import org.lwjgl.opengl.Display;
+import org.lwjgl.opengl.GL11;
+
+/**
+ * Tweaks for menus and container screens:
+ * <ul>
+ * <li>Keep screens open: a close-window packet resets the open container but leaves a non-container screen (chat, luka's
+ * menus) on screen ({@code ScreenTweaksNetHandlerMixin}).</li>
+ * <li>Keep cursor: a screen that opens shortly after another one closed puts the cursor back where it was instead of the
+ * window centre ({@code ScreenTweaksMinecraftMixin}).</li>
+ * <li>Click outside to close: a left click outside a container's box with an empty cursor closes it
+ * ({@code ScreenTweaksContainerMixin}).</li>
+ * <li>Background and texture opacity, title and inventory label colours ({@code ScreenTweaksScreenMixin},
+ * {@code ScreenTweaksContainerMixin}, {@code ScreenTweaksLayersMixin}).</li>
+ * <li>Sizes: container screens and the bottom HUD each at their own GUI scale ({@link ScreenSizes}).</li>
+ * </ul>
+ * Opacity 100%, the 0x404040 colours and the "Game" sizes are vanilla, so those rows change nothing until they are moved.
+ */
+public final class ScreenTweaksModule extends FeatureModule {
+  /** The colour vanilla draws container titles and the "Inventory" label in. */
+  public static final int VANILLA_LABEL = 0xFF404040;
+  /** How long after a screen closed a newly opened screen still gets the old cursor position. */
+  private static final long REOPEN_WINDOW_MS = 1000L;
+
+  private static volatile ScreenTweaksModule instance;
+
+  /** Alpha factor for the container texture while a background layer draws; 1 everywhere else. */
+  private static float textureAlpha = 1f;
+
+  private static int cursorX, cursorY, cursorDisplayW, cursorDisplayH;
+  private static long closedAt;
+
+  private final Setting.Toggle keepScreens = grouped("Screens", add(new Setting.Toggle("Keep screens open", true,
+      "When the server closes a container, chat or a menu you have open stays open")));
+  private final Setting.Toggle keepCursor = grouped("Screens", add(new Setting.Toggle("Keep cursor position", true,
+      "A screen that opens right after another one closed keeps the cursor where it was instead of centring it")));
+  private final Setting.Toggle clickOut = grouped("Containers", add(new Setting.Toggle("Click outside to close", false,
+      "A left click outside a container closes it. Only with nothing on the cursor, so no items are dropped")));
+  private final Setting.Slider backgroundOpacity = grouped("Containers", add(new Setting.Slider("Background opacity (%)", 100, 0, 100, 5,
+      "The dark shade drawn over the world behind containers")));
+  private final Setting.Slider textureOpacity = grouped("Containers", add(new Setting.Slider("Texture opacity (%)", 100, 0, 100, 5,
+      "The container picture itself (slots, frame)")));
+  private final Setting.Color titleColour = grouped("Text", add(new Setting.Color("Title colour", VANILLA_LABEL,
+      "The container name, for example Chest")));
+  private final Setting.Color inventoryColour = grouped("Text", add(new Setting.Color("Inventory label colour", VANILLA_LABEL,
+      "The Inventory label above your own slots")));
+  private final Setting.Choice containerSize = grouped("Sizes", add(Setting.tip(new Setting.Choice("Inventory & containers",
+      ScreenSizes.GAME, ScreenSizes.SIZES),
+      "GUI scale of the inventory, chests, furnaces and every other container. Game uses the GUI scale; Auto is the"
+          + " largest that fits; a number bigger than fits the window is lowered. Applies when a container opens")));
+  private final Setting.Choice hotbarSize = grouped("Sizes", add(Setting.tip(new Setting.Choice("Hotbar & bars",
+      ScreenSizes.GAME, ScreenSizes.SIZES),
+      "GUI scale of the hotbar, the held item name and the health, food, armour and XP bars, kept at the bottom centre."
+          + " Game uses the GUI scale; Auto is the largest that fits")));
+
+  public ScreenTweaksModule() {
+    super("Screen Tweaks", true);
+    instance = this;
+  }
+
+  @Override public String category() { return "UTILITY"; }
+
+  @Override public String searchWords() {
+    return "container chest inventory gui menu cursor mouse click outside close opacity transparent background title label colour color"
+        + " size scale gui scale hotbar health food armour armor xp bars bigger smaller";
+  }
+
+  private static ScreenTweaksModule active() {
+    ScreenTweaksModule m = instance;
+    return m != null && m.enabled() ? m : null;
+  }
+
+  // ---- sizes ----
+
+  /** The GUI scale setting for container screens (0 = auto, 1..6), or -1 to follow the game's own scale. */
+  static int containerScaleSetting() {
+    ScreenTweaksModule m = active();
+    return m == null ? -1 : ScreenSizes.scaleSetting(m.containerSize);
+  }
+
+  /** The GUI scale setting for the bottom HUD (0 = auto, 1..6), or -1 to follow the game's own scale. */
+  static int hotbarScaleSetting() {
+    ScreenTweaksModule m = active();
+    return m == null ? -1 : ScreenSizes.scaleSetting(m.hotbarSize);
+  }
+
+  // ---- keep screens open ----
+
+  /**
+   * Called where a close-window packet would close the current screen. When the open screen is not a container and the
+   * setting is on, does the container part of the close (cursor stack cleared, inventory container back) and returns true
+   * so the screen stays; otherwise returns false and the vanilla close runs.
+   */
+  public static boolean keepScreenOnServerClose() {
+    try {
+      ScreenTweaksModule m = active();
+      if (m == null || !m.keepScreens.get()) return false;
+      Minecraft mc = Minecraft.getMinecraft();
+      GuiScreen screen = mc.currentScreen;
+      if (screen == null || screen instanceof GuiContainer || mc.thePlayer == null) return false;
+      mc.thePlayer.inventory.setItemStack(null);
+      mc.thePlayer.openContainer = mc.thePlayer.inventoryContainer;
+      return true;
+    } catch (Throwable error) {
+      dev.cbui.Cbui.reportOnce("screen tweaks keep screen", error);
+      return false;
+    }
+  }
+
+  // ---- keep cursor ----
+
+  /** A screen is about to be closed or replaced: remembers where the cursor is. */
+  public static void screenClosing() {
+    try {
+      ScreenTweaksModule m = active();
+      if (m == null || !m.keepCursor.get() || !Mouse.isCreated() || Mouse.isGrabbed()) return;
+      cursorX = Mouse.getX();
+      cursorY = Mouse.getY();
+      cursorDisplayW = Display.getWidth();
+      cursorDisplayH = Display.getHeight();
+      closedAt = System.currentTimeMillis();
+    } catch (Throwable error) {
+      dev.cbui.Cbui.reportOnce("screen tweaks cursor", error);
+    }
+  }
+
+  /**
+   * The mouse was just released for a newly opened screen (vanilla has put the cursor in the window centre). Moves it
+   * back to where it was when the last screen closed, if that was recent and the window kept its size.
+   */
+  public static void cursorReleased(GuiScreen screen) {
+    long at = closedAt;
+    closedAt = 0L;
+    try {
+      if (at == 0L || screen == null) return;
+      ScreenTweaksModule m = active();
+      if (m == null || !m.keepCursor.get()) return;
+      if (System.currentTimeMillis() - at > REOPEN_WINDOW_MS) return;
+      if (Display.getWidth() != cursorDisplayW || Display.getHeight() != cursorDisplayH) return;
+      if (Mouse.isGrabbed() || !Display.isActive()) return;
+      Mouse.setCursorPosition(cursorX, cursorY);
+    } catch (Throwable error) {
+      dev.cbui.Cbui.reportOnce("screen tweaks cursor", error);
+    }
+  }
+
+  // ---- click outside to close ----
+
+  /** True when a left click outside a container should close it. */
+  public static boolean clickOutToClose() {
+    ScreenTweaksModule m = active();
+    return m != null && m.clickOut.get();
+  }
+
+  // ---- background shade ----
+
+  /** One of the two colours of the shade behind a container, with its alpha scaled by the background opacity. */
+  public static int shade(int argb) {
+    ScreenTweaksModule m = active();
+    if (m == null) return argb;
+    float k = m.backgroundOpacity.get() / 100f;
+    if (k >= 1f) return argb;
+    int alpha = Math.round((argb >>> 24) * Math.max(0f, k));
+    return (alpha << 24) | (argb & 0x00FFFFFF);
+  }
+
+  // ---- texture opacity ----
+
+  /** Right before a container's background layer draws. */
+  public static void beginTexture() {
+    ScreenTweaksModule m = active();
+    float k = m == null ? 1f : Math.max(0f, Math.min(1f, m.textureOpacity.get() / 100f));
+    textureAlpha = k;
+    if (k < 1f) {
+      GL11.glEnable(GL11.GL_BLEND);
+      OpenGlHelper.glBlendFunc(770, 771, 1, 0);
+      GL11.glColor4f(1f, 1f, 1f, k);
+    }
+  }
+
+  /** Alpha for a colour call inside a background layer: scaled by the texture opacity, with blending on. */
+  public static float textureAlpha(float alpha) {
+    float k = textureAlpha;
+    if (k >= 1f) return alpha;
+    GL11.glEnable(GL11.GL_BLEND);
+    return alpha * k;
+  }
+
+  /** Right after a container's background layer drew: back to opaque drawing with blending off, as vanilla left it. */
+  public static void endTexture() {
+    if (textureAlpha >= 1f) return;
+    textureAlpha = 1f;
+    GL11.glColor4f(1f, 1f, 1f, 1f);
+    GL11.glDisable(GL11.GL_BLEND);
+  }
+
+  /** Before the entity preview in a background layer: drawn opaque, it is not part of the texture. */
+  public static void entityStart() {
+    if (textureAlpha >= 1f) return;
+    GL11.glColor4f(1f, 1f, 1f, 1f);
+    GL11.glDisable(GL11.GL_BLEND);
+  }
+
+  /** After the entity preview: translucent drawing again for the rest of the layer. */
+  public static void entityEnd() {
+    float k = textureAlpha;
+    if (k >= 1f) return;
+    GL11.glEnable(GL11.GL_BLEND);
+    OpenGlHelper.glBlendFunc(770, 771, 1, 0);
+    GL11.glColor4f(1f, 1f, 1f, k);
+  }
+
+  // ---- label colours ----
+
+  /**
+   * Colour for a label a container draws in its foreground layer. Only the vanilla label colour is replaced: the player
+   * inventory's name gets the inventory label colour, any other label (the container name) the title colour.
+   */
+  public static int labelColour(String text, int colour) {
+    if ((colour & 0x00FFFFFF) != (VANILLA_LABEL & 0x00FFFFFF)) return colour;
+    ScreenTweaksModule m = active();
+    if (m == null) return colour;
+    int title = m.titleColour.get(), inventory = m.inventoryColour.get();
+    if (title == VANILLA_LABEL && inventory == VANILLA_LABEL) return colour;
+    return text != null && text.equals(inventoryName()) ? inventory : title;
+  }
+
+  private static String inventoryName() {
+    try {
+      return I18n.format("container.inventory");
+    } catch (Throwable error) {
+      return null;
+    }
+  }
+}

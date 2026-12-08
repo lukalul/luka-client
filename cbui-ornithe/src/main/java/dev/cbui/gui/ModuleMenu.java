@@ -122,7 +122,7 @@ public class ModuleMenu extends GuiScreen {
       if (!Boolean.TRUE.equals(dev.cbui.hud.GlobalStyle.value("Border", Cbui.hud().modules()))) return;
       Object c = dev.cbui.hud.GlobalStyle.value("Border color", Cbui.hud().modules());
       int color = c instanceof Integer ? (Integer) c : 0xFFFFFFFF;
-      dev.cbui.render.Shapes.roundedOutline(x, y, x2, y2, 8, 1, color);
+      dev.cbui.render.Shapes.roundedOutline(x, y, x2, y2, 0, 1, color); // sharp, like the panel it outlines
     } catch (Throwable ignored) {
       // no HUD yet
     }
@@ -405,13 +405,14 @@ public class ModuleMenu extends GuiScreen {
       drawBrand();
       drawToolbar(mouseX, mouseY);
       // see-through glass: the blurred game shows behind the cards. luka V2 (players): one see-through level in every
-      // view, tinted by the client-wide STYLE background colour, with its border when the STYLE border is on
+      // view, tinted by the client-wide STYLE background colour, with its border when the STYLE border is on.
+      // Radius 0: glass() draws a square outline, so a rounded fill left mixed sharp/rounded corners
       UiWidgets.glass(
           layout.panelX,
           layout.panelY,
           layout.panelX + layout.panelWidth,
           layout.panelY + layout.panelHeight,
-          8,
+          0,
           panelFill());
       panelBorder(layout.panelX, layout.panelY, layout.panelX + layout.panelWidth, layout.panelY + layout.panelHeight);
       if (view == View.CARDS) drawCards(mouseX, mouseY);
@@ -590,7 +591,7 @@ public class ModuleMenu extends GuiScreen {
         layout.panelY + 5,
         layout.panelX + layout.panelWidth - 6,
         layout.panelY + 23,
-        3,
+        0,
         search.isFocused() ? 0x33FFFFFF : 0x1AFFFFFF);
     drawSearchText();
     drawCategoryBar(mx, my);
@@ -617,9 +618,10 @@ public class ModuleMenu extends GuiScreen {
 
   private static final int CHIP_GAP = 3, CHIP_ARROW = 10;
 
+  /** A tab is its label plus the same padding on every tab, so the gaps between labels are even. */
   private int chipWidth(String item) {
     int text = Fonts.regular().getStringWidth(item);
-    return layout.compact ? text + 8 : Math.max(37, text + 10);
+    return text + (layout.compact ? 8 : 12);
   }
 
   private int chipsWidth() {
@@ -669,13 +671,26 @@ public class ModuleMenu extends GuiScreen {
       int x = chipX(i), w = chipWidth(item);
       if (x + w < span[0] || x > span[1]) continue;
       boolean on = item.equals(category), hover = Draw.inside(mx, my, x, y, w, h) && mx >= span[0] && mx < span[1];
-      if (layout.compact) {
-        // the smaller strip: same pill, 12 high
-        Draw.rounded(x, y, x + w, y + h, h / 2f, on ? 0xB36C36A9 : hover ? 0x33FFFFFF : 0x1AFFFFFF);
-        Fonts.regular().drawCentered(item, x + w / 2f, y + 2, on || hover ? 0xFFFFFFFF : UiWidgets.MUTED);
-      } else UiWidgets.pill(item, x, y, w, h, on, hover);
+      drawTab(item, x, y, w, h, on, hover);
     }
     if (scrolls) UiWidgets.endClip();
+  }
+
+  /**
+   * One category tab: flat and sharp-cornered. The selected tab has a faint accent tint and a 2 px accent underline,
+   * a hovered one a faint plate and a thin light underline; inactive labels stay a light grey.
+   */
+  private void drawTab(String item, int x, int y, int w, int h, boolean on, boolean hover) {
+    boolean batch = Draw.beginBatch();
+    if (on) {
+      Draw.rect(x, y, x + w, y + h, 0x2E9655F5);
+      Draw.rect(x, y + h - 2, x + w, y + h, 0xFF9655F5);
+    } else if (hover) {
+      Draw.rect(x, y, x + w, y + h, 0x14FFFFFF);
+      Draw.rect(x, y + h - 1, x + w, y + h, 0x59FFFFFF);
+    }
+    Draw.endBatch(batch);
+    Fonts.regular().drawCentered(item, x + w / 2f, y + (layout.compact ? 2 : 3), on || hover ? 0xFFFFFFFF : 0xFFB0B7C3);
   }
 
   /** A click on the chip row; true when it was used. */
@@ -777,7 +792,7 @@ public class ModuleMenu extends GuiScreen {
     for (int i = 0; i < shownResults(); i++) {
       Found found = searchResults.get(i);
       boolean hover = inView && Draw.inside(mx, my, x - 2, y, w + 4, RESULT_ROW - 2);
-      UiWidgets.glass(x - 2, y, x + w + 2, y + RESULT_ROW - 2, 2, hover ? 0x40FFFFFF : 0x14FFFFFF);
+      UiWidgets.glass(x - 2, y, x + w + 2, y + RESULT_ROW - 2, 0, hover ? 0x40FFFFFF : 0x14FFFFFF);
       int whereW = Math.min(w / 2, Fonts.regular().getStringWidth(found.where));
       String where = ellipsize(found.where, whereW);
       Fonts.regular().drawString(where, x + w - 3 - Fonts.regular().getStringWidth(where), y + 3, MUTED);
@@ -992,7 +1007,7 @@ public class ModuleMenu extends GuiScreen {
 
   /**
    * A card (UI review 2026-12-03: smaller, four columns): the module live or its icon, the name, one row of buttons.
-   * A click anywhere else on the card opens its options (the small cog in the corner says so).
+   * A click anywhere else on the card opens its options.
    */
   private void drawCard(Card card, int index, int x, int y, int mx, int my, long now) {
     int w = layout.cardWidth, h = layout.cardHeight;
@@ -1001,7 +1016,7 @@ public class ModuleMenu extends GuiScreen {
     boolean on = card.enabled();
     int base = !card.toggleable() ? CARD_PLAIN : on ? CARD_ON : CARD_OFF;
     int lit = !card.toggleable() ? CARD_PLAIN_HOVER : on ? CARD_ON_HOVER : CARD_OFF_HOVER;
-    UiWidgets.glass(x, y, x + w, y + h, 3, Draw.lerpColor(base, lit, fade));
+    UiWidgets.glass(x, y, x + w, y + h, 0, Draw.lerpColor(base, lit, fade));
     if (!drawPreview(card, x, y, w)) {
       int[] icon = card.nativeModule == null ? null : MODULE_ICON_SIZE.get(card.name);
       if (icon != null) {
@@ -1016,7 +1031,6 @@ public class ModuleMenu extends GuiScreen {
         Draw.texture(tile, x + w / 2f - 13, y + 5, 26, 26, on || !card.toggleable() ? 1f : .7f);
       }
     }
-    Draw.texture(COG_ICON, x + w - 11, y + 3, 8, 8, hover ? .9f : .35f);
     Fonts.regular().drawCentered(ellipsize(card.name, w - 8), x + w / 2f, y + 36, 0xFFF4F4F4);
     if (card.serverBlocked()) {
       String blocked = "DISABLED BY SERVER";
@@ -1593,7 +1607,7 @@ public class ModuleMenu extends GuiScreen {
 
   // ---- row geometry: the control sits at the right, the reset button just left of it, the label takes the rest ----
 
-  private static final int TOGGLE_W = 58, FIELD_W = 110, COLOR_W = 92, RESET_GAP = 13;
+  private static final int TOGGLE_W = 30, FIELD_W = 110, COLOR_W = 92, RESET_GAP = 13;
 
   /** Left edge of a slider (relative to the row's x): wider rows give the label more room. */
   private static int sliderOff(int w) {
@@ -1769,8 +1783,8 @@ public class ModuleMenu extends GuiScreen {
 
   private float drawToggleRow(String label, boolean on, int x, float y, int w, int mx, int my) {
     drawLabel(label, x, y, w - TOGGLE_W - RESET_GAP - 6, mx, my);
-    UiWidgets.toggleSwitch(
-        x + w - 58, y + 2, 54, 16, on, Draw.inside(mx, my, x + w - 58, y + 2, 54, 16));
+    // the switch is drawn small at the right edge; the whole row toggles it (rowClick / bridgeSettingsClick), so it lights on row hover
+    UiWidgets.toggleSwitch(x + w - TOGGLE_W, y + 3, TOGGLE_W - 4, 14, on, Draw.inside(mx, my, x, y, w, 21));
     return y + 23;
   }
 
@@ -3057,6 +3071,19 @@ public class ModuleMenu extends GuiScreen {
   private static final ResourceLocation HUB_FRIENDS = new ResourceLocation("cbui", "icons/hub_friends.png");
   private static final ResourceLocation HUB_SHIRT = new ResourceLocation("cbui", "icons/hub_cosmetics.png");
 
+  /**
+   * A solid dark plate under a hub element with a soft drop shadow around it (four widening low-alpha layers, shifted
+   * down a little), so the translucent buttons and the logo stay readable over a bright world. {@code radius} rounds
+   * plate and shadow (half the size gives a disc); {@code alpha} fades both with the intro.
+   */
+  private static void hubPlate(float x, float y, float x2, float y2, float radius, float alpha) {
+    int shadow = Math.round(0x16 * alpha) << 24, plate = Math.round(0xE0 * alpha) << 24 | 0x0E0C12;
+    boolean batch = Draw.beginBatch();
+    for (int i = 4; i >= 1; i--) Draw.rounded(x - i, y - i + 1.5f, x2 + i, y2 + i + 1.5f, radius + i, shadow);
+    Draw.rounded(x, y, x2, y2, radius, plate);
+    Draw.endBatch(batch);
+  }
+
   /** The transparent hub: the HUD live behind it (drag to move, wheel to resize), the logo and three buttons. */
   private void drawHub(int mx, int my, float partial) {
     drawGradientRect(0, 0, width, height, 0x38000000, 0x58000000);
@@ -3069,19 +3096,27 @@ public class ModuleMenu extends GuiScreen {
     GlStateManager.pushMatrix();
     GlStateManager.translate(0, (1 - intro) * 6, 0);
     float logo = hubLogo;
+    // a dark disc with a soft shadow inside the logo's ring, so the mark reads over bright worlds
+    float disc = logo * .47f;
+    hubPlate(cx - disc, hubY + logo / 2f - disc, cx + disc, hubY + logo / 2f + disc, disc, intro);
     Draw.texture(LOGO, cx - logo / 2f, hubY, logo, logo, intro);
     int brand = Fonts.bold(14).getStringWidth("luka");
-    Fonts.bold(14).drawString("luka", cx - brand / 2f, hubY + logo + 3, ((int) (intro * 255) << 24) | 0xD9C2FF);
+    Fonts.bold(14).drawStringWithShadow("luka", cx - brand / 2f, hubY + logo + 3, ((int) (intro * 255) << 24) | 0xD9C2FF);
     float by = hubY + logo + 22;
     // the icon buttons say what they are (UI review 2026-12-03: two icons with no label)
     if (dev.cbui.Release.SOCIAL) {
-      iconButton(HUB_FRIENDS, (int) (cx - 50 - 4 - 28), (int) by, 28, mx, my, false);
-      Fonts.regular(8f).drawCentered("FRIENDS", cx - 50 - 4 - 14, by + 31, MUTED);
+      int ix = (int) (cx - 50 - 4 - 28), iy = (int) by; // the plate matches iconButton's whole-pixel position
+      hubPlate(ix, iy, ix + 28, iy + 28, 0, intro);
+      iconButton(HUB_FRIENDS, ix, iy, 28, mx, my, false);
+      Fonts.regular(8f).drawCenteredWithShadow("FRIENDS", cx - 50 - 4 - 14, by + 31, 0xFFD0D5DE);
     }
+    hubPlate(cx - 50, by, cx + 50, by + 28, 0, intro);
     UiWidgets.cbButton("MODS", cx - 50, by, 100, 28, Draw.inside(mx, my, cx - 50, by, 100, 28), false);
     if (dev.cbui.Release.COSMETICS) {
-      iconButton(HUB_SHIRT, (int) (cx + 50 + 4), (int) by, 28, mx, my, false);
-      Fonts.regular(8f).drawCentered("CAPES", cx + 50 + 4 + 14, by + 31, MUTED);
+      int ix = (int) (cx + 50 + 4), iy = (int) by;
+      hubPlate(ix, iy, ix + 28, iy + 28, 0, intro);
+      iconButton(HUB_SHIRT, ix, iy, 28, mx, my, false);
+      Fonts.regular(8f).drawCenteredWithShadow("CAPES", cx + 50 + 4 + 14, by + 31, 0xFFD0D5DE);
     }
     GlStateManager.popMatrix();
     String hint = "DRAG A HUD BOX TO MOVE IT  -  SCROLL OVER IT TO RESIZE  -  EYE HIDES  -  RED X TURNS OFF  -  ESC CLOSES";

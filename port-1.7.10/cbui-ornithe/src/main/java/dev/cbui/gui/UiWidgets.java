@@ -76,16 +76,18 @@ public final class UiWidgets {
     Fonts.regular().drawCentered(label, x + w / 2, y + 3, active || hover ? 0xFFFFFFFF : MUTED);
   }
 
+  /**
+   * A small switch: a fully rounded track (accent colour when on, dark grey when off) with a round knob at the right
+   * when on and at the left when off. Drawing only; the caller owns the click area.
+   */
   public static void toggleSwitch(float x, float y, float w, float h, boolean on, boolean hover) {
-    Draw.rounded(x, y, x + w, y + h, h / 2, on ? RED : hover ? 0xFF596170 : 0xFF322D39);
-    float d = Math.max(6, h - 6);
-    float kx = on ? x + w - d - 3 : x + 3;
-    Draw.rect(kx, y + 3, kx + d, y + 3 + d, 0xFFFFFFFF);
-    String label = on ? "ON" : "OFF";
-    float lw = Fonts.bold().getStringWidth(label);
-    float zone = w - d - 6;
-    float lx = on ? x + 3 + (zone - lw) / 2 : x + d + 3 + (zone - lw) / 2;
-    Fonts.bold().drawString(label, lx, y + (h - 9) / 2, 0xFFFFFFFF);
+    boolean batch = Draw.beginBatch();
+    int track = on ? (hover ? Draw.lerpColor(RED, 0xFFFFFFFF, .15f) : RED) : hover ? 0xFF4A4354 : 0xFF3A3443;
+    Draw.rounded(x, y, x + w, y + h, h / 2, track);
+    float d = Math.max(4, h - 4);
+    float kx = on ? x + w - 2 - d : x + 2;
+    Draw.rounded(kx, y + (h - d) / 2, kx + d, y + (h + d) / 2, d / 2, on ? 0xFFFFFFFF : 0xFFB9B4C2);
+    Draw.endBatch(batch);
   }
 
   public static void slider(float x, float y, float w, float progress, boolean hover) {

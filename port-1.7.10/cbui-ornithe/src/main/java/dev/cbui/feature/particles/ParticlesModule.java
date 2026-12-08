@@ -8,6 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityClientPlayerMP;
 import net.minecraft.client.particle.EntityFX;
 import net.minecraft.client.particle.EntitySpellParticleFX;
+import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.enchantment.EnchantmentHelper;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
@@ -28,6 +29,7 @@ public final class ParticlesModule extends FeatureModule {
   private static final String GENERAL = "General particles";
   private static final String ATTACK = "Attack particles";
   private static final String EFFECT = "Effect particles";
+  private static final String COLOURS = "Particle colours";
   static final String OFF = "Off", VANILLA = "Vanilla", OVERRIDE = "Override", ALWAYS = "Always";
 
   /** How long after your hit a burst on that entity still counts as yours (the server's echo comes one ping later). */
@@ -86,6 +88,14 @@ public final class ParticlesModule extends FeatureModule {
       "Normal splash opacity", 100, 0, 100, 1, "Every other splash potion."))),
       () -> splash.get());
 
+  private final Setting.Toggle packColours = grouped(COLOURS, add(new Setting.Toggle(
+      "True pack colours", false,
+      "Particles show their texture's own colours, without the tint the game puts on them. Block bits keep the leaf and grass tint.")));
+  private final Setting.Toggle packColoursCoded = Setting.showWhen(grouped(COLOURS, add(new Setting.Toggle(
+      "Also untint colour-coded particles", false,
+      "Redstone dust, potion swirls, note particles and firework sparks and flashes lose their colour too."))),
+      () -> packColours.get());
+
   /** The entity you hit last and when (client clock). */
   private Entity lastTarget;
   private long lastHitAt;
@@ -98,7 +108,7 @@ public final class ParticlesModule extends FeatureModule {
 
   @Override public String category() { return "VISUALS"; }
 
-  @Override public String searchWords() { return "crit sharpness splash potion sprint block break hit damage"; }
+  @Override public String searchWords() { return "crit sharpness splash potion sprint block break hit damage colour color tint pack texture"; }
 
   /** The module when it exists and is switched on, otherwise null. */
   /** The live particle count, as F3 shows it (test rig: callstatic). */
@@ -308,5 +318,86 @@ public final class ParticlesModule extends FeatureModule {
     if (alpha <= 0f) return true;
     particle.setAlphaF(alpha);
     return false;
+  }
+
+  // ---- pack colours ----
+
+  /** What "True pack colours" does to a particle class. */
+  private static final int TINTED = 0, CODED = 1, BLOCK = 2, OTHER = 3;
+  /** What happens to one particle's vertex colour. */
+  private static final int KEEP = 0, WHITE = 1, UNSHADE = 2;
+  /** The grey every block bit is multiplied by in its constructor, before the block's own tint. */
+  private static final float BLOCK_SHADE = 0.6f;
+
+  /**
+   * Vanilla particle classes by what their colour means. Block bits (crack and dust) carry the block's tint (leaves, grass,
+   * vines); redstone dust, potion swirls, notes and firework sparks and flashes carry meaning in their colour; every other
+   * vanilla particle's colour is a plain tint (grey shading, the blue of sharpness stars, the purple of portal bits). Particles
+   * of other mods keep their colour.
+   */
+  private static final ClassValue<Integer> KINDS = new ClassValue<Integer>() {
+    @Override protected Integer computeValue(Class<?> type) {
+      if (net.minecraft.client.particle.EntityDiggingFX.class.isAssignableFrom(type)) return BLOCK;
+      if (net.minecraft.client.particle.EntityReddustFX.class.isAssignableFrom(type)
+          || EntitySpellParticleFX.class.isAssignableFrom(type)
+          || net.minecraft.client.particle.EntityNoteFX.class.isAssignableFrom(type)
+          || net.minecraft.client.particle.EntityFireworkSparkFX.class.isAssignableFrom(type)
+          || net.minecraft.client.particle.EntityFireworkOverlayFX.class.isAssignableFrom(type)) return CODED;
+      return type.getName().startsWith("net.minecraft.") ? TINTED : OTHER;
+    }
+  };
+
+  /** 0: particles keep their colour; 1: plain tints are left out; 2: colour-coded tints are left out too. */
+  private static int packColourMode;
+
+  /** From EffectRenderer.renderParticles and renderLitParticles at their start: the colour switches, read once a pass. */
+  public static void beginParticlePass() {
+    try {
+      ParticlesModule module = active();
+      packColourMode = module == null || !module.packColours.get() ? 0 : module.packColoursCoded.get() ? 2 : 1;
+    } catch (Throwable error) {
+      packColourMode = 0;
+      Cbui.reportOnce("Particles pack colours", error);
+    }
+  }
+
+  private static int packAction(EntityFX particle) {
+    int mode = packColourMode;
+    if (mode == 0) return KEEP;
+    int kind = KINDS.get(particle.getClass());
+    if (kind == BLOCK) return UNSHADE;
+    return kind == TINTED || kind == CODED && mode == 2 ? WHITE : KEEP;
+  }
+
+  /**
+   * From the vertex colour call of {@code renderParticle} (EntityFX and the classes that draw their own quad): the colour the
+   * particle's texture is multiplied by. With "True pack colours" it is white, so the texture shows as the pack drew it; block
+   * bits lose only the constant 0.6 shade and keep the block's tint. Alpha is never changed.
+   */
+  public static void packColour(EntityFX particle, Tessellator tessellator, float red, float green, float blue, float alpha) {
+    switch (packAction(particle)) {
+      case WHITE: red = green = blue = 1f; break;
+      case UNSHADE:
+        red = Math.min(1f, red / BLOCK_SHADE);
+        green = Math.min(1f, green / BLOCK_SHADE);
+        blue = Math.min(1f, blue / BLOCK_SHADE);
+        break;
+      default: break;
+    }
+    tessellator.setColorRGBA_F(red, green, blue, alpha);
+  }
+
+  /** As {@link #packColour}, for the opaque colour call of block and item bits. */
+  public static void packColourOpaque(EntityFX particle, Tessellator tessellator, float red, float green, float blue) {
+    switch (packAction(particle)) {
+      case WHITE: red = green = blue = 1f; break;
+      case UNSHADE:
+        red = Math.min(1f, red / BLOCK_SHADE);
+        green = Math.min(1f, green / BLOCK_SHADE);
+        blue = Math.min(1f, blue / BLOCK_SHADE);
+        break;
+      default: break;
+    }
+    tessellator.setColorOpaque_F(red, green, blue);
   }
 }

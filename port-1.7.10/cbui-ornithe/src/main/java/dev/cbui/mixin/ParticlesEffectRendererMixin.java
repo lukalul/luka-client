@@ -9,9 +9,14 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Particles card: block break bits and the fade of splash potion bursts. */
+/** Particles card: block break bits, the fade of splash potion bursts and the colour switches. */
 @Mixin(EffectRenderer.class)
 public abstract class ParticlesEffectRendererMixin {
+  @Inject(method = {"renderParticles", "renderLitParticles"}, at = @At("HEAD"), require = 0)
+  private void cbui$particlesPassStart(CallbackInfo ci) {
+    ParticlesModule.beginParticlePass();
+  }
+
   @Inject(method = "addEffect", at = @At("HEAD"), cancellable = true, require = 0)
   private void cbui$particlesSplashFade(EntityFX particle, CallbackInfo ci) {
     if (ParticlesModule.splashParticle(particle)) ci.cancel();

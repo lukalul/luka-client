@@ -17,10 +17,14 @@ import org.lwjgl.opengl.GL30;
  *   <li>V3 capped blend: V2 with the history weight limited to 0.675 - never gets long or mushy</li>
  * </ul>
  * The weights apply as they are at the reference frame rate (240 FPS by default, see {@link AlphaMath}) and are scaled by
- * frame time so the look is the same at any FPS. The history lives in 16-bit float textures
+ * frame time so the look is the same at any FPS. The history lives in one 16-bit float texture
  * (rendered into through a framebuffer), because at hundreds of FPS the weight of a new frame is far below 1/255 and an
  * 8-bit history would stop updating (stuck ghosts). If float framebuffers are unavailable, an 8-bit history copied from
  * the screen is used instead (V1 then behaves like V2).
+ * <p>
+ * Memory: the float path holds the scene copy (4 bytes a pixel) and the history (8 bytes a pixel), 27.6 MB at
+ * 1920x1200; the 8-bit path one picture (9.2 MB). When the renderer reports pictures it could not make (out of memory),
+ * the blur drops from the float path to the 8-bit one, and turns itself off only if that fails too.
  */
 public final class BlurRenderer {
     private static final BlurState STATE = new BlurState();
@@ -31,11 +35,10 @@ public final class BlurRenderer {
 
     // 8-bit fallback: one texture holding the previous output
     private static int texture;
-    // preferred path: scene copy (8-bit) + two float history textures (the second only used by V1's ping-pong)
+    // preferred path: scene copy (8-bit) + one float history (V1 updates it in place, see phosphorPass)
     private static int sceneTexture;
-    private static final int[] historyTexture = new int[2];
-    private static final int[] historyFbo = new int[2];
-    private static int current; // index of the history that holds the latest result
+    private static int historyTexture;
+    private static int historyFbo;
     private static boolean fboTried;
     private static boolean fboOk;
 
@@ -142,6 +145,35 @@ public final class BlurRenderer {
         return now > skippedBaseline;
     }
 
+    /** Pictures skipped so far are accounted for (the blur already reacted to them). */
+    private static void acceptSkipped() {
+        int now = skippedPictures();
+        if (now >= 0) skippedBaseline = now;
+    }
+
+    /**
+     * Out of memory: the float history (27.6 MB at 1920x1200) is given up for the 8-bit one (9.2 MB). Returns false when
+     * there is nothing lighter left (already 8-bit, or Hand only, which has no 8-bit form).
+     */
+    private static boolean lighten(Minecraft mc) {
+        if (MotionBlurSettings.handOnly || (fboTried && !fboOk)) return false;
+        deleteFbo();
+        fboTried = true;
+        fboOk = false;
+        textureWidth = -1;
+        textureHeight = -1;
+        STATE.clearHistory();
+        acceptSkipped();
+        MotionBlur.LOG.warn("MotionBlur: the PC is low on memory for the blur pictures; using the 8-bit history");
+        try {
+            if (mc.thePlayer != null) {
+                mc.ingameGUI.getChatGUI().printChatMessage(new net.minecraft.util.ChatComponentText(
+                    "\u00a77Motion blur switched to a \u00a7elighter mode\u00a77: this PC is low on memory for it."));
+            }
+        } catch (Throwable ignored) { }
+        return true;
+    }
+
     private static void giveUp(Minecraft mc) {
         skippedBaseline = -1;
         MotionBlur.LOG.warn("MotionBlur: the PC ran out of memory for the blur pictures; turning Motion Blur off");
@@ -163,7 +195,7 @@ public final class BlurRenderer {
             // enabled): then BlurState stayed off and no frame was ever blended. Keep the two in step here.
             STATE.setEnabled(true);
             if (outOfMemory()) {
-                giveUp(mc);
+                if (!lighten(mc)) giveUp(mc);
                 return;
             }
             if (selfTest != null) {
@@ -332,29 +364,28 @@ public final class BlurRenderer {
 
     private static boolean ensureFbo(int width, int height) {
         if (fboTried && !fboOk) return false;
-        if (historyFbo[0] != 0 && width == textureWidth && height == textureHeight) return true;
+        if (historyFbo != 0 && width == textureWidth && height == textureHeight) return true;
         int previousTexture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
         try {
             int previousFbo = GL11.glGetInteger(GL30.GL_FRAMEBUFFER_BINDING);
             deleteFbo();
             sceneTexture = makeTexture(width, height, GL11.GL_RGBA8, GL11.GL_UNSIGNED_BYTE);
-            for (int i = 0; i < 2; i++) {
-                historyTexture[i] = makeTexture(width, height, GL30.GL_RGBA16F, GL11.GL_FLOAT);
-                historyFbo[i] = GL30.glGenFramebuffers();
-                GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, historyFbo[i]);
-                GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, historyTexture[i], 0);
-                int status = GL30.glCheckFramebufferStatus(GL30.GL_FRAMEBUFFER);
-                if (status != GL30.GL_FRAMEBUFFER_COMPLETE) {
-                    GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, previousFbo);
-                    fboTried = true;
-                    fboOk = false;
-                    deleteFbo();
-                    MotionBlur.report("float history framebuffer incomplete (status " + status + "), using 8-bit history", null);
-                    return false;
-                }
+            historyTexture = makeTexture(width, height, GL30.GL_RGBA16F, GL11.GL_FLOAT);
+            historyFbo = GL30.glGenFramebuffers();
+            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, historyFbo);
+            GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, historyTexture, 0);
+            int status = GL30.glCheckFramebufferStatus(GL30.GL_FRAMEBUFFER);
+            if (status != GL30.GL_FRAMEBUFFER_COMPLETE) {
+                GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, previousFbo);
+                fboTried = true;
+                fboOk = false;
+                deleteFbo();
+                // a framebuffer the renderer could not make counts as a skipped picture: this fallback is the answer
+                acceptSkipped();
+                MotionBlur.report("float history framebuffer incomplete (status " + status + "), using 8-bit history", null);
+                return false;
             }
             GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, previousFbo);
-            current = 0;
             fboTried = true;
             fboOk = true;
             textureWidth = width;
@@ -364,6 +395,7 @@ public final class BlurRenderer {
             fboTried = true;
             fboOk = false;
             deleteFbo();
+            acceptSkipped();
             MotionBlur.report("float history unavailable, using 8-bit history", t);
             return false;
         } finally {
@@ -384,17 +416,14 @@ public final class BlurRenderer {
     }
 
     private static void deleteFbo() {
-        for (int i = 0; i < 2; i++) {
-            try {
-                if (historyFbo[i] != 0) GL30.glDeleteFramebuffers(historyFbo[i]);
-            } catch (Throwable ignored) { }
-            historyFbo[i] = 0;
-            if (historyTexture[i] != 0) GL11.glDeleteTextures(historyTexture[i]);
-            historyTexture[i] = 0;
-        }
+        try {
+            if (historyFbo != 0) GL30.glDeleteFramebuffers(historyFbo);
+        } catch (Throwable ignored) { }
+        historyFbo = 0;
+        if (historyTexture != 0) GL11.glDeleteTextures(historyTexture);
+        historyTexture = 0;
         if (sceneTexture != 0) GL11.glDeleteTextures(sceneTexture);
         sceneTexture = 0;
-        current = 0;
     }
 
     /** V2/V3 (and the seeding frame): copy the frame, mix it into the float history, then show the history. */
@@ -408,7 +437,7 @@ public final class BlurRenderer {
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, sceneTexture);
             GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
             // 2. history = history * keep + frame * (1 - keep)   (the first frame just seeds the history)
-            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, historyFbo[current]);
+            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, historyFbo);
             GL11.glViewport(0, 0, width, height);
             if (first) {
                 GL11.glDisable(GL11.GL_BLEND);
@@ -422,38 +451,42 @@ public final class BlurRenderer {
             GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, previousFbo);
             GL11.glViewport(0, 0, width, height);
             GL11.glDisable(GL11.GL_BLEND);
-            drawQuad(historyTexture[current], 1.0F, 1.0F);
+            drawQuad(historyTexture, 1.0F, 1.0F);
         } finally {
             GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, previousFbo);
             endPass(saved);
         }
     }
 
-    /** V1: history' = max(history * f, frame), done by ping-pong between two float textures and a GL_MAX blend. */
+    /**
+     * V1: history' = max(history * f, frame), in place in the one float history: the history is dimmed by blending a
+     * plain quad (dst * srcAlpha, srcAlpha = f), then the frame is drawn with a GL_MAX blend. The colour is the same as
+     * reading the history and writing a second one, without the second 18.4 MB history (1920x1200).
+     */
     private static void phosphorPass(int width, int height, float keep) {
         int previousFbo = GL11.glGetInteger(GL30.GL_FRAMEBUFFER_BINDING);
         boolean[] saved = new boolean[4];
-        int next = 1 - current;
         try {
             beginPass(saved);
             forceOpaque();
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, sceneTexture);
             GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
-            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, historyFbo[next]);
+            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, historyFbo);
             GL11.glViewport(0, 0, width, height);
             // history dimmed by f ...
-            GL11.glDisable(GL11.GL_BLEND);
-            drawQuad(historyTexture[current], keep, 1.0F);
-            // ... then the frame wins wherever it is brighter
             GL11.glEnable(GL11.GL_BLEND);
+            GL11.glDisable(GL11.GL_TEXTURE_2D);
+            GL11.glBlendFunc(GL11.GL_ZERO, GL11.GL_SRC_ALPHA);
+            PASS.quad(0, 0.0F, keep);
+            GL11.glEnable(GL11.GL_TEXTURE_2D);
+            // ... then the frame wins wherever it is brighter (the blend factors do not apply to GL_MAX)
             GL14.glBlendEquation(GL14.GL_MAX);
             drawQuad(sceneTexture, 1.0F, 1.0F);
             GL14.glBlendEquation(GL14.GL_FUNC_ADD);
-            current = next;
             GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, previousFbo);
             GL11.glViewport(0, 0, width, height);
             GL11.glDisable(GL11.GL_BLEND);
-            drawQuad(historyTexture[current], 1.0F, 1.0F);
+            drawQuad(historyTexture, 1.0F, 1.0F);
         } finally {
             try { GL14.glBlendEquation(GL14.GL_FUNC_ADD); } catch (Throwable ignored) { }
             GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, previousFbo);

@@ -53,7 +53,10 @@ public final class LukaMainMenu extends GuiMainMenu {
     private boolean intro;
     private boolean panoramaFailed;
     private static final String SEND_LOGS = "SEND LOGS";
-    private float logsW;
+    private float logsX, logsW;
+    /** Screen pixels per GUI unit, and the middle column (logo, box, buttons) on a whole screen pixel; set by {@link #layout()}. */
+    private int guiFactor = 1;
+    private float centerX;
     /** Quitting takes a second click within 3 s; the first one turns the power icon red and says so. */
     private final TwoStep quitConfirm = new TwoStep();
     private static final String QUIT = "quit";
@@ -84,7 +87,12 @@ public final class LukaMainMenu extends GuiMainMenu {
     }
 
     private void layout() {
-        float bx = width / 2f - 50;
+        // The GUI width is the window width divided by the GUI scale, rounded up, so width / 2 can sit up to a GUI unit right of
+        // the window's middle and land between screen pixels. The column is placed on the window's middle pixel instead; the
+        // box (140) and the buttons (100) are whole GUI units wide, so both edges of each land on whole screen pixels too.
+        guiFactor = Math.max(1, new net.minecraft.client.gui.ScaledResolution(mc).getScaleFactor());
+        centerX = mc.displayWidth > 0 ? (mc.displayWidth / 2) / (float) guiFactor : width / 2f;
+        float bx = centerX - 50;
         mainButtons.get(0).set(bx, height / 2f + 5, 100, 12);
         mainButtons.get(1).set(bx, height / 2f + 24, 100, 12);
         LukaFontRenderer font = Fonts.regular();
@@ -125,21 +133,26 @@ public final class LukaMainMenu extends GuiMainMenu {
 
             drawTopBar(mouseX, mouseY, now);
 
-            Button single = mainButtons.get(0), multi = mainButtons.get(1);
-            drawRect((int)(single.x - 20), (int)(height / 2f - 80), (int)(single.x + single.w + 20), (int)(multi.y + multi.h + 14), 0x2F000000);
-            for (Button b : mainButtons) b.drawGradient(mouseX, mouseY, now);
+            Button multi = mainButtons.get(1);
+            // float edges (drawRect would cut them to whole GUI units): the box keeps the same 20-unit margin on both sides of the buttons
+            Draw.gradientH(centerX - 70, (int)(height / 2f - 80), centerX + 70, (int)(multi.y + multi.h + 14), 0x2F000000, 0x2F000000);
+            for (Button b : mainButtons) b.drawGradient(mouseX, mouseY, now, guiFactor);
             drawLogo(now, slide);
 
             LukaFontRenderer small = Fonts.regular();
-            small.drawStringWithShadow("luka " + displayVersion(), 5, height - 14, 0x70FFFFFF);
-            // SEND LOGS: the logs luka's team needs, the player picks what (SendLogsScreen)
-            logsW = small.getStringWidth(SEND_LOGS) + 6;
-            boolean overLogs = Draw.inside(mouseX, mouseY, 2, height - 30, logsW, 13);
-            small.drawStringWithShadow(SEND_LOGS, 5, height - 27, overLogs ? 0xFFD9C2FF : 0x90FFFFFF);
-            String legal = "luka is an independent client and is not affiliated with Mojang or Microsoft. Minecraft is a trademark of Mojang AB.";
-            // a narrow window: the long line would run into the version on the left
-            if (small.getStringWidth(legal) + small.getStringWidth("luka " + displayVersion()) + 20 > width) legal = "Not affiliated with Mojang or Microsoft.";
-            small.drawStringWithShadow(legal, width - small.getStringWidth(legal) - 5, height - 14, 0x70FFFFFF);
+            String version = "luka " + displayVersion();
+            small.drawStringWithShadow(version, 5, height - 14, 0x70FFFFFF);
+            // SEND LOGS, bottom right: opens SendLogsScreen
+            int logsText = small.getStringWidth(SEND_LOGS);
+            logsW = logsText + 6;
+            logsX = width - 5 - logsText - 3;
+            boolean overLogs = Draw.inside(mouseX, mouseY, logsX, height - 17, logsW, 13);
+            small.drawStringWithShadow(SEND_LOGS, width - 5 - logsText, height - 14, overLogs ? 0xFFD9C2FF : 0x90FFFFFF);
+            // the notice is centred under the column; if it would touch the version or SEND LOGS it moves up one row
+            String legal = "luka is not affiliated with Mojang or Microsoft.";
+            float half = small.getStringWidth(legal) / 2f;
+            boolean fits = centerX - half >= 5 + small.getStringWidth(version) + 8 && centerX + half <= logsX - 8;
+            drawCentredOnPixels(small, legal, centerX, fits ? height - 14 : height - 26, 0x70FFFFFF, true, guiFactor);
 
             if (this.intro && now - openedAt < 400) drawRect(0, 0, width, height, ((int)(255 * (1f - (now - openedAt) / 400f)) << 24));
             if (this.intro && now - openedAt > 1200) introPlayed = true;
@@ -149,32 +162,35 @@ public final class LukaMainMenu extends GuiMainMenu {
     private void drawTopBar(int mouseX, int mouseY, long now) {
         boolean overTitle = mouseX < topButtons.get(0).x && mouseY < 30;
         GlStateManager.color(1, 1, 1, 1);
-        Draw.texture(MARK, 8, 6, 20, 20, 1f);
-        Fonts.bold(15).drawString("luka", 36, 8, overTitle ? RED : 0xFFD9C2FF);
+        Fonts.bold(15).drawString("luka", 8, 8, overTitle ? RED : 0xFFD9C2FF);
         for (Button b : topButtons) b.drawText(mouseX, mouseY, now);
 
-        String name = mc.getSession().getUsername();
-        LukaFontRenderer font = Fonts.regular();
-        float nameLeft = width - 35 - font.getStringWidth(name);
-        Button last = topButtons.get(topButtons.size() - 1);
-        boolean overName = Draw.inside(mouseX, mouseY, nameLeft - 4, 4, font.getStringWidth(name) + 8, 22);
-        nameX = nameLeft - 4;
-        nameW = font.getStringWidth(name) + 8;
-        if (last.x + last.w + 10 < nameLeft) font.drawStringWithShadow(name, nameLeft, 11, overName ? 0xFFD9C2FF : 0xFFFFFFFF);
-        // account chip, top left: the account in use; a click opens the account switcher
+        // account name, top right; a click opens the account switcher. While AccountLauncher reports progress or an error,
+        // that text is shown in its place.
         String pending = dev.cbui.account.AccountLauncher.status;
-        String chip = pending.isEmpty() ? name + "   |   ACCOUNTS" : pending;
-        chipW = font.getStringWidth(chip) + 16;
-        boolean overChip = Draw.inside(mouseX, mouseY, 8, 34, chipW, 18);
-        Draw.rounded(8, 34, 8 + chipW, 52, 5, overChip ? 0xB02F2540 : 0x90140F1C);
-        font.drawStringWithShadow(chip, 16, 39, overChip ? 0xFFD9C2FF : 0xFFE9DDFB);
+        String shown = pending.isEmpty() ? mc.getSession().getUsername() : pending;
+        LukaFontRenderer font = Fonts.regular();
+        float shownW = font.getStringWidth(shown);
+        float nameLeft = width - 35 - shownW;
+        Button last = topButtons.get(topButtons.size() - 1);
+        // no room between the last top button and the power icon: the name goes on a row under the bar, right-aligned,
+        // so the account switcher can always be reached
+        boolean inBar = last.x + last.w + 10 < nameLeft;
+        if (!inBar) nameLeft = width - 7 - shownW;
+        float nameTextY = inBar ? 11 : 31;
+        nameX = nameLeft - 4;
+        nameY = nameTextY - 7;
+        nameW = shownW + 8;
+        nameH = inBar ? 22 : 13;
+        boolean overName = Draw.inside(mouseX, mouseY, nameX, nameY, nameW, nameH);
+        font.drawStringWithShadow(shown, nameLeft, nameTextY, overName ? 0xFFD9C2FF : 0xFFFFFFFF);
         boolean overQuit = Draw.inside(mouseX, mouseY, width - 30, 7, 23, 17);
         boolean armed = quitConfirm.armed(QUIT);
         drawPower(width - 19.5f, 16, armed ? 0xFFFF5A6E : overQuit ? 0xFFFFFFFF : 0xFFBFBFBF);
         if (overQuit || armed) Draw.rect(width - 30, 25, width - 7, 26, armed ? 0xFFFF5A6E : RED);
         if (armed) {
             String hint = "Click again to quit";
-            font.drawStringWithShadow(hint, width - 7 - font.getStringWidth(hint), 30, 0xFFFF8A9A);
+            font.drawStringWithShadow(hint, width - 7 - font.getStringWidth(hint), inBar ? 30 : 44, 0xFFFF8A9A);
         }
     }
 
@@ -190,7 +206,7 @@ public final class LukaMainMenu extends GuiMainMenu {
     }
 
     private void drawLogo(long now, float slide) {
-        float x0 = width / 2f - RADIUS;
+        float x0 = centerX - RADIUS;
         float y0 = height / 2f - RADIUS - 35 * slide;
         // the same mark as the corner, the Mods menu and the launcher; it breathes slowly inside a soft purple halo
         float pulse = 0.5f - 0.5f * MathHelper.cos((now % 4000L) / 4000f * 2f * (float) Math.PI);
@@ -202,7 +218,7 @@ public final class LukaMainMenu extends GuiMainMenu {
         float half = RADIUS * (1f + 0.03f * pulse);
         Draw.texture(MARK, cx - half, cy - half, half * 2, half * 2, 1f);
         if (slide < 1f) {
-            float bx = width / 2f - 80, by = height - 40;
+            float bx = centerX - 80, by = height - 40;
             Draw.rounded(bx, by, bx + 160, by + 10, 8, (((int)(255 * (1f - slide))) << 24) | (RED & 0xFFFFFF));
         }
     }
@@ -341,17 +357,16 @@ public final class LukaMainMenu extends GuiMainMenu {
 
     // ---- input ----
 
-    private float nameX, nameW, chipW;
+    private float nameX, nameY, nameW, nameH;
 
     @Override protected void mouseClicked(int mouseX, int mouseY, int button) {
         try {
             if (button != 0) return;
-            if (chipW > 0 && Draw.inside(mouseX, mouseY, 8, 34, chipW, 18)) { click(null); openAccounts(); return; }
-            if (nameW > 0 && Draw.inside(mouseX, mouseY, nameX, 4, nameW, 22)) { click(null); openAccounts(); return; }
+            if (nameW > 0 && Draw.inside(mouseX, mouseY, nameX, nameY, nameW, nameH)) { click(null); openAccounts(); return; }
             for (Button b : mainButtons) if (b.inside(mouseX, mouseY)) { click(b); return; }
             for (Button b : topButtons) if (b.inside(mouseX, mouseY)) { click(b); return; }
             if (Draw.inside(mouseX, mouseY, width - 30, 7, 23, 17)) { click(null); if (quitConfirm.click(QUIT)) mc.shutdown(); return; }
-            if (logsW > 0 && Draw.inside(mouseX, mouseY, 2, height - 30, logsW, 13)) { click(null); mc.displayGuiScreen(new SendLogsScreen(this)); }
+            if (logsW > 0 && Draw.inside(mouseX, mouseY, logsX, height - 17, logsW, 13)) { click(null); mc.displayGuiScreen(new SendLogsScreen(this)); }
         } catch (Throwable error) { fallback("mouse input", error); }
     }
 
@@ -402,6 +417,26 @@ public final class LukaMainMenu extends GuiMainMenu {
     }
 
 
+    /**
+     * Draws {@code text} centred on {@code centre} with its left edge on a whole screen pixel ({@code factor} = screen pixels per
+     * GUI unit). Minecraft's font counts an empty column after the last letter in its string width (one GUI unit times the
+     * font's own scale, which is lineHeight / 9); that column is left out, so the visible letters are what gets centred.
+     * The fraction is applied as a matrix shift because the Minecraft-font path rounds its x to whole GUI units.
+     */
+    private static void drawCentredOnPixels(LukaFontRenderer font, String text, float centre, float y, int color, boolean shadow, int factor) {
+        int ink = font.getStringWidth(text);
+        if (LukaFontRenderer.minecraft) ink -= Math.max(1, font.lineHeight() / 9);
+        float left = (Math.round(centre * factor) - ink * factor / 2) / (float) factor;
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(left, 0f, 0f);
+        try {
+            if (shadow) font.drawStringWithShadow(text, 0, y, color);
+            else font.drawString(text, 0, y, color);
+        } finally {
+            GlStateManager.popMatrix();
+        }
+    }
+
     /** One clickable label: either a dark gradient bar or a plain text entry for the top bar. */
     private static final class Button {
         final String label;
@@ -421,15 +456,14 @@ public final class LukaMainMenu extends GuiMainMenu {
             hover = over ? Math.min(1f, hover + dt) : Math.max(0f, hover - dt);
         }
 
-        void drawGradient(int mx, int my, long now) {
+        void drawGradient(int mx, int my, long now, int factor) {
             fade(inside(mx, my), now);
             int left = Draw.lerpColor(0xFF262626, 0xFF7550A0, hover);
             int mid = Draw.lerpColor(0xFF2A2A2A, 0xFF7A55A5, hover);
             int right = Draw.lerpColor(0xFF323232, 0xFF8C64B9, hover);
             Draw.gradientH(x, y, x + w / 2f, y + h, left, mid);
             Draw.gradientH(x + w / 2f, y, x + w, y + h, mid, right);
-            LukaFontRenderer font = Fonts.regular();
-            font.drawCentered(label, x + w / 2f, y + 0.5f, 0xFFFFFFFF);
+            drawCentredOnPixels(Fonts.regular(), label, x + w / 2f, y + 0.5f, 0xFFFFFFFF, false, factor);
         }
 
         void drawText(int mx, int my, long now) {

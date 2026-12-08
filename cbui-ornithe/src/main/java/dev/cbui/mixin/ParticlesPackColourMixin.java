@@ -1,0 +1,27 @@
+package dev.cbui.mixin;
+
+import dev.cbui.feature.particles.ParticlesModule;
+import net.minecraft.client.particle.EntityBreakingFX;
+import net.minecraft.client.particle.EntityDiggingFX;
+import net.minecraft.client.particle.EntityFX;
+import net.minecraft.client.particle.EntityFirework;
+import net.minecraft.client.particle.EntityLargeExplodeFX;
+import net.minecraft.client.renderer.WorldRenderer;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Redirect;
+
+/**
+ * Particles card, "True pack colours": the vertex colour of a particle quad, where the particle's tint meets its texture.
+ * EntityFX.renderParticle draws the quad of almost every particle (the others call it through super); block bits, item bits,
+ * explosion puffs and the firework flash draw their own quad and are hooked here too. Whatever draws the particle afterwards
+ * (vanilla or another renderer) gets the colour from these vertices.
+ */
+@Mixin({EntityFX.class, EntityDiggingFX.class, EntityBreakingFX.class, EntityLargeExplodeFX.class, EntityFirework.OverlayFX.class})
+public abstract class ParticlesPackColourMixin {
+  @Redirect(method = "renderParticle", require = 0, at = @At(value = "INVOKE",
+      target = "Lnet/minecraft/client/renderer/WorldRenderer;color(FFFF)Lnet/minecraft/client/renderer/WorldRenderer;"))
+  private WorldRenderer cbui$packColour(WorldRenderer buffer, float red, float green, float blue, float alpha) {
+    return ParticlesModule.packColour((EntityFX) (Object) this, buffer, red, green, blue, alpha);
+  }
+}

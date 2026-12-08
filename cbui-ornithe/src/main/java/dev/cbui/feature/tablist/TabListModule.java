@@ -42,6 +42,10 @@ public final class TabListModule extends FeatureModule {
   /** Same saved name as the hidden shared "Text shadow" row every card carries, so a saved value still applies. */
   public final Setting.Toggle shadow = grouped("Look", add(new Setting.Toggle(
       "Text shadow", true, "")));
+  /** Read by TabListMixin whether or not the card is on, because the shrinking runs with the card off too. */
+  public final Setting.Toggle autoScale = grouped("Look", add(new Setting.Toggle(
+      "Auto scale", true, "Draws the whole list smaller when it is wider than the screen. Off: the list keeps its normal size "
+          + "and the game narrows the columns instead. Applies even while this card is off.")));
 
   private static final NetworkPlayerInfo[] rows = new NetworkPlayerInfo[MAX_ROWS];
   private static int recorded, row = -1;
@@ -109,6 +113,12 @@ public final class TabListModule extends FeatureModule {
   public static boolean shadow() {
     TabListModule m = active();
     return m == null || m.shadow.get();
+  }
+
+  /** True when a list wider than the screen is drawn smaller to fit; false keeps the game's own size. */
+  public static boolean fitToScreen() {
+    TabListModule m = instance;
+    return m == null || m.autoScale.get();
   }
 
   private int pingColor(int ms) {

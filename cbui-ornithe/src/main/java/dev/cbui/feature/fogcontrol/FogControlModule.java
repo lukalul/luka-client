@@ -22,12 +22,18 @@ import net.minecraft.world.World;
  * alone; lava and blindness fog are never changed; nothing changes while the matching Video Settings fog switch is off.
  */
 public final class FogControlModule extends FeatureModule {
+  /** Upper bound of Fog distance in blocks. */
+  private static final float MAX_DISTANCE = 1000F;
+  /** Fog end used for a distance of 0: start and end must differ for linear fog, and it must stay above 0 (0 means off). */
+  private static final float MIN_FOG_END = 0.01F;
   private final Setting.Slider waterDensity = add(new Setting.Slider("Water fog density", 1, 0, 1.8f, 0.05f,
       "0 is clear water. 1 is the game's own."));
   private final Setting.Toggle customDistance = add(new Setting.Toggle("Custom fog distance", false,
       "Choose how far away the fog is, on the Vulkan and the normal renderer. Off: the renderer's own fog."));
-  private final Setting.Slider distanceBlocks = Setting.showWhen(add(new Setting.Slider("Fog distance (blocks)", 96, 8, 512, 8,
-      "The fog is thickest this many blocks away and starts at three quarters of it.")), () -> customDistance.get());
+  /** Step 1 so a typed distance is kept as typed (the slider rounds every value to its step). */
+  private final Setting.Slider distanceBlocks = Setting.showWhen(add(new Setting.Slider("Fog distance (blocks)", 96, 0, MAX_DISTANCE, 1,
+      "The fog is thickest this many blocks away and starts at three quarters of it. Click the name to type any distance "
+          + "from 0 to 1000.")), () -> customDistance.get());
   private final Setting.Slider distanceDensity = Setting.showWhen(add(new Setting.Slider("Render distance fog density", 1, 0, 1.95f, 0.05f,
       "Above 1 the fog comes closer. 0 removes it. 1 is the game's own.")), () -> !customDistance.get());
   private final Setting.Toggle colourOn = add(new Setting.Toggle("Render distance fog colour", false, ""));
@@ -75,7 +81,7 @@ public final class FogControlModule extends FeatureModule {
   public static float customDistance() {
     FogControlModule module = active();
     if (module == null || !module.customDistance.get()) return 0F;
-    return Math.max(8F, module.distanceBlocks.get());
+    return Math.max(MIN_FOG_END, Math.min(MAX_DISTANCE, module.distanceBlocks.get()));
   }
 
   /** What the game's water fog density is multiplied by: 1 when the card is off or Fog in water and lava is off. */

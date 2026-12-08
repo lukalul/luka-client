@@ -2,6 +2,24 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.2.0
+**New**
+- Colour Correction (Visuals): saturation, contrast, brightness, gamma and a colour tint, with presets (Vivid, Warm, Cool, Greyscale). It changes the world only, your HUD keeps its colours.
+- Screen Tweaks (Utility): size the inventory and containers and the hotbar on their own scale, keep chat open when a server closes a window, keep the cursor where it was when a screen reopens, click outside to close, background and texture opacity, and title and label colours.
+- Particles: "True pack colours" shows particles in the exact colours of your resource pack, without the game's tint. A second option also untints redstone, potion and other colour-coded particles.
+- Tab list: Auto scale shrinks the tab list so big lobbies fit on screen.
+- Weather: Intensity and Opacity sliders for rain and snow.
+- Fog: the fog distance can be set to any value from 0 to 1000.
+
+**Changed**
+- New main menu look and a cleaner mods menu.
+- Resource pack screen: back arrow, folder icon and bigger move and remove buttons.
+- Motion Blur uses about 40% less video memory. If the PC still runs out, it switches to a lighter mode before it turns off.
+
+**Fixed**
+- Vulkan: changes aimed at crashes at start on some AMD cards (like the RX 580) and with Motion Blur on; errors that used to close the game are now skipped. When the renderer does crash, it now writes a crash file that the report button sends along, so it can be fixed.
+- Launcher: crash reports include the console of the game that crashed.
+
 ## 2.1.23
 **Fixed**
 - Linux: the launcher's window now shows up. It started but stayed invisible, because Linux does not draw a window that starts hidden.

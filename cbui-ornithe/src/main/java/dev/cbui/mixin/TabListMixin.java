@@ -62,6 +62,7 @@ public abstract class TabListMixin {
   private int cbui$fitWidth(int natural, int limit) {
     int width = cbui$listWidth;
     if (limit != width - 50 || natural <= limit || limit <= 0 || cbui$fitPushed) return limit;
+    if (!TabListModule.fitToScreen()) return limit; // Auto scale off: the game's own column squeeze at full size
     float scale = limit / (float) natural;
     net.minecraft.client.renderer.GlStateManager.pushMatrix();
     net.minecraft.client.renderer.GlStateManager.translate(width / 2f, 10f, 0f);
