@@ -46,6 +46,9 @@ public final class CapeLayer {
     org.lwjgl.opengl.GL11.glEnd();
   }
 
+  /** Set while the cape screen draws its preview: the cape hangs still instead of following the player's moves in the world. */
+  public static boolean still;
+
   /** True when the cape was drawn (the game's own cape layer is skipped). */
   public static boolean render(AbstractClientPlayer player, float partialTicks) {
     Minecraft mc = Minecraft.getMinecraft();
@@ -79,7 +82,8 @@ public final class CapeLayer {
     float f2 = (float) (d0 * d3 + d2 * d4) * 100.0F;
     float f3 = (float) (d0 * d4 - d2 * d3) * 100.0F;
     if (f2 < 0.0F) f2 = 0.0F;
-    float f4 = player.prevCameraYaw + (player.cameraYaw - player.prevCameraYaw) * partialTicks;
+    if (still) f1 = f2 = f3 = 0.0F;
+    float f4 = still ? 0.0F : player.prevCameraYaw + (player.cameraYaw - player.prevCameraYaw) * partialTicks;
     f1 += MathHelper.sin((player.prevDistanceWalkedModified + (player.distanceWalkedModified - player.prevDistanceWalkedModified) * partialTicks) * 6.0F) * 32.0F * f4;
     if (player.isSneaking()) f1 += 25.0F;
     GlStateManager.rotate(6.0F + f2 / 2.0F + f1, 1.0F, 0.0F, 0.0F);

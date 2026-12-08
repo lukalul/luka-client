@@ -29,6 +29,7 @@ import org.lwjgl.input.Mouse;
  */
 public final class CosmeticsScreen extends GuiScreen {
   private static final int CELL_W = 74, CELL_H = 84, GAP = 6, THUMB_W = 66, THUMB_H = 51;
+  private static final float FRONT_W = THUMB_H * 10f / 16f; // the cape's front is 10 x 16
   private static final ExecutorService LOADER = Executors.newFixedThreadPool(2, r -> {
     Thread t = new Thread(r, "luka-cape-thumbs");
     t.setDaemon(true);
@@ -72,9 +73,13 @@ public final class CosmeticsScreen extends GuiScreen {
   private String hoveredId = "";
   /** 0 all, 1 animated, 2 still. */
   private int filter;
-  private float spin = 180f; // the player is shown from behind; dragging turns it
+  private float spin = 180f, spinTarget = 180f; // the player is shown from behind; dragging turns it
+  private float spinSpeed; // degrees per second of the drag, kept as a glide after letting go
+  private float dragDegrees; // turned by mouse moves since the last frame
   private boolean dragging;
   private int dragX;
+  private long spinNanos;
+  private static final float DEGREES_PER_PIXEL = 0.5f; // screen pixels, so every GUI scale turns the same
 
   public CosmeticsScreen(GuiScreen parent) {
     this.parent = parent;
@@ -242,6 +247,9 @@ public final class CosmeticsScreen extends GuiScreen {
           if (image != null && budget-- > 0) {
             DynamicTexture t = new DynamicTexture(image);
             thumb = mc.getTextureManager().getDynamicTextureLocation("luka_thumb", t);
+            mc.getTextureManager().bindTexture(thumb); // smooth when drawn smaller than its 80 x 128 pixels
+            org.lwjgl.opengl.GL11.glTexParameteri(org.lwjgl.opengl.GL11.GL_TEXTURE_2D, org.lwjgl.opengl.GL11.GL_TEXTURE_MIN_FILTER, org.lwjgl.opengl.GL11.GL_LINEAR);
+            org.lwjgl.opengl.GL11.glTexParameteri(org.lwjgl.opengl.GL11.GL_TEXTURE_2D, org.lwjgl.opengl.GL11.GL_TEXTURE_MAG_FILTER, org.lwjgl.opengl.GL11.GL_LINEAR);
             thumbs.put(e.id, thumb);
           } else if (image != null) {
             decoded.put(e.id, image);
@@ -251,14 +259,14 @@ public final class CosmeticsScreen extends GuiScreen {
             final String id = e.id;
             LOADER.execute(() -> {
               try {
-                decoded.put(id, ImageIO.read(new File(new File(new File(Capes.library(), "capes"), id), "thumb.png")));
+                decoded.put(id, libraryFront(new File(new File(Capes.library(), "capes"), id)));
               } catch (Throwable ignored) {
                 // no thumbnail: the cell stays empty
               }
             });
           }
         }
-        if (thumb != null) Draw.texture(thumb, cx + 4, cy + 4, THUMB_W, THUMB_H, e.locked ? .4f : 1f);
+        if (thumb != null) Draw.texture(thumb, cx + 4 + (THUMB_W - FRONT_W) / 2f, cy + 4, FRONT_W, THUMB_H, e.locked ? .4f : 1f);
         String label = ellipsize(e.name, CELL_W - 6);
         Fonts.regular(9).drawString(label, cx + 4, cy + 4 + THUMB_H + 5, active ? 0xFFFFFFFF : e.locked ? 0xFF6F6580 : 0xFFB8AFC9);
         String sub = e.locked ? e.note : e.animated ? "animated" : account ? e.note : "";
@@ -294,6 +302,7 @@ public final class CosmeticsScreen extends GuiScreen {
       if (id.isEmpty()) {
         Fonts.regular(9).drawString("No cape chosen", bx + 8, by + 24, 0xFF6F6580);
       }
+      updateSpin();
       drawPlayer(bx + bw / 2, by + bh - 24, Math.min(70, bh / 3), spin);
       Fonts.regular(8).drawString("Drag to turn", bx + 8, by + 22, 0xFF6F6580);
     } else {
@@ -312,7 +321,7 @@ public final class CosmeticsScreen extends GuiScreen {
     ResourceLocation hovered = hoveredId.isEmpty() ? null : thumbs.get(hoveredId);
     if (hovered != null && !hoveredId.equals(id)) {
       Fonts.regular(8).drawString("UNDER THE POINTER", bx + 8, by + bh - 54, 0xFF6F6580);
-      region(hovered, bx + 8, by + bh - 44, 30, 40, 3f / 66f, 3f / 51f, 33f / 66f, 51f / 51f);
+      Draw.texture(hovered, bx + 8, by + bh - 44, 25, 40, 1f);
     }
     hoveredId = "";
   }
@@ -353,7 +362,16 @@ public final class CosmeticsScreen extends GuiScreen {
     net.minecraft.client.renderer.entity.RenderManager rm = mc.getRenderManager();
     rm.setPlayerViewY(180.0F);
     rm.setRenderShadow(false);
-    rm.renderEntityWithPosYaw(ent, 0.0D, 0.0D, 0.0D, 0.0F, 1.0F);
+    float swing = ent.limbSwingAmount, prevSwing = ent.prevLimbSwingAmount;
+    ent.limbSwingAmount = ent.prevLimbSwingAmount = 0.0F; // legs still, as in a stand
+    dev.cbui.cosmetics.CapeLayer.still = true; // no sway from walking or turning in the world
+    try {
+      rm.renderEntityWithPosYaw(ent, 0.0D, 0.0D, 0.0D, 0.0F, 1.0F);
+    } finally {
+      dev.cbui.cosmetics.CapeLayer.still = false;
+      ent.limbSwingAmount = swing;
+      ent.prevLimbSwingAmount = prevSwing;
+    }
     rm.setRenderShadow(true);
     ent.renderYawOffset = bodyYaw;
     ent.prevRenderYawOffset = prevBody;
@@ -369,6 +387,18 @@ public final class CosmeticsScreen extends GuiScreen {
     net.minecraft.client.renderer.GlStateManager.setActiveTexture(net.minecraft.client.renderer.OpenGlHelper.lightmapTexUnit);
     net.minecraft.client.renderer.GlStateManager.disableTexture2D();
     net.minecraft.client.renderer.GlStateManager.setActiveTexture(net.minecraft.client.renderer.OpenGlHelper.defaultTexUnit);
+  }
+
+  /** A library cape's front from the first frame of its cape.png (the sheet is the 22 x 17 cape area, frames stacked). */
+  private static BufferedImage libraryFront(File folder) throws java.io.IOException {
+    BufferedImage sheet = ImageIO.read(new File(folder, "cape.png"));
+    int w = sheet.getWidth(), fh = sheet.getHeight();
+    try (java.io.Reader in = new java.io.InputStreamReader(new java.io.FileInputStream(new File(folder, "cape.json")), java.nio.charset.StandardCharsets.UTF_8)) {
+      fh = Math.min(fh, new com.google.gson.JsonParser().parse(in).getAsJsonObject().get("fh").getAsInt());
+    } catch (Throwable ignored) {
+      // no frame height: the whole sheet is one frame
+    }
+    return dev.cbui.social.CapeArt.front(sheet.getRGB(0, 0, w, fh, null, 0, w), w, fh);
   }
 
   private static String ellipsize(String text, int width) {
@@ -417,6 +447,8 @@ public final class CosmeticsScreen extends GuiScreen {
       if (Draw.inside(mouseX, mouseY, px + pw - PREVIEW_W - 8, gridTop, PREVIEW_W, gridBottom - gridTop)) {
         dragging = true;
         dragX = mouseX;
+        dragDegrees = 0f;
+        spinSpeed = 0f;
         return;
       }
       if (mouseY < gridTop || mouseY >= gridBottom) return;
@@ -445,9 +477,29 @@ public final class CosmeticsScreen extends GuiScreen {
   @Override
   protected void mouseClickMove(int mouseX, int mouseY, int button, long timeSinceLastClick) {
     if (dragging) {
-      spin += (mouseX - dragX) * 1.6f;
+      dragDegrees += (mouseX - dragX) * DEGREES_PER_PIXEL * (mc.displayWidth / (float) Math.max(1, width));
       dragX = mouseX;
     }
+  }
+
+  /** Eases the shown angle towards the dragged one and lets a fast drag glide on after the button is let go. */
+  private void updateSpin() {
+    long now = System.nanoTime();
+    float dt = spinNanos == 0L ? 0f : Math.min(0.1f, (now - spinNanos) / 1.0e9f);
+    spinNanos = now;
+    if (dt <= 0f) return;
+    float moved = dragDegrees;
+    dragDegrees = 0f;
+    spinTarget += moved;
+    if (dragging) {
+      // the pointer's speed over about the last 80 ms (single frames at high FPS are too uneven)
+      spinSpeed += (moved / dt - spinSpeed) * (1f - (float) Math.exp(-dt / 0.08f));
+    } else if (spinSpeed != 0f) {
+      spinTarget += spinSpeed * dt;
+      spinSpeed *= (float) Math.exp(-dt * 4.0f);
+      if (Math.abs(spinSpeed) < 2f) spinSpeed = 0f;
+    }
+    spin += (spinTarget - spin) * (1f - (float) Math.exp(-dt * 22.0f));
   }
 
   @Override

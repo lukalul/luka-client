@@ -2,6 +2,17 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.2.1
+**Fixed**
+- Shader packs: Custom Weather now also changes the pack's own rain and snow look. Rain and Snow show even under a clear sky, and Clear removes it in real rain.
+- Shader packs with depth of field (like SonwDefault) no longer blur the whole screen.
+- Send logs: the report id is copied for you, and a COPY ID button copies it again.
+- Reports and the FPS Profiler include the renderer, shader pack and video settings, so picture problems are easier to fix.
+- Cosmetics: each cape tile shows the front of the cape, sharp. The player in the preview turns smoothly when you drag him and glides on a little when you let go, and the cape hangs still instead of swinging.
+- 1.7.10: the player in the cape preview stands inside the panel again.
+- Vulkan: Motion Blur made a picture with more detail levels than its size allows. NVIDIA ignores that, other graphics drivers may close the game over it (possibly the Motion Blur crash on some AMD laptops).
+- Vulkan: when the graphics driver closes the game without a crash message, the next start saves what the renderer was doing, and Send logs includes it.
+
 ## 2.2.0
 **New**
 - Colour Correction (Visuals): saturation, contrast, brightness, gamma and a colour tint, with presets (Vivid, Warm, Cool, Greyscale). It changes the world only, your HUD keeps its colours.

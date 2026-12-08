@@ -101,6 +101,8 @@ public final class LogSender {
       if (parts.contains(Part.SETTINGS)) {
         addText(zip, "settings/options.txt", new File(game, "options.txt"), false);
         addText(zip, "settings/subframe.properties", new File(game, "config/subframe.properties"), false);
+        // renderer, shader pack and its options, video options, the luka cards that are on: what a picture problem needs
+        putText(zip, "settings/render-setup.txt", RenderSetup.text());
       }
       if (parts.contains(Part.LAUNCHER_LOG) && lukaHome != null) addText(zip, "launcher/launcher.log", new File(lukaHome, "launcher.log"), false);
       if (parts.contains(Part.DEBUG)) {

@@ -15,7 +15,8 @@ import org.lwjgl.input.Keyboard;
 
 /**
  * "Send logs" (luka's title screen, bottom right): the player ticks what to send (LogSender.Part), may write what went
- * wrong, and presses SEND; the zip goes to luka's team (api.luka.wtf, then Discord). Shows the report id to quote.
+ * wrong, and presses SEND; the zip goes to luka's team (api.luka.wtf, then Discord). Shows the report id to quote, puts it on
+ * the clipboard and offers a COPY ID button.
  */
 public final class SendLogsScreen extends GuiScreen {
   private static final int MUTED = 0xFFA0A8B5;
@@ -29,6 +30,9 @@ public final class SendLogsScreen extends GuiScreen {
   private volatile boolean sending;
   private volatile String status = "";
   private volatile int statusColor = MUTED;
+  private volatile String sentId;
+  private volatile boolean copyPending; // the send thread asks, the game thread copies
+  private long copiedAt;
 
   public SendLogsScreen(GuiScreen parent) {
     this.parent = parent;
@@ -57,6 +61,10 @@ public final class SendLogsScreen extends GuiScreen {
 
   @Override public void updateScreen() {
     if (note != null) note.updateCursorCounter();
+    if (copyPending) {
+      copyPending = false;
+      copyId();
+    }
   }
 
   @Override public boolean doesGuiPauseGame() { return false; }
@@ -99,6 +107,12 @@ public final class SendLogsScreen extends GuiScreen {
       boolean overBack = Draw.inside(mouseX, mouseY, px + pw - 176, by, 80, 20);
       Draw.rounded(px + pw - 176, by, px + pw - 96, by + 20, 3, overBack ? 0xFF3A3046 : 0xFF241D2C);
       font.drawCenteredWithShadow("BACK", px + pw - 136, by + 6, 0xFFFFFFFF);
+      if (sentId != null) {
+        boolean overCopy = Draw.inside(mouseX, mouseY, px + 10, by, 80, 20);
+        Draw.rounded(px + 10, by, px + 90, by + 20, 3, overCopy ? 0xFF3A3046 : 0xFF241D2C);
+        boolean copied = System.currentTimeMillis() - copiedAt < 1500;
+        font.drawCenteredWithShadow(copied ? "COPIED" : "COPY ID", px + 50, by + 6, copied ? 0xFF4DDB6A : 0xFFFFFFFF);
+      }
       if (!status.isEmpty()) {
         float sy = ny + 22;
         for (String line : wrap(font, status, pw - 24)) {
@@ -131,6 +145,7 @@ public final class SendLogsScreen extends GuiScreen {
   private void send() {
     if (sending) return;
     sending = true;
+    sentId = null;
     status = "Sending...";
     statusColor = MUTED;
     final String text = note.getText();
@@ -154,7 +169,9 @@ public final class SendLogsScreen extends GuiScreen {
           LogSender sender = new LogSender(game);
           byte[] zip = sender.build(text, parts, renderer, card, mods);
           String id = sender.send(zip);
-          status = "Sent. Your report id is " + id + ". Quote it to luka's team on Discord.";
+          sentId = id;
+          copyPending = true;
+          status = "Sent. Your report id is " + id + " (copied). Paste it to luka's team on Discord.";
           statusColor = 0xFF4DDB6A;
         } catch (Throwable e) {
           status = "Could not send the logs: " + (e.getMessage() == null ? e.toString() : e.getMessage());
@@ -166,6 +183,17 @@ public final class SendLogsScreen extends GuiScreen {
     }, "luka-send-logs");
     t.setDaemon(true);
     t.start();
+  }
+
+  private void copyId() {
+    String id = sentId;
+    if (id == null) return;
+    try {
+      GuiScreen.setClipboardString(id);
+      copiedAt = System.currentTimeMillis();
+    } catch (Throwable ignored) {
+      // no clipboard: the id is still on screen
+    }
   }
 
   private static boolean classExists(String name) {
@@ -190,7 +218,8 @@ public final class SendLogsScreen extends GuiScreen {
         y += ROW;
       }
       float by = buttonsY();
-      if (Draw.inside(mx, my, px + pw - 90, by, 80, 20)) send();
+      if (sentId != null && Draw.inside(mx, my, px + 10, by, 80, 20)) copyId();
+      else if (Draw.inside(mx, my, px + pw - 90, by, 80, 20)) send();
       else if (Draw.inside(mx, my, px + pw - 176, by, 80, 20)) mc.displayGuiScreen(parent);
     } catch (Throwable error) {
       Cbui.reportOnce("send logs click", error);

@@ -14,7 +14,7 @@ import net.minecraft.util.MathHelper;
  * Intensity row leaves out a fixed share of the falling columns. Biomes without any precipitation (deserts) stay dry.
  * Splashes and the rain sound in Rain mode still come from the server's real rain, their number scaled by Intensity.
  */
-public final class CustomWeatherModule extends FeatureModule {
+public final class CustomWeatherModule extends FeatureModule implements Features.Synced {
   static final String CLEAR = "Clear";
   static final String RAIN = "Rain";
   static final String SNOW = "Snow";
@@ -40,6 +40,40 @@ public final class CustomWeatherModule extends FeatureModule {
 
   /** Rain or Snow is chosen, so something falls and the Intensity and Opacity rows apply. */
   private boolean falling() { return !CLEAR.equals(weather.get()); }
+
+  /**
+   * Shader packs draw their own rain look (wetness, darker sky, puddles, snow cover) from the rain strength and the biome's
+   * precipitation the renderer gives them. Every tick the card's choice is handed to luka's Vulkan renderer, so a pack
+   * follows the card too: Clear = no rain, Rain / Snow = rain at the Opacity row with rain or snow as the biome's kind.
+   * Card off: the world's own values. Nothing happens without the renderer.
+   */
+  @Override public void sync() {
+    CustomWeatherModule module = active();
+    float rain = -1F;
+    int precipitation = -1;
+    if (module != null) {
+      String mode = module.weather.get();
+      if (CLEAR.equals(mode)) rain = 0F;
+      else {
+        rain = fraction(module.opacity);
+        precipitation = RAIN.equals(mode) ? 1 : 2;
+      }
+    }
+    if (rain == sentRain && precipitation == sentPrecipitation) return;
+    try {
+      if (overrideClass == null) overrideClass = Class.forName("yt.ren.astatine.shaderpack.WeatherOverride");
+      overrideClass.getField("rain").setFloat(null, rain);
+      overrideClass.getField("precipitation").setInt(null, precipitation);
+    } catch (Throwable noRenderer) {
+      // the Normal renderer, or a renderer without the hook
+    }
+    sentRain = rain;
+    sentPrecipitation = precipitation;
+  }
+
+  private static Class<?> overrideClass;
+  private static float sentRain = -1F;
+  private static int sentPrecipitation = -1;
 
   @Override public String category() { return "VISUALS"; }
 
