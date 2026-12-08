@@ -8,7 +8,7 @@ import dev.cbui.render.Draw;
 import net.minecraft.client.gui.GuiScreen;
 
 /**
- * luka V2 (2026-12-03, players: "this should be like you choose when you first launch"): asked once, on the title
+ * luka V2 (a first-launch choice): asked once, on the title
  * screen, which font luka's menus and HUD use. Both cards show the same lines in their font; a click saves the choice.
  * It can be changed later in the Mods menu, Settings > Style > Font.
  */

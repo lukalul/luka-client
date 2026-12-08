@@ -881,7 +881,7 @@ public class ModuleMenu extends GuiScreen {
       }
     }
     // Video Settings (its own screen): the row's group is the page it is on. Its Performance page also shows PerfOptions'
-    // rows (the same merge as VideoSettingsScreen.initGui), which have no other home since 2026-12-02 (owner)
+    // rows (the same merge as VideoSettingsScreen.initGui), which have no other home since 2026-12-02
     try {
       List<Setting<?>> video = new ArrayList<>(dev.cbui.config.VideoOptions.build());
       java.util.Set<String> names = new java.util.HashSet<>();
@@ -1130,7 +1130,7 @@ public class ModuleMenu extends GuiScreen {
    * Modules that live on a settings tab (STYLE 0, GENERAL 3; PERFORMANCE 2 has no rows any more) instead of having a card in the mods grid:
    * module name, tab, heading. Each gets a box on its tab: an on/off row, then its own options. The module itself is
    * unchanged (same saved settings, server rules and Lunar import). Chat and FPS Profiler were moved to cards
-   * (2026-11-26, owner: mods and tools belong in the mods list, not in Settings).
+   * (mods and tools belong in the mods list, not in Settings).
    */
   private static final String[][] SETTINGS_HOME = {
       {"Numerical Enchantments", "3", "Numerical Enchantments"},
@@ -1220,7 +1220,7 @@ public class ModuleMenu extends GuiScreen {
         // the VIDEO tab is not shown (tabShown)
         break;
       case 2:
-        // no rows: Video Settings > Performance is the only home of the performance options (2026-12-02, owner); the tab
+        // no rows: Video Settings > Performance is the only home of the performance options (2026-12-02); the tab
         // shows one button that opens that page (drawSettingsList)
         break;
       case 3:
@@ -2761,7 +2761,7 @@ public class ModuleMenu extends GuiScreen {
   private int paletteX, paletteY, paletteRowY;
   private boolean paletteAlphaDrag;
   /**
-   * luka (2026-12-06, owner: sliders should drag, not only jump to the clicked point): the slider grabbed by the last
+   * luka (sliders drag, not only jump to the clicked point): the slider grabbed by the last
    * click. Every mouse move while the button is held sets its value again; the settings are saved once on release.
    */
   private java.util.function.IntConsumer sliderDrag;

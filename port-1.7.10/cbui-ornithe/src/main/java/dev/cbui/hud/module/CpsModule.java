@@ -6,8 +6,8 @@ import dev.cbui.hud.Setting;
 
 /**
  * Clicks per second, left and right side by side ("12 | 4 CPS", left first). Either count can be switched off; with only
- * one on it reads like the old single counter. The hide and colour rules use the left count while it is shown (2026-12-02,
- * owner: right-click CPS in the same module, each side can be turned off).
+ * one on it reads like the old single counter. The hide and colour rules use the left count while it is shown (right-click
+ * CPS in the same module, each side can be turned off).
  */
 public final class CpsModule extends ValueModule {
   private final Setting.Toggle showLeft = grouped("Display", add(new Setting.Toggle("Left clicks", true, "")));

@@ -23,7 +23,7 @@ import net.minecraft.util.EnumChatFormatting;
  */
 public final class LabelsModule extends FeatureModule {
   private final Setting.Toggle hideAll = add(new Setting.Toggle("Hide all nametags", false, ""));
-  // the draw range is Video Settings > Performance "Nametag distance" (one control, 2026-12-02, owner)
+  // the draw range is Video Settings > Performance "Nametag distance" (one control)
   final Setting.Slider size = add(new Setting.Slider("Size", 1, 0.25f, 3, 0.05f, "1 is the vanilla size"));
   final Setting.Slider shift = add(new Setting.Slider("Vertical shift", 0, -10, 10, 0.25f, "Moves the label up (positive) or down"));
   final Setting.Toggle shadow = add(new Setting.Toggle("Shadow under letters", false, ""));

@@ -67,7 +67,7 @@ public final class ViewAngleModule extends FeatureModule {
   }
 
   /**
-   * Video Settings "Dynamic FOV" switch (2026-12-01, owner: the setting belongs in the normal settings, not inside the
+   * Video Settings "Dynamic FOV" switch (the setting lives in the normal settings, not inside the
    * mod, and is just on or off). Off holds the view still. Since 2026-12-02 it is a setting of its own: it used to write
    * 0 or 100 into every strength slider, which wiped the card's own values.
    */

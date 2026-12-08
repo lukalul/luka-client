@@ -40,8 +40,8 @@ public final class Main {
   static final int TOLD_PLAYER = 75;
 
   /**
-   * The launcher could not start: javaw has no console, so without this the player saw nothing at all (2026-12-03
-   * report). Writes the error to launcher.log, shows it, and ends the launcher.
+   * The launcher could not start: javaw has no console, so without this the player would see nothing at all.
+   * Writes the error to launcher.log, shows it, and ends the launcher.
    */
   static void startFailed(File root, Throwable error) {
     File log = new File(root != null ? root : new File(System.getProperty("user.home"), "luka"), "launcher.log");

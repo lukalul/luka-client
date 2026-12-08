@@ -57,7 +57,7 @@ public final class KeystrokesModule extends HudModule {
     public KeystrokesModule() {
         super("Keystrokes", "Shows the movement keys and mouse buttons you press", true, 0.83f, 0.55f);
         background.setDefault(false);
-        textColor.markBasic(); // UI review 2026-12-03 (player report): the letters' colour beside the key colours, not folded
+        textColor.markBasic(); // UI review 2026-12-03: the letters' colour beside the key colours, not folded
     }
 
     @Override

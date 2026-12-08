@@ -439,8 +439,8 @@ final class LauncherFrame extends JFrame {
   static final String WINDOWS_BLOCK = "Application Control policy has blocked";
 
   /**
-   * True when a crash report written since the start says Windows blocked one of the game's DLLs (2026-11-30 player
-   * report P3TD8W37: Smart App Control refused the Vulkan renderer's astatine.dll, which is not code-signed yet).
+   * True when a crash report written since the start says Windows blocked one of the game's DLLs (Smart App
+   * Control refused the Vulkan renderer's astatine.dll, which is not code-signed yet).
    */
   static boolean windowsBlocked(java.io.File gameDir, long started) {
     java.io.File[] reports = new java.io.File(gameDir, "crash-reports").listFiles((d, n) -> n.endsWith(".txt"));
@@ -931,7 +931,7 @@ final class LauncherFrame extends JFrame {
   /** PLAY, centred over the page panel below it. */
   private static final int LAUNCH_X = CENTER_X + (CENTER_W - 378) / 2, LAUNCH_Y = 104, LAUNCH_W = 378, LAUNCH_H = 66;
 
-  /** HOME / SETTINGS / ABOUT, centred across the window (2026-12-02, players: the tab bar was not centred). */
+  /** HOME / SETTINGS / ABOUT, centred across the window. */
   private int[] tabBounds(int i, FontMetrics fm) {
     int total = 0;
     for (int k = 0; k < TABS.length; k++) total += fm.stringWidth(TABS[k]) + (k > 0 ? 24 : 0);
@@ -1071,7 +1071,7 @@ final class LauncherFrame extends JFrame {
     }
 
     private void drawHeader(Graphics2D g) {
-      // the logo sits on the tab row: its centre lines up with the tabs and their underline (2026-12-02, owner)
+      // the logo sits on the tab row: its centre lines up with the tabs and their underline
       int logoY = 28;
       if (logo != null) g.drawImage(logo, 24, logoY, 48, 48, null);
       g.setFont(bold.deriveFont(15f));
@@ -1270,7 +1270,7 @@ final class LauncherFrame extends JFrame {
 
     private int wrapped(Graphics2D g, String text, int x, int y, int width, int lineHeight) {
       FontMetrics fm = g.getFontMetrics();
-      // tighter paragraphs (2026-12-02, players: "divide the line height by 2"): half the gap above the font size, never
+      // tighter paragraphs: half the gap above the font size, never
       // so tight that a line's descenders touch the next line
       float size = g.getFont().getSize2D();
       lineHeight = Math.max(Math.round(size * 1.15f), Math.round(size + (lineHeight - size) / 2f));
@@ -1514,8 +1514,8 @@ final class LauncherFrame extends JFrame {
       g.setColor(FAINT);
       wrapped(g, installed ? "Updates are downloaded when you press Play." : "The first Play downloads the game, Java and the mods. After that it starts straight away.",
           SIDE_X + 16, CENTER_Y + 212, SIDE_W - 32, 16);
-      // optional: a smaller copy of one resource pack (PackSquash, asks first; see optimizePack). Held back by the owner
-      // (2026-12-01: "don't add that yet"): PackSquash.SHOWN stays false until they say so.
+      // optional: a smaller copy of one resource pack (PackSquash, asks first; see optimizePack). Held back for now:
+      // PackSquash.SHOWN stays false until it is turned on.
       if (PackSquash.SHOWN) {
         g.setFont(regular.deriveFont(10f));
         g.setColor(FAINT);
@@ -1539,7 +1539,7 @@ final class LauncherFrame extends JFrame {
     private void drawFooter(Graphics2D g) {
       g.setColor(new Color(0x0A0810));
       g.fillRect(0, H - 41, W, 41);
-      // one centred line (2026-12-02, players: the bottom bar was not centred)
+      // one centred line
       g.setFont(regular.deriveFont(15f));
       g.setColor(new Color(1f, 1f, 1f, 0.16f));
       FontMetrics fm = g.getFontMetrics();

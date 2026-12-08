@@ -11,7 +11,7 @@ import dev.cbui.hud.Setting;
  * as a stray backdrop) shows exhaustion, and holding
  * food flashes what eating it would add. Drawing is in {@link SaturationHud}, hooked in by the hunger bar mixin.
  *
- * <p>2026-12-04 (owner: "you can toggle between having it on your hunger and ... on the number"): "Show saturation: Number"
+ * <p>Shown on the hunger bar or as a number: "Show saturation: Number"
  * turns the hunger bar drawing off and shows the saturation left as a whole number in its own box (just the number, no
  * label), counting down as you play: at 0 your hunger starts to drop, time to eat. So the card is a HUD card whose box only
  * exists in that mode.

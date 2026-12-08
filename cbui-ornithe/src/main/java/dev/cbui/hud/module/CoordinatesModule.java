@@ -11,7 +11,7 @@ import net.minecraft.util.MathHelper;
  * changes when you walk (or look up/down for Y) the way you are facing (vertical: after the number; horizontal: right
  * after it).
  *
- * <p>2026-12-04 (owner: "you can disable which values to show ... only the X, or X and Z, or only the Y"): each axis has its
+ * <p>Any set of values can be shown (only X, X and Z, only Y, ...): each axis has its
  * own switch. Two or three shown read "(x, z)"; one shown alone reads "Y: 64", so it is clear which it is.
  */
 public final class CoordinatesModule extends AbstractHudModule {

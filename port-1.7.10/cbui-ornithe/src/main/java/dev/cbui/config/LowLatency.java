@@ -6,7 +6,7 @@ import java.nio.file.Files;
 import net.minecraft.client.Minecraft;
 
 /**
- * Performance > Frame rate > "Low latency" (2026-12-01, owner's list: a Reflex-style mode). Only the Vulkan renderer
+ * Performance > Frame rate > "Low latency" (a Reflex-style mode). Only the Vulkan renderer
  * acts on it: it reads the system property luka.lowLatency and, before each frame's input, waits until the GPU has
  * finished the frame before. Kept in config/cbui/low-latency.txt ("true"/"false") so the shared config file is not
  * touched; read once at start.

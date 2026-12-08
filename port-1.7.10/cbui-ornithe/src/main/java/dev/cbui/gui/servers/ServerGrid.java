@@ -26,8 +26,8 @@ import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
 /**
- * luka's multiplayer server list (2026-12-01, owner: "a compact grid server list ... or server list categories, or
- * both"). Lives inside the vanilla multiplayer screen (ServerGridMultiplayerMixin) and draws the server area itself:
+ * luka's multiplayer server list (a compact grid server list, server list categories, or
+ * both). Lives inside the vanilla multiplayer screen (ServerGridMultiplayerMixin) and draws the server area itself:
  * a grid of server tiles that fills the screen's width (or the vanilla single column), and category tabs in the header.
  * Each tile is drawn by the vanilla entry, so the ping, the icon, the player count, the hover tooltips, the join arrow
  * and the luka friends marker all work as before; the vanilla buttons below (Join, Edit, Delete, Add, ...) are untouched.

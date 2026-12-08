@@ -77,7 +77,7 @@ public final class CheckSuite {
     truth(!dev.cbui.chat.Mentions.mentioned("luka: hello", name), "the sender of a line is not a mention");
     truth(!dev.cbui.chat.Mentions.mentioned("<luka> hello", name), "the sender of a line is not a mention");
     truth(!dev.cbui.chat.Mentions.mentioned("[Owner] luka: hello", name), "a ranked sender is not a mention");
-    // 2026-12-04 (owner): your own line never pings, even when it names you again
+    // your own line never pings, even when it names you again
     truth(!dev.cbui.chat.Mentions.mentioned("luka: hello luka", name), "your own line never pings");
     truth(!dev.cbui.chat.Mentions.mentioned("Guild > [MVP+] luka [Officer]: hi", name), "a guild line you sent is not a mention");
     truth(!dev.cbui.chat.Mentions.mentioned("Party > [MVP+] luka: hi", name), "a party line you sent is not a mention");

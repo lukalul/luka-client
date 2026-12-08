@@ -5,7 +5,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 
 /**
- * The player's own input for replays (2026-12-03, owner: luka's HUD must work in replays on 1.21.11 too): keys held and
+ * The player's own input for replays (so luka's HUD works in replays on 1.21.11 too): keys held and
  * clicks, recorded by SubFrame next to its frames (InputBridge, by class name) and played back in order, so Keystrokes
  * and CPS show the recorded player instead of the viewer. Layout v1: {VERSION, key bits, left clicks, right clicks}.
  */

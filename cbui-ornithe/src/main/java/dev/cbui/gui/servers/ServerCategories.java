@@ -17,8 +17,8 @@ import java.util.Set;
 import net.minecraft.client.Minecraft;
 
 /**
- * The multiplayer screen's own settings (2026-12-01, owner: "a compact grid server list ... or server list categories, or
- * both"): grid or list view, the open category, and the categories with the servers in each. Kept in
+ * The multiplayer screen's own settings (a compact grid server list, server list categories, or
+ * both): grid or list view, the open category, and the categories with the servers in each. Kept in
  * config/cbui/server-categories.json, apart from servers.dat, so the server list itself stays vanilla and every other
  * client still reads it. A server belongs to a category by its address (lower case, without ":25565"), so the same
  * server saved twice is in the same categories.

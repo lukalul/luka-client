@@ -43,10 +43,10 @@ public final class ParticlesModule extends FeatureModule {
       "Show sprinting particles", true, "")));
   private final Setting.Toggle blockBreak = grouped(GENERAL, add(new Setting.Toggle(
       "Show block breaking particles", true, "")));
-  // 2026-12-03, owner: "removes all particle effects that would be shown in first person ... if you have potion
-  // effects on you, or you get hit by sharpness or crits"
+  // hides the particle effects you would see on yourself in first person: potion effects on you, and sharpness or
+  // crit stars from hits you take
   private final Setting.Toggle firstPerson = grouped(GENERAL, add(new Setting.Toggle(
-      "Hide own particles in first person", true, // on for 1.7.10: hcfopt always hid them before V2 (owner 2026-12-04)
+      "Hide own particles in first person", true, // on for 1.7.10: hcfopt always hid them before V2
       "Your potion swirls and the crit/sharpness stars on you when you get hit. Stars on players you hit still show. F5 shows everything.")));
 
   private final Setting.Choice whenDamaged = grouped(ATTACK, add(Setting.tip(new Setting.Choice(
@@ -56,7 +56,7 @@ public final class ParticlesModule extends FeatureModule {
       "Show when attacking", VANILLA, OFF, VANILLA, OVERRIDE),
       "Crit and sharpness stars on what you hit. Override uses the rows below.")));
   /**
-   * 2026-12-04 (owner: "always sharpness particles ... on every hit, whether you have sharpness or not"): a plain switch,
+   * Sharpness stars on every hit, whether the weapon has sharpness or not: a plain switch,
    * without the Override mode. Every hit you land draws sharpness stars; on a real sharpness weapon the game's own burst
    * is replaced by this one, so there is never a double. "Show when attacking: Off" still hides them.
    */
@@ -166,8 +166,8 @@ public final class ParticlesModule extends FeatureModule {
     if (onMe) context = whenDamaged.get();
     else if (entity == lastTarget && now - lastHitAt <= HIT_WINDOW_MS) context = whenAttacking.get();
     else return false;
-    // stars on you, in first person (owner 2026-12-04: "you should not see sharpness particles from [a] hit on you. If you
-    // hit someone else, there should be sharpness particles"): the ones on what you hit are left to the rows below
+    // stars on you, in first person (hidden: no sharpness stars from a hit you take, while a hit you land still
+    // shows them): the ones on what you hit are left to the rows below
     if (onMe && hidingOwn()) return true;
     if (OFF.equals(context)) return true;
     // Always sharpness particles: your hits draw their own burst in attacked(), so the game's is left out

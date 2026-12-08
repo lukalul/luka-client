@@ -3,7 +3,7 @@ package dev.motionblur;
 /** Pure motion-blur weight math, kept independent of Minecraft for executable checks. */
 public final class AlphaMath {
     /**
-     * The frame rate at which a level's weight is applied as it is, once per frame. The client the owner compares with applies
+     * The frame rate at which a level's weight is applied as it is, once per frame. The reference client applies
      * the weights once per frame with no time scaling and is played at about 240 FPS, so 240 matches its look. Other frame
      * rates scale the weight so the fade takes the same real time. config/motionblur.json "referenceFps" (no menu entry).
      */

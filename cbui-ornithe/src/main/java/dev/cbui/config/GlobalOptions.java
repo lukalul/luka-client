@@ -7,7 +7,7 @@ public final class GlobalOptions {
   /** False removes the drop shadow from all vanilla-font text (chat, hotbar counts, tooltips, nametags and the HUD). */
   public static volatile boolean textShadow = true;
   /**
-   * luka V2 (2026-12-03, players: "everything would look better than the vanilla font"): the font of luka's menus and HUD,
+   * luka V2: the font of luka's menus and HUD,
    * 0 luka's own (Roboto), 1 Minecraft's; -1 = not chosen yet, asked once on the title screen (FontChoiceScreen) and
    * Minecraft's until then. A HUD module's own "Minecraft font" switch still wins.
    */

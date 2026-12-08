@@ -10,8 +10,8 @@ import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Plain-words reasons for the problems players hit most (2026-12-02, report DRPV5CAK: an ATI Radeon HD 4500, which
- * has no Vulkan at all, was switched back to Normal with only a log line, and the player did not know why).
+ * Plain-words reasons for the problems players hit most (an ATI Radeon HD 4500, which
+ * has no Vulkan at all, was switched back to Normal with only a log line, and nothing on screen said why).
  * Reads what the game left behind (its output, latest.log, crash reports, Java crash files written since the start)
  * and matches known failures. Returns null when nothing known matched, so the caller keeps its generic text.
  */
@@ -94,7 +94,7 @@ final class Diagnosis {
       return new Problem("Java refused one of your Java arguments",
           "Java refused one of the Java arguments typed under SETTINGS. Clear SETTINGS > Java arguments and press PLAY.",
           false);
-    // 2026-12-02 (Intel Arc reports): any other error that stopped the Vulkan renderer's thread; the reason is in the
+    // any other error that stopped the Vulkan renderer's thread (seen on Intel Arc); the reason is in the
     // console and in crash-reports/crash-*-luka-renderer.txt, which SEND LOGS includes
     if (any(t, "render thread failed"))
       return new Problem("luka's Vulkan renderer stopped",

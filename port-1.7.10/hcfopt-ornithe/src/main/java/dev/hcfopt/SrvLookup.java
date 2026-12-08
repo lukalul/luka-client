@@ -17,7 +17,7 @@ import javax.naming.directory.DirContext;
 import javax.naming.directory.InitialDirContext;
 
 /**
- * The server list's DNS SRV lookup (_minecraft._tcp.&lt;host&gt;), made dependable (2026-12-01, owner: on 1.7 some
+ * The server list's DNS SRV lookup (_minecraft._tcp.&lt;host&gt;), made dependable (on 1.7 some
  * servers only pinged with "play." in front).
  *
  * Vanilla asks once with a one-second timeout and, on any hiccup, quietly falls back to the bare domain: pvp.land or
@@ -29,7 +29,7 @@ import javax.naming.directory.InitialDirContext;
  * blocklist breaking the lookup after the first server ping: see {@link SrvDnsFactory}. Returns what vanilla returns:
  * {host, port}.
  *
- * 2026-12-04 (a 2.0.0 player could join no server: every lookup on their PC got no answer, so the game dialled the
+ * No answer from the PC's DNS (then no server could be joined: every lookup failed and the game dialled the
  * website): when the computer's own DNS gives no answer at all, ask public DNS servers (Cloudflare 1.1.1.1, Google
  * 8.8.8.8) directly, then over HTTPS (port 443, which gets through where plain DNS is blocked or the PC only has an
  * IPv6 DNS server that Java's IPv4-only mode cannot reach). Only the name "_minecraft._tcp.&lt;server&gt;" is sent.

@@ -24,8 +24,8 @@ public final class RankIcon {
   public static final int MEMBER_PURPLE = 0x9655F5;
 
   /**
-   * The colour a rank's mark is drawn in. Members always get luka's purple, whatever the server's table says (2026-12-05,
-   * owner: "it should be purple by default for everyone, owner should be red"); other ranks use their table colour.
+   * The colour a rank's mark is drawn in. Members always get luka's purple, whatever the server's table says;
+   * other ranks use their table colour.
    */
   private static int shown(Ranks.Rank rank) {
     return "member".equals(rank.id) ? MEMBER_PURPLE : rank.color;
@@ -112,8 +112,8 @@ public final class RankIcon {
     GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
     Tessellator tess = Tessellator.getInstance();
     WorldRenderer wr = tess.getWorldRenderer();
-    // the luka mark alone, in the player's rank colour (purple for members, the launcher logo's #9655F5; 2026-12-05 owner:
-    // "why is my shit purple in game and orange on tab", the tab list already used the rank colour), no badge behind it
+    // the luka mark alone, in the player's rank colour (purple for members, the launcher logo's #9655F5; the same
+    // colour as the tab list, which already used the rank colour), no badge behind it
     Minecraft.getMinecraft().getTextureManager().bindTexture(SMALL_LOGO);
     GlStateManager.color((rgb >> 16 & 255) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f, fill);
     wr.begin(7, DefaultVertexFormats.POSITION_TEX);

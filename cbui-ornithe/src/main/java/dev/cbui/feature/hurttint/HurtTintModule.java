@@ -30,7 +30,7 @@ public final class HurtTintModule extends FeatureModule {
   public final Setting.Color colour = add(new Setting.Color("Hurt overlay colour", GAME_FLASH,
       "Opacity sets the strength"));
   /**
-   * 2026-12-04 (owner: "make it so you can make it affect armor"): 1.8 leaves worn armour out of the hurt colour (its
+   * Optional tint on armour: 1.8 leaves worn armour out of the hurt colour (its
    * layer asks the renderer not to tint it); 1.7 tinted it. On: the armour layer takes the overlay too
    * (HurtTintArmorMixin).
    */

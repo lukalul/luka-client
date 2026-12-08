@@ -103,7 +103,7 @@ public final class KeystrokesModule extends AbstractHudModule {
   public KeystrokesModule() {
     super("Keystrokes", true, Anchor.BOTTOM_RIGHT, -5, -5, 64, 38);
     background.setDefault(false);
-    // the key faces' colour up front (2026-12-03, players: "can't change the colour"; it was behind MORE OPTIONS)
+    // the key faces' colour up front (it was behind MORE OPTIONS)
     backgroundColor.markBasic();
     for (int i = 0; i < KEYS; i++) codes[i] = Integer.MIN_VALUE;
     String[] defaults = {"W", "A", "S", "D", "LMB", "RMB", null, "Shift"};

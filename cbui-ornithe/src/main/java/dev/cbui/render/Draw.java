@@ -18,7 +18,7 @@ public final class Draw {
     public static void rounded(float left, float top, float right, float bottom, float radius, int color) {
         float r = Math.max(0, Math.min(radius, Math.min((right-left)/2, (bottom-top)/2)));
         if (r < .75f) { rect(left, top, right, bottom, color); return; }
-        // luka (2026-12-05, player: scaled-up HUD boxes had blurry/jagged corners): the corner's points and its smooth edge
+        // luka (scaled-up HUD boxes had blurry/jagged corners): the corner's points and its smooth edge
         // follow the size on screen (GUI units x GUI scale x the HUD module's own scale), read from the matrix
         float px = screenPixel();
         int seg = segments(r / px);
@@ -215,7 +215,7 @@ public final class Draw {
         return a << 24 | r << 16 | g << 8 | b;
     }
 
-    // ---- shape batch (2026-12-02, owner's settings-menu profile: the cards' glass panels and buttons were a fifth of the
+    // ---- shape batch (2026-12-02, a settings-menu profile: the cards' glass panels and buttons were a fifth of the
     // frame, each one five or six separate draws of a rectangle). Between beginBatch and endBatch, rect and rounded add
     // their corners (with their colour) to one buffer that is drawn once at the end, in the same order, with the state
     // Gui.drawRect uses. Only around code that draws nothing else in between (UiWidgets.glass, glassButton). ----

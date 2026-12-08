@@ -97,7 +97,7 @@ final class ClipboardServer {
   }
 
   /**
-   * Copies a picture still in memory (2026-12-04, owner: "screenshots take way too long to copy"). Encoding a full-size
+   * Copies a picture still in memory, without a PNG round trip. Encoding a full-size
    * PNG in Java, then decoding it again in the helper, took most of a second; the pixels are handed over as they are
    * instead: written to a temporary file in the helper's bitmap layout and turned into the clipboard picture directly.
    * {@code dry} does everything but touch the clipboard (timing tests).

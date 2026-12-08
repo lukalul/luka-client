@@ -72,7 +72,7 @@ public final class CustomSky implements IResourceManagerReloadListener {
     }
 
     /**
-     * 2026-12-03 (player report, 1.7.10: magenta and black sky after switching packs back and forth): when a pack is
+     * Magenta and black sky after switching packs back and forth (seen on 1.7.10): when a pack is
      * switched away, Minecraft reloads that pack's sky textures, finds no file and keeps its missing texture under their
      * names; switching back "reloads" that missing texture, which does nothing, so the sky stayed magenta until a
      * restart. Any sky texture still held as missing is loaded again here from the packs now enabled.
@@ -215,7 +215,7 @@ public final class CustomSky implements IResourceManagerReloadListener {
 
     /**
      * How much of the sun (or moon) to draw: 1 above the horizon, fading to 0 as it sinks under it. With vanilla's dark
-     * lower sky switched off for a custom sky, nothing else hides it down there (2026-11-30 report: moon under the player).
+     * lower sky switched off for a custom sky, nothing else hides it down there (the moon showed under the player).
      */
     public static float celestialFade(boolean sun, float partialTicks) {
         WorldClient world = Minecraft.getMinecraft().theWorld;
@@ -282,7 +282,7 @@ public final class CustomSky implements IResourceManagerReloadListener {
     /**
      * The cube is drawn at half the size packs are made for (100). Its corners are then 87 blocks away instead of 173, inside
      * the 128-block clip distance the game uses for the sky at render distance 4; at the full size the corners were cut off
-     * and plain sky showed through as a wedge toward the horizon (2026-11-28 report, "! Blue 128x" pack). The sky is drawn
+     * and plain sky showed through as a wedge toward the horizon (seen with the "! Blue 128x" pack). The sky is drawn
      * without fog or depth writes, so the size does not change how it looks.
      */
     private static final double SCALE = 0.5;

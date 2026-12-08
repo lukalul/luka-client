@@ -17,7 +17,7 @@ import java.util.Set;
  * created, moved or deleted in them):
  * - the standard launcher's folder (.minecraft/resourcepacks), under a folder named ".minecraft". The system property
  *   luka.extraPacks names another folder to use instead, or turns it off with "false";
- * - folders the player adds (2026-12-03, owner: "in resource packs, make it so you can point it at multiple folders"),
+ * - folders the player adds,
  *   kept one path per line in config/fastpacks-folders.txt, each under "@" + its own folder name.
  * A pack in one of them is listed and saved as "<label>/<path inside>", so the game finds it again at the next start.
  */

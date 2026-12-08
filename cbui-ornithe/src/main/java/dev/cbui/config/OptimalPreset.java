@@ -82,7 +82,7 @@ public final class OptimalPreset {
     GlobalOptions.animationEnabled("item_block_break", false);
     GlobalOptions.animationEnabled("void_particles", false);
     GlobalOptions.animationEnabled("redstone_dust", false);
-    GlobalOptions.animationEnabled("terrain_fog", false); // distance fog off (owner, 2026-11-29); fog in water and lava stays
+    GlobalOptions.animationEnabled("terrain_fog", false); // distance fog off; fog in water and lava stays
     GlobalOptions.fewerAmbientEffects = true;
     GlobalOptions.particleCollisions = false;
 

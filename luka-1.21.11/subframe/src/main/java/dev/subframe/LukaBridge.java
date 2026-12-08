@@ -5,7 +5,7 @@ import java.io.DataInputStream;
 import java.lang.reflect.Method;
 
 /**
- * luka in recordings (2026-12-03, owner: luka's replay extras on 1.21.11 too), found by class name (no compile link;
+ * luka in recordings (luka's replay extras on 1.21.11 too), found by class name (no compile link;
  * without luka nothing is recorded or played):
  * - {@link Recorder#LUKA}: the luka users shown while recording (dev.luka.module.online.LukaNet.replayCapture, JSON),
  *   so a replay shows the same rank icons and capes instead of asking luka's service at playback time;

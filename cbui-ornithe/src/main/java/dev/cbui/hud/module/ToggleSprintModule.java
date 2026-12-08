@@ -62,7 +62,7 @@ public final class ToggleSprintModule extends LabelModule {
   public ToggleSprintModule() {
     super("Toggle sprint", true, Anchor.BOTTOM_CENTER, 0, -50, "[Sprinting (Toggled)]", false);
     background.setDefault(false);
-    // the label's look up front (2026-12-03, players: "can't change the font and text shadow")
+    // the label's look up front
     textShadow.markBasic();
     minecraftFont.markBasic();
     instance = this;
@@ -92,7 +92,7 @@ public final class ToggleSprintModule extends LabelModule {
     // sprint: the physical key toggles; while toggled (or always) the sprint key is held for the player and the game sprints as in vanilla
     boolean key = SprintKey.physicallyDown(mc);
     if (TOGGLE.equals(mode)) {
-      // only in the world: typing the key in chat, a sign or a container's search box must not flip it (2026-12-04 report)
+      // only in the world: typing the key in chat, a sign or a container's search box must not flip it
       if (key && !lastSprintKey && mc.currentScreen == null) sprintToggled = !sprintToggled;
       if (player != null && sprintToggled && mc.currentScreen == null) SprintKey.hold(mc, true);
     } else {

@@ -128,7 +128,7 @@ public final class FriendsScreen extends GuiScreen {
 
       String note = LukaNet.lastAction();
       if (!note.isEmpty() && !note.equals("...")) {
-        // wrapped beside DONE (2026-12-03, owner: the text after adding someone ran out of the panel)
+        // wrapped beside DONE (the text after adding someone ran out of the panel)
         java.util.List<String> lines = wrap(font, note, pw - 80, 2);
         float ny = lines.size() > 1 ? py + ph - 23 : py + ph - 17;
         for (String line : lines) { font.drawStringWithShadow(line, px + 10, ny, 0xFFD9C2FF); ny += 10; }

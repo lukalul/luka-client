@@ -34,7 +34,7 @@ import java.util.List;
  * Subclasses {@link GuiMainMenu} so other code that expects the title screen type keeps working; everything is drawn here.
  */
 public final class LukaMainMenu extends GuiMainMenu {
-    // luka V2 (2026-12-03, players: "stick with 1 or 2 logos"): one mark everywhere, the purple circle "L"
+    // luka V2: one mark everywhere, the purple circle "L"
     private static final ResourceLocation MARK = new ResourceLocation("cbui", "logo_mark.png");
     private static final ResourceLocation[] PANORAMA = new ResourceLocation[6];
     static {
@@ -72,7 +72,7 @@ public final class LukaMainMenu extends GuiMainMenu {
             mainButtons.add(new Button("SINGLEPLAYER", () -> mc.displayGuiScreen(new GuiSelectWorld(this))));
             mainButtons.add(new Button("MULTIPLAYER", () -> mc.displayGuiScreen(new GuiMultiplayer(this))));
             topButtons.add(new Button("OPTIONS", () -> mc.displayGuiScreen(new GuiOptions(this, mc.gameSettings))));
-            // one button for the luka menu (2026-12-02, owner: MODULES and MODS opened the same menu); MODS is a filter inside it
+            // one button for the luka menu (MODULES and MODS opened the same menu); MODS is a filter inside it
             topButtons.add(new Button("MODS", () -> mc.displayGuiScreen(new ModuleMenu(this))));
             if (dev.cbui.Release.SOCIAL) {
                 if (dev.cbui.Release.COSMETICS) topButtons.add(new Button("COSMETICS", () -> mc.displayGuiScreen(new CosmeticsScreen(this))));

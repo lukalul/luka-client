@@ -33,7 +33,7 @@ public final class SubFrameMod implements ClientModInitializer {
     static int outputFps = 60;
 
     /**
-     * 2026-12-02 (owner): with subframes on (Motion blur ON) a video is 30 or 60 fps; going above that needs Motion blur
+     * With subframes on (Motion blur ON) a video is 30 or 60 fps; going above that needs Motion blur
      * off (raw frames). Typed or saved values snap to the nearer of the two.
      */
     static final int[] BLEND_FPS = {30, 60};

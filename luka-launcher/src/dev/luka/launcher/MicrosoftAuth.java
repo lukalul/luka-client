@@ -59,7 +59,7 @@ final class MicrosoftAuth {
     log.accept("device code issued, waiting for the person to enter it");
     prompt.accept(userCode, url == null ? "https://www.microsoft.com/link" : url);
     long deadline = System.currentTimeMillis() + expires * 1000L;
-    // 2026-12-05 (players on Windows and Linux: "invalid_grant" right after pressing Yes on Microsoft's page): while a new
+    // "invalid_grant" right after pressing Yes on Microsoft's page (Windows and Linux): while a new
     // player is still on the "Let this app access your info?" page, login.live.com answers the poll with invalid_grant
     // ("user interaction is required ... grant the client application access") instead of authorization_pending. Accounts
     // that allowed the app before never see that page. The poll keeps waiting through it; only an invalid_grant that lasts

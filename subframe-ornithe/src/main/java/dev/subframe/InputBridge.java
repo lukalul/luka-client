@@ -3,7 +3,7 @@ package dev.subframe;
 import java.lang.reflect.Method;
 
 /**
- * luka's HUD input in recordings (2026-12-02, owner: everything luka added must work in replays, CPS and mouse movement
+ * luka's HUD input in recordings (everything luka adds must work in replays, CPS and mouse movement
  * included): keys held, clicks, mouse movement and the block being broken, as luka's {@code dev.cbui.input.InputTrack}
  * keeps them. Recorded next to the frames as {@link Recorder#REC_INPUT}; played back in order on the replay's clock.
  * Found by class name (no compile link); without luka nothing is recorded or played.

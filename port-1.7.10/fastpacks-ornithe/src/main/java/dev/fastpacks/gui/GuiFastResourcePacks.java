@@ -36,7 +36,7 @@ public final class GuiFastResourcePacks extends GuiScreen {
         Keyboard.enableRepeatEvents(true);buttonList.clear();layout=FastPacksLayout.calculate(width,height);
         if(config==null){config=FastPacksConfig.load(mc.mcDataDir);folder=config.lastFolder==null?"":config.lastFolder;}
         search=new GuiTextField(fontRendererObj,layout.search.left,layout.search.top,layout.search.width(),layout.search.height());search.setMaxStringLength(80);search.setFocused(true);
-        // 2026-12-04 (owner: "remove a lot of the buttons ... have dragging texture packs"): three buttons; packs are dragged
+        // three buttons; packs are dragged
         // between the lists, within Selected to reorder, and onto a folder to move them. The folder path above goes back up.
         addButton(9,layout.openFolder,"Open pack folder");addButton(0,layout.done,"Done");addButton(10,layout.folders,"Folders...");
         File root=mc.getResourcePackRepository().getDirResourcepacks();if(index==null){index=new PackIndex(root);index.refresh(false).thenRun(this::restoreSelection);}else index.refresh(false);

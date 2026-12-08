@@ -27,7 +27,7 @@ public final class BridgeFeatures {
     // was only in config/envoy.properties (2026-12-02 audit)
     out.add(simple("Colored Fire", "coloredFire", "Burning players show the fire colour the server sends (for example team colours)."));
     out.add(cooldowns());
-    // no "Combat 1.7 Feel" card here: this is 1.7.10, its combat is already the 1.7 combat (owner: remove it on 1.7)
+    // no "Combat 1.7 Feel" card here: this is 1.7.10, its combat is already the 1.7 combat
     out.add(motionBlur());
   }
 
@@ -44,7 +44,7 @@ public final class BridgeFeatures {
     if (nametags != null && server != null)
       server.embedInto(nametags, "Server tags (Apollo)", "Show the server's tags", true,
           "Draws the tags the server sends (CPS line, ranks, [Mod Mode]). They keep the server's own look; only the walls row below changes them, and their range is Nametag distance in Video Settings > Performance");
-    // one card per feature: the server's version becomes a switch on luka's own card (2026-12-02, owner)
+    // one card per feature: the server's version becomes a switch on luka's own card
     embed(all, dev.cbui.feature.fusetimer.FuseTimerModule.class, "Server TNT Timer", "Server timer",
         "Use the server's TNT timer", "Shows the fuse timer the server sends for primed TNT (Apollo), next to luka's own countdown");
     if (staffCard != null && staffTags != null)
@@ -77,7 +77,7 @@ public final class BridgeFeatures {
 
   private static BridgeModule nametags() {
     return new BridgeModule("Nametags (server)", "MODS", true, A, "nametags").after(SAVE_CLASS, "save")
-        // range: Video Settings > Performance "Nametag distance" is the one control (2026-12-02, owner); was its own slider here
+        // range: Video Settings > Performance "Nametag distance" is the one control; was its own slider here
         .follow("nametagMaxDistance", () -> Integer.valueOf(dev.cbui.config.GlobalOptions.nametagDistance))
         .toggle("Visible through walls", "nametagThroughWalls", true, "Server tags stay readable behind blocks");
   }
@@ -121,7 +121,7 @@ public final class BridgeFeatures {
   }
 
   private static BridgeModule cooldowns() {
-    // the only cooldown timers: the ones the server sends (2026-12-02, owner: no client-side guesses); was "Server Cooldowns"
+    // the only cooldown timers: the ones the server sends (no client-side guesses); was "Server Cooldowns"
     return new BridgeModule("Cooldowns", "MODS", false, A, "cooldowns").after(SAVE_CLASS, "save")
         .sliderIn(AC, "Position X", "cooldownX", 0.5f, 0f, 1f, 0.01f, "Horizontal position (0 left, 1 right)")
         .sliderIn(AC, "Position Y", "cooldownY", 0.5f, 0f, 1f, 0.01f, "Vertical position (0 top, 1 bottom)")

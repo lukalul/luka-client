@@ -229,7 +229,7 @@ public final class LukaNet {
     }
 
     // ---- replays (SubFrame, by class name): the luka users shown while recording, so a replay shows the same rank
-    // icons and capes instead of asking the service at playback time (2026-12-03 report: the luka logo of the other
+    // icons and capes instead of asking the service at playback time (the luka logo of the other
     // player vanished near the end of a replay; it was looked up live)
 
     private static volatile Map<String, Info> replayInfo;

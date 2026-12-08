@@ -80,7 +80,7 @@ public final class EnvoySettings {
         bossBars = titles = tntCountdown = true;
 
         waypointBeam = waypointName = waypointDistance = true;
-        deathWaypoints = false; // off by default (2026-12-02, owner)
+        deathWaypoints = false; // off by default (2026-12-02)
         waypointTextScale = 1.0F;
         waypointBeamOpacity = 0.4F;
         waypointKeyCode = org.lwjgl.input.Keyboard.KEY_N;

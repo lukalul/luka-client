@@ -80,7 +80,7 @@ public abstract class SkyHorizonRenderGlobalMixin {
   private static boolean cbui$hideLower() {
     try {
       // a resource-pack custom sky (luka's customsky) is the whole sky, as with Skyboxify/OptiFine: vanilla's dark lower
-      // dome and black walls would cover its lower half as a dark square (2026-11-30, owner)
+      // dome and black walls would cover its lower half as a dark square
       if (cbui$customSky()) return true;
       SkyHorizonModule module = SkyHorizonModule.active();
       return module != null && module.hidesLowerSky();

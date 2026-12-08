@@ -24,7 +24,7 @@ import org.lwjgl.system.MemoryStack;
  * directly (lower latency, like exclusive fullscreen). Off, it is the game's own exclusive fullscreen. Off by default; lives
  * on the settings cog's GENERAL tab.
  *
- * <p>luka V2 (players: "do not change the fullscreen state when borderless fullscreen is toggled", 2026-12-03, as 1.8.9's
+ * <p>luka V2 (toggling it no longer changes the fullscreen state, as 1.8.9's
  * Borderless.apply): the switch only picks the kind. In a window nothing happens until the game goes fullscreen; while
  * fullscreen the game stays fullscreen, in the other kind. Start-up with it saved on is as before: the game comes up as the
  * borderless window. The game's own Window decides when to change mode (its fullscreen flag, F11 flips it); WindowMixin

@@ -10,7 +10,7 @@ import net.minecraft.client.renderer.Tessellator;
 import org.lwjgl.opengl.GL11;
 
 /**
- * Mouse Movement (2026-12-02, owner: the mouse overlay from PvP videos, "clean visuals"; Velo's screenshots were the
+ * Mouse Movement (the mouse overlay from PvP videos; Velo's screenshots were the
  * visual reference, none of its code): a pad that shows how the mouse moves. A glowing trail follows a cursor dot and
  * fades out, coloured by speed (slow purple to fast pink); clicks leave a ring; the grid scrolls with the movement. Small
  * stats: speed (cm/s), distance moved (cm), clicks per second (left | right), and the player's cm/360.
@@ -201,7 +201,7 @@ public final class MouseMovementModule extends AbstractHudModule {
   @Override protected void draw(float partialTicks, boolean editor) {
     float w = padWidth.get(), h = padHeight.get();
     long now = InputTrack.now();
-    // 2026-12-05 (owner: "mouse movement does not show in replays, CPS does"): when a replay starts, now() switches from
+    // mouse movement in replays: when a replay starts, now() switches from
     // the wall clock (~1.8e12 ms) to the replay's clock (from 0), so the first replay frame had dt = -1.8e9 s. That made
     // the follow view NaN for the rest of the replay (dot and trail drawn nowhere) and left wall-clock times in the speed
     // samples, so speed stayed 0. A clock switch or a step back now starts the trail over, and dt is never negative.

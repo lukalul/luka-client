@@ -14,7 +14,7 @@ import javax.naming.directory.DirContext;
 import javax.naming.directory.InitialDirContext;
 
 /**
- * The server's "_minecraft._tcp" SRV record, read like the RFC says (2026-12-05, owner: "why cant i get on faithfulmc.net").
+ * The server's "_minecraft._tcp" SRV record, read like the RFC says.
  * Vanilla takes the first record DNS gives and nothing else. faithfulmc.net lists two with the same priority,
  * "faithfulmc.net" (no address of its own) and "tcpshield.faithfulmc.net" (the real one); when the DNS cache answered
  * with the empty one first, every join failed with "No such host is known (faithfulmc.net)". Here the records are ordered

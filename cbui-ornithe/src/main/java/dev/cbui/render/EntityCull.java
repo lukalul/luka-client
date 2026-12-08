@@ -113,7 +113,7 @@ public final class EntityCull {
     }
     oddTick = !oddTick;
     List<Entity> entities = world.loadedEntityList;
-    // 2026-12-02 (owner's profile: 1,733 entities, mostly armour stands, culling took 73 % of the frame): players are
+    // a crowded profile (1,733 entities, mostly armour stands, culling took 73 % of the frame): players are
     // checked every tick as before; everything else takes turns within a time budget per tick, starting where the last
     // tick stopped. An entity not reached keeps its last answer, and skip() still draws anything that moved a block.
     long budgetEnd = System.nanoTime() + BUDGET_NANOS;
@@ -153,7 +153,7 @@ public final class EntityCull {
       checked++;
       if (step + 1 == n || (checked & 7) == 0) rover = (rover + step + 1) % n;
       if (entity instanceof EntityLivingBase) {
-        // Lobby holograms are invisible armour stands with nothing on: no body to skip, so no rays (2026-12-01, owner's
+        // Lobby holograms are invisible armour stands with nothing on: no body to skip, so no rays (a
         // lobby profile: 180 of them made this test 5 % of the game thread)
         if (bodiless((EntityLivingBase) entity, player)) {
           ((Flag) entity).cbui$culled(false);

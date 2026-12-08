@@ -364,7 +364,7 @@ std::wstring systemText(DWORD error) {
 
 /**
  * Starts the launcher (Java) and watches its first seconds: javaw has no console, so a launcher that cannot start or
- * closes at once would otherwise show the player nothing at all (2026-12-03 report: "it won't launch"). Returns what to
+ * closes at once would otherwise show the player nothing at all. Returns what to
  * tell the player, or an empty text when it is running (or closed normally).
  */
 std::wstring startLauncher(const std::wstring &home, const std::wstring &arguments) {

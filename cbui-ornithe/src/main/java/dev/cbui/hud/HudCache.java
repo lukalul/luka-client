@@ -28,8 +28,8 @@ public final class HudCache {
   /** Set by anything that changes how the HUD looks at once (editor closed, layout loaded): the next frame repaints. */
   public static volatile boolean dirty = true;
   /**
-   * True while the HUD is painted into the cached picture (2026-12-04, owner: the FPS box text "looks like it's
-   * artifacting"). Text and boxes blend their alpha with (1, 0), which on the screen is harmless but here replaced the
+   * True while the HUD is painted into the cached picture (the FPS box text looked like it had
+   * artifacts). Text and boxes blend their alpha with (1, 0), which on the screen is harmless but here replaced the
    * box's alpha with each letter edge's own: pasted, the box turned see-through around every letter and the sky showed
    * through as a pale rim. TabCacheBlendMixin keeps the picture's alpha adding up while this is set, as for the tab list.
    */

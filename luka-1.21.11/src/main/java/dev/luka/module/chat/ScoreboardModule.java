@@ -51,7 +51,7 @@ public final class ScoreboardModule extends HudModule {
         instance = this;
     }
 
-    /** The hide key (2026-12-03, owner: "a bind that disables chat, the same for scoreboard"): switches the card, also while it is off. */
+    /** The hide key: switches the card, also while it is off. */
     @Override
     public boolean onKey(int code) {
         if (code == 0 || code != hideKey.code() || mc.player == null) return false;

@@ -5,7 +5,7 @@ package dev.luka.module.blur;
  * and are scaled by frame time so the trail lasts the same real time at any frame rate.
  */
 final class BlurMath {
-    /** The frame rate at which a level's weight applies unscaled (the client the owner compares with, played at ~240 FPS). */
+    /** The frame rate at which a level's weight applies unscaled (the reference client it is tuned against, played at ~240 FPS). */
     static final int REFERENCE_FPS = 240;
     static final double MAX_KEEP = 0.999;
     static final double MAX_DT = 0.25;

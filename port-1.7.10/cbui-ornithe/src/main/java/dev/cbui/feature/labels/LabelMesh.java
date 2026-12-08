@@ -12,7 +12,7 @@ import net.minecraft.entity.Entity;
 import net.minecraft.util.ResourceLocation;
 
 /**
- * All name tags of a frame in about ten draws (2026-12-02, owner: "optimize it even more"; 1.7.10 port of the 1.8.9 class). LabelPainter turns the GL
+ * All name tags of a frame in about ten draws (1.7.10 port of the 1.8.9 class). LabelPainter turns the GL
  * matrix to face the camera for every tag and draws its box, see-through text, solid text, shadow and rank icon one by
  * one, each with its own state changes. Here every corner is placed on the CPU instead (the same turn as LabelPainter:
  * to the tag, -yaw about y, pitch about x, scale (-s, -s, s), down by the sneak drop and shift), the letters are laid out

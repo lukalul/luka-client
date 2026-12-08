@@ -15,7 +15,7 @@ import net.minecraft.util.ResourceLocation;
 
 /**
  * How chat looks and behaves. The card's on/off switch shows or hides chat: off, no chat lines are drawn at all
- * (messages still arrive and are kept; owner's design, kept on 2026-12-02). Each look/behaviour option below can be turned
+ * (messages still arrive and are kept). Each look/behaviour option below can be turned
  * off for vanilla behaviour. A server that blocks the mod gives plain vanilla chat (still shown).
  */
 public final class ChatModule extends FeatureModule implements Features.Synced {

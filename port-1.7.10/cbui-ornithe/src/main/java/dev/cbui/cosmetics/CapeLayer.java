@@ -50,7 +50,7 @@ public final class CapeLayer {
     Minecraft mc = Minecraft.getMinecraft();
     if (player.isInvisible() || player.getHideCape()) return false;
     // a cape from your own cape library (only you see it) first, then the luka cape luka's service says this player wears.
-    // 2026-12-05 (owner: "make it so luka capes show over the minecraft capes"): a luka cape now also covers a Minecraft or
+    // a luka cape now also covers a Minecraft or
     // OptiFine cape (before, those always won). Picking "No cape" in Cosmetics shows the Minecraft cape again.
     ResourceLocation texture = player == mc.thePlayer ? Capes.current() : null;
     if (texture == null) texture = dev.cbui.social.RemoteCapes.textureFor(player.getUniqueID());

@@ -11,7 +11,7 @@ import org.lwjgl.opengl.GL11;
 
 /**
  * The player list (Tab) drawn into an offscreen picture at the HUD refresh rate and pasted on the frames in between
- * (2026-12-01, owner: holding Tab on a full server took 750 FPS down to 450). Vanilla redraws every row each frame: a
+ * (holding Tab on a full server took 750 FPS down to 450). Vanilla redraws every row each frame: a
  * background, a head, a name in two passes and the ping bars, and sorts and formats every player again.
  *
  * While the picture is painted, blending keeps premultiplied alpha (TabCacheBlendMixin), so the see-through rows over the

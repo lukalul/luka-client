@@ -231,7 +231,7 @@ final class GameRunner {
     java.util.Properties launch = Installer.launchProperties(home);
     List<String> command = new ArrayList<>();
     command.add(javaExecutable());
-    // IPv4 sockets for the game's connections (2026-12-03, players: ExitLag lowers ping on Lunar but not on luka): without
+    // IPv4 sockets for the game's connections (ExitLag lowered ping on Lunar but not on luka): without
     // this Java on Windows opens IPv6 dual-stack sockets even to IPv4 servers, and ping-reducing tunnels (ExitLag, WTFast,
     // Mudfish ...) only redirect plain IPv4 ones. It was dropped once because server lookups failed with it; the real
     // cause of those was Mojang's blocklist breaking JNDI on Java 25, fixed in hcfopt (SrvLookup). A player who needs
@@ -354,7 +354,7 @@ final class GameRunner {
     if (version.modern) return modernCommand(libs, assets, natives);
     List<String> command = new ArrayList<>();
     command.add(javaExecutable());
-    // IPv4 sockets for the game's connections (2026-12-03, players: ExitLag lowers ping on Lunar but not on luka): without
+    // IPv4 sockets for the game's connections (ExitLag lowered ping on Lunar but not on luka): without
     // this Java on Windows opens IPv6 dual-stack sockets even to IPv4 servers, and ping-reducing tunnels (ExitLag, WTFast,
     // Mudfish ...) only redirect plain IPv4 ones. It was dropped once because server lookups failed with it; the real
     // cause of those was Mojang's blocklist breaking JNDI on Java 25, fixed in hcfopt (SrvLookup). A player who needs

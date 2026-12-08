@@ -278,7 +278,7 @@ public abstract class ChatFeaturesMixin implements ChatAccess {
       if (out.length() > 0 && !out.toString().endsWith(" ")) out.append(' ');
       out.append(part);
     }
-    // the wrapped lines keep their colour codes inside the text (owner 2026-12-04: copies must read like normal text)
+    // the wrapped lines keep their colour codes inside the text (copies must read like normal text)
     String plain = net.minecraft.util.EnumChatFormatting.getTextWithoutFormattingCodes(out.toString());
     return plain.replace("§", "").replaceAll("\\s{2,}", " ").trim();
   }

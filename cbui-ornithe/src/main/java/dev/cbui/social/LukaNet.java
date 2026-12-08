@@ -236,7 +236,7 @@ public final class LukaNet {
   /** How often the service wants to hear that this player is still online (it says so at sign-in). */
   private static volatile long heartbeatMs = 30_000L;
   /**
-   * 2026-12-03 (owner: more players are coming): the heartbeat asks for friends and the newest message id too
+   * Fewer requests per player: the heartbeat asks for friends and the newest message id too
    * ({@code want: all}), so the separate friends and message polls stop while no friends or chat screen is open.
    * False against an API that does not answer with them (the old polls then run as before).
    */
@@ -276,7 +276,7 @@ public final class LukaNet {
   }
 
   // ---- replays (SubFrame, by class name): the luka users shown while recording, so a replay shows the same rank
-  // icons and capes instead of asking the service at playback time (2026-12-03 report: the luka logo of the other
+  // icons and capes instead of asking the service at playback time (the luka logo of the other
   // player vanished near the end of a replay; it was looked up live)
 
   private static volatile Map<String, Info> replayInfo;

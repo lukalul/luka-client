@@ -379,7 +379,7 @@ public final class LukaMenu extends Screen {
     }
 
     /**
-     * The panel's glass (luka V2, players: "make the client-wide background and border options affect the ClickGUI"): one
+     * The panel's glass (luka V2, follows the client-wide background and border options): one
      * see-through level in every view (the card list and an opened module used to differ), luka's dark glass tinted a third
      * of the way to the STYLE tab's Background colour (1.8.9's panelFill).
      */
@@ -666,7 +666,7 @@ public final class LukaMenu extends Screen {
         List<String> rows = hintLines(text, Math.min(width - 24, 240));
         int rowW = 0;
         for (String r : rows) rowW = Math.max(rowW, font.width(Txt.seq(r)));
-        // luka V2 (players: "as other clients do it"): in the bottom left corner, left-aligned, out of the way of the
+        // luka V2 (as in other clients): in the bottom left corner, left-aligned, out of the way of the
         // top-centre HUD boxes (boss bar, direction). Rows 11 apart, the plate 4 units above the first capitals and below the last.
         int plateTop = height - 6 - (4 + 11 * rows.size());
         round(g, 6, plateTop, 6 + rowW + 16, height - 6, 3, 0xC00E0C10);

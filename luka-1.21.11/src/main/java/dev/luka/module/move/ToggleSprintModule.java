@@ -59,7 +59,7 @@ public final class ToggleSprintModule extends HudModule {
     public ToggleSprintModule() {
         super("Toggle sprint", "Toggle or always sprint, toggle sneak, and a status line like [Sprinting (Toggled)]", false, 0.43f, 0.78f);
         background.setDefault(false);
-        shadow.markBasic(); // UI review 2026-12-03 (player report): Text shadow without unfolding the Text group
+        shadow.markBasic(); // UI review 2026-12-03: Text shadow without unfolding the Text group
         instance = this;
     }
 

@@ -126,7 +126,7 @@ public final class LukaTitleScreen extends TitleScreen {
 
     private void drawLogo(GuiGraphics g, long now) {
         int x0 = width / 2 - RADIUS, y0 = height / 2 - RADIUS - 35;
-        // luka V2 (players: "stick with 1 or 2 logos"): the same circle "L" as everywhere else, breathing slowly
+        // luka V2: the same circle "L" as everywhere else, breathing slowly
         float pulse = (float) (0.5 - 0.5 * Math.cos((now % 4000L) / 4000.0 * 2 * Math.PI));
         float grow = 1f + 0.03f * pulse;
         g.pose().pushMatrix();

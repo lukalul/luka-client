@@ -4,7 +4,7 @@ package dev.fastpacks.gui;
 public final class FastPacksLayout {
     public static final int ROW_HEIGHT = 40;
     public final Rect title, search, breadcrumb, availableHeading, selectedHeading;
-    /** One row of buttons (2026-12-04, owner: "remove a lot of the buttons"): Open pack folder, Done, Folders... */
+    /** One row of buttons: Open pack folder, Done, Folders... */
     public final Rect availableList, selectedList, openFolder, done, folders;
 
     private FastPacksLayout(int width, int height) {

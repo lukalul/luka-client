@@ -12,7 +12,7 @@ import net.minecraft.entity.Entity;
 import org.lwjgl.opengl.GL11;
 
 /**
- * Name tags in one pass (2026-12-01, owner's lobby profile: 180 hologram tags, LabelPainter 15 % of the game thread).
+ * Name tags in one pass (a lobby profile: 180 hologram tags, LabelPainter 15 % of the game thread).
  * While the world's entities are drawn, each tag is only noted; right after the entities (before block entities) all of
  * them are drawn together: the shared state is set once, the tags go far to near so a nearer tag's box covers a farther
  * tag's text (before, the order was whatever order the entities came in), each keeps its entity's light like vanilla, and

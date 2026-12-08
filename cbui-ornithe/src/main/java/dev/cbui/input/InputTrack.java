@@ -5,7 +5,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.settings.KeyBinding;
 
 /**
- * The player's own input as luka's HUD shows it (2026-12-02, owner: everything we added must work in replays, CPS and
+ * The player's own input as luka's HUD shows it (everything luka adds must work in replays, CPS and
  * mouse movement included): keys held, left and right clicks, mouse movement and the block being broken. Live, it comes
  * from the game; while a SubFrame replay plays, it comes from the recording instead.
  *

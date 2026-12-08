@@ -237,7 +237,7 @@ public final class HudEditor extends Screen {
         g.pose().scale(u, u);
         float uw = minecraft.getWindow().getWidth() / u, uh = minecraft.getWindow().getHeight() / u;
         float umx = pmx / u, umy = pmy / u;
-        // luka V2 (players: "as other clients do it"): the instructions sit in the bottom left corner on a plate, left-aligned,
+        // luka V2 (as in other clients): the instructions sit in the bottom left corner on a plate, left-aligned,
         // out of the way of the top-centre HUD boxes (boss bar, direction bar). The capitals of the title sit 6 units below
         // the plate's top and those of the last row 6 above its bottom (rows 11 apart, capitals 7 tall in both fonts).
         // UI review 2026-12-03 (as on 1.8.9): RESET / ADD sat on the default FPS box and DONE on CPS. The buttons are one

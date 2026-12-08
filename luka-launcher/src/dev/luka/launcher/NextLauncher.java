@@ -61,7 +61,7 @@ final class NextLauncher {
   /** The list's nextLauncher entry when this launcher should move now, else null. {@code body} is the checked list. */
   static Map<String,String> due(File root, String body) {
     if (body == null || (!Platform.windows() && !Platform.linux())) return null;
-    // Linux (2026-12-04, owner: Linux players move too): its own entry, a .tar.gz of the new launcher's folder
+    // Linux: its own entry, a .tar.gz of the new launcher's folder
     String listKey = Platform.windows() ? "nextLauncher" : "nextLauncherLinux", ext = Platform.windows() ? ".exe" : ".tar.gz";
     Map<String,Object> entry;
     try {

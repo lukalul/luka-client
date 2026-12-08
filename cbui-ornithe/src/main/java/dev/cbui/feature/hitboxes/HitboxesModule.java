@@ -221,7 +221,7 @@ public final class HitboxesModule extends FeatureModule implements Features.Sync
   // ---------------------------------------------------------------- toggle state and key
 
   /**
-   * F3+B and the "Flip hitboxes" key switch the module itself on and off (2026-12-02, owner: F3+B turns the hitbox
+   * F3+B and the "Flip hitboxes" key switch the module itself on and off (F3+B turns the hitbox
    * module on, pressing it again turns it off), so the game's own debug boxes are never used. Saved at once.
    */
   void flip() {

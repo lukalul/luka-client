@@ -41,7 +41,7 @@ public final class Mentions {
     if (next == ':' || next == '>') return true;
     if (next == ']') return start <= 1;
     if (text.startsWith(" »", end)) return true;
-    // 2026-12-04 (owner: on Hypixel your own chat pinged you): servers put tags or symbols between the name and the colon,
+    // servers put tags or symbols between the name and the colon,
     // e.g. "Guild > [MVP+] Name [Officer]: hi" or "Name ✦: hi". Still the sender when only bracketed tags, symbols and
     // spaces stand between the name and the first ':' / '»' after it (and that is close by).
     int colon = text.indexOf(':', end), arrow = text.indexOf('»', end);

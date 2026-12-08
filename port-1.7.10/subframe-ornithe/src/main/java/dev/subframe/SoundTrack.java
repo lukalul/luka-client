@@ -24,7 +24,7 @@ import net.minecraft.entity.Entity;
 import net.minecraft.util.ResourceLocation;
 
 /**
- * The game's sounds in rendered replays (2026-11-30, owner: "sound recording does not work"). A render runs slower or
+ * The game's sounds in rendered replays. A render runs slower or
  * faster than real time, so the sound card's output cannot be recorded. Instead every sound the game starts during a
  * render is noted with its place on the video timeline (the recorded time of the subframe it started in, minus the
  * render's start, which is exactly where its frames land), its file, volume and pitch, and where it is relative to the

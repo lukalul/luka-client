@@ -27,7 +27,7 @@ public abstract class AnimationsParticleMixin {
   }
 
   /**
-   * 2026-12-04 (owner: "with all particles off you still see firework particles"): a firework's explosion is not spawned
+   * Fireworks (with all particles off, firework particles still showed): a firework's explosion is not spawned
    * by type. WorldClient.makeFireworks adds a StarterFX straight to the effect renderer, and that adds its SparkFX and
    * flash (OverlayFX) the same way, so the per-type rows never saw them. They follow the Fireworks spark row (and the
    * Minimal setting, which this page promises is fully off).

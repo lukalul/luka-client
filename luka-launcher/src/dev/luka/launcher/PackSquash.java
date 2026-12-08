@@ -42,7 +42,7 @@ import java.util.zip.ZipFile;
 final class PackSquash {
   /** The pinned release: the newest stable PackSquash when this was written (v0.4.1, published 2026-01-01). */
   static final String VERSION = "0.4.1";
-  /** The launcher button is held back until the owner wants it (2026-12-01); the code stays ready and tested. */
+  /** The launcher button is held back for now; the code stays ready and tested. */
   static final boolean SHOWN = false;
   static final String ASSET = "packsquash.exe-x86_64-pc-windows-gnu.zip";
   static final String URL_ZIP = "https://github.com/ComunidadAylas/PackSquash/releases/download/v0.4.1/" + ASSET;

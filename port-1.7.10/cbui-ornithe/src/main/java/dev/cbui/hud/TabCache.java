@@ -11,7 +11,7 @@ import org.lwjgl.opengl.GL11;
 
 /**
  * The player list (Tab) drawn into an offscreen picture at the HUD refresh rate and pasted on the frames in between
- * (2026-12-01, owner: holding Tab on a full server took 750 FPS down to 450; same as 1.8.9's TabCache).
+ * (holding Tab on a full server took 750 FPS down to 450; same as 1.8.9's TabCache).
  *
  * 1.7.10 draws the list at the end of GuiIngame.renderGameOverlay, behind one check of the player-list key, and the
  * method ends right after it. So the cache steers that check ({@link #steer}): when the picture is due, the list is drawn

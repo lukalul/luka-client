@@ -318,7 +318,7 @@ final class ReplayMenuScreen extends GuiScreen {
                 : "Lossless: " + (SubFrameMod.hevcLossless ? "ON (big files)" : "OFF (smaller files)");
         losslessButton.enabled = !SubFrameMod.discord;
         discordButton.displayString = "Discord: " + (SubFrameMod.discord ? "ON" : "OFF");
-        // raw frames keep their quality: no size to choose (owner, 2026-12-04)
+        // raw frames keep their quality: no size to choose
         boolean sizeApplies = SubFrameMod.discord && SubFrameMod.blend;
         discordSizeButton.displayString = sizeApplies ? "Max " + SubFrameMod.discordMb + " MB" : SubFrameMod.discord ? "Size: n/a (raw)" : "Size: n/a";
         discordSizeButton.enabled = sizeApplies;

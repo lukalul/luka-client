@@ -50,7 +50,7 @@ public final class UiFont {
     private static final Identifier UI = Identifier.fromNamespaceAndPath("luka", "ui");
     private static final Identifier UI_2 = Identifier.fromNamespaceAndPath("luka", "ui_2");
     private static final Identifier UI_3 = Identifier.fromNamespaceAndPath("luka", "ui_3");
-    // Roboto Bold for luka's bold text (2026-12-03, owner: the font picker's headings looked jagged): Minecraft fakes bold by
+    // Roboto Bold for luka's bold text (the font picker's headings looked jagged): Minecraft fakes bold by
     // drawing each glyph twice one pixel apart, which suits its pixel font but doubles a smooth TTF; Txt.seq swaps it
     private static final Identifier UI_B = Identifier.fromNamespaceAndPath("luka", "ui_b");
     private static final Identifier UI_B_2 = Identifier.fromNamespaceAndPath("luka", "ui_b_2");

@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * The player's own sounds (footsteps, landing, hurt, eating, ...): the server sends them to everyone but the player, whose
- * client plays them itself here, so recordings never had them (2026-11-30, owner: everything must be in the replay sound).
+ * client plays them itself here, so recordings never had them.
  */
 @Mixin(EntityPlayerSP.class)
 abstract class EntityPlayerSPSoundMixin {

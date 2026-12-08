@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /**
  * The player's own block placing and breaking, which the client shows at once and the server confirms one ping later (or,
  * for the break effect, never sends to the breaker at all): recorded as the player saw it, so replays show own blocks on
- * time with their break particles and sound (2026-11-30 report). The crack stages are recorded in WorldMixin.
+ * time with their break particles and sound. The crack stages are recorded in WorldMixin.
  */
 @Mixin(PlayerControllerMP.class)
 abstract class PlayerControllerMPMixin {

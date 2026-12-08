@@ -44,7 +44,7 @@ public abstract class TabListMixin {
   }
 
   /**
-   * 2026-12-04 (owner: "why are the pings fucked"): vanilla keeps the list within the screen width minus 50 and squeezes
+   * Room for the ping bars: vanilla keeps the list within the screen width minus 50 and squeezes
    * the columns when the names are wider, so long names ("[Member] name", a large GUI scale) ran under the ping bars.
    * Instead the columns keep their full width and the whole list is drawn smaller to fit. The second Math.min argument is
    * that limit (the first Math.min, the 80-player cut, never equals it).
@@ -109,14 +109,14 @@ public abstract class TabListMixin {
   }
 
   /**
-   * The luka logo in the tab list (2026-12-04, owner): a luka player's name gets a small gap in front (measured with the
+   * The luka logo in the tab list: a luka player's name gets a small gap in front (measured with the
    * name, so the columns make room), and the logo in their rank colour is drawn in it, as on their name tag. Follows Luka
    * Online's icon switch. The names given a gap this frame, to the colour of their logo.
    */
   @org.spongepowered.asm.mixin.Unique private static final String CBUI_ICON_GAP = "   ";
   @org.spongepowered.asm.mixin.Unique private static final java.util.Map<String, Integer> CBUI_ICONS = new java.util.HashMap<>();
 
-  // Only the tab list's own drawing sees the gap (2026-12-05, owner: "Loam is not working anymore"): it used to be added
+  // Only the tab list's own drawing sees the gap (Loam's overlay broke otherwise): it used to be added
   // at getPlayerName's return, so every other mod that asks the tab list for a name (Loam's Bedwars stats overlay does)
   // got a luka player's name with three spaces in front, your own included.
   @WrapOperation(

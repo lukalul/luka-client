@@ -54,8 +54,8 @@ public final class ProfileFiles {
   }
 
   /**
-   * Shared profiles are files dropped into the folder (2026-12-03, owner: "open the folder and just see your profiles ...
-   * shared, imported and exported"). A download often gets a name the list cannot use ("my pvp (1).json"), so such
+   * Shared profiles are files dropped into the folder, so profiles can be shared, imported and exported as plain
+   * files. A download often gets a name the list cannot use ("my pvp (1).json"), so such
    * files are renamed to the nearest allowed name. Returns how many were renamed.
    */
   public int fixNames() {

@@ -67,8 +67,8 @@ public class MixinNetworkManager {
     private static final Set<String> HELD_CHANNELS = ConcurrentHashMap.newKeySet();
 
     /**
-     * 2026-12-04 (owner kicked from shield.wayback.gg: "this client is not allowed. You are playing through a protocol
-     * translator"): a real 1.8 client never sends namespaced plugin messages ("name:thing") a server did not ask for; newer
+     * shield.wayback.gg kicked with "this client is not allowed. You are playing through a protocol
+     * translator": a real 1.8 client never sends namespaced plugin messages ("name:thing") a server did not ask for; newer
      * clients do, so some 1.8 servers kick a client that does as a newer client behind a translator. luka sent three to
      * every server: OSL's "osl:handshake" at join, Freelook's "freelook:handshake" at join, and "envoy:events" each time
      * chat opened or closed. On a real server, such a message goes out only once the server has registered its channel.
@@ -85,7 +85,7 @@ public class MixinNetworkManager {
     }
 
     /**
-     * 2026-12-05 (owner: Loam's Bedwars overlay gone since 2.1.4): Hypixel's Mod API is talked over "hypixel:" channels
+     * Loam's Bedwars overlay (gone since 2.1.4): Hypixel's Mod API is talked over "hypixel:" channels
      * the server never REGISTERs; the server opens with "hypixel:hello", and 1.8.9 mods (Loam, stats overlays) send
      * "hypixel:register" to be told the game and map. Holding that message left those mods blind. So "hypixel:" always
      * goes out, as on any 1.8.9 Forge client, and so does any channel whose namespace the server itself has sent on.

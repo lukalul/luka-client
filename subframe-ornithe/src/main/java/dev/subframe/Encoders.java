@@ -366,10 +366,10 @@ final class Encoders {
     }
 
     /**
-     * Discord compatibility (2026-12-04, owner): a file Discord plays in the app. H.264 (Discord does not play HEVC),
+     * Discord compatibility: a file Discord plays in the app. H.264 (Discord does not play HEVC),
      * 4:2:0 colour, the index at the front (+faststart) so it starts at once. Blended renders aim at the chosen size
-     * with a capped bitrate; raw-frame renders keep their quality (no size target: owner, "if you're using raw frame rate
-     * renders ... you should not be able to choose size"). The graphics card's encoder when it can do this size and
+     * with a capped bitrate; raw-frame renders keep their quality (no size target, so no size to
+     * choose). The graphics card's encoder when it can do this size and
      * rate, else x264 on the processor.
      */
     static String discordArgs(boolean blended, double seconds, int w, int h, int fps) {

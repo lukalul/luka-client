@@ -72,7 +72,7 @@ final class LogReport {
 
   /**
    * The console of the last game that ended with an error (GameRunner.outputTail: its last 400 lines), or null.
-   * 2026-12-02 (reports HK2FRDWK / WX7PAY4F): the Vulkan renderer's "Render thread failed: ..." only went there.
+   * The Vulkan renderer's "Render thread failed: ..." only went there.
    */
   static volatile String lastConsole;
 

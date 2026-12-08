@@ -69,8 +69,8 @@ public class MixinNetworkManager {
     private static final Set<String> HELD_CHANNELS = ConcurrentHashMap.newKeySet();
 
     /**
-     * 2026-12-04 (owner kicked from shield.wayback.gg: "this client is not allowed. You are playing through a protocol
-     * translator"): a real 1.7/1.8 client never sends namespaced plugin messages ("name:thing") a server did not ask for;
+     * shield.wayback.gg kicked with "this client is not allowed. You are playing through a protocol
+     * translator": a real 1.7/1.8 client never sends namespaced plugin messages ("name:thing") a server did not ask for;
      * newer clients do, so some servers kick a client that does as a newer client behind a translator. luka sent
      * "osl:handshake" (OSL) and "freelook:handshake" at join and "envoy:events" each time chat opened or closed. On a real
      * server, such a message goes out only once the server has registered its channel. "lunar:apollo" stays as Lunar

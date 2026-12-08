@@ -89,7 +89,7 @@ public final class OldAnimationsHooks {
   /**
    * How far the white "lost" hearts reach while they flash. 1.8 keeps the health from before a whole run of hits (every hit
    * within a second extends it), so in a combo most of the bar flashes; 1.7 (and Badlion's 1.7 animations) shows only the
-   * last hit's loss (2026-12-03 player report: "the amount of hearts that flash is way more than Badlion's").
+   * last hit's loss.
    */
   public static int flashedHealth(int original) {
     OldAnimationsModule m = OldAnimationsModule.active();

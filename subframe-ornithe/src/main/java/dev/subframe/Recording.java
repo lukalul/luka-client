@@ -68,7 +68,7 @@ final class Recording {
     int frameCount;
     /**
      * Live frame number of each kept frame. Players at tens of thousands of fps record that many frames a second (a
-     * 2026-11-28 report: 5.3 million frames in a 224 s take at 23,850 fps; the loader kept 25 probe values per frame and
+     * recording with 5.3 million frames in a 224 s take at 23,850 fps; the loader kept 25 probe values per frame and
      * ran out of a 3 GB heap). Frames closer than {@link #MIN_FRAME_GAP_NS} to the last kept one, in the same tick, are
      * left out on loading: the camera between kept frames is interpolated, packets wait at most that long.
      */

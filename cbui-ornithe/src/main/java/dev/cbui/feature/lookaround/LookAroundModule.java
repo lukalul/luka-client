@@ -265,8 +265,8 @@ public final class LookAroundModule extends FeatureModule implements Features.Sy
 
   /**
    * Tells the server this client understands the community freelook switch (Shotbow is left alone). Only once the server
-   * has registered a "freelook:" channel itself (2026-12-04: a 1.8 client sending namespaced plugin messages to any server
-   * got the owner kicked from shield.wayback.gg as "playing through a protocol translator"; a server with a freelook
+   * has registered a "freelook:" channel itself (a 1.8 client sending namespaced plugin messages to any server
+   * got kicked from shield.wayback.gg as "playing through a protocol translator"; a server with a freelook
    * plugin lists its channel in the REGISTER it sends on join).
    */
   private void announce(NetHandlerPlayClient net) {

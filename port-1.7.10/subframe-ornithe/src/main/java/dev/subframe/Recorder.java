@@ -693,7 +693,7 @@ final class Recorder {
     private boolean slotsSeen;
 
     /**
-     * The player's own inventory as the client has it (2026-11-30, owner: a moved pickaxe showed as blocks in the
+     * The player's own inventory as the client has it (a moved pickaxe showed as blocks in the
      * replay). Moving items in the own inventory changes the client at once and the server accepts the click without
      * sending the slots back, so a recording kept the old layout and the replay held the wrong item. Every tick, each
      * slot that differs from what the recording last got is written as the set-slot packet the server would send.
@@ -728,7 +728,7 @@ final class Recorder {
     private int livePtrX = Integer.MIN_VALUE, livePtrY = Integer.MIN_VALUE;
 
     /**
-     * Moving items in a chest or shop (2026-12-05, player report: chest moves never showed in the replay). The client
+     * Moving items in a chest or shop (chest moves never showed in the replay). The client
      * moves the stacks at once and the server only confirms the click, so the recording kept the window as the server
      * last sent it. Every tick, each slot of the open window that differs from what the recording last got is written
      * as the set-slot packet the server would send; the player's own slots are part of that window, so they move with
@@ -853,7 +853,7 @@ final class Recorder {
         }
         long nowNs = System.nanoTime();
         // every frame the game draws is counted, also the ones left out below: a replay shows the player's real FPS from
-        // this (2026-12-03, owner: instant replay clips showed ~4,000 FPS, the record cap, instead of the in-game FPS)
+        // this (instant replay clips showed ~4,000 FPS, the record cap, instead of the in-game FPS)
         final int liveNo = liveFrameNo++;
         if (!capturing) {
             // instant replay only: at most one frame record per 0.25 ms (4,000 a second), as the loader keeps anyway

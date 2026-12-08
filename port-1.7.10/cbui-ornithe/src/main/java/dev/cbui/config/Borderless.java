@@ -172,8 +172,8 @@ public final class Borderless {
   }
 
   /**
-   * The Video Settings switch. luka V2 (players: "do not change the fullscreen state when borderless fullscreen is
-   * toggled"): it only picks the kind of fullscreen. In a window nothing changes now (F11 or Fullscreen then uses the
+   * The Video Settings switch. luka V2 (the fullscreen state stays when borderless fullscreen is
+   * toggled): it only picks the kind of fullscreen. In a window nothing changes now (F11 or Fullscreen then uses the
    * chosen kind); in fullscreen the game stays fullscreen and changes kind.
    */
   public static void apply(boolean on) {

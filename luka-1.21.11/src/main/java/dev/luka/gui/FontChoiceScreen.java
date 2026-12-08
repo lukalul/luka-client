@@ -10,7 +10,7 @@ import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
 
 /**
- * luka V2, as on 1.8.9 (2026-12-03, players: "this should be like you choose when you first launch"): asked once, on the
+ * luka V2, as on 1.8.9: asked once, on the
  * first title screen, which font luka's menus and HUD use. Both cards show the same lines in their font; a click saves the
  * choice, Esc keeps Minecraft's (the font shown so far) and stops asking. It can be changed later in the menu's
  * Settings > Style > Font.

@@ -100,7 +100,7 @@ final class LabelPainter {
         else Compat.drawString(font, text, textX, lift, colour, card.shadow.get());
         if (!scoreLine && !lod) RankIcon.draw(owner, textX, lift, true);
         // Ice, stained glass and water are drawn after entities and their labels; without depth here they were blended
-        // over a label standing in front of them (2026-11-30 report). Mark the label's area in the depth buffer, drawing
+        // over a label standing in front of them. Mark the label's area in the depth buffer, drawing
         // nothing: what lies behind it stays behind it, what is in front still covers it.
         float padX = card.box.get() ? card.padSides.get() : 0f, padY = card.box.get() ? card.padEnds.get() : 0f;
         if (batched) {

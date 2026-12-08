@@ -10,8 +10,8 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 
 /**
- * A key that switches a module on and off in game (2026-12-03, owner: "a bind you can make which disables chat, the
- * same for scoreboard"). Off hides what the module shows (Chat: the chat; Scoreboard: the server's sidebar), on brings
+ * A key that switches a module on and off in game (for example a bind that hides the chat, the
+ * same for the scoreboard). Off hides what the module shows (Chat: the chat; Scoreboard: the server's sidebar), on brings
  * it back; the card's switch moves with it and is saved. Presses come from vanilla's KeyBinding.onTick (every key
  * pressed in game, never in menus; CpsKeyBindingMixin), not from a KeyBinding of its own, so it works even when another
  * key binding uses the same key (1.8.9/1.7.10 give a key code to one binding only). Not listed in Controls; its code is

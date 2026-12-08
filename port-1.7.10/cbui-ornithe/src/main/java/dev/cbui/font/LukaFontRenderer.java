@@ -32,7 +32,7 @@ public final class LukaFontRenderer {
         return cacheM;
     }
     /**
-     * luka (2026-12-05, player: "when you scale up hud elements (like keystrokes), the text gets blurry"): the atlas is made
+     * luka (scaled-up HUD elements such as keystrokes had blurry text): the atlas is made
      * for the GUI scale, so a HUD box at 2x or 3x stretched each letter and linear filtering blurred it. When the text is
      * drawn bigger on screen than the atlas holds, a second atlas at that size is made once (the last one is kept) and
      * used instead; layout widths still come from the normal atlas, so nothing moves.
@@ -86,13 +86,13 @@ public final class LukaFontRenderer {
         return made;
     }
     /**
-     * luka draws all its text with Minecraft's own font (owner's choice, 2026-11-13): every LukaFontRenderer forwards to it
+     * luka draws all its text with Minecraft's own font: every LukaFontRenderer forwards to it
      * at a whole-number scale (1x, 2x for the big brand text), snapped to whole pixels so the pixel font stays crisp. Bold
      * faces use Minecraft's bold style. False brings back the Roboto glyph atlas below. Measured: no FPS cost (HUD A/B).
      */
     public static volatile boolean minecraft=true;
     /**
-     * luka V2 (players: "make the text throughout the ClickGUI properly vertically centred"): the menu lays rows out for a
+     * luka V2 (text in the ClickGUI vertically centred): the menu lays rows out for a
      * 9-pixel line, where Minecraft's letters sit 1 pixel high and luka's a little low. While the menu draws its own text
      * this is true and both are moved to the middle; HUD boxes drawn inside the menu switch it off, so they keep their spot.
      */
@@ -156,7 +156,7 @@ public final class LukaFontRenderer {
         Tessellator.instance.draw();GlStateManager.color(1,1,1,1);return end;
     }
     /**
-     * The smooth font's shadow (2026-12-04, owner: the FPS box text "has a background, so weird"): Minecraft's shadow is
+     * The smooth font's shadow (on the FPS box text it looked like a background): Minecraft's shadow is
      * one GUI pixel down-right at a quarter of the colour, which suits its blocky letters but drew a second, offset copy
      * of these smooth ones. Here it is one screen pixel (the atlas is rasterised for the GUI scale, so 1 / that scale)
      * and about half as opaque, whatever the GUI scale and the HUD module's own size (a resized box used to blow
@@ -164,7 +164,7 @@ public final class LukaFontRenderer {
      */
     private float shadowOffset(){return pixel;}
     /**
-     * Whole screen pixels (2026-12-04, owner: the FPS box text "almost looks like it's artifacting"). The atlas holds each
+     * Whole screen pixels (the FPS box text looked like it had artifacts). The atlas holds each
      * letter for exact screen pixels, but text often starts between two (centred text, padding, a module's position or
      * size), and linear filtering then smeared every letter differently. The start is moved onto the nearest pixel, read
      * from the current model-view matrix (GUI units times the GUI scale = screen pixels), and the shadow is one screen

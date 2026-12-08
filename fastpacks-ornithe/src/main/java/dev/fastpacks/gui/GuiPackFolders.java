@@ -12,7 +12,7 @@ import net.minecraft.client.gui.GuiTextField;
 import org.lwjgl.input.Keyboard;
 
 /**
- * Extra pack folders (2026-12-03, owner: "point it at multiple folders"): paste a folder's path to add it, remove one
+ * Extra pack folders: paste a folder's path to add it, remove one
  * with its button. Their packs show in the pack list under "@<folder name>", read only.
  */
 final class GuiPackFolders extends GuiScreen {

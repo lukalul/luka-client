@@ -3,7 +3,7 @@ package dev.subframe;
 import java.lang.reflect.Method;
 
 /**
- * luka's rank icons and capes in recordings (2026-12-03 report: the luka logo of the other player vanished near the
+ * luka's rank icons and capes in recordings (the luka logo of the other player vanished near the
  * end of a replay, because playback asked luka's service live). While recording, luka's
  * {@code dev.cbui.social.LukaNet.replayCapture} gives the luka users shown, as JSON, when that changes (and every
  * 10 s); they are written as {@link Recorder#REC_LUKA}. A replay hands the snapshot in force at each moment back to

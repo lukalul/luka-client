@@ -153,7 +153,7 @@ public final class LogScrub {
     String apply(String text);
   }
 
-  // ---- personal details (2026-12-03, owner: "I don't want to risk anyone's data"): the same as the launcher's
+  // ---- personal details: the same as the launcher's
   // LogReport.personal, for the in-game Send Logs and the crash reports, on top of clean()'s sign-in secrets ----
 
   private static final String HOME_TAG = "<home>", USER_TAG = "<user>";

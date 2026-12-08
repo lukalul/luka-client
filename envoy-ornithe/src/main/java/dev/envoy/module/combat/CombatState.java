@@ -11,8 +11,8 @@ public final class CombatState {
     private CombatState() { }
 
     /**
-     * 2026-12-05 (owner: "instead of being able to enable the no hit miss delay while in game, make it so u can only select
-     * from launcher, or if api tells you to do so"): the miss penalty goes only when the launcher's "No hit delay" switch
+     * No hit delay is chosen only in the launcher or by the server's API, never in game:
+     * the miss penalty goes only when the launcher's "No hit delay" switch
      * is on (the launcher passes -Dluka.noHitDelay=true at start) or the server's Apollo settings say so. The old in-game
      * switch (EnvoySettings.disableMissPenalty, still in old config files) is ignored.
      */

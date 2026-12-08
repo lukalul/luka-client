@@ -16,7 +16,7 @@ import net.minecraft.client.renderer.entity.RenderManager;
 import org.lwjgl.opengl.GL11;
 
 /**
- * Block Break Progress (2026-12-02, owner): how far the block you are breaking is, on the block itself. A box that grows
+ * Block Break Progress: how far the block you are breaking is, on the block itself. A box that grows
  * (or fills up) with the progress, its colour going from the start colour to the done colour, and a label with the
  * percentage and/or the time left (estimated from how fast the progress went over the last ticks). Optionally the same
  * for other players' breaking (from the server's break stages, in steps of 10 %).

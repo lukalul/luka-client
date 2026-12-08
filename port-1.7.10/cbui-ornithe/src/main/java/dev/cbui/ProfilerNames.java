@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.zip.GZIPInputStream;
 
 /**
- * Readable names for the FPS profile (2026-12-02, owner: "add auto remapping to the luka profiles"). A shipped game runs
+ * Readable names for the FPS profile (automatic remapping). A shipped game runs
  * on Ornithe's intermediary names, so reports showed net.minecraft.unmapped.C_23014920.m_46007260; this turns that into
  * net.minecraft.client.render.TextRenderer.drawGlyph. The table (assets/cbui/profiler-names.txt.gz) is made from
  * Ornithe's Feather mappings (CC0-1.0) by tools/luka/profiler_names.py and read once, when the first report is written.

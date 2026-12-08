@@ -41,7 +41,7 @@ final class Settings {
 
   /**
    * RAM for a player who never moved the slider: 3 GB, but at most half of this PC's memory in 512 MB steps and at
-   * least 1 GB (2026-12-02, report DRPV5CAK: 3 GB of a 4 GB laptop left Windows about 580 MB and the menu ran at 15-25 FPS).
+   * least 1 GB (3 GB of a 4 GB laptop left Windows about 580 MB and the menu ran at 15-25 FPS).
    */
   static int defaultRamMb() {
     long total = 0;

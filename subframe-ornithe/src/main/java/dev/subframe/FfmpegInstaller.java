@@ -17,8 +17,8 @@ import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 
 /**
- * ffmpeg for rendering, fetched for the player when it is missing (2026-12-01, owner: "if they don't have ffmpeg
- * subframe just dies"). Rendering needs ffmpeg; players used to have to put it on PATH or into subframe.properties.
+ * ffmpeg for rendering, fetched for the player when it is missing (without it a render used to
+ * fail). Rendering needs ffmpeg; players used to have to put it on PATH or into subframe.properties.
  * Now Render first checks the configured ffmpeg, then the copy in game/subframe/ffmpeg; when neither runs, a screen
  * offers to download the pinned Windows build (GyanD codexffmpeg 9.1 essentials, the build gyan.dev publishes, from
  * GitHub), checks its SHA-256, keeps only ffmpeg.exe and then starts the render. Other systems are told how to install

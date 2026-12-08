@@ -666,7 +666,7 @@ final class Replay {
      * The game closes whatever window is open on any close-window packet, whichever window it names. Hypixel's shops
      * open every page, purchase and category as a new window without closing the one before, and the recorder wrote
      * the close of the page before one tick after the next page had opened: in the replay that close took the new page
-     * away, so the shop vanished for as long as the player then kept it open (2026-12-05, player report). A close that
+     * away, so the shop vanished for as long as the player then kept it open. A close that
      * names another window than the one open is skipped; close 0 (the server closing any window) still applies.
      */
     private boolean staleClose(Packet packet) {
@@ -810,7 +810,7 @@ final class Replay {
     /** Applies recorded packets that arrived while the live game had completed at most this many ticks. */
     @SuppressWarnings({"unchecked", "rawtypes"})
     /**
-     * Players missing from replays (2026-12-02, as on 1.8.9, report MQ3YH496): a chunk unload puts its entities on the
+     * Players missing from replays (as on 1.8.9): a chunk unload puts its entities on the
      * world's unloaded list and the next tick takes them out of the world, comparing entities by id. The packets before
      * the take are applied with no ticks between them, so an entity that came back with the same id after its chunk
      * unloaded was taken out by the first tick. The list is now emptied whenever the packets move on to the next tick, as
