@@ -306,12 +306,12 @@ public class ModuleMenu extends GuiScreen {
       }
     }
     // rows whose own name matches come first (the client-wide tab rows before each card's), then hint-only matches;
-    // with any name match the rows are listed above the cards
+    // the rows always come after the matching cards (modules first, then the longer list of settings)
     String needle = query.toLowerCase(Locale.ROOT);
     List<Found> named = new ArrayList<>(), other = new ArrayList<>();
     for (Found found : searchResults) (found.label.toLowerCase(Locale.ROOT).contains(needle) ? named : other).add(found);
     Collections.sort(named, (a, b) -> Integer.compare(a.kind == Found.TAB_ROW ? 0 : 1, b.kind == Found.TAB_ROW ? 0 : 1));
-    resultsFirst = !query.isEmpty() && !named.isEmpty();
+    resultsFirst = !query.isEmpty() && visibleCards.isEmpty();
     searchResults.clear();
     searchResults.addAll(named);
     searchResults.addAll(other);
@@ -739,8 +739,7 @@ public class ModuleMenu extends GuiScreen {
   }
 
   /**
-   * The search text matches a setting's own name (not only a hint): the "In settings" rows come first, above the cards
-   * (UI review 2026-12-03: the useful rows sat below every card).
+   * No card matches the search: the "In settings" rows are all there is, so they head the list (with cards they follow them)
    */
   private boolean resultsFirst;
 

@@ -2,6 +2,10 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.2.5
+**Changed**
+- Searching in the mod menu lists the matching modules first and the settings after them.
+
 ## 2.2.4
 **Fixed**
 - The cursor is in the middle of the screen again when you open your inventory, the pause menu or any other screen. It used to stay wherever it last was.
