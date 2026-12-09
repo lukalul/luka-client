@@ -45,6 +45,9 @@ public final class FpsProfilerModule extends FeatureModule {
 
   @Override public String category() { return "UTILITY"; }
 
+  /** No card since 2026-12-09 (a support tool): the "Toggle FPS profiler" key in Controls still starts it. */
+  @Override public boolean visible() { return false; }
+
   /** Whether the red PROFILING line is drawn while recording ("Show recording message"); true when the card is missing. */
   public static boolean showsIndicator() {
     try {

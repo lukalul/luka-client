@@ -136,4 +136,11 @@ public final class LabelsModule extends FeatureModule {
   private boolean hiddenWithHud(Entity owner) {
     return owner instanceof EntityPlayer ? f1Players.get() : f1Others.get();
   }
+
+  // the menu shows the main rows first, the rest folded (2026-12-09)
+  {
+    regroup("More", "Vertical shift", "Shadow under letters", "On inventory model");
+    fold("More", "With HUD hidden (F1)", "Label box", "Name text");
+    shownWith("Box behind name", "Box colour", "Round box corners", "Corner roundness", "Side padding", "Top and bottom padding");
+  }
 }

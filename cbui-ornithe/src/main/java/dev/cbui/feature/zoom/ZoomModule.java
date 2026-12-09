@@ -264,4 +264,10 @@ public final class ZoomModule extends FeatureModule implements Features.Synced {
     if (bobPass == 2 && !bigHand.get()) return 1f;
     return total <= 1.0001f ? 1f : (float) Math.pow(total, -0.75);
   }
+
+  // the menu shows the main rows first, the rest folded (2026-12-09)
+  {
+    foldRows("Ease-in time", "Ease-out time", "Magnify held item");
+    fold("Wheel steps", "Aim and camera", "Cinematic zoom");
+  }
 }

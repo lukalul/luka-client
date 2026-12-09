@@ -30,7 +30,7 @@ public final class RenderScaleModule extends FeatureModule {
   @Override public String searchWords() { return "resolution upscale downscale supersampling antialiasing render resolution fps"; }
 
   /** Hidden on a Vulkan renderer too old to scale the world itself (see RenderScale). */
-  @Override public boolean visible() { return RenderScale.rendererSupported(); }
+  @Override public boolean visible() { return false; } // since 2026-12-09 only on Video Settings > Quality (same two rows)
 
   /** The world's size as a fraction of the window this frame; 1 means unchanged. */
   float factor() {

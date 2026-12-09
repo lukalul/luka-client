@@ -408,4 +408,10 @@ public final class LookAroundModule extends FeatureModule implements Features.Sy
     if (viewChanged(wanted, false)) return value;
     return -1;
   }
+
+  // the menu shows the main rows first, the rest folded (2026-12-09)
+  {
+    foldRows("Camera view while looking", "Long-press time (ms)", "When F5 is pressed");
+    fold("Camera feel", "Turning");
+  }
 }

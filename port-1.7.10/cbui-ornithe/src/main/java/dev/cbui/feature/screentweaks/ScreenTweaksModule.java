@@ -247,4 +247,9 @@ public final class ScreenTweaksModule extends FeatureModule {
       return null;
     }
   }
+
+  // the menu shows the main rows first, the rest folded (2026-12-09)
+  {
+    fold("Text", "Sizes");
+  }
 }

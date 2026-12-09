@@ -25,8 +25,6 @@ final class CrosshairPainter {
   private static final int ONE_MINUS_SRC_ALPHA = 771;
   private static final int QUADS = 7;
   private static final int ICON = 16;
-  /** Index of "Imported art" in the shape list. */
-  private static final int IMPORTED = 5;
 
   private final Minecraft mc = Minecraft.getMinecraft();
   private final CrosshairArt art;
@@ -56,8 +54,8 @@ final class CrosshairPainter {
     int scale = resolution.getScaleFactor();
     int shapeIndex = p.shapeIndex();
     boolean custom = shapeIndex == CrosshairSet.CUSTOM_INDEX;
-    // A painted canvas is a picture too: one canvas cell per GUI pixel, like imported art.
-    CrosshairArt.Picture picture = IMPORTED == shapeIndex ? art.picture(p.slot) : custom ? p.drawn() : null;
+    // A painted canvas is a picture: one canvas cell per GUI pixel.
+    CrosshairArt.Picture picture = custom ? p.drawn() : null;
     int cells = picture != null ? picture.side : p.canvasCells();
     float cell = p.ownSize.get() ? p.size.get() : scale;
     if (!p.exact.get()) cell = Math.max(1F, Math.round(cell));
@@ -70,7 +68,7 @@ final class CrosshairPainter {
     float fracY = centreY - (float) Math.floor(centreY);
 
     Cached cached = cache[p.slot];
-    int pictureVersion = custom ? p.drawing.get().hashCode() : picture != null ? art.version() : -1;
+    int pictureVersion = custom ? p.drawing.get().hashCode() : -1;
     long key = keyOf(p, pictureVersion, cells, cell, fracX, fracY, lowHealth);
     if (cached.key != key || cached.shape == null) {
       build(cached, p, picture, cells, cell, fracX, fracY, lowHealth);

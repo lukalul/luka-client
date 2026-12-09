@@ -41,6 +41,24 @@ public abstract class Setting<T> {
      * in their constructor, so a fresh install showed the reset icon on untouched rows and RESET MODULE gave the wrong look).
      */
     public final void setDefault(T value) { defaultValue = value; set(value); }
+    /**
+     * A row the menu does not draw itself (2026-12-09: the crosshair canvas on its card). The menu gives it the row's
+     * place; coordinates are the menu's own. Painting while a button is held is up to the widget (poll the mouse in draw).
+     */
+    public interface Widget {
+        int height();
+        void draw(int x, int y, int w, int mx, int my);
+        /** A left click inside the row; true when it was used. */
+        boolean click(int x, int y, int w, int mx, int my);
+        /** The mouse moved with the left button held after a click in the row. */
+        default void drag(int mx, int my) {}
+        /** The left button went up after a click in the row. */
+        default void release() {}
+    }
+    private Widget widget;
+    public static <S extends Setting<?>> S widget(S setting, Widget widget) { ((Setting<?>) setting).widget = widget; return setting; }
+    /** The row's own drawing code, or null for a normal row. */
+    public final Widget widget() { return widget; }
     /** Heading the menu draws above (and a box around) neighbouring settings with the same group. */
     public final String group() { return group; }
     public final void setGroup(String group) { this.group = group == null ? "" : group; }

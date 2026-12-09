@@ -593,4 +593,14 @@ public final class MouseMovementModule extends AbstractHudModule {
       vertex(wr, x + c1 * rIn, y + s1 * rIn, c, aIn);
     }
   }
+
+  // the menu shows the main rows first, the rest folded (2026-12-09)
+  {
+    fold("Pad", "Trail", "Cursor", "Stats");
+    shownWith("Grid", "Grid colour");
+    shownWith("Cursor dot", "Dot colour");
+    shownWith("Click rings", "Left click colour", "Right click colour");
+    shownWith("Trail", "Trail length (ms)", "Trail width", "Glow", "Taper", "Speed colours", "Trail colour");
+    shownWith("Speed colours", "Slow colour", "Fast colour", "Peak colour", "Peak speed (cm/s)");
+  }
 }

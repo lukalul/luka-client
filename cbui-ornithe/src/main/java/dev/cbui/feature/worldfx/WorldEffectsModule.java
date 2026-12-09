@@ -11,12 +11,13 @@ import org.lwjgl.opengl.GL11;
  * Look of three world effects: lightning bolts, a cast fishing rod and the world border. With the defaults every one
  * of them is drawn exactly as vanilla draws it.
  */
-public final class WorldEffectsModule extends FeatureModule {
+public final class WorldEffectsModule extends FeatureModule implements Features.Synced {
   private static final String BOLT = "Lightning";
   private static final String ROD = "Fishing rod";
-  private static final String STILL = "Border (still)";
-  private static final String CLOSING = "Border (closing)";
-  private static final String WIDENING = "Border (widening)";
+  // one heading for the three border states since the rows moved onto Overlay Tweaks (2026-12-09)
+  private static final String STILL = "World border";
+  private static final String CLOSING = "World border";
+  private static final String WIDENING = "World border";
 
   /** Vanilla's bolt tint (0.45, 0.45, 0.5 at 0.3 alpha) as the nearest ARGB value. */
   static final int VANILLA_BOLT = 0x4C72727F;
@@ -54,6 +55,31 @@ public final class WorldEffectsModule extends FeatureModule {
   public WorldEffectsModule() { super("Render Tweaks", true); }
 
   @Override public String category() { return "VISUALS"; }
+
+  /** No card since 2026-12-09: its rows are dropdowns on the Overlay Tweaks card, whose switch covers them. */
+  @Override public boolean visible() { return false; }
+
+  @Override public boolean enabled() {
+    if (!super.enabled()) return false;
+    dev.cbui.feature.viewoverlays.ViewOverlaysModule host = Features.get(dev.cbui.feature.viewoverlays.ViewOverlaysModule.class);
+    return host == null || host.enabled();
+  }
+
+  /** A config saved with the old card off: its rows go back to the game's look once, and its own switch stays on from then. */
+  @Override
+  public void sync() {
+    if (userEnabled()) return;
+    for (Setting<?> row : settings()) if (!isCommon(row)) row.reset();
+    enabled(true);
+    if (dev.cbui.Cbui.config() != null && dev.cbui.Cbui.hud() != null) dev.cbui.Cbui.config().save(dev.cbui.Cbui.hud());
+  }
+
+  /** The rows Overlay Tweaks shows, each as a folded row so every heading is one dropdown. */
+  public java.util.List<Setting<?>> hostRows() {
+    java.util.List<Setting<?>> out = new java.util.ArrayList<>();
+    for (Setting<?> row : settings()) if (!isCommon(row)) out.add(row);
+    return out;
+  }
 
   /** The module when it exists and is switched on, otherwise null. */
   public static WorldEffectsModule active() {

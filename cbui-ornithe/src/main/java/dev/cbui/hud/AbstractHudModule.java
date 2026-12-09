@@ -102,6 +102,45 @@ public abstract class AbstractHudModule {
     return add(setting);
   }
 
+  /**
+   * Folds every row of these groups (2026-12-09): a group with no row left up front shows as one closed dropdown line
+   * in the menu. Call at the end of the constructor.
+   */
+  protected final void fold(String... groups) {
+    for (Setting<?> s : settings) {
+      if (common.contains(s)) continue;
+      for (String g : groups) if (g.equals(s.group())) s.markAdvanced();
+    }
+  }
+
+  /** Folds these rows (by name) behind their group's "+ more" line. */
+  protected final void foldRows(String... names) {
+    for (Setting<?> s : own(names)) s.markAdvanced();
+  }
+
+  /** Moves these rows (by name) under another heading. */
+  protected final void regroup(String group, String... names) {
+    for (Setting<?> s : own(names)) s.setGroup(group);
+  }
+
+  /** These rows (by name) are listed only while the switch named {@code toggle} is on (their values are kept either way). */
+  protected final void shownWith(String toggle, String... names) {
+    Setting<?> sw = null;
+    for (Setting<?> s : settings) if (!common.contains(s) && s.name().equals(toggle) && s instanceof Setting.Toggle) sw = s;
+    if (sw == null) return;
+    final Setting.Toggle on = (Setting.Toggle) sw;
+    for (Setting<?> s : own(names)) Setting.showWhen(s, on::get);
+  }
+
+  private List<Setting<?>> own(String... names) {
+    List<Setting<?>> out = new ArrayList<>();
+    for (Setting<?> s : settings) {
+      if (common.contains(s)) continue;
+      for (String n : names) if (n.equals(s.name())) out.add(s);
+    }
+    return out;
+  }
+
   /** What the menu shows first: this module's own settings, then the shared basics (background, text colour). */
   public List<Setting<?>> basicSettings() {
     List<Setting<?>> out = new ArrayList<>();

@@ -48,6 +48,7 @@ public final class Features {
     add(new dev.cbui.feature.viewoverlays.ViewOverlaysModule());
     add(new dev.cbui.feature.particles.ParticlesModule());
     add(new dev.cbui.feature.grounditems.GroundItemsModule());
+    add(new dev.cbui.feature.helditem.HeldItemModule());
     add(new dev.cbui.feature.leveldigits.LevelDigitsModule());
     add(new dev.cbui.feature.blockoverlay.BlockOverlayModule());
     add(new dev.cbui.feature.breakprogress.BreakProgressModule());
@@ -66,6 +67,7 @@ public final class Features {
     add(new dev.cbui.feature.shotchat.ShotChatModule());
     add(new dev.cbui.feature.crashguard.CrashGuardModule());
     add(new dev.cbui.feature.staff.StaffModeModule());
+    add(new dev.cbui.feature.serverfeatures.ServerFeaturesModule());
     dev.cbui.feature.bridge.BridgeFeatures.addAll(ALL);
     add(new dev.cbui.feature.leaveguard.LeaveGuardModule());
     add(new dev.cbui.feature.centerinventory.CenterInventoryModule());
@@ -85,6 +87,14 @@ public final class Features {
     add(new dev.cbui.feature.renderscale.RenderScaleModule());
     add(new dev.cbui.feature.colourcorrection.ColourCorrectionModule());
     add(new dev.cbui.feature.screentweaks.ScreenTweaksModule());
+    // Render Tweaks' rows sit on the Overlay Tweaks card (2026-12-09)
+    try {
+      dev.cbui.feature.worldfx.WorldEffectsModule guest = get(dev.cbui.feature.worldfx.WorldEffectsModule.class);
+      dev.cbui.feature.viewoverlays.ViewOverlaysModule host = get(dev.cbui.feature.viewoverlays.ViewOverlaysModule.class);
+      if (guest != null && host != null) for (dev.cbui.hud.Setting<?> row : guest.hostRows()) { row.markAdvanced(); host.adopt(row); }
+    } catch (Throwable error) {
+      dev.cbui.Cbui.reportOnce("merge render tweaks", error);
+    }
     // FEATURES-REGISTER (one line per feature, added during integration): add(new LookAroundModule());
     try { dev.cbui.feature.bridge.BridgeFeatures.merge(ALL); } catch (Throwable error) { dev.cbui.Cbui.reportOnce("merge nametag cards", error); }
     LOOKUP.clear();

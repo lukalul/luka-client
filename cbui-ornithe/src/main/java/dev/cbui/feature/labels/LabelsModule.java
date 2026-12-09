@@ -174,4 +174,11 @@ public final class LabelsModule extends FeatureModule {
     if (owner instanceof EntityArmorStand) return f1Stands.get();
     return f1Others.get();
   }
+
+  // the menu shows the main rows first, the rest folded (2026-12-09)
+  {
+    regroup("More", "Vertical shift", "Shadow under letters", "On inventory model");
+    fold("More", "With HUD hidden (F1)", "Label box", "Name text");
+    shownWith("Box behind name", "Box colour", "Round box corners", "Corner roundness", "Side padding", "Top and bottom padding");
+  }
 }

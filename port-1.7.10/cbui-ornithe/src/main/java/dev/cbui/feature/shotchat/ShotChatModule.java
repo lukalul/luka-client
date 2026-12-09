@@ -48,4 +48,9 @@ public final class ShotChatModule extends FeatureModule {
     ShotChatModule module = find();
     return module != null && module.enabled() ? module : null;
   }
+
+  // the menu shows the main rows first, the rest folded (2026-12-09)
+  {
+    shownWith("Remove button", "Ask before removing");
+  }
 }

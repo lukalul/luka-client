@@ -145,4 +145,9 @@ public final class AlertsModule extends AbstractHudModule {
   private void centered(String text, float y, int color) {
     text(text, (contentWidth() - textWidth(text)) / 2f, y, color);
   }
+
+  // the menu shows the main rows first, the rest folded (2026-12-09)
+  {
+    foldRows("Low health at", "Armour warning at", "Potion warning at");
+  }
 }

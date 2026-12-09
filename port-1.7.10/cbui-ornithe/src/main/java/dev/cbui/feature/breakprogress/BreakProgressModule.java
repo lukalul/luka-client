@@ -266,4 +266,11 @@ public final class BreakProgressModule extends FeatureModule {
       v(wr, p[k[1]][0], p[k[1]][1], p[k[1]][2]);
     }
   }
+
+  // the menu shows the main rows first, the rest folded (2026-12-09)
+  {
+    foldRows("Start colour", "Done colour", "Outline", "Outline width", "Label shows", "Label follows progress colour", "Label colour", "Label size", "Label shadow");
+    regroup("More", "Visible through blocks", "Other players");
+    fold("More");
+  }
 }

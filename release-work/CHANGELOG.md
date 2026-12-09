@@ -2,6 +2,22 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.3.0
+**New**
+- Crosshair: draw your own crosshair right on the Crosshair card. Left click draws, right click erases. Crosshairs you imported before become drawings you can keep editing.
+- Item Customizer: a new card to resize the item in your hand and move it left, right, up, down, forward or back.
+- Dropped Item Tweaks: every item in the list has its own size, and "Other items" sizes any item by name, like tnt=2, diamond_pickaxe=1.5.
+
+**Changed**
+- A tidier mod menu: Direction, Resource packs, Memory, Clock and Server address are gone (Coordinates can show your facing). Holograms, beams, borders, notifications, titles, coloured fire and cooldown timers are on one Server features card.
+- Render Tweaks is now part of Overlay Tweaks. Smooth Skies and View bobbing moved to Video Settings.
+- Busy cards fold their settings into dropdowns, and the HUD look settings (background, border, text colour) sit in one Look dropdown on every HUD card.
+- Old Animations (1.8.9): sneaking eases down smoothly instead of snapping, and a new Sneak depth slider sets how far you and other players go down.
+
+**Fixed**
+- Servers like wayback.gg no longer kick you for using a "packet translator".
+- Vulkan on Linux: frame rates are back to what they were before 2.1.20.
+
 ## 2.2.5
 **Changed**
 - Searching in the mod menu lists the matching modules first and the settings after them.

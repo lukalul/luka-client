@@ -13,21 +13,18 @@ import net.minecraft.entity.passive.EntityAnimal;
 import net.minecraft.entity.passive.EntityWaterMob;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.scoreboard.Team;
-import net.minecraft.util.ChatComponentText;
 
 /**
  * Replaces the crosshair with one of three profiles picked by what the player aims at, or restyles the game's own
- * crosshair. Profiles draw a built-in shape or a picture from luka/crosshair (drawn by the player or imported from another crosshair mod's config).
+ * crosshair. Profiles draw a built-in shape or the player's own drawing, painted on the canvas right on the card.
  */
 public final class CrosshairModule extends FeatureModule implements Features.Synced {
   private static final String PLAIN = "Plain crosshair";
-  private static final String DRAWINGS = "Imported drawings";
   private static final int NEUTRAL = 0;
   private static final int ALLY = 1;
   private static final int FOE = 2;
   /** Spectator mode exists on this version. */
   private static final boolean HAS_SPECTATOR = true;
-  private static final int RESCAN_TICKS = 40;
 
   public final Setting.Toggle restyle = Setting.showWhen(plain(new Setting.Toggle("Restyle the plain crosshair", false,
       "When no profile applies, style the game's crosshair with the rows below")), () -> !defaultOn());
@@ -47,9 +44,6 @@ public final class CrosshairModule extends FeatureModule implements Features.Syn
       ""));
   public final Setting.Toggle plainSpectator = HAS_SPECTATOR ? plainRow(new Setting.Toggle("Plain - always in spectator",
       false, "Not only over entities and containers")) : null;
-  /** Works as a button: switching it on imports once and it turns itself back off on the next tick. */
-  public final Setting.Toggle importNow = grouped(DRAWINGS, add(new Setting.Toggle("Import drawn crosshairs now", false,
-      "Copies drawn crosshairs from another crosshair mod once, then turns off")));
 
   final CrosshairSet normal = profile(0, "Default", true);
   final CrosshairSet ally = profile(1, "Ally", false);
@@ -57,8 +51,6 @@ public final class CrosshairModule extends FeatureModule implements Features.Syn
 
   private final CrosshairArt art = new CrosshairArt(mc.mcDataDir);
   private final CrosshairPainter painter = new CrosshairPainter(art);
-  private boolean firstRunDone;
-  private int rescanIn;
   /** Set when drawing failed once; luka leaves the crosshair to the game until the next launch. */
   private static volatile boolean broken;
 
@@ -99,21 +91,20 @@ public final class CrosshairModule extends FeatureModule implements Features.Syn
   private CrosshairSet profile(int slot, String title, boolean on) {
     final CrosshairSet p = new CrosshairSet(slot, title);
     String x = title + " - ";
-    String file = CrosshairArt.FILES[slot];
     p.on = main(title, new Setting.Toggle(x + "on", on, slot == 0
         ? "Use this profile; off draws the game's plain crosshair (shows its rows). On shows this profile's rows"
         : "Use this profile for its targets; its rows are listed while it is on"));
     // a profile's rows are listed only while it is switched on; values are kept either way
     final java.util.function.BooleanSupplier live = () -> p.on.get();
     p.shape = mainIf(title, live, Setting.tip(new Setting.Choice(x + "shape", "Cross", CrosshairSet.SHAPES),
-        "Built-in shape, the art in luka/crosshair/" + file + ".png, or your own painted canvas"));
+        "A built-in shape, or \"Custom (canvas)\" for what you draw below. Drawing on the canvas picks it"));
     final java.util.function.BooleanSupplier painted = () -> live.getAsBoolean() && p.shapeIndex() == CrosshairSet.CUSTOM_INDEX;
     final java.util.function.BooleanSupplier builtIn = () -> live.getAsBoolean() && p.shapeIndex() != CrosshairSet.CUSTOM_INDEX;
-    p.editDrawing = mainIf(title, painted, new Setting.Toggle(x + "edit canvas", false,
-        "Opens the canvas editor to paint it pixel by pixel"));
-    // the painted canvas itself; never listed, only saved
-    p.drawing = Setting.showWhen(more(title, new Setting.Text(x + "canvas drawing", CrosshairCanvas.DEFAULT,
-        "")), () -> false);
+    // kept for old configs; the canvas row has a "Big editor" button now
+    p.editDrawing = Setting.showWhen(main(title, new Setting.Toggle(x + "edit canvas", false, "")), () -> false);
+    // the painted canvas, drawn on right here (the row is the canvas itself, see CrosshairCanvasRow)
+    p.drawing = Setting.widget(mainIf(title, live, new Setting.Text(x + "canvas drawing", CrosshairCanvas.DEFAULT,
+        "")), new CrosshairCanvasRow(p, () -> drew(p)));
     p.colour = mainIf(title, live, new Setting.Color(x + "colour", 0xFFFFFFFF, ""));
     p.reach = moreIf(title, builtIn, new Setting.Slider(x + "reach", 4F, 1F, 31F, 1F, "Distance from the centre, in cells"));
     p.lineWidth = moreIf(title, builtIn, new Setting.Slider(x + "line width", 1F, 1F, 7F, 1F,
@@ -166,13 +157,20 @@ public final class CrosshairModule extends FeatureModule implements Features.Syn
     return Setting.showWhen(more(group, setting), shown);
   }
 
-  // ---------------------------------------------------------------- ticking: import switch and file watching
+  /** Drawing on a profile's canvas makes it that profile's crosshair, and turns the card on. */
+  private void drew(CrosshairSet p) {
+    if (p.shapeIndex() != CrosshairSet.CUSTOM_INDEX) p.shape.set(CrosshairSet.CUSTOM);
+    if (!enabled()) enabled(true);
+  }
+
+  // ---------------------------------------------------------------- ticking
 
   /** Runs every tick even while the card is off, so a profile's "edit canvas" switch always opens the editor. */
   @Override
   public void sync() {
     try {
       CrosshairSet[] profiles = {normal, ally, foe};
+      for (CrosshairSet p : profiles) if (p != null && OLD_IMPORTED.equals(p.shape.get())) fromOldArt(p);
       for (CrosshairSet p : profiles) {
         if (p == null || p.editDrawing == null || !p.editDrawing.get()) continue;
         p.editDrawing.set(false);
@@ -184,55 +182,34 @@ public final class CrosshairModule extends FeatureModule implements Features.Syn
     }
   }
 
-  @Override
-  public void tick() {
-    try {
-      if (!firstRunDone) {
-        firstRunDone = true;
-        firstImport();
-      }
-      if (importNow.get()) {
-        importNow.set(false);
-        importByHand();
-      }
-      if (--rescanIn <= 0) {
-        rescanIn = RESCAN_TICKS;
-        art.rescan();
-      }
-    } catch (Throwable error) {
-      Cbui.reportOnce("crosshair files", error);
-    }
-  }
+  private static final String OLD_IMPORTED = CrosshairSet.IMPORTED;
 
-  /** The very first time, with no art folder yet, quietly pick up drawings another crosshair mod left. */
-  private void firstImport() {
-    if (art.folder().exists()) return;
-    CrosshairArt.Found found = art.importDrawings();
-    if (found == null) return;
-    CrosshairSet[] profiles = {normal, ally, foe};
-    for (int i = 0; i < profiles.length; i++) {
-      if (found.copied[i]) profiles[i].shape.set(CrosshairSet.IMPORTED);
-    }
-  }
-
-  /** The card's switch: copies drawings but never changes a profile's shape; the chat line says what to do. */
-  private void importByHand() {
-    CrosshairArt.Found found = art.importDrawings();
-    String text;
-    if (found == null) {
-      text = "No drawn crosshairs were found in the config folders or the game folder.";
+  /**
+   * A profile saved with the removed "Imported art" shape: its picture in luka/crosshair becomes the drawing on its
+   * canvas (cells with any colour are drawn, in the picture's main colour). Without a usable picture it goes back to Cross.
+   */
+  private void fromOldArt(CrosshairSet p) {
+    CrosshairArt.Picture picture = art.picture(p.slot);
+    if (picture == null || picture.side > CrosshairCanvas.MAX_SIZE) {
+      p.shape.set("Cross");
     } else {
-      StringBuilder which = new StringBuilder();
-      String[] names = {"Default", "Ally", "Foe"};
-      for (int i = 0; i < names.length; i++) {
-        if (!found.copied[i]) continue;
-        if (which.length() > 0) which.append(", ");
-        which.append(names[i]);
+      int size = picture.side | 1;
+      CrosshairCanvas canvas = new CrosshairCanvas(size);
+      int colour = 0;
+      for (int y = 0; y < picture.side; y++) {
+        for (int x = 0; x < picture.side; x++) {
+          int argb = picture.argb[y * picture.side + x];
+          if (argb >>> 24 < 0x40) continue;
+          canvas.set(x, y, true);
+          if (colour == 0) colour = argb | 0xFF000000;
+        }
       }
-      text = "Copied " + found.count() + " crosshair drawing" + (found.count() == 1 ? "" : "s") + " (" + which
-          + ") into luka/crosshair. Set a profile's shape to \"Imported art\" to use it.";
+      p.drawing.set(canvas.encode());
+      if (colour != 0) p.colour.set(colour);
+      p.shape.set(CrosshairSet.CUSTOM);
+      art.retire(p.slot); // converted once; the file is kept as .png.old
     }
-    if (mc.thePlayer != null) mc.thePlayer.addChatMessage(new ChatComponentText("§5[luka] §f" + text));
+    if (Cbui.config() != null && Cbui.hud() != null) Cbui.config().save(Cbui.hud());
   }
 
   // ---------------------------------------------------------------- drawing

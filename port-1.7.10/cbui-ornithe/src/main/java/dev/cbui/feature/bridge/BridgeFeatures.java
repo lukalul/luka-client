@@ -47,9 +47,40 @@ public final class BridgeFeatures {
     // one card per feature: the server's version becomes a switch on luka's own card
     embed(all, dev.cbui.feature.fusetimer.FuseTimerModule.class, "Server TNT Timer", "Server timer",
         "Use the server's TNT timer", "Shows the fuse timer the server sends for primed TNT (Apollo), next to luka's own countdown");
+    serverFeatures(all);
     if (staffCard != null && staffTags != null)
       staffTags.embedInto(staffCard, "Sticky nametags", "Sticky nametags", true,
           "Every other player gets a tag through walls and from far away (Apollo compatible). Needs the server to grant it");
+  }
+
+  /** The seven server-only cards become switches on one "Server features" card (2026-12-09). */
+  private static void serverFeatures(List<AbstractHudModule> all) {
+    dev.cbui.feature.serverfeatures.ServerFeaturesModule host = null;
+    for (AbstractHudModule m : all) if (m instanceof dev.cbui.feature.serverfeatures.ServerFeaturesModule) host = (dev.cbui.feature.serverfeatures.ServerFeaturesModule) m;
+    if (host == null) return;
+    String[][] parts = {
+        {"Holograms", "Holograms", "Floating text the server places in the world"},
+        {"Beams", "Beams", "Light beams the server places in the world"},
+        {"World Border", "Borders and claims", "Borders and claim outlines the server draws"},
+        {"Notifications", "Notifications", "Pop-up notifications the server sends"},
+        {"Titles", "Titles", "Large on-screen titles the server sends"},
+        {"Colored Fire", "Coloured fire", "Burning players show the fire colour the server sends, for example team colours"},
+    };
+    for (String[] part : parts) {
+      BridgeModule bridge = find(all, part[0]);
+      if (bridge != null) bridge.embedInto(host, "Show from the server", part[1], bridge.userEnabled(), part[2], true);
+    }
+    BridgeModule cooldowns = find(all, "Cooldowns");
+    if (cooldowns != null) {
+      cooldowns.embedInto(host, "Cooldowns", "Cooldown timers", cooldowns.userEnabled(), "Ender pearl and ability timers the server sends", true);
+      // position and direction fold behind the switch
+      for (dev.cbui.hud.Setting<?> s : host.settings()) if (s.group().startsWith("Cooldowns") && !"Cooldown timers".equals(s.name())) s.markAdvanced();
+    }
+  }
+
+  private static BridgeModule find(List<AbstractHudModule> all, String name) {
+    for (AbstractHudModule m : all) if (m instanceof BridgeModule && m.name().equals(name)) return (BridgeModule) m;
+    return null;
   }
 
   /** The HUD boxes get their server versions here: HudManager calls this once every module (HUD and feature) exists. */

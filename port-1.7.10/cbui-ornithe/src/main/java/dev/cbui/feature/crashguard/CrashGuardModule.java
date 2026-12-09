@@ -39,8 +39,10 @@ public final class CrashGuardModule extends FeatureModule {
 
   /** Whether crashes should be caught right now. */
   boolean catching() {
-    return enabled() && survive.get();
+    return true; // always on since 2026-12-09: no switch, no card
   }
+
+  @Override public boolean visible() { return false; }
 
   int leaveFromCrash() {
     return Math.round(leaveFrom.get());

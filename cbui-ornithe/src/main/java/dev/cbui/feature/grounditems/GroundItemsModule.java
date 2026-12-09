@@ -5,7 +5,7 @@ import dev.cbui.feature.Features;
 import dev.cbui.hud.Setting;
 import java.util.Collections;
 import java.util.IdentityHashMap;
-import java.util.Set;
+import java.util.Map;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.block.model.ItemCameraTransforms;
 import net.minecraft.client.resources.model.IBakedModel;
@@ -13,12 +13,13 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 
 /**
- * How item entities lying on the ground are drawn: no bobbing, one copy per item, and size (with a separate size for a
- * hand-picked list of valuable items). Only the picture changes; pickup and physics stay vanilla.
+ * How item entities lying on the ground are drawn: no bobbing, one copy per item, and size, with a size of its own for
+ * single items (a list of valuable items, plus any item typed by name). Only the picture changes; pickup and physics
+ * stay vanilla.
  */
-public final class GroundItemsModule extends FeatureModule {
-  private static final String PICKED = "Picked items";
-  private static final String PICK_TIP = "Use the picked-items size for this item";
+public final class GroundItemsModule extends FeatureModule implements Features.Synced {
+  private static final String SINGLE = "Sizes for single items";
+  private static final String SINGLE_TIP = "Size of this item on the ground; 0 uses Item size";
 
   private final Setting.Toggle holdStill = add(new Setting.Toggle(
       "Hold items still", false, "Dropped items stop bobbing up and down"));
@@ -27,8 +28,11 @@ public final class GroundItemsModule extends FeatureModule {
       "0 keeps vanilla. High values cost FPS where many items lie around"));
   private final Setting.Slider size = add(new Setting.Slider(
       "Item size", 1, 0, 3, 0.1f, ""));
-  private final Setting.Slider pickedSize = add(new Setting.Slider(
-      "Size for picked items", 0, 0, 3, 0.1f, "For the items ticked below. 0 turns it off"));
+  /** Before 2026-12-09 one size for a ticked list; kept hidden so old configs move to the per-item sizes once. */
+  private final Setting.Slider pickedSize = Setting.showWhen(add(new Setting.Slider(
+      "Size for picked items", 0, 0, 3, 0.1f, "")), () -> false);
+  private final Setting.Text otherSizes = add(new Setting.Text("Other items", "",
+      "More items by name and size, for example: tnt=2, diamond_pickaxe=1.5"));
 
   /** Row label, registry name and default of every pickable item kind, in menu order. */
   private static final Object[][] KINDS = {
@@ -54,17 +58,32 @@ public final class GroundItemsModule extends FeatureModule {
       {"Gold ore blocks", "minecraft:gold_ore", false},
   };
 
+  /** The old tick boxes (hidden, read once by {@link #sync}). */
   private final Setting.Toggle[] picks = new Setting.Toggle[KINDS.length];
+  private final Setting.Slider[] kindSizes = new Setting.Slider[KINDS.length];
 
-  /** Items whose toggle is on, rebuilt only when the toggles change. */
-  private Set<Item> pickedItems = Collections.emptySet();
-  private long pickedMask = -1L;
+  /** Item -> size from the sliders and the typed list, rebuilt when any of them changes. */
+  private Map<Item, Float> sizes = Collections.emptyMap();
+  private String sizesKey;
 
   public GroundItemsModule() {
     super("Dropped Item Tweaks", false);
     for (int i = 0; i < KINDS.length; i++) {
-      picks[i] = grouped(PICKED, add(new Setting.Toggle((String) KINDS[i][0], (Boolean) KINDS[i][2], PICK_TIP)));
+      picks[i] = Setting.showWhen(add(new Setting.Toggle((String) KINDS[i][0], (Boolean) KINDS[i][2], "")), () -> false);
+      kindSizes[i] = grouped(SINGLE, add(new Setting.Slider(KINDS[i][0] + " size", 0, 0, 3, 0.1f, SINGLE_TIP)));
     }
+    otherSizes.setGroup(SINGLE);
+    fold(SINGLE);
+  }
+
+  /** An old config with "Size for picked items" set: each ticked item gets that size as its own, once. */
+  @Override
+  public void sync() {
+    float old = pickedSize.get();
+    if (old <= 0f) return;
+    for (int i = 0; i < KINDS.length; i++) if (picks[i].get() && kindSizes[i].get() <= 0f) kindSizes[i].set(old);
+    pickedSize.set(0f);
+    if (dev.cbui.Cbui.config() != null && dev.cbui.Cbui.hud() != null) dev.cbui.Cbui.config().save(dev.cbui.Cbui.hud());
   }
 
   @Override public String category() { return "VISUALS"; }
@@ -112,27 +131,46 @@ public final class GroundItemsModule extends FeatureModule {
 
   /** Size multiplier for this stack (1 = vanilla). */
   public float sizeFor(ItemStack stack) {
-    float picked = pickedSize.get();
-    if (picked > 0f && stack != null && isPicked(stack.getItem())) return picked;
+    if (stack != null) {
+      Float own = sizes().get(stack.getItem());
+      if (own != null) return own;
+    }
     return size.get();
   }
 
-  private boolean isPicked(Item item) {
-    if (item == null) return false;
-    long mask = 0L;
-    for (int i = 0; i < picks.length; i++) if (picks[i].get()) mask |= 1L << i;
-    if (mask != pickedMask) rebuildPicked(mask);
-    return pickedItems.contains(item);
+  private Map<Item, Float> sizes() {
+    StringBuilder key = new StringBuilder(otherSizes.get());
+    for (Setting.Slider s : kindSizes) key.append('|').append(s.get());
+    String k = key.toString();
+    if (!k.equals(sizesKey)) {
+      sizes = buildSizes();
+      sizesKey = k;
+    }
+    return sizes;
   }
 
-  private void rebuildPicked(long mask) {
-    Set<Item> items = Collections.newSetFromMap(new IdentityHashMap<Item, Boolean>());
-    for (int i = 0; i < KINDS.length; i++) {
-      if ((mask & (1L << i)) == 0) continue;
-      Item item = Item.getByNameOrId((String) KINDS[i][1]);
-      if (item != null) items.add(item);
+  private Map<Item, Float> buildSizes() {
+    Map<Item, Float> out = new IdentityHashMap<Item, Float>();
+    // typed first, so a slider for the same item wins
+    for (String part : otherSizes.get().split("[,;\n]")) {
+      int eq = part.indexOf('=');
+      if (eq <= 0) continue;
+      String name = part.substring(0, eq).trim().toLowerCase(java.util.Locale.ROOT).replace(' ', '_');
+      if (!name.contains(":")) name = "minecraft:" + name;
+      try {
+        float value = Float.parseFloat(part.substring(eq + 1).trim());
+        Item item = Item.getByNameOrId(name);
+        if (item != null && value >= 0f && value <= 10f) out.put(item, value);
+      } catch (NumberFormatException ignored) {
+        // a half-typed entry; skipped until it reads as a number
+      }
     }
-    pickedItems = items;
-    pickedMask = mask;
+    for (int i = 0; i < KINDS.length; i++) {
+      float v = kindSizes[i].get();
+      if (v <= 0f) continue;
+      Item item = Item.getByNameOrId((String) KINDS[i][1]);
+      if (item != null) out.put(item, v);
+    }
+    return out;
   }
 }

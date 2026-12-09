@@ -249,4 +249,10 @@ public final class ChatModule extends FeatureModule implements Features.Synced {
     for (IChatComponent sibling : component.getSiblings()) out.appendSibling(mark(sibling, name, colour));
     return out;
   }
+
+  // the menu shows the main rows first, the rest folded (2026-12-09)
+  {
+    foldRows("Text shadow", "Also highlight words", "Highlight colour", "Long chat history", "Ctrl+click copies");
+    fold("Background", "Border");
+  }
 }

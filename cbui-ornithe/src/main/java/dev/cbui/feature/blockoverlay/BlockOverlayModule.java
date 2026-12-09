@@ -31,4 +31,11 @@ public final class BlockOverlayModule extends FeatureModule {
     double hue = (dev.cbui.render.ReplayClock.hudMillis() * chromaSpeed.get() / 4000.0) % 1.0;
     return (argb & 0xFF000000) | (java.awt.Color.HSBtoRGB((float) hue, 0.8f, 1f) & 0xFFFFFF);
   }
+
+  // the menu shows the main rows first, the rest folded (2026-12-09)
+  {
+    shownWith("Outline", "Outline color", "Outline width");
+    shownWith("Fill", "Fill color");
+    shownWith("Chroma", "Chroma speed");
+  }
 }

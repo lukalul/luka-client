@@ -331,4 +331,9 @@ public final class TeamHudModule extends AbstractHudModule {
     GlStateManager.color(1, 1, 1, 1);
     GlStateManager.popMatrix();
   }
+
+  // the menu shows the main rows first, the rest folded (2026-12-09)
+  {
+    foldRows("Extra names", "Server team view", "Max rows", "Sort by");
+  }
 }

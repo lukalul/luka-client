@@ -377,4 +377,12 @@ public final class ParticlesModule extends FeatureModule {
     }
     return buffer.color(red, green, blue, alpha);
   }
+
+  // the menu shows the main rows first, the rest folded (2026-12-09)
+  {
+    fold("Effect particles", "Particle colours");
+    foldRows("Always sharpness particles", "Sharpness multiplier", "Crit multiplier");
+    shownWith("Sharpness particles", "Sharpness multiplier");
+    shownWith("Crit particles", "Crit multiplier");
+  }
 }

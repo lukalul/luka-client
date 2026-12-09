@@ -79,12 +79,20 @@ public final class BridgeModule extends FeatureModule implements Features.Synced
   private String visibleClass, visibleMethod;
   private boolean hidden;
   private Setting.Toggle hostToggle;
+  /** The card whose switch also has to be on (null: only {@link #hostToggle} counts). */
+  private AbstractHudModule gateHost;
 
   /**
    * Moves this module's settings onto another card (under headings starting with {@code prefix}) and hides this module's own card;
    * the card's on/off for the other mod becomes a toggle inside the host card.
    */
   public BridgeModule embedInto(AbstractHudModule host, String prefix, String toggleLabel, boolean toggleDefault, String toggleTip) {
+    return embedInto(host, prefix, toggleLabel, toggleDefault, toggleTip, false);
+  }
+
+  /** {@code gated}: the host card's own switch also turns this off (the Server features card). */
+  public BridgeModule embedInto(AbstractHudModule host, String prefix, String toggleLabel, boolean toggleDefault, String toggleTip, boolean gated) {
+    if (gated) gateHost = host;
     hostToggle = new Setting.Toggle(toggleLabel, toggleDefault, toggleTip);
     hostToggle.setGroup(prefix);
     host.adopt(hostToggle);
@@ -190,7 +198,7 @@ public final class BridgeModule extends FeatureModule implements Features.Synced
           enabledApplied = theirs;
         }
       }
-      boolean on = hostToggle != null ? hostToggle.get() : enabled();
+      boolean on = hostToggle != null ? hostToggle.get() && (gateHost == null || gateHost.enabled()) : enabled();
       if (enabledApplied == null || enabledApplied != on) {
         if (enabledTarget != null) enabledTarget.setBoolean(null, on);
         else invoke(enabledMethodClass, enabledMethod, boolean.class, on);

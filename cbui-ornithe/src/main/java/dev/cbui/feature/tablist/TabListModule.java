@@ -152,4 +152,10 @@ public final class TabListModule extends FeatureModule {
     if (text == null) PING_TEXT[ms] = text = Integer.toString(ms);
     return text;
   }
+
+  // the menu shows the main rows first, the rest folded (2026-12-09)
+  {
+    foldRows("Good ping", "Bad ping", "Highlight color");
+    fold("Look");
+  }
 }

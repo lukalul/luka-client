@@ -253,20 +253,13 @@ public class ModuleMenu extends GuiScreen {
       if (livesInSettings(module)) continue; // on a settings tab instead (SETTINGS_HOME)
       allCards.add(new Card(module, nativeCategory(module)));
     }
-    // keybinds other mods register with Minecraft go onto one "Keybinds" card under MODS
-    try {
-      ConfigSnapshot.Mod keys = ModKeys.card();
-      if (keys != null) allCards.add(new Card(keys));
-    } catch (Throwable error) {
-      Cbui.reportOnce("mod keybinds", error);
-    }
+    // the "Keybinds" card (keys other mods register) was removed 2026-12-09: those keys are in Options > Controls
   }
 
   /** Most useful first for HCF: timers and status, then movement, then info readouts, then looks. */
   private static final String[] USEFULNESS = {
     "Instant Replay", "Cooldowns", "Potion status", "Armour status", "Alerts", "Team HUD", "Potion counter", "Scoreboard", "Coordinates",
-    "Toggle sprint", "Keystrokes", "CPS", "Combo", "Reach", "FPS", "Ping", "Direction",
-    "Server address", "Clock", "Memory", "Resource packs", "Menu Blur"
+    "Toggle sprint", "Keystrokes", "CPS", "Combo", "Reach", "FPS", "Ping", "Menu Blur"
   };
 
   private static int usefulness(String name) {
@@ -1156,7 +1149,6 @@ public class ModuleMenu extends GuiScreen {
       {"Screenshot Message Enhancer", "3", "Screenshots"},
       {"Discord Status", "3", "Discord Status"},
       {"Luka Online", "3", "Luka Online"},
-      {"CrashPatch", "3", "Crash Patch"},
   };
 
   /** True when the module is listed on a settings tab, so it gets no card. */
@@ -1344,6 +1336,9 @@ public class ModuleMenu extends GuiScreen {
 
   private static final int L_ENABLED = 0, L_SCALE = 1, L_HEAD = 2, L_ROW = 3, L_ANCHOR = 4, L_FOLD = 5, L_RESET = 6;
   private static final int FOLD_H = 16;
+  /** A group whose rows are all folded is one closed dropdown line (2026-12-09): heading, the names it holds, "+". */
+  private static final int DROP_H = 19, DROP_GAP = 4;
+  private static final String LOOK = "Look";
 
   /** One laid-out line of a module page. */
   private static final class Line {
@@ -1356,6 +1351,8 @@ public class ModuleMenu extends GuiScreen {
     int folded;
     String names = "";
     boolean open;
+    /** L_HEAD of a group whose rows are all folded: the heading itself opens and closes it. */
+    boolean dropdown;
 
     Line(int kind, float y, float h, Setting<?> setting, String group) {
       this.kind = kind;
@@ -1384,8 +1381,22 @@ public class ModuleMenu extends GuiScreen {
     }
     java.util.Map<String, PageGroup> groups = new java.util.LinkedHashMap<>();
     groups.put("", new PageGroup()); // the ungrouped rows (hold key) stay at the top, under SCALE
-    for (Setting<?> s : module.basicSettings()) pageGroup(groups, s.group()).basic.add(s);
-    for (Setting<?> s : module.advancedSettings()) pageGroup(groups, s.group()).more.add(s);
+    // the box look every HUD module shares (background, border, text colour...) is one closed LOOK dropdown at the end
+    // (2026-12-09): Settings > Style sets it for every box at once, so most players never open it per box
+    PageGroup look = new PageGroup();
+    for (Setting<?> s : module.basicSettings()) {
+      if (module.isCommon(s) && !s.group().isEmpty()) look.more.add(s);
+      else pageGroup(groups, s.group()).basic.add(s);
+    }
+    for (Setting<?> s : module.advancedSettings()) {
+      if (module.isCommon(s) && !s.group().isEmpty()) look.more.add(s);
+      else pageGroup(groups, s.group()).more.add(s);
+    }
+    if (!look.more.isEmpty()) {
+      PageGroup own = groups.get(LOOK);
+      if (own == null) groups.put(LOOK, look);
+      else own.more.addAll(look.more);
+    }
     if (hud) groups.get("").anchor = true;
     for (java.util.Map.Entry<String, PageGroup> entry : groups.entrySet()) {
       String name = entry.getKey();
@@ -1394,6 +1405,28 @@ public class ModuleMenu extends GuiScreen {
       if (g.basic.isEmpty() && folded == 0) continue;
       boolean open = openGroups.contains(name);
       Line head = null;
+      if (!name.isEmpty() && g.basic.isEmpty() && !g.anchor) {
+        // every row of this group is folded: one dropdown line, opened by clicking it
+        head = new Line(L_HEAD, y, DROP_H, null, name);
+        head.dropdown = true;
+        head.open = open;
+        head.folded = g.more.size();
+        StringBuilder held = new StringBuilder();
+        for (Setting<?> s : g.more) held.append(held.length() == 0 ? "" : ", ").append(s.name());
+        head.names = held.toString();
+        out.add(head);
+        y += DROP_H;
+        if (open) {
+          for (Setting<?> s : g.more) {
+            out.add(new Line(L_ROW, y, rowHeight(s), s, name));
+            y += rowHeight(s);
+          }
+          y += 3;
+        }
+        head.boxBottom = y;
+        y += DROP_GAP;
+        continue;
+      }
       if (!name.isEmpty()) {
         out.add(head = new Line(L_HEAD, y, GROUP_HEAD, null, name));
         y += GROUP_HEAD;
@@ -1449,6 +1482,10 @@ public class ModuleMenu extends GuiScreen {
     // group boxes and headings first, so the rows draw over them
     for (Line line : lines) {
       if (line.kind != L_HEAD) continue;
+      if (line.dropdown) {
+        drawDropdownHead(line, x, w, mx, my);
+        continue;
+      }
       Draw.rounded(x - 6, line.y + GROUP_HEAD - 3, x + w + 6, line.boxBottom, 4, 0xFF130F19);
       Fonts.bold().drawString(line.group.toUpperCase(Locale.ROOT), x, line.y + 3, 0xFFB57BFF);
     }
@@ -1485,6 +1522,22 @@ public class ModuleMenu extends GuiScreen {
     return last.y + last.h;
   }
 
+  /** A dropdown group's heading line: its box (down to its last row while open), the name, "+"/"-", and what it holds while closed. */
+  private void drawDropdownHead(Line line, int x, int w, int mx, int my) {
+    boolean hover = Draw.inside(mx, my, x - 6, line.y, w + 12, DROP_H);
+    Draw.rounded(x - 6, line.y, x + w + 6, line.boxBottom, 4, 0xFF130F19);
+    if (hover) Draw.rounded(x - 6, line.y, x + w + 6, line.y + DROP_H, 4, 0x1AFFFFFF);
+    String title = line.group.toUpperCase(Locale.ROOT);
+    Fonts.bold().drawString(title, x, line.y + 6, hover ? 0xFFFFFFFF : 0xFFB57BFF);
+    String sign = line.open ? "-" : "+";
+    int signW = Fonts.bold().getStringWidth(sign);
+    Fonts.bold().drawString(sign, x + w - signW, line.y + 6, hover ? 0xFFFFFFFF : 0xFFB57BFF);
+    if (!line.open) {
+      int tw = Fonts.bold().getStringWidth(title) + 8;
+      Fonts.regular().drawString(ellipsize(line.names, Math.max(0, w - tw - signW - 10)), x + tw, line.y + 6, MUTED);
+    }
+  }
+
   /** A group's fold: "+ 3 MORE" and the names it hides, or "- LESS" while they are shown. */
   private void drawFold(Line line, int x, int w, int mx, int my) {
     boolean hover = Draw.inside(mx, my, x - 4, line.y, w + 8, line.h);
@@ -1499,7 +1552,11 @@ public class ModuleMenu extends GuiScreen {
 
   private static final int GROUP_HEAD = 17, GROUP_GAP = 7;
 
+  /** A row widget (the crosshair canvas) that got the last click, until the button goes up. */
+  private Setting.Widget widgetDrag;
+
   private static int rowHeight(Setting<?> setting) {
+    if (setting.widget() != null) return setting.widget().height();
     return setting instanceof Setting.Slider ? 22 : 23;
   }
 
@@ -1559,6 +1616,10 @@ public class ModuleMenu extends GuiScreen {
   /** One setting row at {@code y} (its control, reset button, highlight and hint). */
   private void drawRow(Setting<?> setting, int x, float y, int w, int mx, int my) {
     cutLabel = null;
+    if (setting.widget() != null) { // a row with its own drawing (the crosshair canvas)
+      setting.widget().draw(x, Math.round(y), w, mx, my);
+      return;
+    }
     drawHighlight(setting.name(), setting.group(), x, y, w, rowHeight(setting));
     if (setting instanceof Setting.Toggle)
       drawToggleRow(setting.name(), ((Setting.Toggle) setting).get(), x, y, w, mx, my);
@@ -2443,6 +2504,7 @@ public class ModuleMenu extends GuiScreen {
   @Override
   protected void mouseClicked(int mx, int my, int button) {
     armedTouched = false;
+    widgetDrag = null; // a release that never came (another screen was open)
     if (sliderDrag != null) { // the release of the last drag never came (screen closed while held): finish it first
       Runnable end = sliderDragEnd;
       sliderDrag = null;
@@ -2654,6 +2716,12 @@ public class ModuleMenu extends GuiScreen {
             return;
           }
           break;
+        case L_HEAD:
+          if (line.dropdown && hit(mx, my, x - 6, line.y, w + 12, DROP_H)) {
+            if (!openGroups.remove(line.group)) openGroups.add(line.group);
+            return;
+          }
+          break;
         case L_RESET:
           if (hit(mx, my, x, line.y, w, 21)) {
             if (confirm("module:" + module.name())) {
@@ -2723,6 +2791,12 @@ public class ModuleMenu extends GuiScreen {
 
   /** A click on one setting row at {@code y} (or its reset button); true when it was used. Same geometry as drawRow. */
   private boolean rowClick(Setting<?> setting, int mx, int my, int x, float y, int w) {
+    if (setting.widget() != null) {
+      if (!hit(mx, my, x, y, w, setting.widget().height())) return false;
+      if (setting.widget().click(x, Math.round(y), w, mx, my)) widgetDrag = setting.widget();
+      saveCurrent();
+      return true;
+    }
     if (changed(setting) && Draw.inside(mx, my, resetX(setting, x, w) - 1, y + 3, 12, 13)) {
       setting.reset();
       afterChange(setting);
@@ -3301,6 +3375,10 @@ public class ModuleMenu extends GuiScreen {
 
   @Override
   protected void mouseClickMove(int mx, int my, int button, long elapsed) {
+    if (widgetDrag != null) {
+      widgetDrag.drag(mx, my);
+      return;
+    }
     if (sliderDrag != null) {
       sliderDrag.accept(mx);
       return;
@@ -3325,6 +3403,10 @@ public class ModuleMenu extends GuiScreen {
 
   @Override
   protected void mouseReleased(int mx, int my, int state) {
+    if (widgetDrag != null) {
+      widgetDrag.release();
+      widgetDrag = null;
+    }
     if (sliderDrag != null) {
       Runnable end = sliderDragEnd;
       sliderDrag = null;

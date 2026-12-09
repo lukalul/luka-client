@@ -51,9 +51,22 @@ public final class OldAnimationsHooks {
     }
     lastEyeHeight = eyeHeight;
     OldAnimationsModule m = OldAnimationsModule.active();
-    if (m != null && m.smoothSneaking.get() && m.longerUnsneak.get() && target > eyeHeight) eyeHeight = eyeHeight + (target - eyeHeight) * 0.6f;
+    if (m == null || !m.smoothSneaking.get()) {
+      eyeHeight = target;
+      return;
+    }
+    // Sneak depth: the camera goes further down than the game's own 0.08 blocks (the aim itself is unchanged)
+    if (camera instanceof EntityPlayer && camera.isSneaking() && !sleeping) target -= SNEAK_DROP * (m.sneakDepth.get() - 1F);
+    // eased both ways (2026-12-09: going down used to snap); rising is instant without Longer Unsneak
+    if (target < eyeHeight) eyeHeight += (target - eyeHeight) * 0.5f;
+    else if (m.longerUnsneak.get()) eyeHeight += (target - eyeHeight) * 0.6f;
     else eyeHeight = target;
+    if (Math.abs(target - eyeHeight) < 0.0005f) eyeHeight = target;
   }
+
+  /** The game's own camera drop while sneaking, and its model drop for other players. */
+  private static final float SNEAK_DROP = 0.08f;
+  private static final float MODEL_DROP = 0.125f;
 
   /** The interpolated camera height. */
   public static float eyeHeight(float partialTicks) {
@@ -66,14 +79,45 @@ public final class OldAnimationsHooks {
     return m != null && m.smoothSneaking.get() ? eyeHeight(partialTicks) : original;
   }
 
-  /** The y offset the own player model gets so the body follows the lowered camera. */
+  /**
+   * Where a player model is drawn while sneaking: lowered by the game's drop times Sneak depth, eased over a few ticks.
+   * The own model follows the eased camera. (Before 2026-12-09 the own model was never lowered: the old sum was always 0.)
+   */
   public static double playerModelY(EntityLivingBase entity, double y, float partialTicks) {
     OldAnimationsModule m = OldAnimationsModule.active();
-    if (m == null || !m.smoothSneaking.get()) return y;
+    if (m == null || !m.smoothSneaking.get() || !(entity instanceof EntityPlayer)) return y;
     Minecraft mc = Minecraft.getMinecraft();
-    if (entity != mc.thePlayer || mc.getRenderViewEntity() != mc.thePlayer || mc.thePlayer.isPlayerSleeping()) return y;
-    float height = eyeHeight(partialTicks);
-    return y - (double) MathHelper.clamp_float(height - 1.62f, 0.0f, 0.08f);
+    float depth = m.sneakDepth.get();
+    if (entity == mc.thePlayer) {
+      if (mc.getRenderViewEntity() != mc.thePlayer || mc.thePlayer.isPlayerSleeping()) return y;
+      float progress = MathHelper.clamp_float((1.62f - eyeHeight(partialTicks)) / (SNEAK_DROP * depth), 0.0f, 1.0f);
+      return y - MODEL_DROP * depth * progress;
+    }
+    if (((EntityPlayer) entity).isPlayerSleeping()) return y;
+    // the game already took 0.125 off for a sneaking player; put it back and lower by the eased amount instead
+    double base = entity.isSneaking() ? y + MODEL_DROP : y;
+    return base - MODEL_DROP * depth * sneakProgress(entity, partialTicks);
+  }
+
+  /** Per player: [previous tick, this tick, tick number] of how far into sneaking (0..1) the model is. */
+  private static final java.util.Map<Entity, float[]> SNEAK_EASE = new java.util.WeakHashMap<Entity, float[]>();
+
+  private static float sneakProgress(EntityLivingBase entity, float partialTicks) {
+    int tick = entity.ticksExisted;
+    float[] s = SNEAK_EASE.get(entity);
+    if (s == null || tick < (int) s[2] || tick - (int) s[2] > 20) {
+      float v = entity.isSneaking() ? 1f : 0f;
+      s = new float[] {v, v, tick};
+      SNEAK_EASE.put(entity, s);
+    }
+    while ((int) s[2] < tick) {
+      s[0] = s[1];
+      float target = entity.isSneaking() ? 1f : 0f;
+      s[1] += (target - s[1]) * 0.5f;
+      if (Math.abs(target - s[1]) < 0.01f) s[1] = target;
+      s[2] += 1f;
+    }
+    return s[0] + (s[1] - s[0]) * partialTicks;
   }
 
   // ---- health flashing ----

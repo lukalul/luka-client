@@ -84,4 +84,9 @@ public final class ItemCounterModule extends AbstractHudModule {
   private void line(String text, int count, Setting.Slider warnBelow, float y, boolean editor) {
     text(text, 0, y, !editor && count < warnBelow.get() ? warnColor.get() : textColor.get());
   }
+
+  // the menu shows the main rows first, the rest folded (2026-12-09)
+  {
+    fold("Warning");
+  }
 }

@@ -159,4 +159,10 @@ public final class HurtTintModule extends FeatureModule {
     int ago = now - (stamp - 1);
     return ago >= 0 && ago <= 1;
   }
+
+  // the menu shows the main rows first, the rest folded (2026-12-09)
+  {
+    shownWith("Fade the overlay", "Fade length (ticks)", "Fade on death too");
+    shownWith("Colour by hit kind", "Regular hit", "Critical hit", "Hit while blocking");
+  }
 }

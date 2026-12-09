@@ -580,4 +580,10 @@ public final class KeystrokesModule extends AbstractHudModule {
     out[2 * k] = px;
     out[2 * k + 1] = py;
   }
+
+  // the menu shows the main rows first, the rest folded (2026-12-09)
+  {
+    foldRows("CPS bar", "Extra keys", "Show sneak key", "Show space bar");
+    fold("Style", "Pressed keys", "Animation", "Size");
+  }
 }

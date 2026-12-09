@@ -23,9 +23,6 @@ public final class SteadyCamModule extends FeatureModule implements Features.Syn
   private static final String TURNING = "Turning";
   private static final String VIEW = "View";
 
-  /** The game's View bobbing, kept in step with {@code gameSettings.viewBobbing} by {@link #sync} (no longer on Video Settings). */
-  private final Setting.Toggle viewBobbing = grouped(BOBBING, add(new Setting.Toggle(
-      "View bobbing", true, "The game's own option: works whether this card is on or off")));
   private final Setting.Toggle viewBobOff = grouped(BOBBING, add(new Setting.Toggle(
       "Camera walking bob off", false, "")));
   private final Setting.Toggle handBobOff = grouped(BOBBING, add(new Setting.Toggle(
@@ -61,7 +58,7 @@ public final class SteadyCamModule extends FeatureModule implements Features.Syn
   @Override public String category() { return "VISUALS"; }
 
   @Override public String searchWords() {
-    return "shake tweaks steady cam bob bobbing view bobbing hurtcam hurt cam better hurt cam damage tilt health bar hearts blink parallax fix eyes camera too far back mc-1846";
+    return "shake tweaks steady cam bob bobbing hurtcam hurt cam better hurt cam damage tilt health bar hearts blink parallax fix eyes camera too far back mc-1846";
   }
 
   /** The module when it exists and is switched on, else null. */
@@ -70,29 +67,9 @@ public final class SteadyCamModule extends FeatureModule implements Features.Syn
     return module != null && module.enabled() ? module : null;
   }
 
-  private Boolean bobSeen;
-
-  /**
-   * Every tick, whether the card is on or off: View bobbing follows the game's value (at start, or when something else
-   * changed it), and a change made on the card is written to the game and saved in options.txt.
-   */
+  /** View bobbing (the game's own option) is back on Video Settings > Main since 2026-12-09; nothing to keep in step here. */
   @Override
-  public void sync() {
-    GameSettings g = mc.gameSettings;
-    if (g == null) return;
-    boolean game = g.viewBobbing;
-    if (bobSeen == null || game != bobSeen.booleanValue()) {
-      viewBobbing.set(game);
-    } else if (viewBobbing.get() != game) {
-      g.viewBobbing = viewBobbing.get();
-      try {
-        g.saveOptions();
-      } catch (Throwable error) {
-        dev.cbui.Cbui.reportOnce("camera view bobbing save", error);
-      }
-    }
-    bobSeen = g.viewBobbing;
-  }
+  public void sync() { }
 
   /** False when the world pass should skip the walking bob. */
   public boolean keepsViewBob() { return !viewBobOff.get(); }

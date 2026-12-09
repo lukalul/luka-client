@@ -14,9 +14,14 @@ public final class OldAnimationsModule extends FeatureModule {
   public final Setting.Toggle healthFlashing = grouped("Animations",
       add(new Setting.Toggle("Health Flashing", true, "Hearts blink after damage, as in 1.7.")));
   public final Setting.Toggle smoothSneaking = grouped("Animations",
-      add(new Setting.Toggle("Smooth Sneaking", true, "The camera lowers gradually; sneaking players use the 1.7 pose.")));
-  public final Setting.Toggle longerUnsneak = grouped("Animations",
-      add(new Setting.Toggle("Longer Unsneak", true, "The camera rises slowly after sneaking. Needs Smooth Sneaking.")));
+      add(new Setting.Toggle("Smooth Sneaking", true, "The camera and the player models lower and rise gradually; sneaking players use the 1.7 pose.")));
+  /** How far sneaking lowers the camera and the models, as a multiple of the game's own drop (2026-12-09). */
+  public final Setting.Slider sneakDepth = Setting.showWhen(grouped("Animations",
+      add(new Setting.Slider("Sneak depth", 2F, 1F, 3F, .25F, "How far sneaking lowers the camera and players; 1 is the game's own small drop. Needs Smooth Sneaking."))),
+      () -> smoothSneaking.get());
+  public final Setting.Toggle longerUnsneak = Setting.showWhen(grouped("Animations",
+      add(new Setting.Toggle("Longer Unsneak", true, "The camera rises slowly after sneaking. Needs Smooth Sneaking."))),
+      () -> smoothSneaking.get());
   public final Setting.Toggle blockHitting = grouped("Items",
       add(new Setting.Toggle("Block Hitting", true, "Swings your arm even if you're using an item.")));
   public final Setting.Toggle firstPersonTransforms = grouped("Items",

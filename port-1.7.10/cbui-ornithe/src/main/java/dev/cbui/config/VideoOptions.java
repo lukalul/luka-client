@@ -30,7 +30,7 @@ public final class VideoOptions {
     add(list, "Main", choice("Smooth lighting", g.ambientOcclusion, new String[] {"Off", "Minimum", "Maximum"}, 2, "Soft shadows in block corners. Off is fastest"));
     add(list, "Main", slider("Max FPS", g.limitFramerate, 10, 260, 10, "Frame rate cap. 260 means unlimited"));
     add(list, "Main", toggle("VSync", g.enableVsync, false, "Matches the monitor refresh rate. Stops tearing but adds input delay"));
-    // View bobbing is on the Camera card since 2026-12-02 (same game value, feature/steadycam)
+    add(list, "Main", toggle("View bobbing", g.viewBobbing, true, "The camera bobs as you walk. The Camera mod can keep the bob off for the view or the hand only"));
     add(list, "Main", toggle("Dynamic FOV", dev.cbui.feature.viewangle.ViewAngleModule.videoOn(), true, "Sprinting, speed effects, flying, drawing a bow and water widen or narrow your view. Off keeps it still. The FOVChanger mod can set each one apart"));
     add(list, "Main", choice("GUI scale", g.guiScale, new String[] {"Auto", "Small", "Normal", "Large"}, 0, "Size of menus and the hotbar"));
     add(list, "Main", slider("Brightness", Math.round(g.gammaSetting * 100f), 0, 100, 5, "Vanilla gamma. The Fullbright mod goes further"));
@@ -58,6 +58,8 @@ public final class VideoOptions {
     if (PACK_ROWS && AstatineBridge.has(AstatineBridge.SHADOW_DISTANCE))
       add(list, "Details", slider("Shader shadow distance", AstatineBridge.get(AstatineBridge.SHADOW_DISTANCE, 32), 0, 32, 1, "How far the shadows of a shader pack reach, in chunks. Lower is faster. 0 turns them off. Some packs set their own distance. Only with a shader pack on"));
     add(list, "Details", toggle("Vignette", GlobalOptions.vignette, true, "The dark edges of the screen on Fancy graphics"));
+    // the old Smooth Skies card's switches (2026-12-09)
+    for (Setting<?> row : dev.cbui.feature.skyhorizon.SkyHorizonModule.videoRows()) add(list, "Details", row);
 
     for (String key : ANIMATION_KEYS) add(list, "Animations", animationRow(key));
     for (String[] particle : AnimationOptions.PARTICLES)

@@ -187,4 +187,9 @@ public final class ViewOverlaysModule extends FeatureModule {
     float strength = fraction(pumpkinStrength);
     return strength >= 1f ? vanillaAlpha : vanillaAlpha * strength;
   }
+
+  // the menu shows the main rows first, the rest folded (2026-12-09)
+  {
+    fold("Your arm", "Guardian curse", "Underwater", "Lava", "Burning", "Inside blocks", "Portal", "Pumpkin");
+  }
 }

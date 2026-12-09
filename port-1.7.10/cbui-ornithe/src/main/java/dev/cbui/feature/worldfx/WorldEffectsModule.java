@@ -10,7 +10,7 @@ import org.lwjgl.opengl.GL11;
  * Look of two world effects: lightning bolts and a cast fishing rod. With the defaults both are drawn exactly as
  * vanilla draws them. (1.7.10 has no world border, so there are no border settings.)
  */
-public final class WorldEffectsModule extends FeatureModule {
+public final class WorldEffectsModule extends FeatureModule implements Features.Synced {
   private static final String BOLT = "Lightning";
   private static final String ROD = "Fishing rod";
 
@@ -35,6 +35,31 @@ public final class WorldEffectsModule extends FeatureModule {
   public WorldEffectsModule() { super("Render Tweaks", true); }
 
   @Override public String category() { return "VISUALS"; }
+
+  /** No card since 2026-12-09: its rows are dropdowns on the Overlay Tweaks card, whose switch covers them. */
+  @Override public boolean visible() { return false; }
+
+  @Override public boolean enabled() {
+    if (!super.enabled()) return false;
+    dev.cbui.feature.viewoverlays.ViewOverlaysModule host = Features.get(dev.cbui.feature.viewoverlays.ViewOverlaysModule.class);
+    return host == null || host.enabled();
+  }
+
+  /** A config saved with the old card off: its rows go back to the game's look once, and its own switch stays on from then. */
+  @Override
+  public void sync() {
+    if (userEnabled()) return;
+    for (Setting<?> row : settings()) if (!isCommon(row)) row.reset();
+    enabled(true);
+    if (dev.cbui.Cbui.config() != null && dev.cbui.Cbui.hud() != null) dev.cbui.Cbui.config().save(dev.cbui.Cbui.hud());
+  }
+
+  /** The rows Overlay Tweaks shows, each as a folded row so every heading is one dropdown. */
+  public java.util.List<Setting<?>> hostRows() {
+    java.util.List<Setting<?>> out = new java.util.ArrayList<>();
+    for (Setting<?> row : settings()) if (!isCommon(row)) out.add(row);
+    return out;
+  }
 
   /** The module when it exists and is switched on, otherwise null. */
   public static WorldEffectsModule active() {

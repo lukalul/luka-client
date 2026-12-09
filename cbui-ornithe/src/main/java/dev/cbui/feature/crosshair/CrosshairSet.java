@@ -6,9 +6,13 @@ import dev.cbui.hud.Setting;
 final class CrosshairSet {
   static final String IMPORTED = "Imported art";
   static final String CUSTOM = "Custom (canvas)";
-  static final String[] SHAPES = {"Cross", "Diagonal cross", "Dot", "Circle", "Box", IMPORTED, CUSTOM};
+  /**
+   * "Imported art" was removed 2026-12-09. It stays last in the list only so an old saved value still loads; the
+   * module turns it into a drawing (or Cross) on the next tick (CrosshairModule.sync).
+   */
+  static final String[] SHAPES = {"Cross", "Diagonal cross", "Dot", "Circle", "Box", CUSTOM, IMPORTED};
   /** Index of "Custom (canvas)" in SHAPES. */
-  static final int CUSTOM_INDEX = 6;
+  static final int CUSTOM_INDEX = 5;
   static final String[] CANVASES = {"Small", "Medium", "Large", "Huge"};
 
   /** 0 = Default, 1 = Ally, 2 = Foe; also the index of the imported art file. */
