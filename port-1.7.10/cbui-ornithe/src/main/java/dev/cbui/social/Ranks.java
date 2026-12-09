@@ -34,10 +34,15 @@ public final class Ranks {
     put(m, "manager", "Manager", 0xFF6EC7, 85);
     put(m, "developer", "Developer", 0x3DD6F5, 80);
     put(m, "moderator", "Moderator", 0x4DDB6A, 70);
+    put(m, "support", "Support", 0x38B2AC, 65);
     put(m, "contributor", "Contributor", 0xB26FFF, 60);
+    put(m, "media", "Media", 0xF687B3, 55);
     put(m, "creator", "Creator", 0xFF3D8B, 50);
     put(m, "partner", "Partner", 0xFF8A3D, 45);
+    put(m, "ideas", "Idea Maker", 0xFBD38D, 40);
+    put(m, "booster", "Booster", 0xF47FFF, 35);
     put(m, "supporter", "Supporter", 0xF5A6E8, 30);
+    put(m, "family", "Family", 0xC4B5FD, 25);
     put(m, "beta", "Beta tester", 0x8FA8FF, 20);
     put(m, "member", "Member", 0x9655F5, 0);
     return m;

@@ -2,6 +2,12 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.2.2
+**Changed**
+- Nametags: the luka mark sits beside the name box instead of over its edge, also with side padding.
+- Nametags: the Size setting is gone. Bigger tags could be read from farther away than other players see them.
+- Ranks: the client knows every luka rank and its colour (Idea Maker, Manager and more) even before the server list arrives.
+
 ## 2.2.1
 **Fixed**
 - Shader packs: Custom Weather now also changes the pack's own rain and snow look. Rain and Snow show even under a clear sky, and Clear removes it in real rain.

@@ -56,7 +56,7 @@ final class LabelPainter {
     boolean sneaking = owner.isSneaking();
     Object[] prepared = prepared(font, raw, card.forceColour.get());
     String text = (String) prepared[0];
-    float scale = BASE_SCALE * card.size.get();
+    float scale = BASE_SCALE;
     int width = (Integer) prepared[1];
     int half = width / 2;
     float textX = -width / 2;
@@ -92,13 +92,15 @@ final class LabelPainter {
       // faint copy first (seen through blocks unless they block labels), then the solid text on top
       if (lod) bar(textX, lift, width, faint(colour, card.box.get()));
       else Compat.drawString(font, text, textX, lift, faint(colour, card.box.get()), false);
-      if (!scoreLine && !lod) RankIcon.draw(owner, textX, lift, false);
+      // the luka mark sits just left of the box (its padding included), not over the box's end
+      float iconX = textX - (card.box.get() ? card.padSides.get() : 0f);
+      if (!scoreLine && !lod) RankIcon.draw(owner, iconX, lift, false);
       if (!sneaking) {
         GlStateManager.enableDepth();
         // still without depth writes: the shadow and the letters share one plane and must not fight over it
         if (lod) bar(textX, lift, width, colour);
         else Compat.drawString(font, text, textX, lift, colour, card.shadow.get());
-        if (!scoreLine && !lod) RankIcon.draw(owner, textX, lift, true);
+        if (!scoreLine && !lod) RankIcon.draw(owner, iconX, lift, true);
         // Ice, stained glass and water are drawn after entities and their labels; without depth here they were blended
         // over a label standing in front of them. Mark the label's area in the depth buffer, drawing
         // nothing: what lies behind it stays behind it, what is in front still covers it.

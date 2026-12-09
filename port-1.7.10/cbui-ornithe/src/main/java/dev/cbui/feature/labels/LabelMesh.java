@@ -78,7 +78,7 @@ final class LabelMesh {
     boolean sneaking = owner.isSneaking();
     boolean throughWalls = !card.walls.get() && !sneaking;
     boolean scoreLine = RankIcon.isBelowNameScore(raw);
-    float scale = BASE_SCALE * card.size.get();
+    float scale = BASE_SCALE;
     int half = width / 2;
     float textX = -width / 2;
     float textY = "deadmau5".equals(raw) ? -10f : 0f;
@@ -120,8 +120,9 @@ final class LabelMesh {
       if (!sneaking) bar(SOLID_BARS, textX, textY, width, colour);
     }
     if (!scoreLine && !lod && RankIcon.colorFor(owner) >= 0) {
-      icon(throughWalls ? ICON_THROUGH : ICON_FAINT, textX, textY, 0.35f);
-      if (!sneaking) icon(ICON_SOLID, textX, textY, 1f);
+      float iconX = textX - (box ? card.padSides.get() : 0f); // just left of the box, as LabelPainter
+      icon(throughWalls ? ICON_THROUGH : ICON_FAINT, iconX, textY, 0.35f);
+      if (!sneaking) icon(ICON_SOLID, iconX, textY, 1f);
     }
     if (!sneaking) {
       float padX = box ? card.padSides.get() : 0f, padY = box ? card.padEnds.get() : 0f;
