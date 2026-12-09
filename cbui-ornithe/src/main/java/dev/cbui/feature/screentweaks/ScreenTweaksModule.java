@@ -40,7 +40,7 @@ public final class ScreenTweaksModule extends FeatureModule {
 
   private final Setting.Toggle keepScreens = grouped("Screens", add(new Setting.Toggle("Keep screens open", true,
       "When the server closes a container, chat or a menu you have open stays open")));
-  private final Setting.Toggle keepCursor = grouped("Screens", add(new Setting.Toggle("Keep cursor position", true,
+  private final Setting.Toggle keepCursor = grouped("Screens", add(new Setting.Toggle("Keep cursor when reopening", false,
       "A screen that opens right after another one closed keeps the cursor where it was instead of centring it")));
   private final Setting.Toggle clickOut = grouped("Containers", add(new Setting.Toggle("Click outside to close", false,
       "A left click outside a container closes it. Only with nothing on the cursor, so no items are dropped")));
@@ -133,20 +133,25 @@ public final class ScreenTweaksModule extends FeatureModule {
   }
 
   /**
-   * The mouse was just released for a newly opened screen (vanilla has put the cursor in the window centre). Moves it
-   * back to where it was when the last screen closed, if that was recent and the window kept its size.
+   * The mouse was just released for a newly opened screen. Vanilla moves the cursor to the window centre before it
+   * releases the mouse, but GLFW (under legacy-lwjgl3 and the Vulkan renderer) puts the cursor back where it was before
+   * the mouse was grabbed, so the screen opened wherever the cursor last was. The centre is set again here, after the
+   * release. With "Keep cursor when reopening" on and a screen closed less than a second ago, the cursor goes back to
+   * where it was then instead (same window size only).
    */
   public static void cursorReleased(GuiScreen screen) {
     long at = closedAt;
     closedAt = 0L;
     try {
-      if (at == 0L || screen == null) return;
+      if (screen == null || !Mouse.isCreated() || Mouse.isGrabbed() || !Display.isActive()) return;
       ScreenTweaksModule m = active();
-      if (m == null || !m.keepCursor.get()) return;
-      if (System.currentTimeMillis() - at > REOPEN_WINDOW_MS) return;
-      if (Display.getWidth() != cursorDisplayW || Display.getHeight() != cursorDisplayH) return;
-      if (Mouse.isGrabbed() || !Display.isActive()) return;
-      Mouse.setCursorPosition(cursorX, cursorY);
+      boolean keep = m != null && m.keepCursor.get() && at != 0L && System.currentTimeMillis() - at <= REOPEN_WINDOW_MS
+          && Display.getWidth() == cursorDisplayW && Display.getHeight() == cursorDisplayH;
+      if (keep) {
+        Mouse.setCursorPosition(cursorX, cursorY);
+      } else {
+        Mouse.setCursorPosition(Display.getWidth() / 2, Display.getHeight() / 2);
+      }
     } catch (Throwable error) {
       dev.cbui.Cbui.reportOnce("screen tweaks cursor", error);
     }

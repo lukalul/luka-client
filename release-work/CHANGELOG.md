@@ -2,6 +2,11 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.2.4
+**Fixed**
+- The cursor is in the middle of the screen again when you open your inventory, the pause menu or any other screen. It used to stay wherever it last was.
+- Screen Tweaks: "Keep cursor when reopening" (was "Keep cursor position") is off by default.
+
 ## 2.2.3
 **Changed**
 - Replay renders are saved in 4:2:0 colour (lossless and normal), so video editors like Vegas open them.
