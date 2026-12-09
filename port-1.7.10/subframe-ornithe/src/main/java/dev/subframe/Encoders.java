@@ -12,7 +12,9 @@ final class Encoders {
     static final String CPU_BLENDED = "-c:v libx264 -preset medium -crf 16 -pix_fmt yuv420p";
     /** Defaults of older versions, still written in players' subframe.properties: treated as "not changed". */
     static final String OLD_CPU_BLENDED = "-c:v libx264 -preset medium -crf 12 -pix_fmt yuv420p";
-    static final String CPU_RAW = "-c:v libx264 -preset veryfast -qp 0 -pix_fmt yuv444p";
+    /** CRF 10 4:2:0: x264 lossless (-qp 0) needs the High 4:4:4 profile, which editors such as Vegas cannot open. */
+    static final String CPU_RAW = "-c:v libx264 -preset veryfast -crf 10 -pix_fmt yuv420p";
+    static final String OLD_CPU_RAW = "-c:v libx264 -preset veryfast -qp 0 -pix_fmt yuv444p";
     /**
      * GPU H.264 at constant quality: -cq with a -qmin/-qmax band around it and no bitrate cap (-b:v 0). Constant QP
      * (-rc constqp) left look-ahead, multipass and adaptive quantisation nothing to decide, so those are not used either.
@@ -27,10 +29,10 @@ final class Encoders {
         return "-c:v h264_nvenc -preset p5" + (tuned ? " -tune hq " + cq(SubFrameMod.gpuQp) : " -rc constqp -qp " + SubFrameMod.gpuQp) + " -pix_fmt yuv420p";
     }
 
-    /** 4:4:4 keeps full colour resolution (sharp HUD text and crosshairs) and is what editors expect for raw high-fps frames. */
+    /** 4:2:0 (High profile): video editors such as Vegas do not open 4:4:4. */
     private static String gpuRaw(boolean tuned) {
         return "-c:v h264_nvenc -preset p5" + (tuned ? " -tune hq " + cq(SubFrameMod.gpuQp) : " -rc constqp -qp " + SubFrameMod.gpuQp)
-                + " -profile:v high444p -pix_fmt yuv444p";
+                + " -profile:v high -pix_fmt yuv420p";
     }
 
     /**
@@ -94,22 +96,22 @@ final class Encoders {
     }
 
     /**
-     * Lossless HEVC: every pixel kept, full colour (4:4:4). Preset p5: measured on 300 frames of real 1080p footage
+     * Lossless HEVC (4:2:0, Main profile, so video editors such as Vegas open it). Preset p5: measured on 300 frames of real 1080p footage
      * (2026-11-27, RTX 3070) it gives the same file size and speed as p7 (54 KB per frame, about 220 fps).
      */
     static String hevcLosslessArgs() {
-        String lossless = "-c:v hevc_nvenc -preset p5 -tune lossless -profile:v rext -pix_fmt yuv444p -tag:v hvc1";
+        String lossless = "-c:v hevc_nvenc -preset p5 -tune lossless -profile:v main -pix_fmt yuv420p -tag:v hvc1";
         return probe(lossless) ? lossless : hevcQualityArgs();
     }
 
     /**
-     * HEVC at constant quality (gpuQuality, lower = better), full colour (4:4:4) so HUD text stays sharp. -b:v 0 turns off
+     * HEVC at constant quality (gpuQuality, lower = better), 4:2:0 Main profile so video editors open it. -b:v 0 turns off
      * NVENC's default bitrate cap so -cq alone decides the quality; qmin/qmax keep every frame near it. Same 1080p test:
      * quality 18 = 11 KB per frame (44 dB), 25 = 5.6 KB (41 dB); p7 was 40 % slower than p5 for 0.3 dB.
      */
     static String hevcQualityArgs() {
         int q = SubFrameMod.gpuQp;
-        String best = "-c:v hevc_nvenc -preset p5 -tune hq " + cq(q) + " -profile:v rext -pix_fmt yuv444p -tag:v hvc1";
+        String best = "-c:v hevc_nvenc -preset p5 -tune hq " + cq(q) + " -profile:v main -pix_fmt yuv420p -tag:v hvc1";
         if (probe(best)) {
             return best;
         }
@@ -316,7 +318,7 @@ final class Encoders {
 
     private static boolean customised(boolean blended) {
         return blended ? !CPU_BLENDED.equals(SubFrameMod.encoderArgs) && !OLD_CPU_BLENDED.equals(SubFrameMod.encoderArgs)
-                : !CPU_RAW.equals(SubFrameMod.rawEncoderArgs);
+                : !CPU_RAW.equals(SubFrameMod.rawEncoderArgs) && !OLD_CPU_RAW.equals(SubFrameMod.rawEncoderArgs);
     }
 
     /** The ffmpeg output arguments for this render. */
@@ -337,7 +339,7 @@ final class Encoders {
         }
         if (gpu) {
             // Lossless on: lossless HEVC for every GPU render (blended or raw). Off: raw renders use HEVC at constant
-            // quality (smaller, full colour), blended renders H.264 at constant QP (the finished video, plays everywhere)
+            // quality (smaller), blended renders H.264 at constant QP (the finished video, plays everywhere)
             if (SubFrameMod.hevcLossless || !blended) {
                 String hevc = hevcGpuArgs();
                 if (hevc != null) {

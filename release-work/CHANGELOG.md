@@ -2,6 +2,10 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.2.3
+**Changed**
+- Replay renders are saved in 4:2:0 colour (lossless and normal), so video editors like Vegas open them.
+
 ## 2.2.2
 **Changed**
 - Nametags: the luka mark sits beside the name box instead of over its edge, also with side padding.

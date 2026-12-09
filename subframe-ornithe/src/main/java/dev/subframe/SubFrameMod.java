@@ -26,7 +26,7 @@ public final class SubFrameMod implements ClientModInitializer {
 
     static int gpuQp = 17;
     static boolean crosshairOverlay = true;
-    /** High-fps (over H.264's limit) GPU exports use HEVC; true = lossless 4:4:4 (big files), false = quality-targeted 10-bit. */
+    /** High-fps (over H.264's limit) GPU exports use HEVC; true = lossless (big files), false = constant quality; both 4:2:0. */
     static boolean hevcLossless = true;
     static int clientMenuKey = Keyboard.KEY_RSHIFT;
     static volatile long lastBeat;
@@ -466,6 +466,9 @@ public final class SubFrameMod implements ClientModInitializer {
             encoderArgs = Encoders.CPU_BLENDED; // the old default (CRF 12) becomes the new one; a changed line is kept
         }
         rawEncoderArgs = System.getProperty("subframe.rawEncoderArgs", p.getProperty("rawEncoderArgs", rawEncoderArgs)).replace('~', ' ');
+        if (Encoders.OLD_CPU_RAW.equals(rawEncoderArgs)) {
+            rawEncoderArgs = Encoders.CPU_RAW; // the old 4:4:4 default becomes the 4:2:0 one; a changed line is kept
+        }
         encoderMode = p.getProperty("encoder", encoderMode);
         vaapiDevice = p.getProperty("vaapiDevice", vaapiDevice);
         renderWidth = integer(p, "renderWidth", 0, 0, 7680) / 2 * 2;
