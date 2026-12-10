@@ -1,25 +1,32 @@
 package dev.cbui.render;
 
-import java.lang.reflect.Method;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 
 /**
  * Clock for the enchantment shine. In a SubFrame replay or render it is the recorded time (SubFrameMod.glintMillis),
- * so the shine moves at its real speed in high-frame-rate videos; otherwise the game's wall clock.
+ * so the shine moves at its real speed in high-frame-rate videos; otherwise the game's wall clock. Asked for every
+ * enchanted item drawn, so SubFrame's clock is a constant method handle the JIT can inline (no reflection, no boxing).
  */
 public final class GlintClock {
-  private static Method subFrame;
-  private static boolean looked;
+  private static final MethodHandle SUBFRAME = find();
 
   private GlintClock() {
   }
 
-  public static long now() {
-    if (!looked) {
-      looked = true;
-      try { subFrame = Class.forName("dev.subframe.SubFrameMod").getMethod("glintMillis"); } catch (Throwable noSubFrame) { }
+  private static MethodHandle find() {
+    try {
+      return MethodHandles.publicLookup().findStatic(Class.forName("dev.subframe.SubFrameMod"), "glintMillis",
+          MethodType.methodType(long.class));
+    } catch (Throwable noSubFrame) {
+      return null;
     }
-    if (subFrame != null) {
-      try { return (Long) subFrame.invoke(null); } catch (Throwable ignored) { }
+  }
+
+  public static long now() {
+    if (SUBFRAME != null) {
+      try { return (long) SUBFRAME.invokeExact(); } catch (Throwable ignored) { }
     }
     return net.minecraft.client.Minecraft.getSystemTime();
   }

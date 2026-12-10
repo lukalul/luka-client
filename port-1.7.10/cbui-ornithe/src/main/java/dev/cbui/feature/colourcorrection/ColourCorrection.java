@@ -31,6 +31,7 @@ public final class ColourCorrection {
   /**
    * grade = (brightness, contrast, saturation, 1 / gamma), tint = (tint RGB, tint strength), all as factors. Order:
    * brightness scales, contrast pivots on middle grey, saturation mixes with the Rec. 709 luma, the tint multiplies by
+   * vibrance = saturation weighted by how dull the colour already is (1 - (max - min)), then the tint multiplies by
    * the tint colour and rescales to the old luma (so it shifts hue, not brightness), gamma is a power curve last.
    */
   private static final String FRAGMENT = ""
@@ -38,6 +39,7 @@ public final class ColourCorrection {
       + "uniform sampler2D scene;\n"
       + "uniform vec4 grade;\n"
       + "uniform vec4 tint;\n"
+      + "uniform float vibrance;\n"
       + "varying vec2 texCoord;\n"
       + "void main() {\n"
       + "    vec4 source = texture2D(scene, texCoord);\n"
@@ -45,6 +47,8 @@ public final class ColourCorrection {
       + "    vec3 c = source.rgb * grade.x;\n"
       + "    c = (c - 0.5) * grade.y + 0.5;\n"
       + "    c = clamp(mix(vec3(dot(c, weights)), c, grade.z), 0.0, 1.0);\n"
+      + "    float spread = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));\n"
+      + "    c = clamp(mix(vec3(dot(c, weights)), c, 1.0 + vibrance * (1.0 - spread)), 0.0, 1.0);\n"
       + "    vec3 filtered = c * tint.rgb;\n"
       + "    filtered *= dot(c, weights) / max(dot(filtered, weights), 0.0001);\n"
       + "    c = mix(c, clamp(filtered, 0.0, 1.0), tint.a);\n"
@@ -52,7 +56,7 @@ public final class ColourCorrection {
       + "}\n";
 
   private static int program;
-  private static int sceneLocation = -1, gradeLocation = -1, tintLocation = -1;
+  private static int sceneLocation = -1, gradeLocation = -1, tintLocation = -1, vibranceLocation = -1;
   private static int texture;
   private static int textureWidth = -1, textureHeight = -1;
   /** Set when the program could not be made or the pass threw; the pass then stays off until restart. */
@@ -124,6 +128,7 @@ public final class ColourCorrection {
       int rgb = module.tint.get();
       float strength = module.tinted() ? module.tintStrength.get() / 100F : 0F;
       GL20.glUniform4f(tintLocation, (rgb >> 16 & 0xFF) / 255F, (rgb >> 8 & 0xFF) / 255F, (rgb & 0xFF) / 255F, strength);
+      GL20.glUniform1f(vibranceLocation, module.vibrance.get() / 100F);
 
       GL11.glColor4f(1F, 1F, 1F, 1F);
       GL11.glBegin(GL11.GL_QUADS);
@@ -172,6 +177,7 @@ public final class ColourCorrection {
       sceneLocation = GL20.glGetUniformLocation(linked, "scene");
       gradeLocation = GL20.glGetUniformLocation(linked, "grade");
       tintLocation = GL20.glGetUniformLocation(linked, "tint");
+      vibranceLocation = GL20.glGetUniformLocation(linked, "vibrance");
       program = linked;
       linked = 0;
       return true;

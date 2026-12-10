@@ -5,7 +5,7 @@ import dev.cbui.feature.Features;
 import dev.cbui.hud.Setting;
 
 /**
- * Card "Colour Correction": saturation, contrast, brightness, gamma and a colour tint over the world picture, applied after
+ * Card "Colour Correction": saturation, vibrance, contrast, brightness, gamma and a colour tint over the world picture, applied after
  * the world is drawn and before the HUD and menus, so those keep their own colours. The drawing is in {@link ColourCorrection}.
  * With every row at its default the pass is skipped. The preset row writes a set of values into the rows below it; changing
  * one of those rows by hand turns the preset to Custom.
@@ -18,6 +18,8 @@ public final class ColourCorrectionModule extends FeatureModule implements Featu
       "Sets the rows below to a ready-made look. None puts them back to normal"));
   final Setting.Slider saturation = add(new Setting.Slider("Saturation (%)", 100, 0, 200, 5,
       "0 is black and white, 100 is normal, 200 is very vivid"));
+  final Setting.Slider vibrance = add(new Setting.Slider("Vibrance (%)", 0, -100, 100, 5,
+      "Like saturation, but mostly boosts dull colours and leaves already strong ones alone. 0 does nothing"));
   final Setting.Slider contrast = add(new Setting.Slider("Contrast (%)", 100, 50, 150, 5,
       "Below 100 flattens the picture, above 100 makes darks darker and lights lighter"));
   final Setting.Slider brightness = add(new Setting.Slider("Brightness (%)", 100, 50, 150, 5,
@@ -31,7 +33,7 @@ public final class ColourCorrectionModule extends FeatureModule implements Featu
 
   /** The preset and row values seen on the previous tick, to tell a picked preset from a row moved by hand. */
   private String seenPreset;
-  private final float[] seen = new float[6];
+  private final float[] seen = new float[7];
 
   public ColourCorrectionModule() {
     super("Colour Correction", true);
@@ -44,7 +46,7 @@ public final class ColourCorrectionModule extends FeatureModule implements Featu
 
   @Override
   public String searchWords() {
-    return "color correction colour grading saturation contrast brightness gamma tint vivid warm cool greyscale grayscale filter";
+    return "color correction colour grading saturation vibrance vibrancy contrast brightness gamma tint vivid warm cool greyscale grayscale filter";
   }
 
   /** The module when it exists and is switched on, else null. */
@@ -55,7 +57,7 @@ public final class ColourCorrectionModule extends FeatureModule implements Featu
 
   /** True when every value leaves the picture as it is, so the pass can be skipped. */
   boolean neutral() {
-    return Math.round(saturation.get()) == 100 && Math.round(contrast.get()) == 100 && Math.round(brightness.get()) == 100
+    return Math.round(saturation.get()) == 100 && Math.round(vibrance.get()) == 0 && Math.round(contrast.get()) == 100 && Math.round(brightness.get()) == 100
         && Math.abs(gamma.get() - 1.0F) < 0.001F && !tinted();
   }
 
@@ -94,6 +96,7 @@ public final class ColourCorrectionModule extends FeatureModule implements Featu
     gamma.set(values[3]);
     tint.set((int) values[4] | 0xFF000000);
     tintStrength.set(values[5]);
+    vibrance.set(values[6]);
   }
 
   private boolean matches(String name) {
@@ -106,18 +109,18 @@ public final class ColourCorrectionModule extends FeatureModule implements Featu
     return true;
   }
 
-  /** Saturation, contrast, brightness, gamma, tint RGB and tint strength of a preset; null for Custom. */
+  /** Saturation, contrast, brightness, gamma, tint RGB, tint strength and vibrance of a preset; null for Custom. */
   private static float[] values(String name) {
-    if (NONE.equals(name)) return new float[] {100, 100, 100, 1.0F, 0xFFFFFF, 0};
-    if (VIVID.equals(name)) return new float[] {150, 110, 100, 1.0F, 0xFFFFFF, 0};
-    if (WARM.equals(name)) return new float[] {110, 100, 100, 1.0F, 0xFFA040, 25};
-    if (COOL.equals(name)) return new float[] {95, 100, 100, 1.0F, 0x60A0FF, 25};
-    if (GREYSCALE.equals(name)) return new float[] {0, 105, 100, 1.0F, 0xFFFFFF, 0};
+    if (NONE.equals(name)) return new float[] {100, 100, 100, 1.0F, 0xFFFFFF, 0, 0};
+    if (VIVID.equals(name)) return new float[] {150, 110, 100, 1.0F, 0xFFFFFF, 0, 0};
+    if (WARM.equals(name)) return new float[] {110, 100, 100, 1.0F, 0xFFA040, 25, 0};
+    if (COOL.equals(name)) return new float[] {95, 100, 100, 1.0F, 0x60A0FF, 25, 0};
+    if (GREYSCALE.equals(name)) return new float[] {0, 105, 100, 1.0F, 0xFFFFFF, 0, 0};
     return null;
   }
 
   private float[] rows() {
-    return new float[] {saturation.get(), contrast.get(), brightness.get(), gamma.get(), tint.get() & 0xFFFFFF, tintStrength.get()};
+    return new float[] {saturation.get(), contrast.get(), brightness.get(), gamma.get(), tint.get() & 0xFFFFFF, tintStrength.get(), vibrance.get()};
   }
 
   private void remember() {

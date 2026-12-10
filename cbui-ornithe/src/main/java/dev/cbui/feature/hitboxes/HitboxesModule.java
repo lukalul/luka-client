@@ -55,6 +55,8 @@ public final class HitboxesModule extends FeatureModule implements Features.Sync
       "Thinner past about 4 blocks, down to 1 pixel")));
   public final Setting.Toggle reachMargin = grouped(ALL, add(new Setting.Toggle("Include reach margin", true,
       "Grow boxes to the area attacks really hit")));
+  public final Setting.Toggle teamColours = grouped(ALL, add(new Setting.Toggle("Team colours", false,
+      "Player boxes take the colour of their name, so teammates and enemies show apart on servers that colour names by team (Hypixel, CompMC). Aimed-at and hit colours still win.")));
   /** Only meant something while F3+B flipped a state inside the module; since 2026-12-02 it switches the module. */
   public final Setting.Toggle rememberToggle = Setting.showWhen(grouped(ALL, add(new Setting.Toggle("Remember toggle after restart", true,
       ""))), () -> false);

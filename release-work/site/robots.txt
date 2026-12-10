@@ -2,3 +2,4 @@ User-agent: *
 Allow: /
 
 Sitemap: https://client.luka.wtf/sitemap.xml
+Sitemap: https://client.luka.wtf/wiki/sitemap.xml

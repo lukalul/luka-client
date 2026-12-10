@@ -83,6 +83,7 @@ public final class Features {
     add(new dev.cbui.feature.hideblocks.HideBlocksModule());
     if (!dev.cbui.feature.discord.DiscordStatusModule.APP_ID.isEmpty()) add(new dev.cbui.feature.discord.DiscordStatusModule());
     add(new dev.cbui.feature.snaptap.SnapTapModule());
+    add(new dev.cbui.feature.snaplook.SnapLookModule());
     add(new dev.cbui.feature.renderscale.RenderScaleModule());
     add(new dev.cbui.feature.colourcorrection.ColourCorrectionModule());
     add(new dev.cbui.feature.screentweaks.ScreenTweaksModule());

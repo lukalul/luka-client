@@ -31,6 +31,7 @@ public final class ParticlesModule extends FeatureModule {
   private static final String ATTACK = "Attack particles";
   private static final String EFFECT = "Effect particles";
   private static final String COLOURS = "Particle colours";
+  private static final String GLOW = "Particle glow";
   static final String OFF = "Off", VANILLA = "Vanilla", OVERRIDE = "Override", ALWAYS = "Always";
 
   /** How long after your hit a burst on that entity still counts as yours (the server's echo comes one ping later). */
@@ -96,6 +97,15 @@ public final class ParticlesModule extends FeatureModule {
       "Also untint colour-coded particles", false,
       "Redstone dust, potion swirls, note particles and firework sparks and flashes lose their colour too."))),
       () -> packColours.get());
+  private final Setting.Toggle glow = grouped(GLOW, add(new Setting.Toggle(
+      "Glow", false,
+      "Coloured particles (crits, sharpness stars, potion swirls, redstone, flames, notes) shine with a soft halo. Smoke, puffs and block bits stay plain.")));
+  private final Setting.Slider glowSize = Setting.showWhen(grouped(GLOW, add(new Setting.Slider(
+      "Glow size (%)", 250, 150, 500, 10, "How big the halo is compared to the particle"))), () -> glow.get());
+  private final Setting.Slider glowStrength = Setting.showWhen(grouped(GLOW, add(new Setting.Slider(
+      "Glow strength (%)", 60, 5, 100, 5, "How bright the glow is"))), () -> glow.get());
+  private final Setting.Toggle glowInDark = Setting.showWhen(grouped(GLOW, add(new Setting.Toggle(
+      "Glow in the dark", true, "The halo stays bright at night and in caves"))), () -> glow.get());
 
   /** The entity you hit last and when (client clock). */
   private Entity lastTarget;
@@ -109,7 +119,7 @@ public final class ParticlesModule extends FeatureModule {
 
   @Override public String category() { return "VISUALS"; }
 
-  @Override public String searchWords() { return "crit sharpness splash potion sprint block break hit damage colour color tint pack texture"; }
+  @Override public String searchWords() { return "crit sharpness splash potion sprint block break hit damage colour color tint pack texture glow halo bloom"; }
 
   /** The module when it exists and is switched on, otherwise null. */
   /** The live particle count, as F3 shows it (test rig: callstatic). */
@@ -363,6 +373,11 @@ public final class ParticlesModule extends FeatureModule {
    * particle's texture is multiplied by. With "True pack colours" it is white, so the texture shows as the pack drew it; block
    * bits lose only the constant 0.6 shade and keep the block's tint. Alpha is never changed.
    */
+  boolean glowOn() { return glow.get(); }
+  float glowSize() { return glowSize.get() / 100f; }
+  float glowStrength() { return glowStrength.get() / 100f; }
+  boolean glowFullBright() { return glowInDark.get(); }
+
   public static WorldRenderer packColour(EntityFX particle, WorldRenderer buffer, float red, float green, float blue, float alpha) {
     int mode = packColourMode;
     if (mode != 0) {
@@ -375,12 +390,13 @@ public final class ParticlesModule extends FeatureModule {
         red = green = blue = 1f;
       }
     }
+    if (ParticleGlow.drawing) return ParticleGlow.colour(buffer, red, green, blue, alpha);
     return buffer.color(red, green, blue, alpha);
   }
 
   // the menu shows the main rows first, the rest folded (2026-12-09)
   {
-    fold("Effect particles", "Particle colours");
+    fold("Effect particles", "Particle colours", "Particle glow");
     foldRows("Always sharpness particles", "Sharpness multiplier", "Crit multiplier");
     shownWith("Sharpness particles", "Sharpness multiplier");
     shownWith("Crit particles", "Crit multiplier");

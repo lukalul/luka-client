@@ -159,6 +159,7 @@ public final class HitboxPass {
     int state = 0;
     if (look.hitColours.get() && e instanceof EntityLivingBase && ((EntityLivingBase) e).hurtTime > 0) state = 2;
     else if (look.aimedColours.get() && aimed) state = 1;
+    int team = state == 0 && module.teamColours.get() ? teamColour(e) : -1;
     boolean dashed = HitboxGroup.DASHED.equals(look.pattern.get());
     float dash = look.dash.get();
 
@@ -171,10 +172,10 @@ public final class HitboxPass {
     double ey = k != 1.0 ? pull(eyeY, camY, k) : eyeY;
 
     if (look.fill.get()) {
-      paintSolid(x0, y0, z0, x1, y1, z1, look.pick(look.fillColour.get(), look.fillAimed.get(), look.fillHit.get(), state));
+      paintSolid(x0, y0, z0, x1, y1, z1, tint(look.pick(look.fillColour.get(), look.fillAimed.get(), look.fillHit.get(), state), team));
     }
     if (look.edges.get()) {
-      int c = look.pick(look.edgeColour.get(), look.edgeAimed.get(), look.edgeHit.get(), state);
+      int c = tint(look.pick(look.edgeColour.get(), look.edgeAimed.get(), look.edgeHit.get(), state), team);
       float w = look.edgeWidth.get();
       line(x0, y0, z0, x1, y0, z0, w, c, dashed, dash);
       line(x1, y0, z0, x1, y0, z1, w, c, dashed, dash);
@@ -204,6 +205,34 @@ public final class HitboxPass {
       line(eyeX, eyeY, eyeZ, eyeX + dir.xCoord * LOOK_LENGTH, eyeY + dir.yCoord * LOOK_LENGTH,
           eyeZ + dir.zCoord * LOOK_LENGTH, look.lookWidth.get(), c, dashed, dash);
     }
+  }
+
+  /** The 16 chat colours as the font draws them, by code 0-9, a-f. */
+  private static final int[] CHAT_RGB = {0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xFFAA00, 0xAAAAAA,
+      0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF};
+
+  /**
+   * "Team colours": the colour a player's name is drawn in, from the last colour code of their scoreboard team's prefix.
+   * Hypixel and CompMC put every player alone in a team and show the side only there (CompMC "\u00a7cR ", Hypixel
+   * "\u00a7a\u00a7lG \u00a7r\u00a7a"); the team's own colour field is not the side on either. -1 when there is none.
+   */
+  private static int teamColour(Entity e) {
+    if (!(e instanceof net.minecraft.entity.player.EntityPlayer) || e.worldObj == null) return -1;
+    net.minecraft.scoreboard.ScorePlayerTeam team = e.worldObj.getScoreboard().getPlayersTeam(e.getName());
+    if (team == null) return -1;
+    String prefix = team.getColorPrefix();
+    int code = -1;
+    for (int i = 0; prefix != null && i + 1 < prefix.length(); i++) {
+      if (prefix.charAt(i) != '\u00a7') continue;
+      int c = "0123456789abcdef".indexOf(Character.toLowerCase(prefix.charAt(i + 1)));
+      if (c >= 0) code = c;
+    }
+    return code < 0 ? -1 : CHAT_RGB[code];
+  }
+
+  /** The colour with its own opacity and the team's RGB, or unchanged without a team colour. */
+  private static int tint(int colour, int team) {
+    return team < 0 ? colour : (colour & 0xFF000000) | team;
   }
 
   private static double pull(double value, double camera, double k) {

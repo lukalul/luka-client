@@ -84,6 +84,7 @@ public final class TickCull {
         distance = c.tickCullDistance;
         BlockCheckCache.on = c.masterEnabled && property("luka.blockcache", c.blockCheckCache);
         ParticleCollisions.on = c.masterEnabled && property("luka.particlecache", c.particleCollisionCache);
+        ItemModelCache.on = c.masterEnabled && property("luka.itemmodelcache", c.itemModelCache) && !ItemModelCache.othersLoaded();
     }
 
     private static boolean property(String name, boolean fallback) {

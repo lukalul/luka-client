@@ -54,6 +54,9 @@ public final class HcfOptConfig {
     /** A particle's block collision boxes and "in fire" answer kept while it stays in the same blocks and none of them changed. */
     public boolean particleCollisionCache = false;
 
+    /** Each item's model kept per damage value instead of three map lookups per item drawn (stands aside for Argentum and Cera). */
+    public boolean itemModelCache = true;
+
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     static HcfOptConfig load() {

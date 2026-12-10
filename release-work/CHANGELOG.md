@@ -2,6 +2,20 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 2.4.0
+**New**
+- Particles (1.8.9): a new Glow switch makes coloured particles shine with a soft halo: crit and sharpness stars, potion swirls, redstone, flames and notes. Smoke, puffs and block bits stay plain. Glow size, Glow strength and Glow in the dark sit beside it.
+- Hitboxes (1.8.9): "Team colours" gives player boxes the colour of their team, so teammates and enemies show apart on Hypixel and CompMC.
+- Sound (1.8.9): "Mute your own footsteps" silences your own steps; other players' steps still play.
+- Snaplook (1.8.9): a new card. Hold or toggle a key to look behind you or in front of you, then snap back.
+- Colour Correction: a Vibrance slider that lifts dull colours more than strong ones.
+
+**Faster**
+- Inventory and hotbar draw faster with a full inventory (1.8.9).
+- Leaves (1.8.9 Vulkan): hidden leaf faces are no longer drawn, and far leaves are cheaper in Fancy.
+- Shader packs (1.8.9 Vulkan): enchantment glint, glowing eyes and sign text are left out of shadows, for more FPS in busy scenes.
+- Fullbright on Vulkan (1.8.9): faster terrain at long render distances, most of all in forests.
+
 ## 2.3.0
 **New**
 - Crosshair: draw your own crosshair right on the Crosshair card. Left click draws, right click erases. Crosshairs you imported before become drawings you can keep editing.

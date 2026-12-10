@@ -8,6 +8,8 @@ import net.minecraft.entity.Entity;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.EnumParticleTypes;
+import java.util.List;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -16,6 +18,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Particles card: crit and sharpness bursts, block break bits, the fade of splash potion bursts and the colour switches. */
 @Mixin(EffectRenderer.class)
 public abstract class ParticlesEffectRendererMixin {
+  @Shadow private List<EntityFX>[][] fxLayers;
+
+  @Inject(method = "renderParticles", at = @At("RETURN"), require = 0)
+  private void cbui$particlesGlow(Entity view, float partialTicks, CallbackInfo ci) {
+    dev.cbui.feature.particles.ParticleGlow.afterParticles(fxLayers, view, partialTicks);
+  }
+
   @Inject(method = "emitParticleAtEntity", at = @At("HEAD"), cancellable = true, require = 0)
   private void cbui$particlesHitBurst(Entity entity, EnumParticleTypes type, CallbackInfo ci) {
     if (ParticlesModule.takeOverBurst(entity, type)) ci.cancel();

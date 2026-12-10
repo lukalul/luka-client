@@ -1,5 +1,6 @@
 package dev.cbui.mixin;
 
+import dev.cbui.feature.particles.ParticleGlow;
 import dev.cbui.feature.particles.ParticlesModule;
 import net.minecraft.client.particle.EntityBreakingFX;
 import net.minecraft.client.particle.EntityDiggingFX;
@@ -23,5 +24,19 @@ public abstract class ParticlesPackColourMixin {
       target = "Lnet/minecraft/client/renderer/WorldRenderer;color(FFFF)Lnet/minecraft/client/renderer/WorldRenderer;"))
   private WorldRenderer cbui$packColour(WorldRenderer buffer, float red, float green, float blue, float alpha) {
     return ParticlesModule.packColour((EntityFX) (Object) this, buffer, red, green, blue, alpha);
+  }
+
+  /** Particles card, "Glow": in the glow pass the quad's texture corners move onto the round glow spot. */
+  @Redirect(method = "renderParticle", require = 0, at = @At(value = "INVOKE",
+      target = "Lnet/minecraft/client/renderer/WorldRenderer;tex(DD)Lnet/minecraft/client/renderer/WorldRenderer;"))
+  private WorldRenderer cbui$glowTex(WorldRenderer buffer, double u, double v) {
+    return ParticleGlow.tex(buffer, u, v);
+  }
+
+  /** Particles card, "Glow in the dark": in the glow pass the light of the quad is full, whatever the particle's own light. */
+  @Redirect(method = "renderParticle", require = 0, at = @At(value = "INVOKE",
+      target = "Lnet/minecraft/client/renderer/WorldRenderer;lightmap(II)Lnet/minecraft/client/renderer/WorldRenderer;"))
+  private WorldRenderer cbui$glowLight(WorldRenderer buffer, int sky, int block) {
+    return ParticleGlow.light(buffer, sky, block);
   }
 }

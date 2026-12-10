@@ -24,7 +24,7 @@
     {"@type": "WebSite", "@id": "https://client.luka.wtf/#website", "url": "https://client.luka.wtf/", "name": "luka client", "alternateName": ["luka", "Luka Client"], "inLanguage": "en"},
     {"@type": "SoftwareApplication", "name": "luka client", "alternateName": "luka", "url": "https://client.luka.wtf/",
      "description": "A free, open-source Minecraft 1.8.9, 1.7.10 and 1.21.11 PvP client with a Vulkan renderer, replays, HUD mods and friends.",
-     "applicationCategory": "GameApplication", "operatingSystem": "Windows, Linux", "softwareVersion": "2.3.0",
+     "applicationCategory": "GameApplication", "operatingSystem": "Windows, Linux", "softwareVersion": "2.4.0",
      "image": "https://client.luka.wtf/og.png", "downloadUrl": "https://client.luka.wtf/luka-launcher-setup.exe",
      "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true,
      "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
@@ -34,13 +34,15 @@
   <link rel="icon" type="image/png" href="/logo.png">
   <link rel="stylesheet" href="/style.css">
   <script src="/site.js" defer></script>
+  <script type="module" src="/vulkan-check.js"></script>
 </head>
 <body>
   <header class="nav wrap">
     <a class="brand" href="/"><img src="/logo.png" alt="luka client logo" width="32" height="32"><span>luka</span></a>
     <nav>
+      <a href="/wiki/">Wiki</a>
+      <a href="#vulkan">Will Vulkan help?</a>
       <a href="#features">Features</a>
-      <a href="#performance">Performance</a>
       <a href="/privacy">Privacy</a>
       <a href="https://discord.gg/7gsx7KMT5E" rel="noopener">Discord</a>
     </nav>
@@ -56,7 +58,15 @@
         <a class="button" href="/luka-launcher-linux-x64.tar.gz">Download for Linux</a>
         <a class="button" href="https://discord.gg/7gsx7KMT5E" rel="noopener">Join the Discord</a>
       </div>
-      <p class="small">Version 2.3.0. Free and open source: <a href="https://github.com/lukalul/luka-client">source code</a> and <a href="https://github.com/lukalul/luka-launcher">the launcher</a> under the GNU GPL v3, the Vulkan renderer <a href="https://github.com/lukalul/luka-vulkan">under the GNU AGPL v3</a>.</p>
+      <p class="hero-links"><a href="#vulkan">Will the Vulkan renderer give my PC more FPS?</a> &middot; <a href="/wiki/">luka wiki</a></p>
+      <p class="small">Version 2.4.0. Free and open source: <a href="https://github.com/lukalul/luka-client">source code</a> and <a href="https://github.com/lukalul/luka-launcher">the launcher</a> under the GNU GPL v3, the Vulkan renderer <a href="https://github.com/lukalul/luka-vulkan">under the GNU AGPL v3</a>.</p>
+    </section>
+
+    <section id="vulkan" class="wrap">
+      <h2>Will Vulkan give my PC more FPS?</h2>
+      <p class="section-lead">luka's Vulkan renderer cuts the work your CPU does for every frame. Type your graphics card, or let your browser tell us, and see what to expect. Nothing you type leaves your browser.</p>
+      <div id="vulkan-check" class="vulkan-check"><noscript><p class="section-lead">This check needs JavaScript. See <a href="/wiki/vulkan/">Normal vs Vulkan</a> in the wiki instead.</p></noscript></div>
+      <p class="small">How it works and what Vulkan needs: <a href="/wiki/vulkan/">Normal vs Vulkan</a> in the <a href="/wiki/">luka wiki</a>.</p>
     </section>
 
     <section id="features" class="wrap">
@@ -88,6 +98,7 @@
         </table>
       </div>
       <p class="section-lead">Minecraft 1.7.10 in an automated test window at 1080p: the game on its own 720 to 910 FPS, luka with Vulkan 2,090 to 2,120.</p>
+      <p class="small"><a href="#vulkan">Check what Vulkan does on your PC</a> or read <a href="/wiki/performance">how to get more FPS</a>.</p>
     </section>
 
 
@@ -113,7 +124,7 @@
 
   <footer class="wrap">
     <span>&copy; 2026 the luka contributors. <a href="https://github.com/lukalul/luka-client">Free software</a> under the GNU GPL v3; the <a href="https://github.com/lukalul/luka-vulkan">Vulkan renderer</a> under the GNU AGPL v3.</span>
-    <span>Not affiliated with Mojang or Microsoft.</span>
+    <span><a href="/wiki/">Wiki</a> &middot; <a href="/privacy">Privacy</a> &middot; Not affiliated with Mojang or Microsoft.</span>
   </footer>
 </body>
 </html>

@@ -45,7 +45,9 @@ public final class HcfOptHooks {
                 + " tickCull=" + TickCull.on + " blockCache=" + BlockCheckCache.on
                 + String.format(" stepCulled=%.3f stepResumed=%.3f stepFull=%.3f resumed=%d", TickCull.rigStepCulled,
                         TickCull.rigStepResumed, TickCull.rigStepFull, TickCull.rigResumed)
-                + " verified=" + BlockCheckCache.rigChecked + " mismatches=" + BlockCheckCache.rigMismatches;
+                + " verified=" + BlockCheckCache.rigChecked + " mismatches=" + BlockCheckCache.rigMismatches
+                + " itemModels=" + ItemModelCache.on + " modelHits=" + ItemModelCache.hits + " modelMisses=" + ItemModelCache.misses
+                + " modelVerified=" + ItemModelCache.rigChecked + " modelMismatches=" + ItemModelCache.rigMismatches;
     }
 
     public static void rigReset() {

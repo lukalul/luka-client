@@ -87,6 +87,18 @@ public final class SoundMixerModule extends FeatureModule {
     return "UTILITY";
   }
 
+  private final Setting.Toggle muteOwnSteps = grouped("World", add(new Setting.Toggle("Mute your own footsteps", false,
+      "Your own steps are silent; other players' steps still play.")));
+
+  /** Own step sounds skipped so far (read by the test rig). */
+  public static int ownStepsMuted;
+
+  /** True while your own step sounds should be skipped (Entity.playStepSound hook). */
+  public static boolean muteOwnSteps() {
+    SoundMixerModule module = active();
+    return module != null && module.muteOwnSteps.get();
+  }
+
   /** The module while it should change sounds, else null. */
   public static SoundMixerModule active() {
     SoundMixerModule module = Features.get(SoundMixerModule.class);
