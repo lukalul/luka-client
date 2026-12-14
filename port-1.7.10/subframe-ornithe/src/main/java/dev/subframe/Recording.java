@@ -45,6 +45,58 @@ final class Recording {
     private final java.util.ArrayList<ParticleState.Rec> allParticles = new java.util.ArrayList<ParticleState.Rec>();
 
     final List<Pkt> packets = new ArrayList<Pkt>();
+    /** Packets that start a new client world (every join, a respawn into another dimension), and the joins; built on first use. */
+    private int[] worldResets, joins;
+
+    private synchronized void indexWorlds() {
+        if (worldResets != null) {
+            return;
+        }
+        List<Integer> r = new ArrayList<Integer>(), j = new ArrayList<Integer>();
+        int dim = Integer.MIN_VALUE;
+        for (int i = 0; i < packets.size(); i++) {
+            Pkt p = packets.get(i);
+            if (p.id == 0x01 && p.data.length > 5) {
+                dim = p.data[5];
+                r.add(i);
+                j.add(i);
+            } else if (p.id == 0x07 && p.data.length >= 4) {
+                int d = (p.data[0] & 255) << 24 | (p.data[1] & 255) << 16 | (p.data[2] & 255) << 8 | p.data[3] & 255;
+                if (d != dim) {
+                    r.add(i);
+                }
+                dim = d;
+            }
+        }
+        joins = toArray(j);
+        worldResets = toArray(r);
+    }
+
+    private static int[] toArray(List<Integer> l) {
+        int[] a = new int[l.size()];
+        for (int i = 0; i < a.length; i++) {
+            a[i] = l.get(i);
+        }
+        return a;
+    }
+
+    private static int lastBefore(int[] a, int end) {
+        int k = java.util.Arrays.binarySearch(a, end);
+        k = k >= 0 ? k - 1 : -k - 2;
+        return k >= 0 ? a[k] : -1;
+    }
+
+    /** Index of the last packet before {@code end} that starts a new world, or -1. */
+    int lastWorldResetBefore(int end) {
+        indexWorlds();
+        return lastBefore(worldResets, end);
+    }
+
+    /** Index of the last join packet before {@code end}, or -1. */
+    int lastJoinBefore(int end) {
+        indexWorlds();
+        return lastBefore(joins, end);
+    }
     final TreeMap<Integer, PlayerState> ticks = new TreeMap<Integer, PlayerState>();
     /** luka HUD input entries (InputBridge), in recording order. */
     long[] inputT = new long[0];
@@ -85,6 +137,48 @@ final class Recording {
     private double dG;
     private float dYaw, dPitch, dVig;
     private int dNo;
+
+    private static final Object SHARED_LOCK = new Object();
+    private static final java.util.HashSet<String> sharedLoading = new java.util.HashSet<String>();
+    private static String sharedKey;
+    private static java.lang.ref.SoftReference<Recording> shared;
+
+    /**
+     * The recording, read once and kept (the last one, softly): the replay list reads it for its info line when it is
+     * picked, and Watch then opens it without reading it again. A read of the same file already running is waited for.
+     */
+    static Recording loadShared(File f) throws IOException {
+        String key = f.getAbsolutePath() + "|" + f.length() + "|" + f.lastModified();
+        synchronized (SHARED_LOCK) {
+            while (sharedLoading.contains(key)) {
+                try {
+                    SHARED_LOCK.wait();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+            Recording r = key.equals(sharedKey) && shared != null ? shared.get() : null;
+            if (r != null) {
+                return r;
+            }
+            sharedLoading.add(key);
+        }
+        Recording r = null;
+        try {
+            r = load(f);
+            return r;
+        } finally {
+            synchronized (SHARED_LOCK) {
+                sharedLoading.remove(key);
+                if (r != null) {
+                    sharedKey = key;
+                    shared = new java.lang.ref.SoftReference<Recording>(r);
+                }
+                SHARED_LOCK.notifyAll();
+            }
+        }
+    }
 
     static Recording load(File f) throws IOException {
         Recording r = new Recording();
@@ -488,12 +582,27 @@ final class Recording {
         return best < 0 ? null : q.remove(best);
     }
 
+    /** -Dsubframe.smoothAim=true: the old look, the aim blended between two recorded frames. */
+    static final boolean SMOOTH_AIM = Boolean.getBoolean("subframe.smoothAim");
+
+    /** The last recorded frame at or before t: the aim stays as the player's screen showed it until their next frame. */
+    private int shown(long t) {
+        int i = segment(t);
+        return i + 1 < frameCount && frameT[i + 1] <= t ? i + 1 : i;
+    }
+
     float yawAt(long t) {
+        if (!SMOOTH_AIM) {
+            return frameYaw[shown(t)];
+        }
         int i = segment(t);
         return (float) (frameYaw[i] + (frameYaw[i + 1] - frameYaw[i]) * frac(i, t));
     }
 
     float pitchAt(long t) {
+        if (!SMOOTH_AIM) {
+            return framePitch[shown(t)];
+        }
         int i = segment(t);
         return (float) (framePitch[i] + (framePitch[i + 1] - framePitch[i]) * frac(i, t));
     }

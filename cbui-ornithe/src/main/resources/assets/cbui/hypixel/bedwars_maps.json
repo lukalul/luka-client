@@ -1,0 +1,762 @@
+{
+"acropolis": {
+"max": 101,
+"min": 62
+},
+"acropora": {
+"max": 99,
+"min": 71
+},
+"aetius": {
+"max": 95,
+"min": 68
+},
+"airshow": {
+"max": 101,
+"min": 50
+},
+"alaric": {
+"max": 98,
+"min": 64
+},
+"amazon": {
+"max": 94,
+"min": 53
+},
+"ambush": {
+"max": 102,
+"min": 67
+},
+"antenna": {
+"max": 89,
+"min": null
+},
+"apollo": {
+"max": 99,
+"min": 58
+},
+"aqil": {
+"max": 91,
+"min": 67
+},
+"aquarium": {
+"max": 111,
+"min": 65
+},
+"arcade": {
+"max": 91,
+"min": 62
+},
+"archway": {
+"max": 87,
+"min": 58
+},
+"arid": {
+"max": 84,
+"min": 54
+},
+"artemis": {
+"max": 97,
+"min": 67
+},
+"ashfire": {
+"max": 121,
+"min": 66
+},
+"ashore": {
+"max": 95,
+"min": 59
+},
+"atlas prime": {
+"max": 95,
+"min": 71
+},
+"babylon": {
+"max": 107,
+"min": 55
+},
+"beeeee": {
+"max": 102,
+"min": 75
+},
+"bio-hazard": {
+"max": 96,
+"min": 62
+},
+"blitzen": {
+"max": 111,
+"min": 60
+},
+"blizzard bay": {
+"max": 93,
+"min": null
+},
+"bloom": {
+"max": 100,
+"min": null
+},
+"blossom": {
+"max": 97,
+"min": 73
+},
+"boardwalk": {
+"max": 93,
+"min": 67
+},
+"boletum": {
+"max": 86,
+"min": 60
+},
+"bucket bay": {
+"max": 92,
+"min": null
+},
+"build site": {
+"max": 97,
+"min": 63
+},
+"bunnywars": {
+"max": 100,
+"min": 61
+},
+"burrow": {
+"max": 101,
+"min": 52
+},
+"carapace": {
+"max": 95,
+"min": 60
+},
+"cascade": {
+"max": 88,
+"min": 59
+},
+"casita": {
+"max": 94,
+"min": 61
+},
+"catalyst": {
+"max": 102,
+"min": 64
+},
+"cauldron": {
+"max": 100,
+"min": 50
+},
+"chained": {
+"max": 91,
+"min": 55
+},
+"chalk cliffs": {
+"max": 108,
+"min": null
+},
+"cliffside": {
+"max": 101,
+"min": 72
+},
+"coastal": {
+"max": 90,
+"min": 57
+},
+"comet": {
+"max": 116,
+"min": 75
+},
+"crimson": {
+"max": 106,
+"min": null
+},
+"crogorm": {
+"max": 124,
+"min": 79
+},
+"crypt": {
+"max": 96,
+"min": 45
+},
+"cryptic": {
+"max": 105,
+"min": null
+},
+"daolong": {
+"max": 91,
+"min": 66
+},
+"darkened": {
+"max": 82,
+"min": 59
+},
+"deadwood": {
+"max": 84,
+"min": 54
+},
+"deposit": {
+"max": 82,
+"min": 56
+},
+"dockyard": {
+"max": 98,
+"min": 62
+},
+"dragon light": {
+"max": 96,
+"min": null
+},
+"dragonstar": {
+"max": 101,
+"min": 65
+},
+"dreamgrove": {
+"max": 116,
+"min": 80
+},
+"duye": {
+"max": 95,
+"min": 67
+},
+"easter basket": {
+"max": 94,
+"min": null
+},
+"easter garden": {
+"max": 99,
+"min": null
+},
+"eastwood": {
+"max": 101,
+"min": 50
+},
+"echo ruins": {
+"max": 98,
+"min": 67
+},
+"egg factory": {
+"max": 93,
+"min": null
+},
+"egg hunt": {
+"max": 101,
+"min": 52
+},
+"egg run": {
+"max": 99,
+"min": 63
+},
+"enchanted": {
+"max": 101,
+"min": 64
+},
+"entangle": {
+"max": 96,
+"min": null
+},
+"extinction": {
+"max": 96,
+"min": 64
+},
+"fang outpost": {
+"max": 100,
+"min": 67
+},
+"fireplace": {
+"max": 96,
+"min": 53
+},
+"fort doon": {
+"max": 140,
+"min": 42
+},
+"foxtrots": {
+"max": 95,
+"min": null
+},
+"frogiton": {
+"max": 91,
+"min": 61
+},
+"frost": {
+"max": 122,
+"min": null
+},
+"frosted": {
+"max": 91,
+"min": 65
+},
+"fruitbrawl": {
+"max": 101,
+"min": 63
+},
+"gardens": {
+"max": 102,
+"min": null
+},
+"gateway": {
+"max": 129,
+"min": 88
+},
+"gelato": {
+"max": 81,
+"min": 58
+},
+"ghoulish": {
+"max": 87,
+"min": 64
+},
+"gingerbread": {
+"max": 107,
+"min": null
+},
+"glacier": {
+"max": 106,
+"min": 70
+},
+"graveship": {
+"max": 124,
+"min": 84
+},
+"grotto": {
+"max": 101,
+"min": 64
+},
+"hanging gardens": {
+"max": 108,
+"min": null
+},
+"harvest": {
+"max": 84,
+"min": 60
+},
+"harvesting": {
+"max": 96,
+"min": 67
+},
+"hell temple": {
+"max": 115,
+"min": 69
+},
+"highland peaks": {
+"max": 89,
+"min": null
+},
+"hollow": {
+"max": 89,
+"min": 60
+},
+"holmgang": {
+"max": 98,
+"min": 61
+},
+"horizon": {
+"max": 101,
+"min": 65
+},
+"impere": {
+"max": 105,
+"min": 67
+},
+"infinite": {
+"max": 89,
+"min": 67
+},
+"invasion": {
+"max": 116,
+"min": 75
+},
+"ironclad": {
+"max": 88,
+"min": 55
+},
+"ivory castle": {
+"max": 111,
+"min": null
+},
+"jurassic": {
+"max": 95,
+"min": 64
+},
+"katsu": {
+"max": 97,
+"min": 67
+},
+"keep": {
+"max": 62,
+"min": 34
+},
+"kubo": {
+"max": 92,
+"min": 60
+},
+"lectus": {
+"max": 91,
+"min": 55
+},
+"lighthouse": {
+"max": 111,
+"min": 60
+},
+"lightstone": {
+"max": 96,
+"min": 53
+},
+"lions temple": {
+"max": 104,
+"min": null
+},
+"loft": {
+"max": 83,
+"min": 55
+},
+"lost temple": {
+"max": 92,
+"min": 68
+},
+"lotice": {
+"max": 91,
+"min": 62
+},
+"lotus": {
+"max": 90,
+"min": 62
+},
+"lunarhouse": {
+"max": 111,
+"min": 60
+},
+"meadow": {
+"max": 81,
+"min": 55
+},
+"meso": {
+"max": 96,
+"min": 64
+},
+"mirage": {
+"max": 87,
+"min": 44
+},
+"montipora": {
+"max": 99,
+"min": 64
+},
+"mortuus": {
+"max": 91,
+"min": 55
+},
+"mosdalr": {
+"max": 105,
+"min": null
+},
+"mystery": {
+"max": 93,
+"min": 62
+},
+"nebuc": {
+"max": 106,
+"min": 73
+},
+"nostalgia": {
+"max": 97,
+"min": 69
+},
+"nutcracker": {
+"max": 99,
+"min": 58
+},
+"obelisk": {
+"max": 115,
+"min": 60
+},
+"ominosity": {
+"max": 124,
+"min": 79
+},
+"orbit": {
+"max": 97,
+"min": 57
+},
+"orchestra": {
+"max": 107,
+"min": 67
+},
+"orchid": {
+"max": 87,
+"min": 65
+},
+"orientwood": {
+"max": 101,
+"min": 50
+},
+"paladin": {
+"max": 99,
+"min": 63
+},
+"pantheon": {
+"max": 97,
+"min": 60
+},
+"paradox": {
+"max": 85,
+"min": 59
+},
+"pavilion": {
+"max": 98,
+"min": 68
+},
+"pernicious": {
+"max": 91,
+"min": 55
+},
+"pharaoh": {
+"max": 96,
+"min": 65
+},
+"picnic": {
+"max": 121,
+"min": null
+},
+"planet 98": {
+"max": 106,
+"min": 47
+},
+"playground": {
+"max": 101,
+"min": 53
+},
+"polygon": {
+"max": 94,
+"min": 67
+},
+"pool party": {
+"max": 87,
+"min": 66
+},
+"pumpkin bay": {
+"max": 86,
+"min": 55
+},
+"raze": {
+"max": 89,
+"min": 61
+},
+"relic": {
+"max": 91,
+"min": 61
+},
+"rise": {
+"max": 97,
+"min": 69
+},
+"rooftop": {
+"max": 92,
+"min": 62
+},
+"rooted": {
+"max": 96,
+"min": 67
+},
+"salmon bay": {
+"max": 91,
+"min": 91
+},
+"sanctum": {
+"max": 92,
+"min": 60
+},
+"sandcastle": {
+"max": 103,
+"min": 58
+},
+"santa's rush": {
+"max": 93,
+"min": 65
+},
+"scareshow": {
+"max": 101,
+"min": 50
+},
+"scorched sands": {
+"max": 93,
+"min": 55
+},
+"seraph": {
+"max": 95,
+"min": null
+},
+"serenity": {
+"max": 94,
+"min": 65
+},
+"shark attack": {
+"max": 95,
+"min": 67
+},
+"siege": {
+"max": 109,
+"min": 80
+},
+"silver birch": {
+"max": 115,
+"min": null
+},
+"sky festival": {
+"max": 95,
+"min": 64
+},
+"sky rise": {
+"max": 91,
+"min": 55
+},
+"slumber": {
+"max": 94,
+"min": 66
+},
+"snails": {
+"max": 91,
+"min": null
+},
+"snowkeep": {
+"max": 96,
+"min": 54
+},
+"snowy square": {
+"max": 96,
+"min": 69
+},
+"solace": {
+"max": 101,
+"min": 64
+},
+"speedway": {
+"max": 91,
+"min": 55
+},
+"springtide": {
+"max": 87,
+"min": 58
+},
+"station": {
+"max": 113,
+"min": 63
+},
+"steampumpkin": {
+"max": 100,
+"min": 64
+},
+"steampunk": {
+"max": 100,
+"min": 64
+},
+"stilted": {
+"max": 81,
+"min": 57
+},
+"stonekeep": {
+"max": 96,
+"min": 54
+},
+"sunflower": {
+"max": 96,
+"min": 67
+},
+"swashbuckle": {
+"max": 86,
+"min": 55
+},
+"symphonic": {
+"max": 107,
+"min": 67
+},
+"temple": {
+"max": 107,
+"min": null
+},
+"tengshe": {
+"max": 101,
+"min": null
+},
+"terminal": {
+"max": 88,
+"min": 58
+},
+"terraced": {
+"max": 90,
+"min": null
+},
+"tigris": {
+"max": 107,
+"min": 68
+},
+"tinselbury": {
+"max": 101,
+"min": null
+},
+"toro": {
+"max": 93,
+"min": 65
+},
+"treenan": {
+"max": 96,
+"min": 60
+},
+"trick or yeet": {
+"max": 95,
+"min": 65
+},
+"turtle cove": {
+"max": 99,
+"min": null
+},
+"tuzi": {
+"max": 92,
+"min": 61
+},
+"unchained": {
+"max": 91,
+"min": 55
+},
+"unturned": {
+"max": 93,
+"min": 54
+},
+"urban plaza": {
+"max": 84,
+"min": 56
+},
+"usagi": {
+"max": 97,
+"min": 64
+},
+"varyth": {
+"max": 105,
+"min": null
+},
+"vigilante": {
+"max": 88,
+"min": 63
+},
+"waterfall": {
+"max": 101,
+"min": 58
+},
+"whiskers": {
+"max": 88,
+"min": 66
+},
+"yandi": {
+"max": 81,
+"min": null
+},
+"yue": {
+"max": 102,
+"min": 73
+},
+"zarzul": {
+"max": 115,
+"min": 88
+},
+"zen plaza": {
+"max": 84,
+"min": 57
+}
+}

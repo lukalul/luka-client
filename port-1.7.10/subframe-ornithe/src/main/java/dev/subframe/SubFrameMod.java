@@ -72,6 +72,21 @@ public final class SubFrameMod implements ClientModInitializer {
     static boolean captureLive = Boolean.getBoolean("subframe.diff");
     static int liveStride = 8;
     static String ffmpegPath = "ffmpeg";
+    /** Where rendered videos go; empty: next to the recording (the subframe folder). */
+    static String videoDir = "";
+
+    /** The folder a recording's videos are written to and looked for in. */
+    static java.io.File videoDirFor(java.io.File recording) {
+        String d = videoDir == null ? "" : videoDir.trim();
+        if (!d.isEmpty()) {
+            java.io.File f = new java.io.File(d);
+            f.mkdirs();
+            if (f.isDirectory()) {
+                return f;
+            }
+        }
+        return recording.getParentFile();
+    }
     static String encoderArgs = Encoders.CPU_BLENDED;
     static String encoderMode = "auto";
     /** Linux VAAPI render node for AMD/Intel GPU encoding; empty = the first /dev/dri/renderD* there is. */
@@ -220,6 +235,9 @@ public final class SubFrameMod implements ClientModInitializer {
             if (selfTest != null) {
                 selfTest.onTick();
             }
+            RenderJob.tick();
+            RenderServer.tick();
+            Studio.tick();
             Minecraft mc = Minecraft.getMinecraft();
             registerKeys(mc);
             if (mc.effectRenderer != null && !(mc.effectRenderer instanceof DeterministicEffectRenderer)) {
@@ -316,7 +334,35 @@ public final class SubFrameMod implements ClientModInitializer {
     }
 
     public static boolean shouldCancelCrosshair() {
-        return CrosshairOverlay.shouldCancelVanilla();
+        return CrosshairOverlay.shouldCancelVanilla() || lookHides("crosshair");
+    }
+
+    /** A background render hides this (hud, hand, crosshair, chat, scoreboard, nametags): RenderLook, render jobs only. */
+    public static boolean lookHides(String what) {
+        if (!RenderJob.active()) {
+            return false;
+        }
+        switch (what) {
+            case "hud":
+                return RenderLook.hideHud;
+            case "hand":
+                return RenderLook.hideHand;
+            case "crosshair":
+                return RenderLook.hideCrosshair;
+            case "chat":
+                return RenderLook.hideChat;
+            case "scoreboard":
+                return RenderLook.hideScoreboard;
+            case "nametags":
+                return RenderLook.hideNametags;
+            default:
+                return false;
+        }
+    }
+
+    /** This game is a background render game (it must not save the player's options). */
+    public static boolean inRenderJob() {
+        return RenderJob.active();
     }
 
     public static void onEntityJoined(Entity entity, World world) {
@@ -332,6 +378,21 @@ public final class SubFrameMod implements ClientModInitializer {
     }
 
     /** The game started a sound (SoundManagerMixin): noted for the sound track while a replay renders. */
+    /** The viewer is catching up (opening, a jump): no sounds, they would all play at once. */
+    public static boolean soundsHeld() {
+        return Replay.quiet;
+    }
+
+    /** A replay swaps worlds (opening, a jump back): the game's loading screen and its forced GC are skipped then. */
+    /** True while a replay is open: the game's own mouse grab and release are skipped (see Replay.holdsPointer). */
+    public static boolean replayHoldsPointer() {
+        return Replay.holdsPointer();
+    }
+
+    public static boolean replaySwapsWorld() {
+        return Replay.loadingWorld || Replay.active != null;
+    }
+
     public static void onSoundStarted(net.minecraft.client.audio.ISound sound) {
         if (SoundTrack.current != null) SoundTrack.onSound(sound);
     }
@@ -440,6 +501,7 @@ public final class SubFrameMod implements ClientModInitializer {
         disableVignette = bool(p, "disableVignette", disableVignette);
         captureLive = bool(p, "captureLive", captureLive) || Boolean.getBoolean("subframe.diff");
         ffmpegPath = p.getProperty("ffmpegPath", ffmpegPath);
+        videoDir = p.getProperty("videoDir", videoDir);
         encoderArgs = System.getProperty("subframe.encoderArgs", p.getProperty("encoderArgs", encoderArgs)).replace('~', ' ');
         if (Encoders.OLD_CPU_BLENDED.equals(encoderArgs)) {
             encoderArgs = Encoders.CPU_BLENDED; // the old default (CRF 12) becomes the new one; a changed line is kept
@@ -505,6 +567,7 @@ public final class SubFrameMod implements ClientModInitializer {
         p.setProperty("disableVignette", Boolean.toString(disableVignette));
         p.setProperty("captureLive", Boolean.toString(captureLive));
         p.setProperty("ffmpegPath", ffmpegPath);
+        p.setProperty("videoDir", videoDir == null ? "" : videoDir);
         p.setProperty("encoder", encoderMode);
         p.setProperty("vaapiDevice", vaapiDevice);
         p.setProperty("renderWidth", Integer.toString(renderWidth));

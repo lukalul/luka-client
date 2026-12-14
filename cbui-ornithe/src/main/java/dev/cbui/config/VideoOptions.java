@@ -34,7 +34,7 @@ public final class VideoOptions {
     add(list, "Main", choice("Graphics", g.fancyGraphics ? 1 : 0, new String[] {"Fast", "Fancy"}, 1, "Fancy adds transparent leaves, entity shadows and the vignette"));
     add(list, "Main", slider("Render distance", g.renderDistanceChunks, 2, 32, 1, "How many chunks you can see. The biggest setting for FPS. Servers can limit it"));
     add(list, "Main", choice("Smooth lighting", g.ambientOcclusion, new String[] {"Off", "Minimum", "Maximum"}, 2, "Soft shadows in block corners. Off is fastest"));
-    add(list, "Main", slider("Max FPS", g.limitFramerate, 10, 260, 10, "Frame rate cap. 260 means unlimited"));
+    add(list, "Main", slider("Max FPS", Math.min(g.limitFramerate, FpsLimit.MAX), 10, FpsLimit.MAX, 10, "Frame rate cap, up to " + (FpsLimit.MAX - 10) + ". All the way right is unlimited"));
     add(list, "Main", toggle("VSync", g.enableVsync, false, "Matches the monitor refresh rate. Stops tearing but adds input delay"));
     add(list, "Main", toggle("View bobbing", g.viewBobbing, true, "The camera bobs as you walk. The Camera mod can keep the bob off for the view or the hand only"));
     add(list, "Main", toggle("Dynamic FOV", dev.cbui.feature.viewangle.ViewAngleModule.videoOn(), true, "Sprinting, speed effects, flying, drawing a bow and water widen or narrow your view. Off keeps it still. The FOVChanger mod can set each one apart"));
@@ -263,6 +263,7 @@ public final class VideoOptions {
 
   /** Once the game is up: the sky, colour and texture code read these at resource load, which ran before the settings were known. */
   public static void startup() {
+    FpsLimit.install();
     LowLatency.load();
     OptimalPreset.firstLaunch();
     holdParticleLevel();

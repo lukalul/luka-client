@@ -47,6 +47,7 @@ public final class Features {
     add(new dev.cbui.feature.worldfx.WorldEffectsModule());
     add(new dev.cbui.feature.viewoverlays.ViewOverlaysModule());
     add(new dev.cbui.feature.particles.ParticlesModule());
+    add(new dev.cbui.feature.glint17.Glint17Module());
     add(new dev.cbui.feature.grounditems.GroundItemsModule());
     add(new dev.cbui.feature.helditem.HeldItemModule());
     add(new dev.cbui.feature.leveldigits.LevelDigitsModule());
@@ -87,6 +88,14 @@ public final class Features {
     add(new dev.cbui.feature.renderscale.RenderScaleModule());
     add(new dev.cbui.feature.colourcorrection.ColourCorrectionModule());
     add(new dev.cbui.feature.screentweaks.ScreenTweaksModule());
+    try { // Hypixel Utilities card plus its HUD boxes (only active on Hypixel)
+      add(new dev.cbui.feature.hypixel.HypixelModule());
+      add(new dev.cbui.feature.hypixel.BedWarsHudModule());
+      add(new dev.cbui.feature.hypixel.BuildHeightModule());
+      add(new dev.cbui.feature.hypixel.SessionStatsModule());
+      add(new dev.cbui.feature.hypixel.HypixelNoticesModule());
+    } catch (Throwable error) { dev.cbui.Cbui.reportOnce("hypixel modules", error); }
+    add(new dev.cbui.feature.nowplaying.NowPlayingModule());
     // Render Tweaks' rows sit on the Overlay Tweaks card (2026-12-09)
     try {
       dev.cbui.feature.worldfx.WorldEffectsModule guest = get(dev.cbui.feature.worldfx.WorldEffectsModule.class);

@@ -35,11 +35,26 @@ import java.util.UUID;
  */
 final class Replay {
     static volatile Replay active;
+
+    /**
+     * While a replay is open the game must not take or let go of the mouse: a jump back re-joins the recorded world, and
+     * the game's own grab and release on the way (loading screen closing, viewer screen back) put the pointer in the middle
+     * of the window. The viewer is always a screen with a free pointer; the free camera grabs the mouse itself.
+     */
+    public static boolean holdsPointer() {
+        return active != null;
+    }
     /** Set when a replay was started from the manager screen, so closing it goes back there. */
     static boolean returnToManager;
 
     /** Ticks before the first recorded frame that are replayed one by one. */
     private static final int PREROLL_TICKS = 100;
+    /** A jump forward longer than this (ticks) applies the packets at once instead of running every tick. */
+    private static final int FAST_JUMP_TICKS = 200;
+    /** The viewer runs only this many ticks before the moment it opens at (entities glide into place in about 3). */
+    private static final int PREVIEW_PREROLL_TICKS = 20;
+    /** The world is being swapped for the replay's (unload, join): no loading screen and no forced garbage collection. */
+    static volatile boolean loadingWorld;
 
     private static final String[] TIMER_FIELD = {"timer", "field_71428_T"};
 
@@ -228,7 +243,7 @@ final class Replay {
         this.outFile = outFile;
         readRenderSettings();
         applyRange();
-        this.warmup = SubFrameMod.warmupFrames;
+        this.warmup = preview ? Math.min(SubFrameMod.warmupFrames, 3) : SubFrameMod.warmupFrames;
     }
 
     /** Output fps, subframes and shutter are read when a render starts, so the viewer menu can change them. */
@@ -307,6 +322,65 @@ final class Replay {
         start(file, true, false);
     }
 
+    /** Recorded seconds per real second while the studio plays a clip (its speed); 1 in the viewer. */
+    static double previewSpeed = 1;
+    /** Where the next preview starts (ns from the recording start), or -1 for the start: the studio's seeks. */
+    private static long previewStartNs = -1;
+
+    /** Opens a preview of the recording at a moment (ns from its start): the studio switching to another file. */
+    static void startPreviewAt(File file, long ns) {
+        previewStartNs = ns;
+        try {
+            start(file, false, true);
+        } finally {
+            previewStartNs = -1;
+        }
+    }
+
+    File file() {
+        return recFile;
+    }
+
+    /** The preview is joined and showing (seeks work). */
+    boolean playing() {
+        return running && preview && !finished;
+    }
+
+    void setPaused(boolean p) {
+        paused = p;
+    }
+
+    /** How the last replay ended ("finished", "error", "closed", ...): read by RenderJob. */
+    static volatile String lastFinish;
+
+    /**
+     * Renders part of a recording into the given video (RenderJob: the studio's background renders). The range is the
+     * job's own: the recording's saved viewer selection is neither used nor changed. False when it could not start.
+     */
+    static boolean startJob(File file, double startS, double endS, File out, double speed) {
+        jobSpeed = speed;
+        jobOut = out;
+        jobStart = startS;
+        jobEnd = endS;
+        try {
+            start(file, false, false);
+        } finally {
+            jobOut = null;
+        }
+        return active != null;
+    }
+
+    private static File jobOut;
+    private static double jobStart, jobEnd;
+    /** Recorded seconds per video second for a job clip: 0.5 is slow motion at half speed, 2 is double speed. */
+    private static double jobSpeed = 1;
+
+    /** Share of the range rendered so far, 0..1. */
+    double jobProgress() {
+        double len = rangeEndT - rangeStartT;
+        return len > 0 ? Math.max(0, Math.min(1, frameIndex * frameDur / len)) : 0;
+    }
+
     /** An output name that does not exist yet (video or PNG folder), so a render never overwrites an earlier one. */
     private static File freeOutput(File dir, String base) {
         File f = new File(dir, base + ".mp4");
@@ -327,9 +401,20 @@ final class Replay {
         }
         Replay r = null;
         try {
-            Recording rec = Recording.load(file);
+            // the list read it already when it was picked (shared): no second read
+            Recording rec = Recording.loadShared(file);
+            rec.resetParticles();
             String base = file.getName().replaceAll("\\.sfr$", "");
-            r = new Replay(rec, file, freeOutput(file.getParentFile(), base), diffMode, preview);
+            r = new Replay(rec, file, jobOut != null ? jobOut : freeOutput(SubFrameMod.videoDirFor(file), base), diffMode, preview);
+            if (jobOut != null) {
+                r.range.start = Math.max(0, jobStart);
+                r.range.end = jobEnd > jobStart ? jobEnd : (rec.endTime() - rec.startTime()) / 1e9;
+                r.applyRange();
+                r.frameDur *= jobSpeed;
+            }
+            if (preview && previewStartNs >= 0) {
+                r.pendingSeekT = rec.startTime() + Math.max(0, Math.min(r.totalNs() - 1, previewStartNs));
+            }
             r.begin();
             active = r;
         } catch (Throwable t) {
@@ -376,7 +461,10 @@ final class Replay {
             gs.viewBobbing = rec.viewBobbing;
         }
         gs.hideGUI = false; // true would also hide the first-person hand
-        gs.limitFramerate = 260;
+        if (RenderJob.active()) {
+            RenderLook.applySettings(gs);
+        }
+        gs.limitFramerate = Math.max(260, Integer.getInteger("luka.fpsMax", 260)); // unlimited (luka raises the top past 260)
         gs.enableVsync = false;
         Display.setVSyncEnabled(false);
 
@@ -416,12 +504,28 @@ final class Replay {
         int firstTick = (int) Math.floor(rec.gameTimeAt(startRef));
         // packets older than this are applied at once; the last stretch is replayed tick by tick so that effects
         // from just before the take (hurt animations, knockback, particles) play out and fade as they did live
-        int cut = Math.max(rec.joinTick, firstTick - PREROLL_TICKS);
+        int cut = Math.max(rec.joinTick, firstTick - (preview ? PREVIEW_PREROLL_TICKS : PREROLL_TICKS));
         ticksRun = cut;
-        screen = new ReplayScreen();
+        screen = Studio.open && preview ? new StudioScreen() : new ReplayScreen();
         mc.displayGuiScreen(screen);
         // the world as it was: login, chunks, spawns
-        processPacketsByTick(cut);
+        long tCatch = System.nanoTime();
+        int skipped = 0;
+        loadingWorld = true;
+        quiet = preview;
+        try {
+            if (preview) {
+                skipped = fastForward(cut);
+            } else {
+                // renders apply everything, as before: the viewer takes the shortcuts, a video stays exact
+                processPacketsByTick(cut);
+            }
+        } finally {
+            quiet = false;
+            loadingWorld = false;
+        }
+        SubFrameMod.LOG.info("[timing] caught up " + packetIdx + " packets (" + skipped + " skipped, to tick " + cut + ") in "
+                + (System.nanoTime() - tCatch) / 1000000 + " ms");
         SubFrameMod.LOG.info("Replay started: " + rec.frameCount + " frames, " + rec.packets.size()
                 + " packets, output " + outFile);
     }
@@ -525,7 +629,8 @@ final class Replay {
     /** The mouse in an open window (since 2026-12-05): two shorts, GUI pixels from the screen centre. */
     static final String POINTER = "subframe|ptr";
     /** The recorded mouse in the open window, this tick and the one before (MIN_VALUE: not recorded). */
-    private int ptrX = Integer.MIN_VALUE, ptrY, ptrPrevX, ptrPrevY;
+    private int ptrX = Integer.MIN_VALUE, ptrY, ptrPrevX, ptrPrevY, ptrTick = Integer.MIN_VALUE;
+    private static final net.minecraft.util.ResourceLocation CURSOR = new net.minecraft.util.ResourceLocation("subframe", "textures/cursor.png");
 
     private void clearPointer() {
         ptrX = Integer.MIN_VALUE;
@@ -579,7 +684,10 @@ final class Replay {
             if (at > POINTER.length()) {
                 int x = (short) (((data[at] & 0xFF) << 8) | (data[at + 1] & 0xFF));
                 int y = (short) (((data[at + 2] & 0xFF) << 8) | (data[at + 3] & 0xFF));
-                if (ptrX == Integer.MIN_VALUE) {
+                // recordings made since 2026-12-14 have the mouse at frame rate: several in one tick are shown as they come
+                boolean dense = ptrTick == ticksRun;
+                ptrTick = ticksRun;
+                if (ptrX == Integer.MIN_VALUE || dense) {
                     ptrPrevX = x;
                     ptrPrevY = y;
                 } else {
@@ -656,6 +764,7 @@ final class Replay {
         if (mc.inGameHasFocus) {
             // closing a screen (displayGuiScreen(null)) grabbed the mouse for play
             mc.setIngameNotInFocus();
+            putPointerBack();
         }
     }
 
@@ -794,6 +903,12 @@ final class Replay {
             // with no recorded mouse (older recordings) it is off the slots: no hover highlight, tooltip or held item
             g.drawScreen(mouseX, mouseY, partialTick);
             containerShown = true;
+            if (ptrX != Integer.MIN_VALUE) {
+                // the recorded mouse as an arrow over everything (the game draws none of its own in a window)
+                dev.luka.compat.GlStateManager.disableDepth();
+                dev.luka.compat.GlStateManager.disableLighting();
+                StudioThumbs.blit(CURSOR, mouseX, mouseY, mouseX + 8, mouseY + 12, 0, 1, 255);
+            }
             org.lwjgl.opengl.GL11.glPopMatrix();
             RenderHelper.disableStandardItemLighting();
             org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_LIGHTING);
@@ -840,6 +955,108 @@ final class Replay {
         }
         unloaded.clear();
     }
+
+    /** Packets that change nothing that lasts: skipped when packets are applied at once (catch-up, long jumps). */
+    private static boolean leavesNothing(int id) {
+        switch (id) {
+            case 0x00: // keep-alive
+            case 0x0B: // arm swing and other animations
+            case 0x0D: // item pick-up animation
+            case 0x25: // block break progress
+            case 0x28: // world event (sounds, particles)
+            case 0x29: // sound
+            case 0x2A: // particles
+            case 0x2C: // lightning
+            case 0x32: // transaction confirm
+            case 0x37: // statistics
+            case 0x3A: // tab completion
+            case 0x42: // combat event
+            case 0x45: // title
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private void applyRecorded(Recording.Pkt p) {
+        if (p.id == 0x3F && inventoryMarker(p.data)) {
+            return;
+        }
+        try {
+            Packet packet = PacketIds.create(p.id);
+            if (packet == null) {
+                return;
+            }
+            packet.readPacketData(new PacketBuffer(Unpooled.wrappedBuffer(p.data)));
+            applyPacket(packet);
+        } catch (Throwable t) {
+            SubFrameMod.LOG.error("Packet " + p.id + " failed in replay", t);
+        }
+    }
+
+    /**
+     * Applies the packets up to a tick at once (opening, jumps back, long jumps forward). A recording holds everything
+     * since the player joined, often several lobbies and games: every world before the last world change up to that
+     * tick is thrown away by that change, so of those packets only what outlives a new world is applied (the player
+     * list and tab header, the scoreboard since the last join, the last 100 chat lines). Packets that leave nothing
+     * behind (sounds, swings, particles, keep-alives) are skipped. Returns how many packets were skipped.
+     */
+    private int fastForward(int maxTick) {
+        java.util.List<Recording.Pkt> ps = rec.packets;
+        int end = packetIdx;
+        while (end < ps.size() && ps.get(end).tick <= maxTick) {
+            end++;
+        }
+        int from = packetIdx;
+        int chatFrom = end;
+        for (int i = end - 1, n = 0; i >= from && n < 100; i--) {
+            if (ps.get(i).id == 0x02) {
+                chatFrom = i;
+                n++;
+            }
+        }
+        int skipped = 0;
+        int reset = rec.lastWorldResetBefore(end);
+        if (reset > from) {
+            int lastJoin = rec.lastJoinBefore(end);
+            // a respawn needs a world to respawn in: with none yet, the join before it makes one (its chunks are skipped)
+            int join = ps.get(reset).id == 0x01 || mc.theWorld != null ? -1 : rec.lastJoinBefore(reset);
+            for (int i = from; i < reset; i++) {
+                Recording.Pkt p = ps.get(i);
+                int id = p.id;
+                boolean world = mc.theWorld != null;
+                boolean keep = i == join || id == 0x38 || id == 0x47 || id == 0x02 && i >= chatFrom
+                        || id >= 0x3B && id <= 0x3E && i >= lastJoin && world;
+                if (keep) {
+                    applyRecorded(p);
+                } else {
+                    skipped++;
+                }
+            }
+            from = reset;
+        }
+        int lastTick = Integer.MIN_VALUE;
+        for (int i = from; i < end; i++) {
+            Recording.Pkt p = ps.get(i);
+            if (p.tick != lastTick) {
+                if (lastTick != Integer.MIN_VALUE) {
+                    flushUnloads();
+                }
+                lastTick = p.tick;
+            }
+            if (leavesNothing(p.id) || p.id == 0x02 && i < chatFrom) {
+                skipped++;
+                continue;
+            }
+            applyRecorded(p);
+        }
+        packetIdx = end;
+        channel.outboundMessages().clear();
+        return skipped;
+    }
+
+    /** True while the viewer runs many packets or ticks at once: no sounds then (they would all play in one burst). */
+    static volatile boolean quiet;
 
     private void processPacketsByTick(int maxTick) {
         int lastTick = Integer.MIN_VALUE;
@@ -919,6 +1136,7 @@ final class Replay {
                 finishMenuRelease();
             }
             mc.displayGuiScreen(screen);
+            putPointerBack();
         } else if (menuReleased && mc.currentScreen != null && mc.currentScreen != screen) {
             if (!clientScreenSeen) {
                 SubFrameMod.LOG.info("[viewer] the client opened " + mc.currentScreen.getClass().getName());
@@ -1073,6 +1291,7 @@ final class Replay {
             return;
         }
         entryFbo = org.lwjgl.opengl.GL11.glGetInteger(0x8CA6);
+        notePointer();
         pumpInput();
         if (finished) {
             return;
@@ -1258,7 +1477,7 @@ final class Replay {
         long now = System.nanoTime();
         boolean menuOpen = mc.currentScreen != screen;
         if (!paused && !menuOpen) {
-            tCur += (now - lastReal);
+            tCur += (now - lastReal) * (Studio.open ? previewSpeed : ReplayControls.speedFor(this));
         }
         lastReal = now;
         if (loopRange && range.isSet() && tCur >= rangeEndT) {
@@ -1266,23 +1485,39 @@ final class Replay {
             return;
         }
         if (tCur >= rec.endTime()) {
-            restart(true);
-            return;
+            if (Studio.open) {
+                // the studio moves on to its next clip; looping back to the start would undo that
+                tCur = rec.endTime() - 1;
+                paused = true;
+            } else {
+                restart(true);
+                return;
+            }
         }
         renderSubframe((long) tCur);
     }
 
     /** Re-joins the recorded world from the start; the user's settings changes are kept. */
+    /** Counts restarts, so a loop that started before one (in the same frame) can tell and stop. */
+    private int restarts;
+
     private void restart(boolean asPreview) {
+        restarts++;
         preview = asPreview;
         running = false;
-        warmup = SubFrameMod.warmupFrames;
+        // the viewer does not wait for every chunk mesh (they fill in while it plays); renders still do
+        warmup = asPreview ? Math.min(SubFrameMod.warmupFrames, 3) : SubFrameMod.warmupFrames;
         frameIndex = 0;
         paused = false;
         if (channel != null) {
             channel.close();
         }
-        mc.loadWorld(null);
+        loadingWorld = true;
+        try {
+            mc.loadWorld(null);
+        } finally {
+            loadingWorld = false;
+        }
         rec.resetParticles();
         connect();
     }
@@ -1331,6 +1566,11 @@ final class Replay {
         }
     }
 
+    /** The name of the player who recorded it. */
+    String playerName() {
+        return rec.playerName;
+    }
+
     private java.util.List<KillMarks.Kill> killList;
 
     /** The kills the recording player got, in timeline order (found once, from the recorded chat). */
@@ -1376,6 +1616,31 @@ final class Replay {
         loopRange = !loopRange;
     }
 
+    /** Where the pointer last was over the viewer's screen (window pixels from the bottom left), or -1. */
+    private static int pointerX = -1, pointerY = -1;
+
+    private void notePointer() {
+        if (mc.currentScreen != null && mc.currentScreen == screen && !org.lwjgl.input.Mouse.isGrabbed()) {
+            pointerX = org.lwjgl.input.Mouse.getX();
+            pointerY = org.lwjgl.input.Mouse.getY();
+        }
+    }
+
+    /**
+     * A jump back re-joins the recorded world: the game takes the mouse when its loading screen closes and lets it go
+     * when the viewer's screen is back, and letting go puts the pointer in the middle of the window. It goes back to
+     * where it was (also between recordings in the studio, the place is kept across viewers).
+     */
+    private static void putPointerBack() {
+        if (pointerX < 0 || org.lwjgl.input.Mouse.isGrabbed()) {
+            return;
+        }
+        int x = org.lwjgl.input.Mouse.getX(), y = org.lwjgl.input.Mouse.getY();
+        if (x == Display.getWidth() / 2 && y == Display.getHeight() / 2 && (x != pointerX || y != pointerY)) {
+            org.lwjgl.input.Mouse.setCursorPosition(pointerX, pointerY);
+        }
+    }
+
     /** Jumps the viewer to a time (ns from the start). Going back means re-joining the recorded world and catching up. */
     void seekRel(long ns) {
         if (!running || !preview) {
@@ -1385,6 +1650,7 @@ final class Replay {
         if (t >= tCur) {
             tCur = t;
         } else {
+            notePointer();
             pendingSeekT = t;
             restart(true);
         }
@@ -1942,8 +2208,33 @@ final class Replay {
         shownT = t;
         double g = rec.gameTimeAt(t);
         int target = (int) Math.floor(g);
-        while (ticksRun < target) {
-            tickOnce();
+        if (preview && target - ticksRun > FAST_JUMP_TICKS) {
+            // a long jump forward: the packets at once, only the last few seconds tick by tick (as when opening)
+            long t0 = System.nanoTime();
+            int cut = target - PREVIEW_PREROLL_TICKS;
+            quiet = true;
+            int skipped;
+            try {
+                skipped = fastForward(cut);
+            } finally {
+                quiet = false;
+            }
+            ticksRun = cut;
+            SubFrameMod.LOG.info("[timing] jumped to tick " + cut + " (" + skipped + " packets skipped) in " + (System.nanoTime() - t0) / 1000000 + " ms");
+        }
+        quiet = preview && target - ticksRun > 3;
+        int gen = restarts;
+        try {
+            // a click on the timeline is handled inside a tick: a jump back restarts the replay there, and the old
+            // target means nothing after that (running on to it played the whole stretch again, with its sounds)
+            while (ticksRun < target && gen == restarts) {
+                tickOnce();
+            }
+        } finally {
+            quiet = false;
+        }
+        if (gen != restarts) {
+            return;
         }
         processPackets(rec.packetCutoff(t));
         float partial = (float) (g - target);
@@ -1957,6 +2248,9 @@ final class Replay {
         Timer timer = ((MinecraftAccessor) mc).subframe$getTimer();
         timer.renderPartialTicks = partial;
         mc.ingameGUI.prevVignetteBrightness = rec.vignetteAt(t);
+        if (RenderJob.active()) {
+            RenderLook.applyWorld(mc);
+        }
         // chunk meshes build on other threads: draw until none were pending at the start of the last draw
         boolean idleBefore = chunks.idle();
         long rd0 = System.nanoTime();
@@ -2317,6 +2611,7 @@ final class Replay {
         }
         finished = true;
         active = null;
+        lastFinish = why;
         InputBridge.end();
         LukaBridge.end();
         Determinism.active = false;
@@ -2393,7 +2688,10 @@ final class Replay {
             channel.close();
         }
         mc.loadWorld(null);
-        if (returnToManager) {
+        if (Studio.open) {
+            // the studio moves to another recording, or shows its timeline with nothing loaded
+            mc.displayGuiScreen(new StudioScreen());
+        } else if (returnToManager) {
             returnToManager = false;
             mc.displayGuiScreen(new ReplayManagerScreen(new GuiMainMenu()));
         } else {

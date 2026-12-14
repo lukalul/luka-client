@@ -5,262 +5,24 @@ import net.minecraft.client.settings.KeyBinding;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
-import java.io.IOException;
-import java.util.Locale;
-
 /**
- * Transparent screen that keeps game input away from the replayed world. In the viewer it also draws the timeline:
- * click or drag to jump, wheel to zoom, drag the green and red handles (or press I and O) to choose which part of the
- * recording gets rendered. While rendering or diffing, Esc aborts.
+ * Transparent screen that keeps game input away from the replayed world. In the viewer it carries the controls
+ * ({@link ReplayControls}: the bar at the bottom with the timeline, play, the speed, the render range and the buttons)
+ * and the viewer's keys. While rendering or diffing, Esc aborts.
  */
-final class ReplayScreen extends GuiScreen {
-    private static final int BAR_Y0 = 24, BAR_Y1 = 42, MARGIN = 14, HANDLE_GRAB = 5;
-    private static final double[] STEPS = {0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600};
-    private static final long MIN_VIEW_NS = 2_000_000_000L;
-
-    private enum Drag { NONE, SEEK, IN, OUT }
-
-    /** The visible window of the timeline, in ns from the recording start. */
-    private long viewStart;
-    private long viewLen = -1;
-    private Drag drag = Drag.NONE;
-    private long dragNs;
-    private int mouseXNow, mouseYNow;
-
-    // ---- geometry ----
-
-    private int x0() {
-        return MARGIN;
-    }
-
-    private int x1() {
-        return width - MARGIN;
-    }
-
-    private long total(Replay r) {
-        return Math.max(1, r.totalNs());
-    }
-
-    private void fitView(Replay r) {
-        long t = total(r);
-        if (viewLen < 0 || viewLen > t) {
-            viewLen = t;
-        }
-        long minLen = Math.min(t, MIN_VIEW_NS);
-        viewLen = Math.max(minLen, viewLen);
-        viewStart = Math.max(0, Math.min(t - viewLen, viewStart));
-    }
-
-    private int toX(long ns) {
-        return x0() + (int) ((ns - viewStart) * (double) (x1() - x0()) / viewLen);
-    }
-
-    private long toNs(Replay r, int x) {
-        double f = (x - x0()) / (double) (x1() - x0());
-        return Math.max(0, Math.min(total(r) - 1, viewStart + (long) (f * viewLen)));
-    }
-
-    private static String fmt(long ns) {
-        return RenderRange.format(ns / 1e9);
-    }
-
-    // ---- drawing ----
+class ReplayScreen extends GuiScreen {
+    final ReplayControls controls = new ReplayControls(this);
 
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        mouseXNow = mouseX;
-        mouseYNow = mouseY;
         Replay r = Replay.active;
         if (r == null || !r.isPreview()) {
             return;
         }
-        fitView(r);
-        // keep the playhead in view while playing
-        long pos = drag == Drag.SEEK ? dragNs : r.posNs();
-        if (drag == Drag.NONE && !r.isPaused() && viewLen < total(r)) {
-            if (pos > viewStart + viewLen - viewLen / 20 || pos < viewStart) {
-                viewStart = Math.max(0, Math.min(total(r) - viewLen, pos - viewLen / 10));
-            }
-        }
-        int xa = x0(), xb = x1();
-        drawRect(xa - 3, BAR_Y0 - 3, xb + 3, BAR_Y1 + 3, 0x99000000);
-        drawRect(xa, BAR_Y0, xb, BAR_Y1, 0xCC202020);
-
-        // selected range
-        long in = drag == Drag.IN ? dragNs : r.inNs();
-        long out = drag == Drag.OUT ? dragNs : r.outNs();
-        boolean sel = r.rangeActive() || drag == Drag.IN || drag == Drag.OUT;
-        if (sel) {
-            int ix = Math.max(xa, Math.min(xb, toX(in)));
-            int ox = Math.max(xa, Math.min(xb, toX(out)));
-            if (ox > ix) {
-                drawRect(ix, BAR_Y0, ox, BAR_Y1, 0x8844AAFF);
-            }
-        }
-
-        // ticks and labels
-        double secsPerPx = (viewLen / 1e9) / (xb - xa);
-        double major = STEPS[STEPS.length - 1];
-        for (double step : STEPS) {
-            if (step / secsPerPx >= 70) {
-                major = step;
-                break;
-            }
-        }
-        double minor = major / 5;
-        double viewStartS = viewStart / 1e9, viewEndS = (viewStart + viewLen) / 1e9;
-        if (minor / secsPerPx >= 6) {
-            for (double t = Math.ceil(viewStartS / minor) * minor; t <= viewEndS; t += minor) {
-                int x = toX((long) (t * 1e9));
-                drawRect(x, BAR_Y1 - 4, x + 1, BAR_Y1, 0x99FFFFFF);
-            }
-        }
-        for (double t = Math.ceil(viewStartS / major) * major; t <= viewEndS; t += major) {
-            int x = toX((long) (t * 1e9));
-            drawRect(x, BAR_Y1 - 8, x + 1, BAR_Y1, 0xFFCCCCCC);
-            String label = major < 1 ? String.format(Locale.ROOT, "%.1f", t) : RenderRange.format(t).replace(".0", "");
-            drawString(fontRendererObj, label, x + 2, BAR_Y0 + 2, 0xAAAAAA);
-        }
-
-        // range handles
-        if (sel) {
-            drawHandle(toX(in), 0xFF55FF55, true);
-            drawHandle(toX(out), 0xFFFF5555, false);
-        }
-
-        // kills: a red marker above the bar at each one, with the victim under the pointer
-        java.util.List<KillMarks.Kill> kills = r.kills();
-        KillMarks.Kill hovered = null;
-        for (KillMarks.Kill k : kills) {
-            if (k.ns < viewStart || k.ns > viewStart + viewLen) {
-                continue;
-            }
-            int kx = toX(k.ns);
-            drawRect(kx - 1, BAR_Y0 - 9, kx + 2, BAR_Y1, 0xFFFF3B3B);
-            drawRect(kx - 3, BAR_Y0 - 12, kx + 4, BAR_Y0 - 8, 0xFFFF3B3B);
-            drawRect(kx - 2, BAR_Y0 - 11, kx + 3, BAR_Y0 - 9, 0xFFFFD0D0);
-            if (hovered == null && Math.abs(mouseX - kx) <= 4 && mouseY >= BAR_Y0 - 14 && mouseY <= BAR_Y1 + 4) {
-                hovered = k;
-            }
-        }
-        if (hovered != null) {
-            String tip = "Kill: " + hovered.victim + "  " + fmt(hovered.ns) + "  (click to jump 3 s before)";
-            int w = fontRendererObj.getStringWidth(tip);
-            int tx = Math.max(2, Math.min(width - w - 6, mouseX - w / 2));
-            drawRect(tx - 2, BAR_Y1 + 36, tx + w + 3, BAR_Y1 + 48, 0xDD000000);
-            drawString(fontRendererObj, tip, tx, BAR_Y1 + 38, 0xFF7B7B);
-        }
-
-        // playhead
-        int px = Math.max(xa, Math.min(xb, toX(pos)));
-        drawRect(px - 1, BAR_Y0 - 3, px + 1, BAR_Y1 + 3, 0xFFFFFFFF);
-        drawRect(px - 3, BAR_Y0 - 5, px + 3, BAR_Y0 - 2, 0xFFFFFFFF);
-
-        // text under the bar
-        String line = fmt(r.posNs()) + " / " + fmt(total(r)) + (r.isPaused() ? "  (paused)" : "");
-        if (r.rangeActive()) {
-            line += "     Render: " + fmt(in) + " - " + fmt(out) + "  (" + String.format(Locale.ROOT, "%.1f", (out - in) / 1e9) + " s)";
-        } else {
-            line += "     Render: whole recording";
-        }
-        if (r.isLooping()) {
-            line += "     looping the selection";
-        }
-        if (Freecam.on()) {
-            line += "     " + Freecam.describe() + (Freecam.cursorFree() ? "  (Tab: steer)" : "  (right click a player: their POV, Tab: mouse)");
-        }
-        if (!kills.isEmpty()) {
-            line += "     Kills: " + kills.size() + "  (J / K: previous / next)";
-        }
-        drawString(fontRendererObj, line, xa, BAR_Y1 + 6, 0xFFFFFF);
-        // key help: the longest line that fits at the top; H shows every key in a box under the timeline
-        String view = keyLabel(mc.gameSettings.keyBindTogglePerspective.getKeyCode(), "F5");
-        String[] tops = {
-                "Click: jump   Wheel: zoom   I/O: render range   X: clear   L: loop   Space: pause   R: restart   J/K: kills   F: freecam   "
-                        + view + ": view   Esc: menu   H: all keys",
-                "Space: pause   Left/Right: 5 s   I/O: render range   F: freecam   Esc: menu   H: all keys",
-                "Space: pause   Esc: menu   H: all keys"};
-        String top = tops[tops.length - 1];
-        for (String t : tops) {
-            if (fontRendererObj.getStringWidth(t) <= xb - xa) {
-                top = t;
-                break;
-            }
-        }
-        drawString(fontRendererObj, top, xa, 6, 0xBBBBBB);
-        if (showKeys) {
-            drawKeyList(xa, BAR_Y1 + 52, view);
-        }
-
-        // time under the pointer
-        if (mouseY >= BAR_Y0 - 3 && mouseY <= BAR_Y1 + 3 && mouseX >= xa && mouseX <= xb && drag == Drag.NONE) {
-            String tip = fmt(toNs(r, mouseX));
-            int w = fontRendererObj.getStringWidth(tip);
-            int tx = Math.max(2, Math.min(width - w - 6, mouseX - w / 2));
-            drawRect(tx - 2, BAR_Y1 + 20, tx + w + 3, BAR_Y1 + 32, 0xCC000000);
-            drawString(fontRendererObj, tip, tx, BAR_Y1 + 22, 0xFFFFFF);
-        }
-    }
-
-    /** Whether the full key list is shown (H); kept while the game runs. */
-    private static boolean showKeys;
-
-    /** A key's name for the help ("F5"), or {@code fallback} when it is unbound or a mouse button. */
-    private static String keyLabel(int code, String fallback) {
-        String name = code > 0 && code < 256 ? Keyboard.getKeyName(code) : null;
-        return name == null || name.isEmpty() || "NONE".equals(name) ? fallback : name;
-    }
-
-    /** Every viewer key, in a box at {@code (x, y)}. The keys are fixed (not in Controls), except the view and luka menu keys. */
-    private void drawKeyList(int x, int y, String view) {
-        String menu = keyLabel(SubFrameMod.clientMenuKey, "RSHIFT");
-        String[][] keys = {
-                {"Space", "pause / play"},
-                {"Left / Right", "back / forward 5 s (hold Shift: 1 s)"},
-                {"Home", "jump to the start"},
-                {"R", "play again from the start"},
-                {"Click / drag bar", "jump there (wheel: zoom the bar)"},
-                {"I / O", "start / end of the part to render"},
-                {"X", "clear that part (render everything)"},
-                {"L", "loop the part"},
-                {"J / K", "previous / next kill"},
-                {"F", "free camera (move keys, jump / sneak: up / down)"},
-                {"Tab", "free camera: mouse for the bar / steer"},
-                {"Right click", "free camera: see through a player's eyes"},
-                {view, "first / third person view"},
-                {menu, "luka menu"},
-                {"Esc", "replay menu (render settings, render)"},
-                {"H", "hide this list"}};
-        int keyW = 0, textW = 0;
-        for (String[] k : keys) {
-            keyW = Math.max(keyW, fontRendererObj.getStringWidth(k[0]));
-            textW = Math.max(textW, fontRendererObj.getStringWidth(k[1]));
-        }
-        int lineH = 10;
-        int w = keyW + 10 + textW;
-        int h = keys.length * lineH;
-        // stay on the screen; a very narrow screen just cuts the right edge
-        int bottom = Math.min(y + h, height - 4);
-        int top = Math.max(BAR_Y1 + 6, bottom - h);
-        drawRect(x - 4, top - 4, x + w + 4, top + h + 2, 0xCC000000);
-        for (int i = 0; i < keys.length; i++) {
-            drawString(fontRendererObj, keys[i][0], x, top + i * lineH, 0xFFDD66);
-            drawString(fontRendererObj, keys[i][1], x + keyW + 10, top + i * lineH, 0xDDDDDD);
-        }
-    }
-
-    private void drawHandle(int x, int color, boolean isIn) {
-        drawRect(x - 1, BAR_Y0 - 2, x + 2, BAR_Y1 + 2, color);
-        int dir = isIn ? 1 : -1;
-        drawRect(x + (isIn ? 2 : -6), BAR_Y0 - 2, x + (isIn ? 6 : -2), BAR_Y0 + 3, color);
-        drawRect(x + (isIn ? 2 : -6), BAR_Y1 - 3, x + (isIn ? 6 : -2), BAR_Y1 + 2, color);
+        controls.draw(fontRendererObj, mouseX, mouseY);
     }
 
     // ---- mouse ----
-
-    private boolean onBar(int x, int y) {
-        return y >= BAR_Y0 - 14 && y <= BAR_Y1 + 4 && x >= x0() - 4 && x <= x1() + 4;
-    }
 
     @Override
     protected void mouseClicked(int x, int y, int button) {
@@ -269,76 +31,26 @@ final class ReplayScreen extends GuiScreen {
             Freecam.rightClick();
             return;
         }
-        if (r == null || !r.isPreview() || button != 0 || !onBar(x, y) || !Freecam.cursorFree()) {
-            return;
-        }
-        fitView(r);
-        for (KillMarks.Kill k : r.kills()) {
-            if (k.ns >= viewStart && k.ns <= viewStart + viewLen && Math.abs(x - toX(k.ns)) <= 4 && y < BAR_Y0 + 4) {
-                r.seekRel(Math.max(0, k.ns - 3_000_000_000L));
-                return;
-            }
-        }
-        if (r.rangeActive() && Math.abs(x - toX(r.inNs())) <= HANDLE_GRAB) {
-            drag = Drag.IN;
-            dragNs = r.inNs();
-        } else if (r.rangeActive() && Math.abs(x - toX(r.outNs())) <= HANDLE_GRAB) {
-            drag = Drag.OUT;
-            dragNs = r.outNs();
-        } else {
-            drag = Drag.SEEK;
-            dragNs = toNs(r, x);
-        }
+        controls.mouseClicked(x, y, button);
     }
 
     @Override
     protected void mouseClickMove(int x, int y, int button, long timeSinceLastClick) {
-        Replay r = Replay.active;
-        if (r == null || drag == Drag.NONE) {
-            return;
-        }
-        dragNs = toNs(r, x);
-        if (drag == Drag.IN) {
-            dragNs = Math.min(dragNs, r.outNs() - 200_000_000L);
-        } else if (drag == Drag.OUT) {
-            dragNs = Math.max(dragNs, r.inNs() + 200_000_000L);
-        }
+        controls.mouseDragged(x, y);
     }
 
     @Override
     protected void mouseReleased(int x, int y, int button) {
-        Replay r = Replay.active;
-        Drag d = drag;
-        drag = Drag.NONE;
-        if (r == null || d == Drag.NONE) {
-            return;
-        }
-        if (d == Drag.SEEK) {
-            r.seekRel(dragNs);
-        } else if (d == Drag.IN) {
-            r.setRange(dragNs, r.outNs());
-        } else if (d == Drag.OUT) {
-            r.setRange(r.inNs(), dragNs);
-        }
+        controls.mouseReleased();
     }
 
     @Override
     public void handleMouseInput() {
         super.handleMouseInput();
         int wheel = Mouse.getEventDWheel();
-        Replay r = Replay.active;
-        if (wheel == 0 || r == null || !r.isPreview() || !Freecam.cursorFree()) {
-            return;
+        if (wheel != 0 && getClass() == ReplayScreen.class) {
+            controls.wheel(wheel, Mouse.getEventX() * width / mc.displayWidth);
         }
-        int x = Mouse.getEventX() * width / mc.displayWidth;
-        fitView(r);
-        // zoom around the pointer so what is under it stays put
-        long anchor = toNs(r, Math.max(x0(), Math.min(x1(), x)));
-        double f = (anchor - viewStart) / (double) viewLen;
-        viewLen = wheel > 0 ? (long) (viewLen * 0.8) : (long) (viewLen * 1.25);
-        fitView(r);
-        viewStart = anchor - (long) (f * viewLen);
-        fitView(r);
     }
 
     // ---- keys ----
@@ -377,23 +89,15 @@ final class ReplayScreen extends GuiScreen {
             return;
         }
         long step = isShiftKeyDown() ? 1_000_000_000L : 5_000_000_000L;
+        controls.poke();
         if (keyCode == Keyboard.KEY_F) {
             Freecam.toggle();
-            return;
-        }
-        if (keyCode == Keyboard.KEY_TAB) {
+        } else if (keyCode == Keyboard.KEY_TAB) {
             Freecam.toggleCursor();
-            return;
-        }
-        if (keyCode == mc.gameSettings.keyBindTogglePerspective.getKeyCode()) {
+        } else if (keyCode == mc.gameSettings.keyBindTogglePerspective.getKeyCode()) {
             cyclePerspective();
-            return;
-        }
-        if (keyCode == Keyboard.KEY_ESCAPE) {
-            if (Freecam.on() && !Freecam.cursorFree()) {
-                Freecam.toggleCursor(); // the menu needs the mouse
-            }
-            mc.displayGuiScreen(new ReplayMenuScreen());
+        } else if (keyCode == Keyboard.KEY_ESCAPE) {
+            controls.openMenu();
         } else if (keyCode == SubFrameMod.clientMenuKey) {
             r.releaseForClientMenu();
         } else if (keyCode == Keyboard.KEY_SPACE) {
@@ -401,29 +105,23 @@ final class ReplayScreen extends GuiScreen {
         } else if (keyCode == Keyboard.KEY_R) {
             r.restartPreview();
         } else if (keyCode == Keyboard.KEY_I) {
-            r.setRange(r.posNs(), r.rangeActive() ? Math.max(r.outNs(), r.posNs() + 200_000_000L) : r.totalNs());
+            controls.setIn(r);
         } else if (keyCode == Keyboard.KEY_O) {
-            r.setRange(r.rangeActive() ? Math.min(r.inNs(), r.posNs() - 200_000_000L) : 0, r.posNs());
+            controls.setOut(r);
         } else if (keyCode == Keyboard.KEY_X) {
-            r.clearRange();
+            controls.clearRange(r);
         } else if (keyCode == Keyboard.KEY_L) {
-            r.toggleLoop();
+            controls.toggleLoop(r);
         } else if (keyCode == Keyboard.KEY_LEFT) {
             r.seekRel(r.posNs() - step);
         } else if (keyCode == Keyboard.KEY_RIGHT) {
             r.seekRel(r.posNs() + step);
         } else if (keyCode == Keyboard.KEY_K || keyCode == Keyboard.KEY_J) {
-            long now = r.posNs() + (keyCode == Keyboard.KEY_J ? -2_000_000_000L : 4_000_000_000L);
-            KillMarks.Kill pick = null;
-            for (KillMarks.Kill k : r.kills()) {
-                if (keyCode == Keyboard.KEY_K && k.ns > now && pick == null) pick = k;
-                if (keyCode == Keyboard.KEY_J && k.ns < now) pick = k;
-            }
-            if (pick != null) r.seekRel(Math.max(0, pick.ns - 3_000_000_000L));
+            controls.killJump(r, keyCode == Keyboard.KEY_K);
         } else if (keyCode == Keyboard.KEY_HOME) {
             r.seekRel(0);
         } else if (keyCode == Keyboard.KEY_H) {
-            showKeys = !showKeys;
+            ReplayControls.showKeys = !ReplayControls.showKeys;
         }
     }
 

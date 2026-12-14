@@ -117,6 +117,22 @@ final class SoundTrack {
      * The render ended: reads the sound files (here, on the game thread, through the resource packs), then mixes and adds
      * the track on a background thread. video: the finished mp4, or null for a PNG render (the track goes to wav).
      */
+    private static volatile Thread lastWorker;
+
+    /** Waits (up to 5 minutes) until the last render's sound track is in its video: render jobs join the clips after it. */
+    static void awaitWorker() {
+        Thread w = lastWorker;
+        if (w == null) {
+            return;
+        }
+        try {
+            w.join(300000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        lastWorker = null;
+    }
+
     static void end(File video, File wavIfNoVideo, double seconds, String ffmpeg) {
         SoundTrack s = current;
         current = null;
@@ -148,6 +164,7 @@ final class SoundTrack {
         }, "SubFrame sound track");
         worker.setDaemon(false);
         worker.start();
+        lastWorker = worker;
         if (Boolean.getBoolean("subframe.selftest")) {
             // the self-test quits the game right after the render: wait for the track (rig renders)
             try {

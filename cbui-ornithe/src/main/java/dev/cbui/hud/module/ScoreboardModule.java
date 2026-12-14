@@ -30,6 +30,8 @@ public final class ScoreboardModule extends AbstractHudModule {
   private static volatile ScoreboardModule instance;
 
   private final Setting.Toggle hideNumbers = grouped("Display", add(new Setting.Toggle("Hide red score numbers", false, "")));
+  private final Setting.Toggle hypixelTrim = grouped("Display", add(new Setting.Toggle("Hide Hypixel date and address", false,
+      "On Hypixel: drops the date and server line and the www.hypixel.net line")));
   private final Setting.Toggle shadow = grouped("Text", adv(new Setting.Toggle("Text shadow", false, "")));
   private final Setting.Toggle bg = grouped("Background", add(new Setting.Toggle("Background", true, "")));
   private final Setting.Color bgColor = grouped("Background", adv(new Setting.Color("Background color", 0x50000000, "")));
@@ -54,6 +56,7 @@ public final class ScoreboardModule extends AbstractHudModule {
     // The inherited text/background settings do not apply; this module has its own.
     background.setDefault(false);
     visible.add(hideNumbers);
+    visible.add(hypixelTrim);
     visible.add(shadow);
     visible.add(bg);
     visible.add(bgColor);
@@ -165,9 +168,10 @@ public final class ScoreboardModule extends AbstractHudModule {
       Scoreboard board = objective.getScoreboard();
       Collection<Score> all = board.getSortedScores(objective);
       int total = 0;
+      boolean trim = hypixelTrim.get() && onHypixel();
       for (Score s : all) {
         String name = s.getPlayerName();
-        if (name != null && !name.startsWith("#")) total++;
+        if (name != null && !name.startsWith("#") && !(trim && hypixelLine(board, name))) total++;
       }
       int shown = Math.min(15, total), skip = total - shown, seen = 0, slot = shown;
       ensure(shown);
@@ -175,7 +179,7 @@ public final class ScoreboardModule extends AbstractHudModule {
       widest = font.getStringWidth(title);
       for (Score s : all) {
         String name = s.getPlayerName();
-        if (name == null || name.startsWith("#")) continue;
+        if (name == null || name.startsWith("#") || (trim && hypixelLine(board, name))) continue;
         if (seen++ < skip) continue;
         slot--; // ascending list; the last entry is the top row
         names[slot] = ScorePlayerTeam.formatPlayerName(board.getPlayersTeam(name), name);
@@ -203,6 +207,26 @@ public final class ScoreboardModule extends AbstractHudModule {
       return new float[] {clamp(x, 0, Math.max(0, sw - w)), clamp(y, 0, Math.max(0, sh - h)), w, h};
     }
     return LayoutMath.bounds(anchor(), offsetX(), offsetY(), width(), height(), s, sw, sh);
+  }
+
+  /** Connected to Hypixel (address ends with hypixel.net). */
+  private boolean onHypixel() {
+    net.minecraft.client.multiplayer.ServerData data = mc.getCurrentServerData();
+    if (data == null || data.serverIP == null) return false;
+    String host = data.serverIP.trim().toLowerCase(java.util.Locale.ROOT);
+    int colon = host.lastIndexOf(':');
+    if (colon > 0 && host.indexOf(':') == colon) host = host.substring(0, colon);
+    return host.equals("hypixel.net") || host.endsWith(".hypixel.net");
+  }
+
+  /** Hypixel's date-and-server row ("12/14/26 m123A") or its address row. */
+  private static boolean hypixelLine(Scoreboard board, String name) {
+    String row = EnumChatFormatting.getTextWithoutFormattingCodes(ScorePlayerTeam.formatPlayerName(board.getPlayersTeam(name), name));
+    if (row == null) return false;
+    row = row.trim();
+    if (row.equalsIgnoreCase("www.hypixel.net")) return true;
+    return row.length() >= 8 && row.charAt(2) == '/' && row.charAt(5) == '/' && Character.isDigit(row.charAt(0))
+        && Character.isDigit(row.charAt(1)) && Character.isDigit(row.charAt(3)) && Character.isDigit(row.charAt(6));
   }
 
   private static float clamp(float v, float lo, float hi) {

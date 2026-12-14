@@ -5,7 +5,7 @@ package dev.cbui.gui;
  * the action for {@link #WINDOW_MS}, while its button says it wants a second click; a second click within that time runs it.
  * One per screen; arming another action disarms the first.
  */
-final class TwoStep {
+public final class TwoStep {
   static final long WINDOW_MS = 3000;
   /** The label shown on an armed button. */
   static final String SURE = "Sure? Click again";
@@ -14,7 +14,7 @@ final class TwoStep {
   private long armedAt;
 
   /** True when this click confirms the action (it was armed less than 3 s ago); otherwise arms it and returns false. */
-  boolean click(Object action) {
+  public boolean click(Object action) {
     long now = System.currentTimeMillis();
     if (armed(action)) {
       key = null;
@@ -26,11 +26,11 @@ final class TwoStep {
   }
 
   /** True while the action waits for its second click. */
-  boolean armed(Object action) {
+  public boolean armed(Object action) {
     return key != null && key.equals(action) && System.currentTimeMillis() - armedAt < WINDOW_MS;
   }
 
-  void reset() {
+  public void reset() {
     key = null;
   }
 }

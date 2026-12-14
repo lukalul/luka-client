@@ -33,7 +33,7 @@ import java.util.List;
  * logo, colours and animation follow luka's own look; the entries for this client's extras sit in the top bar next to OPTIONS.
  * Subclasses {@link GuiMainMenu} so other code that expects the title screen type keeps working; everything is drawn here.
  */
-public final class LukaMainMenu extends GuiMainMenu {
+public class LukaMainMenu extends GuiMainMenu {
     // luka V2: one mark everywhere, the purple circle "L"
     private static final ResourceLocation MARK = new ResourceLocation("cbui", "logo_mark.png");
     private static final ResourceLocation[] PANORAMA = new ResourceLocation[6];
@@ -225,7 +225,7 @@ public final class LukaMainMenu extends GuiMainMenu {
 
     // ---- background: the vanilla title screen's panorama + blur, with luka's own six pictures ----
 
-    private void drawBackground(float partialTicks) {
+    protected void drawBackground(float partialTicks) {
         if (!panoramaFailed) {
             try { renderSkybox(partialTicks); return; }
             catch (Throwable error) { panoramaFailed = true; Cbui.reportOnce("menu panorama", error); mc.getFramebuffer().bindFramebuffer(true); GlStateManager.viewport(0, 0, mc.displayWidth, mc.displayHeight); }
@@ -371,7 +371,7 @@ public final class LukaMainMenu extends GuiMainMenu {
     }
 
     /** The launcher's account window does the picking and signing in; the in-game screen is only the fallback when there is no launcher. */
-    private void openAccounts() {
+    protected void openAccounts() {
         if (dev.cbui.account.AccountLauncher.busy()) return;
         if (!dev.cbui.account.AccountLauncher.open()) mc.displayGuiScreen(new AccountScreen(this));
     }
@@ -390,7 +390,7 @@ public final class LukaMainMenu extends GuiMainMenu {
         catch (Throwable error) { fallback("keyboard input", error); }
     }
 
-    private void fallback(String area, Throwable error) {
+    protected void fallback(String area, Throwable error) {
         Cbui.reportOnce("main-menu " + area, error);
         Cbui.openVanillaMenuOnce();
         mc.displayGuiScreen(new GuiMainMenu());
@@ -398,11 +398,11 @@ public final class LukaMainMenu extends GuiMainMenu {
 
     // ---- optional entries ----
 
-    private static boolean classExists(String name) {
+    protected static boolean classExists(String name) {
         try { Class.forName(name, false, LukaMainMenu.class.getClassLoader()); return true; } catch (Throwable ignored) { return false; }
     }
 
-    private void openScreen(String name) {
+    protected void openScreen(String name) {
         try {
             Class<?> type = Class.forName(name);
             Object instance = null;
@@ -475,7 +475,7 @@ public final class LukaMainMenu extends GuiMainMenu {
     }
 
   /** The luka release the launcher installed (its update list), else the number this build was made with. */
-  private static String displayVersion() {
+  protected static String displayVersion() {
     String v = dev.cbui.report.LogSender.lukaVersion();
     return v.isEmpty() ? Cbui.VERSION : v;
   }

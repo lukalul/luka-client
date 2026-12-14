@@ -326,6 +326,7 @@ public class ModuleMenu extends GuiScreen {
     Keyboard.enableRepeatEvents(false);
     if (Cbui.hud() != null) Cbui.hud().editorOpen(false);
     if (helpView != null) helpUsed(helpView);
+    closePicker();
     saveCurrent();
   }
 
@@ -411,9 +412,9 @@ public class ModuleMenu extends GuiScreen {
       if (view == View.CARDS) drawCards(mouseX, mouseY);
       else if (view == View.SETTINGS) drawSettings(mouseX, mouseY);
       else drawProfiles(mouseX, mouseY);
-      if (paletteTarget != null && view == View.SETTINGS) drawPalette(mouseX, mouseY);
       drawHint(mouseX, mouseY);
       GlStateManager.popMatrix();
+      if (picker != null && view == View.SETTINGS) drawPicker(mouseX, mouseY);
       if (editField != null) editField.drawTextBox();
       if (profileField != null) drawProfileModal();
     } catch (Throwable error) {
@@ -505,7 +506,7 @@ public class ModuleMenu extends GuiScreen {
     view = to;
     selected = page;
     armed = null;
-    paletteTarget = null;
+    closePicker();
     settingsScroll = settingsTarget = 0;
     if (to == View.SETTINGS && page == null) globalSettings = buildGlobalSettings();
     if (to == View.PROFILES) profileScroll = profileTarget = 0;
@@ -1091,7 +1092,7 @@ public class ModuleMenu extends GuiScreen {
       return;
     }
     int wheel = takeWheel();
-    if (wheel != 0 && editField == null && paletteTarget == null) settingsTarget -= wheel / 6f;
+    if (wheel != 0 && editField == null && picker == null) settingsTarget -= wheel / 6f;
     int max = Math.max(0, settingsHeight() - layout.panelHeight + 8);
     settingsTarget = clamp(settingsTarget, 0, max);
     settingsScroll += (settingsTarget - settingsScroll) * .32f;
@@ -1323,7 +1324,7 @@ public class ModuleMenu extends GuiScreen {
           SETTINGS_TABS[i], tabX(i), layout.panelY + TAB_Y, tabW(i), 16,
           Draw.inside(mx, my, tabX(i), layout.panelY + TAB_Y, tabW(i), 16), i == settingsTab);
     int wheel = takeWheel();
-    if (wheel != 0 && editField == null && paletteTarget == null) settingsTarget -= wheel / 6f;
+    if (wheel != 0 && editField == null && picker == null) settingsTarget -= wheel / 6f;
     int content = (int) rowsHeight(globalSettings) + 12 + (settingsTab == 0 ? presetsHeight() : settingsTab == 3 ? PERF_LINK_H : 0);
     int viewport = layout.panelHeight - ROWS_Y - 4;
     settingsTarget = clamp(settingsTarget, 0, Math.max(0, content - viewport));
@@ -1606,7 +1607,7 @@ public class ModuleMenu extends GuiScreen {
 
   /** Remembers a hover hint for this frame when the mouse is on the row (drawn last, on top). */
   private void hint(String tip, int mx, int my, int x, float y, int w, float h) {
-    if (tip == null || tip.isEmpty() || paletteTarget != null || editField != null) return;
+    if (tip == null || tip.isEmpty() || picker != null || editField != null) return;
     if (my < layout.panelY + 22 || my > layout.panelY + layout.panelHeight - 2) return;
     if (Draw.inside(mx, my, x - 4, y, w + 8, h)) {
       hintText = tip;
@@ -2564,9 +2565,9 @@ public class ModuleMenu extends GuiScreen {
         hubClick(mx, my, button);
         return;
       }
-      if (paletteTarget != null) {
-        if (button == 0) paletteClick(mx, my);
-        else paletteTarget = null;
+      if (picker != null) {
+        if (button == 0 && picker.press(dev.cbui.gui.onyx.Onyx.units(mx), dev.cbui.gui.onyx.Onyx.units(my))) return;
+        if (button == 0) closePicker();
         return;
       }
       if (button != 0) return;
@@ -2837,7 +2838,7 @@ public class ModuleMenu extends GuiScreen {
     }
     if (setting instanceof Setting.Color) {
       if (mx > x + w - 58) beginColorEdit(setting, setting.get(), x + w - 110, y);
-      else openPalette((Setting.Color) setting, x + w - 164, y);
+      else openPicker((Setting.Color) setting);
       return true;
     }
     changeNative(setting, mx, x, w);
@@ -2862,9 +2863,8 @@ public class ModuleMenu extends GuiScreen {
     0xFFFFD23F, 0xFFB6E34A, 0xFF55D65A, 0xFF2FBF9B, 0xFF3DD5F3, 0xFF4F9DFF, 0xFF4F5BFF, 0xFF9D4EDD,
     0xFFB57BFF, 0xFFE05CFF, 0xFFFF6FB5, 0xFFFF4D6D, 0xFF8B5A2B, 0xFFE0B04A, 0xFF9AF2C8, 0xFFFFA8A0
   };
-  private Setting.Color paletteTarget;
-  private int paletteX, paletteY, paletteRowY;
-  private boolean paletteAlphaDrag;
+  /** The colour wheel while a colour row has it open (drawn and pressed in Onyx units). */
+  private dev.cbui.gui.onyx.ColourWheel picker;
   /**
    * luka (sliders drag, not only jump to the clicked point): the slider grabbed by the last
    * click. Every mouse move while the button is held sets its value again; the settings are saved once on release.
@@ -2876,95 +2876,39 @@ public class ModuleMenu extends GuiScreen {
     sliderDrag = move;
     sliderDragEnd = end;
   }
-  private static final int PAL_W = 160, PAL_H = 142;
-
-  private void openPalette(Setting.Color target, int px, float rowY) {
-    paletteTarget = target;
-    paletteRowY = (int) rowY;
-    paletteX = Math.max(layout.panelX + 6, Math.min(px, layout.panelX + layout.panelWidth - PAL_W - 6));
-    int below = (int) rowY + 22;
-    paletteY = below + PAL_H > layout.panelY + layout.panelHeight - 2 ? (int) rowY - PAL_H - 2 : below;
+  /** Opens the colour wheel on a setting: each move shows at once, the save comes when a press or drag ends. */
+  private void openPicker(final Setting.Color target) {
+    closePicker();
+    picker = new dev.cbui.gui.onyx.ColourWheel(target.name(), target::get, argb -> {
+      target.set(argb);
+      afterChange(target);
+    }, this::saveCurrent).presets(PALETTE);
   }
 
-  private void setPaletteColor(int argb, boolean remember) {
-    paletteTarget.set(argb);
-    afterChange(paletteTarget);
-    if (remember) dev.cbui.config.GlobalOptions.pushRecentColor(argb);
-    saveCurrent();
+  /** The colour wheel on another mod's colour (a java.awt.Color or an ARGB number); that mod saves on release. */
+  private void openPicker(final ConfigSnapshot.Row row, Object old) {
+    closePicker();
+    final boolean awt = old instanceof Color;
+    picker = new dev.cbui.gui.onyx.ColourWheel(row.label, () -> color(row.get()),
+        argb -> row.setLive(awt ? new Color(argb, true) : (Object) argb), row::save).presets(PALETTE);
   }
 
-  private int[] paletteCell(int index, int mx, int my, int baseY) {
-    int col = index % 8, row = index / 8;
-    return new int[] {paletteX + 6 + col * 19, baseY + row * 19};
+  private void closePicker() {
+    if (picker != null) picker.close();
+    picker = null;
   }
 
-  private void drawPalette(int mx, int my) {
-    Draw.rounded(paletteX - 1, paletteY - 1, paletteX + PAL_W + 1, paletteY + PAL_H + 1, 6, 0xFF6C36A9);
-    Draw.rounded(paletteX, paletteY, paletteX + PAL_W, paletteY + PAL_H, 6, 0xFF0E0B13);
-    Fonts.bold().drawString("COLORS", paletteX + 6, paletteY + 5, 0xFFB57BFF);
-    int cur = paletteTarget.get();
-    for (int i = 0; i < PALETTE.length; i++) {
-      int[] c = paletteCell(i, mx, my, paletteY + 17);
-      boolean hover = Draw.inside(mx, my, c[0], c[1], 16, 16);
-      if (hover) Draw.rounded(c[0] - 1, c[1] - 1, c[0] + 17, c[1] + 17, 3, 0xFFFFFFFF);
-      Draw.rounded(c[0], c[1], c[0] + 16, c[1] + 16, 3, PALETTE[i]);
+  private void drawPicker(int mx, int my) {
+    dev.cbui.gui.onyx.Onyx.begin();
+    try {
+      picker.draw(dev.cbui.gui.onyx.Onyx.units(mx), dev.cbui.gui.onyx.Onyx.units(my));
+    } finally {
+      dev.cbui.gui.onyx.Onyx.end();
     }
-    int recentY = paletteY + 17 + 3 * 19 + 4;
-    Fonts.bold().drawString("RECENT", paletteX + 6, recentY, 0xFFB57BFF);
-    List<Integer> recent = dev.cbui.config.GlobalOptions.recentColors;
-    for (int i = 0; i < 8; i++) {
-      int[] c = paletteCell(i, mx, my, recentY + 12);
-      if (i < recent.size()) {
-        boolean hover = Draw.inside(mx, my, c[0], c[1], 16, 16);
-        if (hover) Draw.rounded(c[0] - 1, c[1] - 1, c[0] + 17, c[1] + 17, 3, 0xFFFFFFFF);
-        Draw.rounded(c[0], c[1], c[0] + 16, c[1] + 16, 3, recent.get(i) | 0xFF000000);
-      } else Draw.rounded(c[0], c[1], c[0] + 16, c[1] + 16, 3, 0xFF1A1620);
-    }
-    float ay = recentY + 12 + 19 + 3;
-    Fonts.regular().drawString("OPACITY", paletteX + 6, ay + 3, 0xFFDCE1E9);
-    float sx = paletteX + 56, sw = PAL_W - 64, p = (cur >>> 24) / 255f;
-    UiWidgets.slider(sx, ay + 6, sw, p, Draw.inside(mx, my, sx, ay, sw, 16));
-  }
-
-  /** A click while the palette is open: pick a colour, drag opacity, or close it. */
-  private void paletteClick(int mx, int my) {
-    if (!Draw.inside(mx, my, paletteX, paletteY, PAL_W, PAL_H)) {
-      paletteTarget = null;
-      return;
-    }
-    int cur = paletteTarget.get();
-    int alpha = (cur >>> 24) == 0 ? 255 : cur >>> 24;
-    for (int i = 0; i < PALETTE.length; i++) {
-      int[] c = paletteCell(i, mx, my, paletteY + 17);
-      if (Draw.inside(mx, my, c[0], c[1], 16, 16)) {
-        setPaletteColor((alpha << 24) | (PALETTE[i] & 0xFFFFFF), true);
-        return;
-      }
-    }
-    int recentY = paletteY + 17 + 3 * 19 + 4;
-    List<Integer> recent = dev.cbui.config.GlobalOptions.recentColors;
-    for (int i = 0; i < Math.min(8, recent.size()); i++) {
-      int[] c = paletteCell(i, mx, my, recentY + 12);
-      if (Draw.inside(mx, my, c[0], c[1], 16, 16)) {
-        setPaletteColor((alpha << 24) | (recent.get(i) & 0xFFFFFF), false);
-        return;
-      }
-    }
-    float ay = recentY + 12 + 19 + 3, sx = paletteX + 56, sw = PAL_W - 64;
-    if (Draw.inside(mx, my, sx - 4, ay, sw + 8, 18)) {
-      paletteAlphaDrag = true;
-      paletteAlpha(mx);
-    }
-  }
-
-  private void paletteAlpha(int mx) {
-    float sx = paletteX + 56, sw = PAL_W - 64;
-    int a = Math.max(0, Math.min(255, Math.round((mx - sx) / sw * 255)));
-    setPaletteColor((a << 24) | (paletteTarget.get() & 0xFFFFFF), false);
   }
 
   private void drawHint(int mx, int my) {
-    if (hintText == null || paletteTarget != null || editField != null) {
+    if (hintText == null || picker != null || editField != null) {
       hintShown = null;
       return;
     }
@@ -3045,11 +2989,7 @@ public class ModuleMenu extends GuiScreen {
               break;
             case COLOR:
               if (mx > x + w - 58) beginColorEdit(row, old, x + w - 110, y);
-              else
-                row.set(
-                    old instanceof Color
-                        ? new Color(hue(color(old), (mx - (x + w - 110)) / 106f), true)
-                        : hue(color(old), (mx - (x + w - 110)) / 106f));
+              else openPicker(row, old);
               break;
             case KEYBIND:
               editing = row;
@@ -3422,8 +3362,8 @@ public class ModuleMenu extends GuiScreen {
       sliderDrag.accept(mx);
       return;
     }
-    if (paletteAlphaDrag && paletteTarget != null) {
-      paletteAlpha(mx);
+    if (picker != null) {
+      picker.drag(dev.cbui.gui.onyx.Onyx.units(mx), dev.cbui.gui.onyx.Onyx.units(my));
       return;
     }
     if (view == View.HUD && resizing != null) {
@@ -3453,9 +3393,8 @@ public class ModuleMenu extends GuiScreen {
       if (end != null) end.run();
       return;
     }
-    if (paletteAlphaDrag) {
-      paletteAlphaDrag = false;
-      if (paletteTarget != null) dev.cbui.config.GlobalOptions.pushRecentColor(paletteTarget.get());
+    if (picker != null) {
+      picker.release();
       return;
     }
     if (dragging != null || resizing != null) {
@@ -3474,6 +3413,10 @@ public class ModuleMenu extends GuiScreen {
   @Override
   protected void keyTyped(char c, int key) {
     try {
+      if (picker != null) {
+        if (!picker.key(c, key)) closePicker();
+        return;
+      }
       if (view == View.HUD && profileField == null && editField == null && handleHudKey(key)) return;
       if (profileField != null) {
         if (key == Keyboard.KEY_ESCAPE) {
@@ -3526,10 +3469,6 @@ public class ModuleMenu extends GuiScreen {
         return;
       }
       if (key == Keyboard.KEY_ESCAPE) {
-        if (paletteTarget != null) {
-          paletteTarget = null;
-          return;
-        }
         if (armed != null) {
           armed = null; // a waiting "SURE?" is taken back first
           return;

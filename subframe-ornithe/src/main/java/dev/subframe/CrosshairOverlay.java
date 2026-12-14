@@ -106,6 +106,9 @@ public final class CrosshairOverlay {
         if (mc.gameSettings.thirdPersonView != 0 || mc.gameSettings.hideGUI) {
             return;
         }
+        if (SubFrameMod.lookHides("crosshair") || SubFrameMod.lookHides("hud")) {
+            return;
+        }
         Replay r = Replay.active;
         if (r != null && r.containerShown) {
             // a chest or inventory window covers the crosshair, as in the game

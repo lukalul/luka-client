@@ -43,6 +43,9 @@ public final class ParticlesModule extends FeatureModule {
   /** How far the player who hit you can stand (squared blocks). */
   private static final double REACH_SQ = 6.0 * 6.0;
 
+  private final Setting.Slider multiplier = grouped(GENERAL, add(new Setting.Slider(
+      "Particle multiplier", 1, 0, 5, 0.25f,
+      "Scales every particle in the world: below 1 shows fewer, above 1 more, 0 hides them. Crit and sharpness stars have their own multipliers under Override.")));
   private final Setting.Toggle sprint = grouped(GENERAL, add(new Setting.Toggle(
       "Show sprinting particles", true, "")));
   private final Setting.Toggle blockBreak = grouped(GENERAL, add(new Setting.Toggle(
@@ -145,6 +148,36 @@ public final class ParticlesModule extends FeatureModule {
   public static boolean hideSprint() {
     ParticlesModule module = active();
     return module != null && !module.sprint.get();
+  }
+
+  /** Set while a spawn is being repeated for the multiplier, so the repeats are not multiplied again. */
+  private static boolean repeating;
+  private static final java.util.Random ROLL = new java.util.Random();
+
+  private static float multiplierNow() {
+    ParticlesModule module = active();
+    return module == null ? 1f : (float) module.multiplier.get();
+  }
+
+  /** From EffectRenderer.addEffect: true drops this particle (multiplier below 1). */
+  public static boolean dropByMultiplier() {
+    float m = multiplierNow();
+    return m < 1f && (m <= 0f || ROLL.nextFloat() >= m);
+  }
+
+  /** After a spawn: how many more times to run it (multiplier above 1), 0 while already repeating. Pair with {@link #endRepeat()}. */
+  public static int beginRepeat() {
+    if (repeating) return 0;
+    float m = multiplierNow();
+    if (m <= 1f) return 0;
+    float more = m - 1f;
+    int n = (int) more + (ROLL.nextFloat() < more - (int) more ? 1 : 0);
+    if (n > 0) repeating = true;
+    return n;
+  }
+
+  public static void endRepeat() {
+    repeating = false;
   }
 
   public static boolean hideBlockBreak() {

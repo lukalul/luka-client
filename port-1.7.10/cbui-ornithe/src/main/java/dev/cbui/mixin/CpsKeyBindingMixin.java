@@ -24,5 +24,10 @@ public abstract class CpsKeyBindingMixin {
     } catch (Throwable ignored) {
       // a hide key is never worth breaking key input
     }
+    try {
+      dev.cbui.gui.onyx.OnyxFriends.keyDown(keyCode); // Shift+Tab opens the friends panel
+    } catch (Throwable ignored) {
+      // the friends panel is never worth breaking key input
+    }
   }
 }

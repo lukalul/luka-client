@@ -49,8 +49,7 @@ public abstract class OldAnimationsRenderItemMixin {
   @Inject(method = "renderEffect", at = @At("HEAD"), cancellable = true, require = 0)
   private void cbui$oldGlint(IBakedModel model, CallbackInfo ci) {
     try {
-      OldAnimationsModule m = OldAnimationsModule.active();
-      if (m == null || !m.glintRendering.get()) return;
+      if (!LegacyGlint.on()) return;
       if (cbui$renderingGui) {
         if (GL11.glIsEnabled(GL11.GL_DEPTH_TEST)) ci.cancel();
         return;
@@ -95,8 +94,7 @@ public abstract class OldAnimationsRenderItemMixin {
   @Inject(method = "renderItemIntoGUI", at = @At("TAIL"), require = 0)
   private void cbui$oldGuiGlint(ItemStack stack, int x, int y, CallbackInfo ci) {
     try {
-      OldAnimationsModule m = OldAnimationsModule.active();
-      if (m == null || !m.glintRendering.get() || stack == null || !stack.hasEffect() || dev.cbui.render.GlintDistance.skip() || !GL11.glIsEnabled(GL11.GL_DEPTH_TEST)) return;
+      if (!LegacyGlint.on() || stack == null || !stack.hasEffect() || dev.cbui.render.GlintDistance.skip() || !GL11.glIsEnabled(GL11.GL_DEPTH_TEST)) return;
       LegacyGlint.drawGuiGlint(this.textureManager, RES_ITEM_GLINT, this.zLevel, x, y);
     } catch (Throwable ignored) { }
   }

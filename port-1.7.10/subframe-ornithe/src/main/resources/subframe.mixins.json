@@ -6,6 +6,8 @@
     "RenderItemGlintMixin",
     "ItemRendererGlintMixin",
     "MinecraftMixin",
+    "MouseHelperMixin",
+    "LoadingScreenMixin",
     "MinecraftAccessor",
     "NetHandlerLoginClientMixin",
     "NetworkManagerMixin",
@@ -27,6 +29,10 @@
     "MinecraftServerMixin",
     "SoundManagerMixin",
     "EntityPlayerSPSoundMixin",
+    "LookChatMixin",
+    "LookLabelMixin",
+    "LookNameMixin",
+    "LookOptionsMixin",
     "PlayerControllerMPMixin"
   ],
   "injectors": {

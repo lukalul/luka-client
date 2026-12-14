@@ -40,6 +40,31 @@ public abstract class ParticlesEffectRendererMixin {
     ParticlesModule.beginParticlePass();
   }
 
+  @Inject(method = "addEffect", at = @At("HEAD"), cancellable = true, require = 0)
+  private void cbui$particleMultiplierDrop(EntityFX particle, CallbackInfo ci) {
+    if (ParticlesModule.dropByMultiplier()) ci.cancel();
+  }
+
+  @Inject(method = "addBlockDestroyEffects", at = @At("RETURN"), require = 0)
+  private void cbui$particleMultiplierDestroy(BlockPos pos, IBlockState state, CallbackInfo ci) {
+    int n = ParticlesModule.beginRepeat();
+    try {
+      for (int i = 0; i < n; i++) ((EffectRenderer) (Object) this).addBlockDestroyEffects(pos, state);
+    } finally {
+      if (n > 0) ParticlesModule.endRepeat();
+    }
+  }
+
+  @Inject(method = "addBlockHitEffects(Lnet/minecraft/util/BlockPos;Lnet/minecraft/util/EnumFacing;)V", at = @At("RETURN"), require = 0)
+  private void cbui$particleMultiplierHit(BlockPos pos, EnumFacing side, CallbackInfo ci) {
+    int n = ParticlesModule.beginRepeat();
+    try {
+      for (int i = 0; i < n; i++) ((EffectRenderer) (Object) this).addBlockHitEffects(pos, side);
+    } finally {
+      if (n > 0) ParticlesModule.endRepeat();
+    }
+  }
+
   @Inject(method = "addBlockDestroyEffects", at = @At("HEAD"), cancellable = true, require = 0)
   private void cbui$particlesBlockDestroy(BlockPos pos, IBlockState state, CallbackInfo ci) {
     if (ParticlesModule.hideBlockBreak()) ci.cancel();

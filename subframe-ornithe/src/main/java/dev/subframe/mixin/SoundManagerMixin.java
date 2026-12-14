@@ -11,8 +11,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Every sound the game starts, for the sound track of a replay render (SoundTrack). */
 @Mixin(SoundManager.class)
 abstract class SoundManagerMixin {
-    @Inject(method = "playSound", at = @At("HEAD"))
+    @Inject(method = "playSound", at = @At("HEAD"), cancellable = true)
     private void subframe$sound(ISound sound, CallbackInfo ci) {
+        if (SubFrameMod.soundsHeld()) {
+            ci.cancel();
+            return;
+        }
         SubFrameMod.onSoundStarted(sound);
     }
 }

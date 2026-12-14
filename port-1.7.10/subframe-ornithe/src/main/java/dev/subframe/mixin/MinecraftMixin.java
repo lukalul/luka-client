@@ -14,6 +14,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class MinecraftMixin {
     @Shadow private Timer timer;
 
+    /** Every world change runs a full garbage collection; a replay changes worlds on each jump back. */
+    @org.spongepowered.asm.mixin.injection.Redirect(method = "loadWorld(Lnet/minecraft/client/multiplayer/WorldClient;Ljava/lang/String;)V",
+            at = @At(value = "INVOKE", target = "Ljava/lang/System;gc()V"), require = 0)
+    private void subframe$noGcInReplay() {
+        if (!SubFrameMod.replaySwapsWorld()) {
+            System.gc();
+        }
+    }
+
     @Inject(method = "runTick", at = @At("HEAD"))
     private void subframe$tickStart(CallbackInfo ci) {
         SubFrameMod.onClientTickStart();

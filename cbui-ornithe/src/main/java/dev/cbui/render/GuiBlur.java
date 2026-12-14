@@ -22,7 +22,12 @@ import org.lwjgl.opengl.GL11;
  */
 public final class GuiBlur {
     private static final ResourceLocation BLUR = new ResourceLocation("shaders/post/blur.json");
+    /** Lighter blurs (radius 8 and 14 instead of 20) for Settings > Appearance > Background blur. */
+    private static final ResourceLocation BLUR_LIGHT = new ResourceLocation("cbui", "shaders/post/blur_light.json");
+    private static final ResourceLocation BLUR_MEDIUM = new ResourceLocation("cbui", "shaders/post/blur_medium.json");
     private static final int STEPS = 4;
+    /** The strength the running blur was started with (2 light, 3 medium, 4 strong). */
+    private static int startedLevel = 4;
     private static boolean started;
     private static boolean broken;
     /** Vulkan has no GLSL post-effects: going straight to the fallback saves a failed load and its log spam on every first menu. */
@@ -33,6 +38,23 @@ public final class GuiBlur {
 
     private GuiBlur() { }
 
+    /** The blur strength chosen under Settings > Appearance ({@code menuBlur} in config/cbui/onyx.json: 2, 3 or 4; 4 when unset). */
+    public static int level() {
+        int n = Math.round(dev.cbui.gui.onyx.OnyxOptions.number("menuBlur", 4));
+        return Math.max(2, Math.min(4, n));
+    }
+
+    private static ResourceLocation effect(int level) {
+        return level <= 2 ? BLUR_LIGHT : level == 3 ? BLUR_MEDIUM : BLUR;
+    }
+
+    /** Starts the blur again for the current screen (after the Menu Blur switch or its strength changed). */
+    public static void restart() {
+        GuiScreen screen = Minecraft.getMinecraft().currentScreen;
+        onScreen(null);
+        onScreen(screen);
+    }
+
     public static void onScreen(GuiScreen screen) {
         if (broken) return;
         try {
@@ -41,8 +63,9 @@ public final class GuiBlur {
             if (want == started) return;
             if (want) {
                 if (mc.entityRenderer.isShaderActive()) return; // someone else's effect is running: leave it alone
+                startedLevel = level();
                 if (!shaderUnavailable) {
-                    ((dev.cbui.mixin.EntityRendererInvoker)mc.entityRenderer).cbui$loadShader(BLUR);
+                    ((dev.cbui.mixin.EntityRendererInvoker)mc.entityRenderer).cbui$loadShader(effect(startedLevel));
                     shaderUnavailable = !mc.entityRenderer.isShaderActive(); // the game logs and swallows the failure, so asking once is enough
                 }
                 scaling = shaderUnavailable;
@@ -77,11 +100,12 @@ public final class GuiBlur {
         int width = main.framebufferWidth, height = main.framebufferHeight;
         if (chain[0] == null || width != chainWidth || height != chainHeight) rebuild(width, height);
         Framebuffer previous = main;
-        for (int step = 0; step < STEPS; step++) {
+        int steps = Math.max(2, Math.min(STEPS, startedLevel));
+        for (int step = 0; step < steps; step++) {
             copy(previous, chain[step]);
             previous = chain[step];
         }
-        for (int step = STEPS - 2; step >= 0; step--) {
+        for (int step = steps - 2; step >= 0; step--) {
             copy(previous, chain[step]);
             previous = chain[step];
         }
@@ -144,6 +168,7 @@ public final class GuiBlur {
     /** Books, signs and the death screen stay sharp so they stay readable and cheap. The replay viewer's screen is only its timeline over the picture: blurring it blurred the whole replay. */
     private static boolean eligible(GuiScreen screen) {
         if (screen.getClass().getName().equals("dev.subframe.ReplayScreen")) return false;
+        if (screen instanceof dev.cbui.gui.onyx.OnyxFriends) return false; // the friends panel keeps the game in view beside it
         // chat, the inventory and the other container screens are blurred too (the blur is behind the GUI, so text and items stay sharp)
         return !(screen instanceof GuiScreenBook) && !(screen instanceof GuiEditSign) && !(screen instanceof GuiGameOver);
     }

@@ -26,7 +26,7 @@ import java.util.Map;
  * Opened from a button on the main menu or with the manager key.
  */
 final class ReplayManagerScreen extends GuiScreen {
-    private static final int WATCH = 1, RENDER = 2, RENAME = 3, DELETE = 4, FOLDER = 5, DONE = 6, SETTINGS = 9;
+    private static final int WATCH = 1, RENDER = 2, RENAME = 3, DELETE = 4, FOLDER = 5, DONE = 6, SETTINGS = 9, STUDIO = 10;
 
     /** Duration and frame count are read from the file in the background the first time an entry is selected. */
     private static final Map<String, String> INFO = new HashMap<String, String>();
@@ -36,6 +36,9 @@ final class ReplayManagerScreen extends GuiScreen {
     private final List<File> files = new ArrayList<File>();
     private ReplayList list;
     private int selected = -1;
+    /** Where the list was and which recording was picked, kept across the viewer, the delete question and reopening. */
+    private static String lastName;
+    private static int lastScroll;
     private GuiButton watchButton, renderButton, renameButton, deleteButton;
     private String status = "";
 
@@ -73,6 +76,7 @@ final class ReplayManagerScreen extends GuiScreen {
             }
         });
         selected = -1;
+        rowInfo();
         if (keepName != null) {
             for (int i = 0; i < files.size(); i++) {
                 if (files.get(i).getName().equals(keepName)) {
@@ -85,10 +89,65 @@ final class ReplayManagerScreen extends GuiScreen {
         }
     }
 
+    /** Each row's second line, made once per reload: drawing it used to list the whole folder for every row, every frame. */
+    private final java.util.HashMap<String, String> rowLines = new java.util.HashMap<String, String>();
+    /** The selected recording's two detail lines, made when it is picked (they read the folder and the range file). */
+    private String detailFor, detail1, detail2;
+
+    private void rowInfo() {
+        rowLines.clear();
+        detailFor = null;
+        java.util.HashSet<String> rendered = new java.util.HashSet<String>();
+        java.util.ArrayList<String> names = new java.util.ArrayList<String>();
+        String[] here = dir().list();
+        if (here != null) {
+            names.addAll(java.util.Arrays.asList(here));
+        }
+        File videos = SubFrameMod.videoDirFor(new File(dir(), "x.sfr"));
+        if (!videos.equals(dir())) {
+            String[] there = videos.list();
+            if (there != null) {
+                names.addAll(java.util.Arrays.asList(there));
+            }
+        }
+        {
+            for (String n : names) {
+                // base.mp4, base-2.mp4, base-frames, base-2-frames (a base itself ends in digits: keep both forms)
+                String stem = n.endsWith(".mp4") ? n.substring(0, n.length() - 4) : n.endsWith("-frames") ? n.substring(0, n.length() - 7) : null;
+                if (stem != null) {
+                    rendered.add(stem);
+                    rendered.add(stem.replaceAll("-\\d+$", ""));
+                }
+            }
+        }
+        SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT);
+        for (File f : files) {
+            rowLines.put(f.getName(), fmt.format(new Date(f.lastModified())) + "   " + bytes(f.length())
+                    + (rendered.contains(baseName(f)) ? "   video rendered" : ""));
+        }
+    }
+
+    private void detailLines(File f) {
+        if (f.getName().equals(detailFor)) {
+            return;
+        }
+        detailFor = f.getName();
+        List<File> vids = videosOf(f);
+        long vs = 0;
+        for (File v : vids) {
+            vs += sizeOf(v);
+        }
+        detail1 = "Recording " + bytes(f.length()) + ", " + vids.size() + " rendered video" + (vids.size() == 1 ? "" : "s")
+                + (vids.isEmpty() ? "" : " (" + bytes(vs) + ")");
+        RenderRange rr = RenderRange.load(f);
+        detail2 = rr.isSet() ? "Render range " + RenderRange.format(rr.start) + " - " + RenderRange.format(rr.end)
+                + " (set in the viewer with I and O)" : "Renders the whole recording (choose a range in the viewer with I and O)";
+    }
+
     @Override
     public void initGui() {
         Keyboard.enableRepeatEvents(false);
-        String keep = selected >= 0 && selected < files.size() ? files.get(selected).getName() : null;
+        String keep = selected >= 0 && selected < files.size() ? files.get(selected).getName() : lastName;
         reload(keep);
         buttonList.clear();
         int bw = Math.min(98, (width - 30) / 5);
@@ -103,11 +162,15 @@ final class ReplayManagerScreen extends GuiScreen {
         buttonList.add(renderButton);
         buttonList.add(renameButton);
         buttonList.add(deleteButton);
-        buttonList.add(new GuiButton(FOLDER, width / 2 - 154, height - 28, 100, 20, "Open folder"));
-        buttonList.add(new GuiButton(SETTINGS, width / 2 - 50, height - 28, 100, 20, "Settings..."));
-        buttonList.add(new GuiButton(DONE, width / 2 + 54, height - 28, 100, 20, "Done"));
+        buttonList.add(new GuiButton(FOLDER, width / 2 - 206, height - 28, 100, 20, "Open folder"));
+        buttonList.add(new GuiButton(STUDIO, width / 2 - 102, height - 28, 100, 20, "Studio..."));
+        buttonList.add(new GuiButton(SETTINGS, width / 2 + 2, height - 28, 100, 20, "Settings..."));
+        buttonList.add(new GuiButton(DONE, width / 2 + 106, height - 28, 100, 20, "Done"));
         list = new ReplayList();
         list.registerScrollButtons(7, 8);
+        if (lastScroll > 0) {
+            list.scrollBy(lastScroll);
+        }
         updateButtons();
     }
 
@@ -132,8 +195,14 @@ final class ReplayManagerScreen extends GuiScreen {
     private static List<File> videosOf(File f) {
         List<File> out = new ArrayList<File>();
         String base = baseName(f);
-        File[] all = f.getParentFile().listFiles();
-        if (all != null) {
+        java.util.LinkedHashSet<File> folders = new java.util.LinkedHashSet<File>();
+        folders.add(f.getParentFile());
+        folders.add(SubFrameMod.videoDirFor(f));
+        for (File folder : folders) {
+            File[] all = folder.listFiles();
+            if (all == null) {
+                continue;
+            }
             for (File v : all) {
                 String n = v.getName();
                 boolean mp4 = v.isFile() && (n.equals(base + ".mp4") || n.matches(java.util.regex.Pattern.quote(base) + "-\\d+\\.mp4"));
@@ -189,7 +258,7 @@ final class ReplayManagerScreen extends GuiScreen {
             public void run() {
                 String text;
                 try {
-                    Recording r = Recording.load(f);
+                    Recording r = Recording.loadShared(f);
                     double secs = (r.endTime() - r.startTime()) / 1e9;
                     text = String.format(Locale.ROOT, "%.1f s, %d frames recorded (%.0f per second), player %s",
                             secs, r.liveFrameCount(), r.liveFrameCount() / Math.max(0.001, secs), r.playerName == null ? "?" : r.playerName);
@@ -246,6 +315,9 @@ final class ReplayManagerScreen extends GuiScreen {
                 break;
             case SETTINGS:
                 mc.displayGuiScreen(new SettingsScreen(this));
+                break;
+            case STUDIO:
+                Studio.openStudio(f);
                 break;
             case DONE:
                 mc.displayGuiScreen(parent);
@@ -325,17 +397,10 @@ final class ReplayManagerScreen extends GuiScreen {
             synchronized (INFO) {
                 info = INFO.get(f.getName());
             }
-            List<File> vids = videosOf(f);
-            long vs = 0;
-            for (File v : vids) {
-                vs += sizeOf(v);
-            }
+            detailLines(f);
             drawString(fontRendererObj, trim(baseName(f) + "  -  " + (info == null ? "" : info), width - 20), 10, y, 0xFFFFFF);
-            drawString(fontRendererObj, "Recording " + bytes(f.length()) + ", " + vids.size() + " rendered video" + (vids.size() == 1 ? "" : "s")
-                    + (vids.isEmpty() ? "" : " (" + bytes(vs) + ")"), 10, y + 11, 0xA0A0A0);
-            RenderRange rr = RenderRange.load(f);
-            drawString(fontRendererObj, rr.isSet() ? "Render range " + RenderRange.format(rr.start) + " - " + RenderRange.format(rr.end)
-                    + " (set in the viewer with I and O)" : "Renders the whole recording (choose a range in the viewer with I and O)", 10, y + 22, 0xA0A0A0);
+            drawString(fontRendererObj, detail1, 10, y + 11, 0xA0A0A0);
+            drawString(fontRendererObj, detail2, 10, y + 22, 0xA0A0A0);
         }
         if (mc.theWorld != null) {
             drawCenteredString(fontRendererObj, "Leave the world to watch or render a replay.", width / 2, height - 66, 0xFFAA55);
@@ -352,7 +417,21 @@ final class ReplayManagerScreen extends GuiScreen {
 
     /** Called by the sub-screens when something on disk changed. */
     void changed(String selectName) {
+        int was = selected;
         reload(selectName);
+        if (selectName == null && was >= 0 && !files.isEmpty()) {
+            // after a delete: the recording that took its place, so going down the list needs no hunting
+            select(Math.min(was, files.size() - 1));
+        }
+    }
+
+    @Override
+    public void onGuiClosed() {
+        super.onGuiClosed();
+        if (list != null) {
+            lastScroll = list.getAmountScrolled();
+        }
+        lastName = selected >= 0 && selected < files.size() ? files.get(selected).getName() : null;
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -400,14 +479,15 @@ final class ReplayManagerScreen extends GuiScreen {
 
         @Override
         protected void drawSlot(int index, int x, int y, int h, net.minecraft.client.renderer.Tessellator tessellator, int mouseX, int mouseY) {
-            if (index < 0 || index >= files.size()) {
+            // the game's list calls this for every row, also the ones scrolled out of view: draw only the visible ones
+            if (index < 0 || index >= files.size() || y > bottom || y + h < top) {
                 return;
             }
             File f = files.get(index);
             FontRenderer fr = ReplayManagerScreen.this.fontRendererObj;
-            String date = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(new Date(f.lastModified()));
+            String line = rowLines.get(f.getName());
             ReplayManagerScreen.this.drawString(fr, trim(baseName(f), getListWidth() - 12), x + 2, y + 2, 0xFFFFFF);
-            ReplayManagerScreen.this.drawString(fr, date + "   " + bytes(f.length()) + (videosOf(f).isEmpty() ? "" : "   video rendered"), x + 2, y + 13, 0x909090);
+            ReplayManagerScreen.this.drawString(fr, line == null ? "" : line, x + 2, y + 13, 0x909090);
         }
     }
 
@@ -419,7 +499,11 @@ final class ReplayManagerScreen extends GuiScreen {
      * download). Each change is written to subframe.properties at once.
      */
     static final class SettingsScreen extends GuiScreen {
-        private static final int AUTO = 0, INDICATOR = 1, CROSSHAIR = 2, FIND = 3, BACK = 4;
+        private static final int AUTO = 0, INDICATOR = 1, CROSSHAIR = 2, FIND = 3, BACK = 4, VIDEOS = 6, VIDEOS_RESET = 7;
+        private GuiButton videosButton;
+        /** Set by the folder picker thread, read on the game thread. */
+        private volatile String picked;
+        private volatile boolean picking;
         private final GuiScreen back;
         private GuiButton autoButton, indicatorButton, crosshairButton, findButton;
         private GuiTextField pathField;
@@ -439,18 +523,21 @@ final class ReplayManagerScreen extends GuiScreen {
             Keyboard.enableRepeatEvents(true);
             buttonList.clear();
             int x = width / 2 - 100;
-            top = Math.max(32, height / 2 - 80);
+            top = Math.max(32, height / 2 - 92);
             autoButton = new GuiButton(AUTO, x, top, 200, 20, "");
             indicatorButton = new GuiButton(INDICATOR, x, top + 24, 200, 20, "");
             crosshairButton = new GuiButton(CROSSHAIR, x, top + 48, 200, 20, "");
-            findButton = new GuiButton(FIND, x + FIELD_W + 4, top + 96, 200 - FIELD_W - 4, 20, "Find ffmpeg");
+            findButton = new GuiButton(FIND, x + FIELD_W + 4, top + 120, 200 - FIELD_W - 4, 20, "Find ffmpeg");
+            videosButton = new GuiButton(VIDEOS, x, top + 72, 150, 20, "");
+            buttonList.add(videosButton);
+            buttonList.add(new GuiButton(VIDEOS_RESET, x + 154, top + 72, 46, 20, "Reset"));
             buttonList.add(autoButton);
             buttonList.add(indicatorButton);
             buttonList.add(crosshairButton);
             buttonList.add(findButton);
-            buttonList.add(new GuiButton(BACK, width / 2 - 50, Math.min(height - 28, top + 150), 100, 20, "Done"));
+            buttonList.add(new GuiButton(BACK, width / 2 - 50, Math.min(height - 28, top + 174), 100, 20, "Done"));
             String text = pathField != null ? pathField.getText() : SubFrameMod.ffmpegPath;
-            pathField = new GuiTextField(fontRendererObj, fieldX = x, fieldY = top + 96, FIELD_W, 20);
+            pathField = new GuiTextField(fontRendererObj, fieldX = x, fieldY = top + 120, FIELD_W, 20);
             pathField.setMaxStringLength(400);
             pathField.setText(text);
             pathField.setCursorPositionZero();
@@ -461,6 +548,8 @@ final class ReplayManagerScreen extends GuiScreen {
             autoButton.displayString = "Record automatically: " + (SubFrameMod.autoRecord ? "ON" : "OFF");
             indicatorButton.displayString = "Recording indicator: " + (SubFrameMod.showIndicator ? "ON" : "OFF");
             crosshairButton.displayString = "Crosshair in videos: " + (SubFrameMod.crosshairOverlay ? "ON" : "OFF");
+            String d = SubFrameMod.videoDir == null ? "" : SubFrameMod.videoDir.trim();
+            videosButton.displayString = picking ? "Choosing..." : trimTo("Videos: " + (d.isEmpty() ? "replay folder" : new File(d).getName()), 142);
         }
 
         /** Takes the typed ffmpeg path (empty = "ffmpeg" from PATH); a new one is checked again on the next render. */
@@ -548,6 +637,13 @@ final class ReplayManagerScreen extends GuiScreen {
                 case FIND:
                     find();
                     return;
+                case VIDEOS:
+                    pickFolder();
+                    labels();
+                    return;
+                case VIDEOS_RESET:
+                    SubFrameMod.videoDir = "";
+                    break;
                 case BACK:
                     commitPath();
                     mc.displayGuiScreen(back);
@@ -598,18 +694,126 @@ final class ReplayManagerScreen extends GuiScreen {
             Keyboard.enableRepeatEvents(false);
         }
 
+        /** A folder chooser on its own thread (the game keeps drawing); the answer is taken in drawScreen. */
+        private void pickFolder() {
+            if (picking) {
+                return;
+            }
+            picking = true;
+            final String start = SubFrameMod.videoDirFor(new File(dir(), "x.sfr")).getAbsolutePath();
+            Thread t = new Thread("SubFrame video folder") {
+                @Override
+                public void run() {
+                    String out = null;
+                    javax.swing.JFrame owner = null;
+                    try {
+                        String desktop = desktopPick(start);
+                        if (desktop != null) {
+                            out = desktop.isEmpty() ? null : desktop;
+                            return;
+                        }
+                        try {
+                            javax.swing.UIManager.setLookAndFeel(javax.swing.UIManager.getSystemLookAndFeelClassName());
+                        } catch (Throwable ignored) {
+                            // the default look
+                        }
+                        owner = new javax.swing.JFrame();
+                        owner.setUndecorated(true);
+                        owner.setAlwaysOnTop(true);
+                        owner.setLocationRelativeTo(null);
+                        owner.setVisible(true);
+                        javax.swing.JFileChooser chooser = new javax.swing.JFileChooser(start);
+                        chooser.setDialogTitle("Folder for rendered videos");
+                        chooser.setFileSelectionMode(javax.swing.JFileChooser.DIRECTORIES_ONLY);
+                        chooser.setAcceptAllFileFilterUsed(false);
+                        if (chooser.showOpenDialog(owner) == javax.swing.JFileChooser.APPROVE_OPTION && chooser.getSelectedFile() != null) {
+                            out = chooser.getSelectedFile().getAbsolutePath();
+                        }
+                    } catch (Throwable e) {
+                        SubFrameMod.LOG.warn("The folder chooser could not open: " + e);
+                        out = "";
+                    } finally {
+                        if (owner != null) {
+                            owner.dispose();
+                        }
+                        picked = out;
+                        picking = false;
+                    }
+                }
+            };
+            t.setDaemon(true);
+            t.start();
+        }
+
+        /**
+         * Linux: the desktop's own folder dialog (zenity, else kdialog). The chosen folder, "" when cancelled, or null when
+         * neither is installed (then the Swing chooser is used).
+         */
+        private String desktopPick(String start) {
+            if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("linux")) {
+                return null;
+            }
+            String[][] tries = {
+                    {"zenity", "--file-selection", "--directory", "--title=Folder for rendered videos", "--filename=" + start + File.separator},
+                    {"kdialog", "--getexistingdirectory", start, "--title", "Folder for rendered videos"}};
+            for (String[] cmd : tries) {
+                try {
+                    Process p = new ProcessBuilder(cmd).redirectErrorStream(false).start();
+                    p.getOutputStream().close();
+                    java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream(), java.nio.charset.StandardCharsets.UTF_8));
+                    String line = in.readLine();
+                    int code = p.waitFor();
+                    if (code == 0 && line != null && !line.trim().isEmpty()) {
+                        return line.trim();
+                    }
+                    return "";
+                } catch (java.io.IOException notInstalled) {
+                    // try the next one
+                } catch (Throwable e) {
+                    return "";
+                }
+            }
+            return null;
+        }
+
+        /** Runs on the game thread: takes the folder the chooser returned. */
+        private void afterPick() {
+            if (picking) {
+                return;
+            }
+            String p = picked;
+            if (p == null) {
+                if (videosButton != null && videosButton.displayString.startsWith("Choosing")) {
+                    labels();
+                }
+                return;
+            }
+            picked = null;
+            if (p.isEmpty()) {
+                status = "The folder chooser could not open; see the game log.";
+                statusColor = 0xFF7777;
+            } else {
+                SubFrameMod.videoDir = p;
+                SubFrameMod.saveConfig();
+                status = "Videos go to " + p;
+                statusColor = 0x77DD77;
+            }
+            labels();
+        }
+
         @Override
         public void drawScreen(int mouseX, int mouseY, float partialTicks) {
+            afterPick();
             afterCheck();
             if (mc.currentScreen != this) {
                 return;
             }
             drawDefaultBackground();
             drawCenteredString(fontRendererObj, "Replay settings", width / 2, top - 20, 0xFFFFFF);
-            drawString(fontRendererObj, "ffmpeg (needed to render videos):", fieldX, top + 84, 0xA0A0A0);
+            drawString(fontRendererObj, "ffmpeg (needed to render videos):", fieldX, top + 108, 0xA0A0A0);
             pathField.drawTextBox();
             if (!status.isEmpty()) {
-                drawCenteredString(fontRendererObj, trimTo(status, width - 20), width / 2, top + 122, statusColor);
+                drawCenteredString(fontRendererObj, trimTo(status, width - 20), width / 2, top + 146, statusColor);
             }
             super.drawScreen(mouseX, mouseY, partialTicks);
             String hint = null;
@@ -620,11 +824,13 @@ final class ReplayManagerScreen extends GuiScreen {
                 hint = "The red REC in the top left corner while recording";
             } else if (over(x, top + 48, 200, mouseX, mouseY)) {
                 hint = "Draw the crosshair on rendered videos";
-            } else if (over(x, top + 96, 200, mouseX, mouseY)) {
+            } else if (over(x, top + 72, 200, mouseX, mouseY)) {
+                hint = "Where rendered videos are saved. Reset: next to the replays";
+            } else if (over(x, top + 120, 200, mouseX, mouseY)) {
                 hint = "Path to ffmpeg, or just ffmpeg if it is on PATH. Find checks it (and can download it)";
             }
             if (hint != null) {
-                drawCenteredString(fontRendererObj, hint, width / 2, Math.min(height - 12, top + 176), 0xA0A0A0);
+                drawCenteredString(fontRendererObj, hint, width / 2, Math.min(height - 12, top + 200), 0xA0A0A0);
             }
         }
 
@@ -764,13 +970,19 @@ final class ReplayManagerScreen extends GuiScreen {
             if (rangeFile.exists()) {
                 rangeFile.renameTo(RenderRange.file(target));
             }
-            File[] all = dir.listFiles();
-            if (all != null) {
+            java.util.LinkedHashSet<File> folders = new java.util.LinkedHashSet<File>();
+            folders.add(dir);
+            folders.add(SubFrameMod.videoDirFor(target));
+            for (File folder : folders) {
+                File[] all = folder.listFiles();
+                if (all == null) {
+                    continue;
+                }
                 for (File v : all) {
                     String n = v.getName();
                     if (n.equals(old + ".mp4") || n.matches(java.util.regex.Pattern.quote(old) + "-\\d+\\.mp4")
                             || n.matches(java.util.regex.Pattern.quote(old) + "(-\\d+)?-frames")) {
-                        File to = new File(dir, name + n.substring(old.length()));
+                        File to = new File(folder, name + n.substring(old.length()));
                         if (!to.exists()) {
                             v.renameTo(to);
                         }

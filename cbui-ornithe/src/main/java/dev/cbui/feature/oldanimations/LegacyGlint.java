@@ -27,6 +27,13 @@ public final class LegacyGlint {
 
   private LegacyGlint() {}
 
+  /** The 1.7 glint is drawn: its own card, or Old Animations with Glint Rendering. */
+  public static boolean on() {
+    if (dev.cbui.feature.glint17.Glint17Module.on()) return true;
+    OldAnimationsModule m = OldAnimationsModule.active();
+    return m != null && m.glintRendering.get();
+  }
+
   /** The same model with item-space texture coordinates. */
   public static synchronized IBakedModel itemSpaceModel(IBakedModel model) {
     IBakedModel out = MODELS.get(model);

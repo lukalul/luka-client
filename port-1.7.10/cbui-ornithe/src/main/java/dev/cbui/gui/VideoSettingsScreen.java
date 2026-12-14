@@ -350,7 +350,7 @@ public final class VideoSettingsScreen extends GuiScreen implements GuiYesNoCall
   /** A slider value with its unit (blocks, chunks, %, fps, ms, x), or the word for its special ends. */
   static String sliderValue(String name, int value) {
     switch (name) {
-      case "Max FPS": return value >= 260 ? "Unlimited" : value + " fps";
+      case "Max FPS": return value >= dev.cbui.config.FpsLimit.MAX ? "Unlimited" : value + " fps";
       case "HUD refresh rate": return value >= 250 ? "Every frame" : value + " fps";
       case "Render distance": return value + " chunks";
       case "Shader shadow distance": return value == 0 ? "Off" : value + " chunks";

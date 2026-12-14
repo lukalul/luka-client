@@ -5,6 +5,8 @@
   "client": [
     "RenderItemGlintMixin",
     "MinecraftMixin",
+    "MouseHelperMixin",
+    "LoadingScreenMixin",
     "MinecraftAccessor",
     "NetHandlerLoginClientMixin",
     "NetworkManagerMixin",
@@ -22,7 +24,11 @@
     "RenderPlayerFreecamMixin",
     "PlayerControllerMPMixin",
     "SoundManagerMixin",
-    "EntityPlayerSPSoundMixin"
+    "EntityPlayerSPSoundMixin",
+    "LookLabelMixin",
+    "LookNameMixin",
+    "LookChatMixin",
+    "LookOptionsMixin"
   ],
   "injectors": {
     "defaultRequire": 1

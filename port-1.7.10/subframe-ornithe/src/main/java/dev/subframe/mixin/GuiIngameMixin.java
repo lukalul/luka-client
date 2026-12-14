@@ -10,6 +10,22 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(GuiIngame.class)
 abstract class GuiIngameMixin {
+    /** A background render with "hide the HUD": nothing of the in-game overlay (the hand stays). */
+    @Inject(method = "renderGameOverlay", at = @At("HEAD"), cancellable = true, require = 0)
+    private void subframe$hideHud(CallbackInfo ci) {
+        if (SubFrameMod.lookHides("hud")) {
+            ci.cancel();
+        }
+    }
+
+    /** A background render with "hide the scoreboard" (luka's Scoreboard module is switched off for it too). */
+    @Inject(method = "renderScoreboard", at = @At("HEAD"), cancellable = true, require = 0)
+    private void subframe$hideScoreboard(CallbackInfo ci) {
+        if (SubFrameMod.lookHides("scoreboard")) {
+            ci.cancel();
+        }
+    }
+
     @Inject(method = "renderGameOverlay", at = @At("RETURN"))
     private void subframe$indicator(float partialTick, boolean hasScreen, int mouseX, int mouseY, CallbackInfo ci) {
         SubFrameMod.renderIndicator();

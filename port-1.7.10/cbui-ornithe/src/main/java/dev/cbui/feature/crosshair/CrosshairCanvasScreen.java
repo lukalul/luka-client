@@ -31,6 +31,8 @@ final class CrosshairCanvasScreen extends GuiScreen {
   private final CrosshairSet profile;
   private CrosshairCanvas canvas;
   private int colour;
+  /** The colour wheel while it is open (the last swatch opens it); like the canvas, kept only on Done. */
+  private dev.cbui.gui.onyx.ColourWheel picker;
   private final Deque<CrosshairCanvas> undo = new ArrayDeque<CrosshairCanvas>();
 
   // layout, in GUI pixels; rebuilt by initGui (which also runs when the window is resized)
@@ -210,6 +212,11 @@ final class CrosshairCanvasScreen extends GuiScreen {
   @Override
   protected void mouseClicked(int mx, int my, int button) {
     try {
+      if (picker != null) {
+        if (button == 0 && picker.press(dev.cbui.gui.onyx.Onyx.units(mx), dev.cbui.gui.onyx.Onyx.units(my))) return;
+        if (button == 0) closePicker();
+        return;
+      }
       if (button == 0) {
         for (Button b : buttons) {
           if (Draw.inside(mx, my, b.x, b.y, b.w, b.h)) {
@@ -218,6 +225,10 @@ final class CrosshairCanvasScreen extends GuiScreen {
           }
         }
         int swatch = swatchAt(mx, my);
+        if (swatch == PALETTE.length) {
+          picker = new dev.cbui.gui.onyx.ColourWheel("Crosshair colour", () -> colour, argb -> colour = argb, null).noRecent();
+          return;
+        }
         if (swatch >= 0) {
           int alpha = colour >>> 24 == 0 ? 0xFF000000 : colour & 0xFF000000;
           colour = alpha | PALETTE[swatch];
@@ -242,7 +253,26 @@ final class CrosshairCanvasScreen extends GuiScreen {
   }
 
   @Override
+  protected void mouseClickMove(int mx, int my, int button, long held) {
+    if (picker != null) picker.drag(dev.cbui.gui.onyx.Onyx.units(mx), dev.cbui.gui.onyx.Onyx.units(my));
+  }
+
+  @Override
+  protected void mouseReleased(int mx, int my, int state) {
+    if (picker != null) picker.release();
+  }
+
+  private void closePicker() {
+    if (picker != null) picker.close();
+    picker = null;
+  }
+
+  @Override
   protected void keyTyped(char c, int key) {
+    if (picker != null) {
+      if (!picker.key(c, key)) closePicker();
+      return;
+    }
     if (key == Keyboard.KEY_ESCAPE) {
       cancel();
       return;
@@ -258,7 +288,7 @@ final class CrosshairCanvasScreen extends GuiScreen {
   // ---------------------------------------------------------------- colour row
 
   private int swatchX(int i) {
-    return px + pw - 12 - COLUMN + i * 18;
+    return px + pw - 12 - COLUMN + i * 16;
   }
 
   private int swatchY() {
@@ -266,7 +296,7 @@ final class CrosshairCanvasScreen extends GuiScreen {
   }
 
   private int swatchAt(int mx, int my) {
-    for (int i = 0; i < PALETTE.length; i++) {
+    for (int i = 0; i <= PALETTE.length; i++) {
       if (Draw.inside(mx, my, swatchX(i), swatchY(), 14, 14)) return i;
     }
     return -1;
@@ -303,6 +333,14 @@ final class CrosshairCanvasScreen extends GuiScreen {
 
       String hint = "Left paint   Right erase   Shift line   Ctrl+Z undo";
       font.drawStringWithShadow(hint, px + 12, py + ph - 20, 0xFF6C7380);
+      if (picker != null) {
+        dev.cbui.gui.onyx.Onyx.begin();
+        try {
+          picker.draw(dev.cbui.gui.onyx.Onyx.units(mx), dev.cbui.gui.onyx.Onyx.units(my));
+        } finally {
+          dev.cbui.gui.onyx.Onyx.end();
+        }
+      }
     } catch (Throwable error) {
       Cbui.reportOnce("crosshair canvas screen", error);
       mc.displayGuiScreen(parent);
@@ -346,6 +384,13 @@ final class CrosshairCanvasScreen extends GuiScreen {
       Draw.rect(x - 1, y - 1, x + 15, y + 15, picked ? 0xFFFFFFFF : hover ? 0xFF8E98A8 : 0xFF3A3442);
       Draw.rect(x, y, x + 14, y + 14, 0xFF000000 | PALETTE[i]);
     }
+    // the last swatch opens the colour wheel: hue stripes, outlined when the colour is not one of the swatches
+    int x = swatchX(PALETTE.length);
+    boolean custom = true;
+    for (int c : PALETTE) if ((colour & 0xFFFFFF) == c) custom = false;
+    boolean hover = Draw.inside(mx, my, x, y, 14, 14);
+    Draw.rect(x - 1, y - 1, x + 15, y + 15, custom ? 0xFFFFFFFF : hover ? 0xFF8E98A8 : 0xFF3A3442);
+    for (int i = 0; i < 7; i++) Draw.rect(x + i * 2, y, x + i * 2 + 2, y + 14, 0xFF000000 | java.awt.Color.HSBtoRGB(i / 7f, 0.85f, 1f));
     Draw.endBatch(batch);
   }
 

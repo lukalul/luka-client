@@ -17,8 +17,7 @@ public abstract class OldAnimationsGuiItemIconsMixin {
   @Inject(method = "canBake", at = @At("HEAD"), cancellable = true, remap = false, require = 0)
   private static void cbui$skipLegacyGlint(ItemStack item, CallbackInfoReturnable<Boolean> cir) {
     try {
-      OldAnimationsModule m = OldAnimationsModule.active();
-      if (item != null && item.hasEffect() && m != null && m.glintRendering.get()) cir.setReturnValue(false);
+      if (item != null && item.hasEffect() && dev.cbui.feature.oldanimations.LegacyGlint.on()) cir.setReturnValue(false);
     } catch (Throwable ignored) { }
   }
 }

@@ -46,7 +46,7 @@ public final class LukaFontRenderer {
      * up) get a bigger atlas.
      */
     private DynamicTexture raster(int m,Glyph[] into)throws Exception{
-        int atlas=m<=2?512:requestedSize*m<=48?1024:2048;
+        int atlas=(m<=2&&requestedSize*m<=32)?512:requestedSize*m<=48?1024:2048;
         Font font;try(InputStream in=Minecraft.getMinecraft().getResourceManager().getResource(source).getInputStream()){font=Font.createFont(Font.TRUETYPE_FONT,in).deriveFont(requestedSize*m);}
         BufferedImage image=new BufferedImage(atlas,atlas,BufferedImage.TYPE_INT_ARGB);Graphics2D g=image.createGraphics();
         // transparent white, not transparent black: bilinear filtering then never blends a dark fringe into glyph edges

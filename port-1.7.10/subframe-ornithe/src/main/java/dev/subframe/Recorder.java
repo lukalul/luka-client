@@ -726,6 +726,7 @@ final class Recorder {
     private boolean cursorSeen;
     /** Mouse position last written (GUI pixels from the screen centre); MIN_VALUE = none since the window opened. */
     private int livePtrX = Integer.MIN_VALUE, livePtrY = Integer.MIN_VALUE;
+    private long lastPointerNs;
 
     /**
      * Moving items in a chest or shop (chest moves never showed in the replay). The client
@@ -855,6 +856,11 @@ final class Recorder {
         // every frame the game draws is counted, also the ones left out below: a replay shows the player's real FPS from
         // this (instant replay clips showed ~4,000 FPS, the record cap, instead of the in-game FPS)
         final int liveNo = liveFrameNo++;
+        // the mouse in a window at frame rate (at most every 4 ms, only when it moved), not only once a tick
+        if (nowNs - lastPointerNs >= 4_000_000L) {
+            lastPointerNs = nowNs;
+            trackPointer(Minecraft.getMinecraft());
+        }
         if (!capturing) {
             // instant replay only: at most one frame record per 0.25 ms (4,000 a second), as the loader keeps anyway
             if (nowNs - lastRingFrameNs < 250_000L) {

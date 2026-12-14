@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 public abstract class MinecraftMixin {
     @ModifyVariable(method = "displayGuiScreen", at = @At("HEAD"), argsOnly = true, ordinal = 0, require = 0)
     private GuiScreen cbui$replaceMainMenu(GuiScreen screen) {
-        try { GuiScreen replaced = dev.cbui.gui.LukaPauseMenu.swap(Cbui.replaceScreen(screen)); dev.cbui.render.GuiBlur.onScreen(replaced); return replaced; }
+        try { GuiScreen replaced = dev.cbui.gui.onyx.Onyx.swap(dev.cbui.gui.LukaPauseMenu.swap(Cbui.replaceScreen(screen))); dev.cbui.render.GuiBlur.onScreen(replaced); return replaced; }
         catch (Throwable error) { Cbui.reportOnce("main-menu hook", error); return screen; }
     }
 

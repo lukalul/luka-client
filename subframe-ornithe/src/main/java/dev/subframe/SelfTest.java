@@ -434,4 +434,76 @@ final class SelfTest {
             }
         }
     }
+
+    /** Rig: opens the viewer on a recording (test bot callstatic passes strings only). */
+    public static void rigPreview(String path) {
+        Replay.startPreview(new java.io.File(path));
+    }
+
+    /** Rig: moves the viewer to a second of the recording. */
+    public static void rigSeek(String seconds) {
+        // runs inside a replay tick, as a click on the timeline does
+        Replay r = Replay.active;
+        if (r != null) {
+            r.seekRel((long) (Double.parseDouble(seconds) * 1e9));
+        }
+    }
+
+    /** Rig: opens the replay list. */
+    public static void rigList() {
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getMinecraft();
+        mc.displayGuiScreen(new ReplayManagerScreen(mc.currentScreen));
+    }
+
+    /** Rig: logs the frame rate the game counted over the last second. */
+    /** Test hook: "x,y" moves the pointer there (window pixels); always returns where the pointer is now. */
+    public static String rigCursor(String xy) {
+        if (xy != null && xy.contains(",")) {
+            String[] p = xy.split(",");
+            org.lwjgl.input.Mouse.setCursorPosition(Integer.parseInt(p[0].trim()), Integer.parseInt(p[1].trim()));
+        }
+        return org.lwjgl.input.Mouse.getX() + "," + org.lwjgl.input.Mouse.getY() + " grabbed=" + org.lwjgl.input.Mouse.isGrabbed();
+    }
+
+    public static void rigFps() {
+        SubFrameMod.LOG.info("[timing] fps " + net.minecraft.client.Minecraft.getDebugFPS() + " on " + net.minecraft.client.Minecraft.getMinecraft().currentScreen);
+    }
+
+    /** Rig: opens the studio (with this recording when the timeline is empty). */
+    public static void rigStudio(String path) {
+        Studio.openStudio(new java.io.File(path));
+    }
+
+    /** Rig: logs the seconds of a recording where the recorded mouse in a window first moves. */
+    public static void rigPointerAt(String path) throws java.io.IOException {
+        Recording r = Recording.loadShared(new java.io.File(path));
+        int n = 0;
+        for (Recording.Pkt p : r.packets) {
+            if (p.id == 0x3F && new String(p.data, java.nio.charset.StandardCharsets.ISO_8859_1).contains(Replay.POINTER) && p.t > r.startTime() && ++n == 10) {
+                SubFrameMod.LOG.info("[timing] pointer at " + (p.t - r.startTime()) / 1e9 + " s");
+                return;
+            }
+        }
+        SubFrameMod.LOG.info("[timing] pointer at none");
+    }
+
+    /** Rig: the replay list's scroll and pick ("scroll,row" scrolls and picks; "delete" deletes the pick; "" logs). */
+    public static void rigListDo(String what) {
+        net.minecraft.client.gui.GuiScreen g = net.minecraft.client.Minecraft.getMinecraft().currentScreen;
+        if (!(g instanceof ReplayManagerScreen)) {
+            SubFrameMod.LOG.info("[rig] list not open: " + g);
+            return;
+        }
+        ReplayManagerScreen r = (ReplayManagerScreen) g;
+        if ("settings".equals(what)) {
+            net.minecraft.client.Minecraft.getMinecraft().displayGuiScreen(new ReplayManagerScreen.SettingsScreen(r));
+        } else if ("delete".equals(what)) {
+            r.rigDelete();
+        } else if (what != null && what.contains(",")) {
+            String[] p = what.split(",");
+            r.rigScrollPick(Integer.parseInt(p[0].trim()), Integer.parseInt(p[1].trim()));
+        }
+        g = net.minecraft.client.Minecraft.getMinecraft().currentScreen;
+        SubFrameMod.LOG.info("[rig] list " + (g instanceof ReplayManagerScreen ? ((ReplayManagerScreen) g).rigState() : String.valueOf(g)));
+    }
 }

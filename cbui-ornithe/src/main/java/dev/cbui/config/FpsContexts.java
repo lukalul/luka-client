@@ -14,7 +14,7 @@ import net.minecraft.client.gui.inventory.GuiContainer;
  */
 public final class FpsContexts {
   /** Row choices; "Off" leaves the screen to the normal limit. */
-  public static final String[] CHOICES = {"Off", "30", "60", "90", "120", "144", "240"};
+  public static final String[] CHOICES = {"Off", "30", "60", "90", "120", "144", "240", "360", "500", "1000"};
 
   private FpsContexts() {}
 
@@ -39,7 +39,7 @@ public final class FpsContexts {
   public static int outsideWorld(Minecraft mc) {
     if (System.getProperty("subframe.renderserver") != null || System.getProperty("subframe.renderjob") != null) return 30;
     int limit = mc.gameSettings.limitFramerate;
-    if (limit > 0 && limit < 260) return Math.max(30, limit);
+    if (!FpsLimit.unlimited(limit)) return Math.max(30, limit);
     int hz = 0;
     try {
       hz = org.lwjgl.opengl.Display.getDesktopDisplayMode().getFrequency();

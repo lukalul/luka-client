@@ -91,7 +91,7 @@ public final class OptimalPreset {
     g.clouds = 0;
     g.renderDistanceChunks = 8;
     g.entityShadows = false;
-    g.limitFramerate = 260;
+    g.limitFramerate = FpsLimit.MAX;
     GlobalOptions.leavesMode = 0;
     g.enableVsync = false;
     try {

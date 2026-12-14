@@ -52,6 +52,7 @@ public final class LukaOnlineModule extends FeatureModule implements dev.cbui.fe
   @Override public void sync() {
     try {
       installKey();
+      dev.cbui.gui.onyx.OnyxFriends.tick(); // Shift+Tab
       if (friendsKey != null && friendsKey.getKeyCode() != 0 && friendsKey.isPressed() && mc.currentScreen == null && mc.theWorld != null)
         mc.displayGuiScreen(new FriendsScreen(null));
       if (pingKey != null && pingKey.getKeyCode() != 0 && pingKey.isPressed() && mc.currentScreen == null && mc.theWorld != null && enabled()) ping();

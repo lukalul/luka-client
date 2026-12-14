@@ -2,6 +2,38 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 3.0.0
+**New look**
+- New menus everywhere: a new main menu, mod menu (right shift), friends panel and HUD editor bar, with an icon for every mod.
+- Settings > Appearance: pick a colour theme (Onyx, Midnight, Ocean, Rose, Forest, Sunset, Paper), your own accent colour, panel opacity, corner roundness, background blur and menu size.
+- Every colour setting opens a colour wheel with brightness and opacity sliders, presets and your recent colours.
+- The Minecraft font option now fits the new menus and stays sharp.
+- Cosmetics are in the right shift menu.
+- Every inventory and chest shows a small luka watermark in the corner.
+
+**Replays**
+- Luka Studio: edit and render replays in game, with rendering in the background while you keep playing. The preview shows the whole picture and the timeline has picture strips.
+- A new control bar in the replay viewer: play and pause, skip 5 seconds, speeds from 0.25x to 8x, kill markers, render range, free camera and leave.
+- Replays record your mouse pointer in menus and inventories and show it when you watch, and your aim plays back exactly as you moved it.
+- Skipping around a replay no longer moves your mouse.
+- The replay list opens and scrolls faster and keeps your place after deleting or watching a replay.
+- Choose the folder rendered videos are saved in.
+
+**Hypixel and Bed Wars**
+- Hypixel Utilities: AutoGG, AutoGL, AutoTip, AutoFriend, a quick play and party menu with shortcut keys, and chat filters.
+- Bed Wars HUD: generator timers, your resources, and this game's kills, final kills and beds.
+- Session Stats and Hypixel Notifications (bed destroyed, boosters, quests) cards.
+- Build Height: shows how far the build limit is, warns you near it and draws a layer at it. Built-in limits for about 190 Hypixel maps, and Y 100 in CompMC games.
+- Scoreboard can hide Hypixel's date and address lines.
+
+**More**
+- Now Playing: a HUD card with the song or video playing on your PC, its cover and progress (Windows, and Linux with playerctl).
+- Particles: a multiplier from 0x to 5x.
+- 1.7 Glint (1.8.9): the old enchantment glint as its own card.
+- Max FPS goes up to 1990, and the menu FPS caps add 360, 500 and 1000.
+- The resource pack screen is see-through by default.
+- The main menu has one Quit button instead of the version switch.
+
 ## 2.4.0
 **New**
 - Particles (1.8.9): a new Glow switch makes coloured particles shine with a soft halo: crit and sharpness stars, potion swirls, redstone, flames and notes. Smoke, puffs and block bits stay plain. Glow size, Glow strength and Glow in the dark sit beside it.

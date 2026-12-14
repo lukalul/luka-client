@@ -87,6 +87,14 @@ public final class Features {
     add(new dev.cbui.feature.renderscale.RenderScaleModule());
     add(new dev.cbui.feature.colourcorrection.ColourCorrectionModule());
     add(new dev.cbui.feature.screentweaks.ScreenTweaksModule());
+    try { // Hypixel Utilities card plus its HUD boxes (only active on Hypixel)
+      add(new dev.cbui.feature.hypixel.HypixelModule());
+      add(new dev.cbui.feature.hypixel.BedWarsHudModule());
+      add(new dev.cbui.feature.hypixel.BuildHeightModule());
+      add(new dev.cbui.feature.hypixel.SessionStatsModule());
+      add(new dev.cbui.feature.hypixel.HypixelNoticesModule());
+    } catch (Throwable error) { dev.cbui.Cbui.reportOnce("hypixel modules", error); }
+    add(new dev.cbui.feature.nowplaying.NowPlayingModule());
     // Render Tweaks' rows sit on the Overlay Tweaks card (2026-12-09)
     try {
       dev.cbui.feature.worldfx.WorldEffectsModule guest = get(dev.cbui.feature.worldfx.WorldEffectsModule.class);

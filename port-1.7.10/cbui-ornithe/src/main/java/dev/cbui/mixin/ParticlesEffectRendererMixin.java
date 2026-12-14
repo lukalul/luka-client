@@ -22,6 +22,31 @@ public abstract class ParticlesEffectRendererMixin {
     if (ParticlesModule.splashParticle(particle)) ci.cancel();
   }
 
+  @Inject(method = "addEffect", at = @At("HEAD"), cancellable = true, require = 0)
+  private void cbui$particleMultiplierDrop(EntityFX particle, CallbackInfo ci) {
+    if (ParticlesModule.dropByMultiplier()) ci.cancel();
+  }
+
+  @Inject(method = "addBlockDestroyEffects", at = @At("RETURN"), require = 0)
+  private void cbui$particleMultiplierDestroy(int x, int y, int z, Block block, int metadata, CallbackInfo ci) {
+    int n = ParticlesModule.beginRepeat();
+    try {
+      for (int i = 0; i < n; i++) ((EffectRenderer) (Object) this).addBlockDestroyEffects(x, y, z, block, metadata);
+    } finally {
+      if (n > 0) ParticlesModule.endRepeat();
+    }
+  }
+
+  @Inject(method = "addBlockHitEffects", at = @At("RETURN"), require = 0)
+  private void cbui$particleMultiplierHit(int x, int y, int z, int side, CallbackInfo ci) {
+    int n = ParticlesModule.beginRepeat();
+    try {
+      for (int i = 0; i < n; i++) ((EffectRenderer) (Object) this).addBlockHitEffects(x, y, z, side);
+    } finally {
+      if (n > 0) ParticlesModule.endRepeat();
+    }
+  }
+
   @Inject(method = "addBlockDestroyEffects", at = @At("HEAD"), cancellable = true, require = 0)
   private void cbui$particlesBlockDestroy(int x, int y, int z, Block block, int metadata, CallbackInfo ci) {
     if (ParticlesModule.hideBlockBreak()) ci.cancel();
