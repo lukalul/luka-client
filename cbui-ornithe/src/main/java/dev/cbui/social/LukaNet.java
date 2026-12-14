@@ -258,11 +258,22 @@ public final class LukaNet {
     return b.toString();
   }
 
+  /** The player you play as, whatever uuid the server gave it (offline-mode servers make one from the name). */
+  private static boolean isLocalPlayer(UUID id) {
+    try {
+      net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getMinecraft();
+      return mc != null && mc.thePlayer != null && id.equals(mc.thePlayer.getUniqueID());
+    } catch (Throwable ignored) {
+      return false;
+    }
+  }
+
   public static Info info(UUID id) {
     Map<String, Info> replayed = replayInfo;
     if (replayed != null) return id == null ? null : replayed.get(id.toString()); // a replay shows what was shown when it was recorded
     if (id == null || (token == null && !anonymous())) return null; // not signed in (service down): nobody is known, and nothing is queued or built per frame
     if (id.equals(selfUuid)) return self; // first: a cape I just changed shows at once, not after the lookup cache runs out
+    if (self != null && isLocalPlayer(id)) return self; // offline-mode servers give you another uuid: you are still you
     Cached fast = byUuid.get(id);
     if (fast != null && System.currentTimeMillis() - fast.at <= (fast.info == null ? MISSING_TTL : FOUND_TTL)) return fast.info;
     String key = id.toString();

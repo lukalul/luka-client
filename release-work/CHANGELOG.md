@@ -2,6 +2,10 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 3.0.1
+**Fixed**
+- Your luka cape shows on offline-mode servers instead of the cape the server gives you.
+
 ## 3.0.0
 **New look**
 - New menus everywhere: a new main menu, mod menu (right shift), friends panel and HUD editor bar, with an icon for every mod.
