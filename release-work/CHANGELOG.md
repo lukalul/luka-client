@@ -2,6 +2,10 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 3.0.2
+**Fixed**
+- Medal and other clip recorders find the game again: the window is called "Minecraft 1.8.9 - luka" (or 1.7.10) instead of "luka".
+
 ## 3.0.1
 **Fixed**
 - Your luka cape shows on offline-mode servers instead of the cape the server gives you.

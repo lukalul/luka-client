@@ -105,7 +105,7 @@ final class Replay {
     private boolean overrodeSettings;
     private float savedFov, savedBob;
     private int savedRenderDistance, savedFramerate;
-    /** The window title before the replay ("luka"), put back when it ends. */
+    /** The window title before the replay ("Minecraft 1.7.10 - luka"), put back when it ends. */
     private String savedTitle;
     /** The render has its own size (not the window's): the game's size is set back to the window's when it ends. */
     private boolean customSize;

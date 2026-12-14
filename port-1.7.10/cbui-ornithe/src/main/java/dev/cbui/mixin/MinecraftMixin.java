@@ -48,9 +48,9 @@ public abstract class MinecraftMixin {
                 && System.getProperty("luka.rendering") == null) cir.setReturnValue(30);
     }
 
-    /** The window title: "luka" instead of "Minecraft 1.8.9". */
+    /** The window title: "Minecraft 1.7.10 - luka". It starts with "Minecraft" so clip recorders (Medal and others) find the game. */
     @org.spongepowered.asm.mixin.injection.Inject(method="startGame", at=@At("RETURN"), require=0)
-    private void cbui$title(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) { org.lwjgl.opengl.Display.setTitle("luka"); if (dev.cbui.config.GlobalOptions.borderless) dev.cbui.config.Borderless.startup(); }
+    private void cbui$title(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) { org.lwjgl.opengl.Display.setTitle("Minecraft 1.7.10 - luka"); if (dev.cbui.config.GlobalOptions.borderless) dev.cbui.config.Borderless.startup(); }
 
     /** Once per frame: the Resolution setting (Video Settings). */
     @org.spongepowered.asm.mixin.injection.Inject(method="runGameLoop", at=@At("HEAD"), require=0)
