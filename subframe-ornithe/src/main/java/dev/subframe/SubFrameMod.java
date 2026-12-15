@@ -24,7 +24,7 @@ public final class SubFrameMod implements ClientModInitializer {
     public static final String MOD_ID = "subframe";
     static final Logger LOG = LogManager.getLogger("SubFrame");
 
-    static int gpuQp = 17;
+    static int gpuQp = 14;
     static boolean crosshairOverlay = true;
     /** High-fps (over H.264's limit) GPU exports use HEVC; true = lossless (big files), false = constant quality; both 4:2:0. */
     static boolean hevcLossless = true;
@@ -46,7 +46,7 @@ public final class SubFrameMod implements ClientModInitializer {
     static int allowedFps(int fps) {
         return blend ? blendFps(fps) : fps;
     }
-    static int subframes = 16;
+    static int subframes = 64;
     /** Intensity of the in-mod frame blending: how many output frame intervals each frame's subframes span (0.05 to 2). */
     static double shutter = 0.5;
     /** How the subframes of one frame are weighted (BlendPlan.WEIGHTINGS). */
@@ -95,6 +95,8 @@ public final class SubFrameMod implements ClientModInitializer {
     static int renderWidth, renderHeight;
     /** The player's own render settings from before they picked a preset ("fps;blend;subframes;intensity;weighting"), "" = none. */
     static String customPreset = "";
+    /** The replay tour was shown (it shows by itself the first time a replay opens). */
+    static boolean replayTourSeen;
 
     static final KeyBinding startKey = new KeyBinding("Start recording", Keyboard.KEY_F6, "SubFrame");
     static final KeyBinding stopKey = new KeyBinding("Stop recording", Keyboard.KEY_F7, "SubFrame");
@@ -210,6 +212,15 @@ public final class SubFrameMod implements ClientModInitializer {
     public static void onDisconnect() {
         try {
             Recorder.stop();
+        } catch (Throwable t) {
+            problem("onDisconnect", t);
+        }
+    }
+
+    /** A network connection closed: the recorder stops only when it is the game's own one. */
+    public static void onDisconnect(NetworkManager closed) {
+        try {
+            Recorder.stopFor(closed);
         } catch (Throwable t) {
             problem("onDisconnect", t);
         }
@@ -539,6 +550,20 @@ public final class SubFrameMod implements ClientModInitializer {
             renderWidth = renderHeight = 0;
         }
         customPreset = p.getProperty("customPreset", customPreset);
+        replayTourSeen = bool(p, "replayTourSeen", replayTourSeen);
+        if (integer(p, "presetVersion", 1, 1, 1000) < 2) {
+            // the presets changed: Smooth and Cinematic mix 64 moments now, and Cinematic blurs 1.5 frames
+            String style = BlendPlan.normalizeName(weighting);
+            if (blend && subframes == 16 && Math.abs(shutter - 0.5) < 1e-6 && "equal".equals(style)) {
+                subframes = 64;
+            } else if (blend && subframes == 32 && Math.abs(shutter - 1.0) < 1e-6 && "gaussian_sym".equals(style)) {
+                subframes = 64;
+                shutter = 1.5;
+            }
+        }
+        if (integer(p, "presetVersion", 1, 1, 1000) < 3 && gpuQp == 17) {
+            gpuQp = 14; // the old default looked blocky in fast turns
+        }
         writeConfig(); // adds keys a newer version knows to an older file
     }
 
@@ -596,6 +621,8 @@ public final class SubFrameMod implements ClientModInitializer {
         p.setProperty("encoderArgs", encoderArgs);
         p.setProperty("rawEncoderArgs", rawEncoderArgs);
         p.setProperty("customPreset", customPreset);
+        p.setProperty("replayTourSeen", Boolean.toString(replayTourSeen));
+        p.setProperty("presetVersion", "3");
         file.getParentFile().mkdirs();
         // written beside the file and moved over it, so a crash mid-write never leaves a half file
         File tmp = new File(file.getPath() + ".tmp");

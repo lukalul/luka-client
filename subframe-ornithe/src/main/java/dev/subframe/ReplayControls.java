@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
+import net.minecraft.client.gui.GuiOptions;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.renderer.GlStateManager;
 import org.lwjgl.input.Keyboard;
@@ -191,6 +192,9 @@ final class ReplayControls {
     }
 
     private boolean hover(float x, float y, float w, float h) {
+        if (overlay() && !inOverlay) {
+            return false;
+        }
         return Freecam.cursorFree() && drag == Drag.NONE && inside(mx, my, x, y, w, h);
     }
 
@@ -298,12 +302,754 @@ final class ReplayControls {
         speedOwner = r;
     }
 
-    /** The replay menu (render settings and Render), as Esc opens it. */
-    void openMenu() {
-        if (Freecam.on() && !Freecam.cursorFree()) {
-            Freecam.toggleCursor(); // the menu needs the mouse
+
+    // ---- the replay menu and the tour, drawn over the viewer ----
+
+    /** The replay menu (Esc or Render): a card over the viewer, kept while the viewer re-joins the recording. */
+    static boolean menuOpen;
+    /** The tour's step, -1 when it is not shown. */
+    static int tour = -1;
+    /** Whether the replay was playing when the menu or the tour opened (it is held meanwhile and plays again after). */
+    private static boolean resumeAfter;
+    private List<Hit> overlayHits = new ArrayList<Hit>();
+    /** True while the menu or the tour draws, so only their own parts light up under the pointer. */
+    private boolean inOverlay;
+    /** Parts of the bar, last drawn ({x, y, w, h}), for the tour to point at; null when not shown. */
+    private float[] rTimeline, rPlay, rSpeed, rFree, rRange, rRender, rHelp;
+
+    /** The tour: what each step points at, its title and its text. */
+    private static final String[][] TOUR = {
+            {"", "Welcome to replays",
+                    "This is a recording of your game. You can watch it from any angle and turn the best part into a video. This tour takes about 30 seconds."},
+            {"timeline", "The timeline",
+                    "Click or drag anywhere on it to jump to that moment. Green diamonds are your kills. Scroll over it to zoom in."},
+            {"play", "Play, pause and skip",
+                    "Pause and play with this button or Space. -5 s and +5 s jump back and forward, and so do the arrow keys."},
+            {"speed", "Speed",
+                    "Slow down to see a close fight frame by frame, or speed through the quiet parts."},
+            {"free", "Free camera",
+                    "Fly anywhere: move with your walk keys, jump and sneak go up and down. Tab switches between steering and the mouse. Right-click a player to see through their eyes."},
+            {"range", "Pick the part for your video",
+                    "Go to where the video should start and press In, then to where it should end and press Out. Without them the whole recording is used."},
+            {"render", "Make the video",
+                    "Press Render (or Esc), choose how it should look and the frame rate, and press Make video. All settings has every option."},
+            {"help", "That's it",
+                    "Press ? to see this tour again. H lists every key."}};
+
+    static boolean overlay() {
+        return menuOpen || tour >= 0;
+    }
+
+    /** Holds the replay and frees the pointer as the menu or the tour opens; walk keys held down are let go. */
+    private void holdReplay(Replay r) {
+        if (!overlay()) {
+            resumeAfter = !r.isPaused();
+            r.setPaused(true);
         }
-        mc.displayGuiScreen(new ReplayMenuScreen());
+        if (Freecam.on() && !Freecam.cursorFree()) {
+            Freecam.toggleCursor();
+        }
+        for (net.minecraft.client.settings.KeyBinding kb : mc.gameSettings.keyBindings) {
+            net.minecraft.client.settings.KeyBinding.setKeyBindState(kb.getKeyCode(), false);
+        }
+    }
+
+    /** Plays the replay again when the last of the menu and the tour closed, if it played before. */
+    private void releaseReplay() {
+        Replay r = Replay.active;
+        if (!overlay()) {
+            if (resumeAfter && r != null) {
+                r.setPaused(false);
+            }
+            resumeAfter = false;
+        }
+        poke();
+    }
+
+    /** The replay menu (make a video, game options, the tour), as Esc and Render open it. */
+    void openMenu() {
+        Replay r = Replay.active;
+        if (r == null) {
+            return;
+        }
+        holdReplay(r);
+        menuPage = 0;
+        editing = 0;
+        menuOpen = true;
+        poke();
+    }
+
+    void closeMenu() {
+        commitEdit();
+        menuOpen = false;
+        releaseReplay();
+    }
+
+    void startTour() {
+        Replay r = Replay.active;
+        if (r == null) {
+            return;
+        }
+        holdReplay(r);
+        menuOpen = false;
+        tour = 0;
+        if (!SubFrameMod.replayTourSeen) {
+            SubFrameMod.replayTourSeen = true;
+            SubFrameMod.saveConfig();
+        }
+    }
+
+    void endTour() {
+        tour = -1;
+        releaseReplay();
+    }
+
+    private void nextStep() {
+        if (tour >= TOUR.length - 1) {
+            endTour();
+        } else {
+            tour++;
+        }
+    }
+
+    /** A key while the menu or the tour shows: they take every key. False when neither shows. */
+    boolean overlayKey(char typed, int keyCode) {
+        if (menuOpen && editing != 0) {
+            if (keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER) {
+                commitEdit();
+            } else if (keyCode == Keyboard.KEY_ESCAPE) {
+                editing = 0;
+                editText = "";
+            } else if (keyCode == Keyboard.KEY_BACK) {
+                if (!editText.isEmpty()) {
+                    editText = editText.substring(0, editText.length() - 1);
+                }
+            } else if (editText.length() < 12 && (Character.isDigit(typed) || typed == 'x' || typed == 'X' || typed == '*' || typed == ' ')) {
+                editText += typed;
+            }
+            return true;
+        }
+        if (tour >= 0) {
+            if (keyCode == Keyboard.KEY_ESCAPE) {
+                endTour();
+            } else if (keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_RIGHT || keyCode == Keyboard.KEY_SPACE) {
+                nextStep();
+            } else if (keyCode == Keyboard.KEY_LEFT && tour > 0) {
+                tour--;
+            }
+            return true;
+        }
+        if (menuOpen) {
+            if (keyCode == Keyboard.KEY_ESCAPE) {
+                if (menuPage != 0) {
+                    menuPage = 0;
+                } else {
+                    closeMenu();
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private void overlays(Replay r) {
+        List<Hit> oh = new ArrayList<Hit>();
+        editBox = null;
+        inOverlay = true;
+        try {
+            if (menuOpen) {
+                menu(r, oh);
+            }
+            if (tour >= 0) {
+                tourCard(oh);
+            }
+        } finally {
+            inOverlay = false;
+        }
+        overlayHits = oh;
+    }
+
+    private void dim(float x, float y, float w, float h, int argb) {
+        if (w > 0 && h > 0) {
+            gradient(x, y, w, h, argb, argb);
+        }
+    }
+
+    /** A pill-shaped choice; returns its width. */
+    private float pill(float x, float y, float h, String label, boolean on, List<Hit> out, Act act) {
+        float pw = width(label, 12.5f, true) + 22;
+        boolean hv = act != null && hover(x, y, pw, h);
+        round(x, y, pw, h, 8, on ? th.selected : hv ? fade(th.selected, 0.6f) : th.button);
+        outline(x, y, pw, h, 8, on ? 1.5f : 1, on ? th.accent : th.line);
+        centred(label, x + pw / 2, y + (h - 12.5f * 1.17f) / 2, 12.5f, true, on || hv ? th.text : th.muted);
+        if (act != null) {
+            out.add(new Hit(x, y, pw, h, act));
+        }
+        return pw;
+    }
+
+    /** Which page of the replay menu shows: 0 the main one, 1 all settings. */
+    static int menuPage;
+    /** The box being typed in (0 none, 1 frame rate, 2 size), its text, and where it is (a click elsewhere takes it). */
+    private static int editing;
+    private static String editText = "";
+    private float[] editBox;
+
+    private interface Pick {
+        void run(int i);
+    }
+
+    /** A row of pills that wraps inside {@code maxW}; returns the height it took. */
+    private float pills(float x, float y, float maxW, String[] labels, int selected, boolean enabled, List<Hit> out, Pick pick) {
+        float px = x, py = y, h = 28;
+        for (int i = 0; i < labels.length; i++) {
+            float pw = width(labels[i], 12.5f, true) + 22;
+            if (px > x && px + pw > x + maxW) {
+                px = x;
+                py += h + 6;
+            }
+            final int n = i;
+            if (enabled) {
+                pill(px, py, h, labels[i], i == selected, out, () -> pick.run(n));
+            } else {
+                round(px, py, pw, h, 8, fade(th.button, 0.5f));
+                centred(labels[i], px + pw / 2, py + (h - 12.5f * 1.17f) / 2, 12.5f, true, fade(th.muted, 0.5f));
+            }
+            px += pw + 6;
+        }
+        return py - y + h;
+    }
+
+    private void toggle(float x, float y, String label, boolean on, List<Hit> out, Act act) {
+        float w = 36 + 10 + width(label, 13, false);
+        boolean hv = hover(x, y, w, 22);
+        round(x, y + 1, 36, 20, 10, on ? th.accent : th.off);
+        circle(on ? x + 26 : x + 10, y + 11, 7, on ? th.primaryText : th.text);
+        text(label, x + 46, y + 3, 13, false, hv ? th.text : mix(th.text, th.muted, 0.3f));
+        out.add(new Hit(x, y, w, 22, () -> {
+            act.run();
+            SubFrameMod.saveConfig();
+        }));
+    }
+
+    /** A box to type a value in ({@code id} 1 frame rate, 2 size); Enter or a click elsewhere takes it, Esc drops it. */
+    private void box(float x, float y, float w, final int id, String shown, String placeholder, List<Hit> out) {
+        boolean on = editing == id, hv = hover(x, y, w, 28);
+        round(x, y, w, 28, 8, th.button);
+        outline(x, y, w, 28, 8, on ? 1.5f : 1, on ? th.accent : hv ? mix(th.line, th.text, 0.3f) : th.line);
+        String s = on ? editText : shown;
+        if (s.isEmpty() && !on) {
+            text(fit(placeholder, 12.5f, false, w - 20), x + 10, y + 7, 12.5f, false, fade(th.muted, 0.8f));
+        } else {
+            text(fit(s, 12.5f, false, w - 20), x + 10, y + 7, 12.5f, false, on ? th.text : th.muted);
+            if (on && System.currentTimeMillis() / 500 % 2 == 0) {
+                float caret = x + 10 + width(s, 12.5f, false) + 1;
+                gradient(caret, y + 6, 1.5f, 16, th.text, th.text);
+            }
+        }
+        if (on) {
+            editBox = new float[] {x, y, w, 28};
+        }
+        out.add(new Hit(x, y, w, 28, () -> {
+            if (editing != id) {
+                editing = id;
+                editText = "";
+            }
+        }));
+    }
+
+    private void commitEdit() {
+        int id = editing;
+        String t = editText.trim();
+        editing = 0;
+        editText = "";
+        if (t.isEmpty()) {
+            return;
+        }
+        if (id == 1) {
+            int fps = -1;
+            try {
+                fps = Integer.parseInt(t);
+            } catch (NumberFormatException ignored) {
+            }
+            if (fps < ReplayMenuScreen.MIN_FPS || fps > ReplayMenuScreen.MAX_FPS) {
+                say("Not a frame rate: " + t);
+                return;
+            }
+            SubFrameMod.outputFps = SubFrameMod.allowedFps(fps);
+            SubFrameMod.saveConfig();
+        } else if (id == 2) {
+            int[] s = ReplayMenuScreen.parseSize(t);
+            if (s == null) {
+                say("Not a size: " + t + " (like 2560x1080, up to " + ReplayMenuScreen.MAX_W + "x" + ReplayMenuScreen.MAX_H + ")");
+                return;
+            }
+            SubFrameMod.renderWidth = s[0];
+            SubFrameMod.renderHeight = s[1];
+            SubFrameMod.saveConfig();
+        }
+    }
+
+    private static String[] numbers(int[] values) {
+        String[] s = new String[values.length];
+        for (int i = 0; i < values.length; i++) {
+            s[i] = Integer.toString(values[i]);
+        }
+        return s;
+    }
+
+    private static int indexOf(int[] values, int v) {
+        for (int i = 0; i < values.length; i++) {
+            if (values[i] == v) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** The frame rates offered: 30 / 60 with motion blur (the most it allows), more without. */
+    private static int[] frameRates() {
+        return SubFrameMod.blend ? SubFrameMod.BLEND_FPS : ReplayMenuScreen.FPS;
+    }
+
+    private String[] sizeNames() {
+        return new String[] {"Window " + mc.displayWidth + "x" + mc.displayHeight, "720p", "1080p", "1440p", "4K"};
+    }
+
+    private int sizeIndex() {
+        for (int i = 0; i < ReplayMenuScreen.SIZES.length; i++) {
+            if (SubFrameMod.renderWidth == ReplayMenuScreen.SIZES[i][0] && SubFrameMod.renderHeight == ReplayMenuScreen.SIZES[i][1]) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private void setSize(int i) {
+        SubFrameMod.renderWidth = ReplayMenuScreen.SIZES[i][0];
+        SubFrameMod.renderHeight = ReplayMenuScreen.SIZES[i][1];
+        SubFrameMod.saveConfig();
+    }
+
+    private void setFps(int fps) {
+        SubFrameMod.outputFps = SubFrameMod.allowedFps(fps);
+        SubFrameMod.saveConfig();
+    }
+
+    private void makeVideo(Replay r) {
+        commitEdit();
+        menuOpen = false;
+        releaseReplay();
+        ReplayMenuScreen.renderNow(mc, r, screen);
+    }
+
+    private void menu(Replay r, List<Hit> out) {
+        dim(0, 0, sw, sh, 0x99000000);
+        if (menuPage == 1) {
+            allSettings(r, out);
+            return;
+        }
+        int preset = ReplayMenuScreen.currentPreset();
+        float w = Math.min(sw - 48, 840), h = preset < 0 ? 556 : 536;
+        float x = (sw - w) / 2, y = Math.max(16, (sh - 150 - h) / 2);
+        panel(x, y, w, h, th.r);
+        text("Replay menu", x + 28, y + 24, 20, true, th.text);
+        String name = r.playerName();
+        String who = (name == null || name.isEmpty() ? "Replay" : "Replay of " + name) + "  ·  " + clock(total(r));
+        text(fit(who, 13, false, w - 56), x + 28, y + 52, 13, false, th.muted);
+
+        // the left side: where to go
+        float lx = x + 18, lw = 262, ly = y + 86;
+        Object[][] rows = {
+                {"Back to the replay", "Esc", (Act) this::closeMenu},
+                {"Game options", "Video settings, resource packs, shaders", (Act) () -> mc.displayGuiScreen(new GuiOptions(screen, mc.gameSettings))},
+                {"Other mods", "The pause menu, for other mods' settings", (Act) () -> mc.displayGuiScreen(new ReplayPauseMenu())},
+                {"How replays work", "A short tour of the controls", (Act) this::startTour},
+                {"Close the replay", "Back to your replays", (Act) () -> {
+                    menuOpen = false;
+                    tour = -1;
+                    resumeAfter = false;
+                    r.quit();
+                }}};
+        for (Object[] row : rows) {
+            boolean hv = hover(lx, ly, lw, 56);
+            if (hv) {
+                round(lx, ly, lw, 56, th.rs, th.selected);
+            }
+            text((String) row[0], lx + 14, ly + 10, 14.5f, true, th.text);
+            text(fit((String) row[1], 12, false, lw - 28), lx + 14, ly + 32, 12, false, th.muted);
+            out.add(new Hit(lx, ly, lw, 56, (Act) row[2]));
+            ly += 62;
+        }
+        dim(x + 296, y + 86, 1, h - 112, th.line);
+
+        // the right side: make a video
+        float cx = x + 320, cw = x + w - 28 - cx, cy = y + 86;
+        text("Make a video", cx, cy, 16, true, th.text);
+        cy += 28;
+        String part = r.rangeActive()
+                ? "Part: " + precise(r.inNs()) + " to " + precise(r.outNs()) + String.format(Locale.ROOT, " (%.1f s)", (r.outNs() - r.inNs()) / 1e9)
+                : "Part: the whole recording (" + clock(total(r)) + ")";
+        text(fit(part, 13, false, cw), cx, cy, 13, false, th.text);
+        cy += 19;
+        text(fit(r.rangeActive() ? "Change it with In and Out on the bar, or X to use the whole recording."
+                : "To make a shorter video, pick a part with In and Out on the bar.", 12, false, cw), cx, cy, 12, false, th.muted);
+        cy += 30;
+
+        text("Look", cx, cy, 12.5f, true, th.muted);
+        cy += 20;
+        String[][] looks = {
+                {"Smooth", "Light, even motion blur.", "Good for most clips."},
+                {"Cinematic", "Long, film-like blur.", "For flowing shots."},
+                {"Raw frames", "No blur, any frame rate.", "For editing it yourself."}};
+        float gap = 10, cardW = (cw - 2 * gap) / 3, cardH = 72;
+        for (int i = 0; i < looks.length; i++) {
+            float bx = cx + i * (cardW + gap);
+            boolean on = preset == i, hv = hover(bx, cy, cardW, cardH);
+            round(bx, cy, cardW, cardH, th.rs, on ? th.selected : hv ? fade(th.selected, 0.6f) : th.button);
+            outline(bx, cy, cardW, cardH, th.rs, on ? 1.5f : 1, on ? th.accent : th.line);
+            text(looks[i][0], bx + 12, cy + 10, 14, true, th.text);
+            text(fit(looks[i][1], 11.5f, false, cardW - 24), bx + 12, cy + 33, 11.5f, false, th.muted);
+            text(fit(looks[i][2], 11.5f, false, cardW - 24), bx + 12, cy + 49, 11.5f, false, th.muted);
+            final int pick = i;
+            out.add(new Hit(bx, cy, cardW, cardH, () -> ReplayMenuScreen.pickPreset(pick)));
+        }
+        cy += cardH + 14;
+        if (preset < 0) {
+            text(fit("Your own settings from All settings are used.", 11.5f, false, cw), cx, cy, 11.5f, false, th.muted);
+            cy += 20;
+        }
+
+        // the frame rate: 30 or 60 with blur, more without
+        text("Frame rate", cx, cy + 7, 12.5f, true, th.muted);
+        int[] rates = frameRates();
+        float fx = cx + 90;
+        float used = pills(fx, cy, cw - 90, numbers(rates), indexOf(rates, SubFrameMod.outputFps), true, out, i -> setFps(rates[i]));
+        if (indexOf(rates, SubFrameMod.outputFps) < 0) {
+            // a typed frame rate (All settings) shows as its own pill
+            float px = fx;
+            for (String s : numbers(rates)) {
+                px += width(s, 12.5f, true) + 22 + 6;
+            }
+            pill(px, cy, 28, Integer.toString(SubFrameMod.outputFps), true, out, null);
+        }
+        text("fps", fx + 6 + pillsWidth(numbers(rates)) + (indexOf(rates, SubFrameMod.outputFps) < 0
+                ? width(Integer.toString(SubFrameMod.outputFps), 12.5f, true) + 28 : 0), cy + 7, 12.5f, false, th.muted);
+        cy += used + 16;
+
+        text("Size", cx, cy, 12.5f, true, th.muted);
+        cy += 20;
+        String[] sizes = sizeNames();
+        int si = sizeIndex();
+        float px = cx;
+        for (int i = 0; i < sizes.length; i++) {
+            final int n = i;
+            px += pill(px, cy, 30, sizes[i], si == i, out, () -> setSize(n)) + 6;
+        }
+        if (si < 0) {
+            pill(px, cy, 30, SubFrameMod.renderWidth + "x" + SubFrameMod.renderHeight, true, out, null);
+        }
+        cy += 30 + 16;
+
+        // Discord: a switch, and the limit when it is on
+        toggle(cx, cy, "Small enough to send on Discord", SubFrameMod.discord, out, () -> SubFrameMod.discord = !SubFrameMod.discord);
+        if (SubFrameMod.discord) {
+            float hx = cx + 46 + width("Small enough to send on Discord", 13, false) + 12;
+            text(fit("10 MB without Nitro", 11.5f, false, x + w - 28 - hx), hx, cy + 4, 11.5f, false, th.muted);
+        }
+        cy += 30;
+        if (SubFrameMod.discord) {
+            text("At most", cx, cy + 6, 12, false, th.muted);
+            px = cx + width("At most", 12, false) + 12;
+            for (final int mb : SubFrameMod.DISCORD_SIZES) {
+                px += pill(px, cy, 26, mb + " MB", SubFrameMod.discordMb == mb, out, () -> {
+                    SubFrameMod.discordMb = mb;
+                    SubFrameMod.saveConfig();
+                }) + 6;
+            }
+        }
+
+        // the buttons
+        float by = y + h - 24 - 40;
+        boolean hv = hover(cx, by, 170, 40);
+        button(cx, by, 170, 40, "Make video", true, hv);
+        out.add(new Hit(cx, by, 170, 40, () -> makeVideo(r)));
+        hv = hover(cx + 180, by, 130, 40);
+        button(cx + 180, by, 130, 40, "All settings", false, hv);
+        out.add(new Hit(cx + 180, by, 130, 40, () -> menuPage = 1));
+        java.io.File file = r.file();
+        if (file != null) {
+            // the end of the folder's path is the part that says which folder
+            String path = SubFrameMod.videoDirFor(file).getAbsolutePath();
+            float room = x + w - 28 - (cx + 322);
+            String where = "Saved in " + path;
+            for (int cut = 1; cut < path.length() && width(where, 11.5f, false) > room; cut++) {
+                where = "Saved in ..." + path.substring(cut);
+            }
+            text(where, cx + 322, by + 13, 11.5f, false, th.muted);
+        }
+    }
+
+    private float pillsWidth(String[] labels) {
+        float w = 0;
+        for (String s : labels) {
+            w += width(s, 12.5f, true) + 22 + 6;
+        }
+        return w;
+    }
+
+    /** A setting's name with its help beside it; returns where its controls go. */
+    private float label(float x, float y, float w, String name, String help) {
+        text(name, x, y, 13.5f, true, th.text);
+        if (help != null) {
+            float nw = width(name, 13.5f, true);
+            text(fit(help, 11.5f, false, w - nw - 12), x + nw + 12, y + 2, 11.5f, false, th.muted);
+        }
+        return y + 22;
+    }
+
+    /** All settings: every render setting, in two columns, saved as soon as it changes. */
+    private void allSettings(Replay r, List<Hit> out) {
+        float w = Math.min(sw - 48, 1000), h = 566;
+        float x = (sw - w) / 2, y = Math.max(12, (sh - 150 - h) / 2);
+        panel(x, y, w, h, th.r);
+        text("All settings", x + 28, y + 24, 20, true, th.text);
+        text("Every setting for the video. Changes are kept at once.", x + 28, y + 52, 13, false, th.muted);
+        float bx = x + w - 28 - 150;
+        boolean hv = hover(bx, y + 22, 150, 38);
+        button(bx, y + 22, 150, 38, "Make video", true, hv);
+        out.add(new Hit(bx, y + 22, 150, 38, () -> makeVideo(r)));
+        bx -= 98;
+        hv = hover(bx, y + 22, 90, 38);
+        button(bx, y + 22, 90, 38, "Back", false, hv);
+        out.add(new Hit(bx, y + 22, 90, 38, () -> {
+            commitEdit();
+            menuPage = 0;
+        }));
+
+        float colW = (w - 56 - 40) / 2, lx = x + 28, rx = lx + colW + 40;
+        dim(lx + colW + 20, y + 86, 1, h - 106, th.line);
+        boolean blur = SubFrameMod.blend;
+
+        // left: the video file
+        float ly = y + 86;
+        text("Video file", lx, ly, 15, true, th.text);
+        ly += 28;
+        ly = label(lx, ly, colW, "Frame rate", blur ? "30 or 60 with motion blur on" : "Frames per second of the video");
+        int[] rates = frameRates();
+        float used = pills(lx, ly, colW - 104, numbers(rates), indexOf(rates, SubFrameMod.outputFps), true, out, i -> setFps(rates[i]));
+        if (!blur) {
+            box(lx + colW - 96, ly, 96, 1, indexOf(rates, SubFrameMod.outputFps) < 0 ? Integer.toString(SubFrameMod.outputFps) : "", "Other", out);
+        }
+        ly += used + 14;
+        ly = label(lx, ly, colW, "Size", "The window's, or a fixed one");
+        int si = sizeIndex();
+        used = pills(lx, ly, colW - 134, sizeNames(), si, true, out, this::setSize);
+        box(lx + colW - 126, ly, 126, 2, si < 0 ? SubFrameMod.renderWidth + "x" + SubFrameMod.renderHeight : "", "e.g. 2560x1080", out);
+        ly += used + 14;
+        ly = label(lx, ly, colW, "Save as", SubFrameMod.outputPng ? "One PNG picture per frame, in a folder" : "One video file");
+        used = pills(lx, ly, colW, new String[] {"Video", "PNG pictures"}, SubFrameMod.outputPng ? 1 : 0, true, out, i -> {
+            SubFrameMod.outputPng = i == 1;
+            SubFrameMod.saveConfig();
+        });
+        ly += used + 14;
+        boolean video = !SubFrameMod.outputPng;
+        ly = label(lx, ly, colW, "Encoder", "Auto: the graphics card when it can, else the processor");
+        String[] modes = {"auto", "cpu", "gpu"};
+        int mode = Math.max(0, java.util.Arrays.asList(modes).indexOf(SubFrameMod.encoderMode));
+        used = pills(lx, ly, colW, new String[] {"Auto", "CPU", "GPU"}, mode, video, out, i -> {
+            SubFrameMod.encoderMode = modes[i];
+            SubFrameMod.saveConfig();
+        });
+        ly += used + 14;
+        ly = label(lx, ly, colW, "Quality", SubFrameMod.hevcLossless ? "Every pixel kept (NVIDIA): best for editing, very big files"
+                : "Looks the same, about 4x smaller files");
+        used = pills(lx, ly, colW, new String[] {"Lossless", "Smaller files"}, SubFrameMod.hevcLossless ? 0 : 1, video, out, i -> {
+            SubFrameMod.hevcLossless = i == 0;
+            SubFrameMod.saveConfig();
+        });
+        ly += used + 16;
+        toggle(lx, ly, "Small enough to send on Discord", SubFrameMod.discord, out, () -> SubFrameMod.discord = !SubFrameMod.discord);
+        ly += 30;
+        if (SubFrameMod.discord) {
+            String[] mbs = new String[SubFrameMod.DISCORD_SIZES.length];
+            for (int i = 0; i < mbs.length; i++) {
+                mbs[i] = SubFrameMod.DISCORD_SIZES[i] + " MB";
+            }
+            pills(lx, ly, colW, mbs, indexOf(SubFrameMod.DISCORD_SIZES, SubFrameMod.discordMb), blur, out, i -> {
+                SubFrameMod.discordMb = SubFrameMod.DISCORD_SIZES[i];
+                SubFrameMod.saveConfig();
+            });
+        }
+
+        // right: the motion blur and what the video shows
+        float ry = y + 86;
+        text("Motion blur", rx, ry, 15, true, th.text);
+        ry += 28;
+        ry = label(rx, ry, colW, "Motion blur", blur ? "Each frame mixes several moments" : "Plain frames, no blur");
+        used = pills(rx, ry, colW, new String[] {"On", "Off (raw frames)"}, blur ? 0 : 1, true, out, i -> {
+            SubFrameMod.blend = i == 0;
+            SubFrameMod.outputFps = SubFrameMod.allowedFps(SubFrameMod.outputFps); // blur on: 30 or 60 only
+            SubFrameMod.saveConfig();
+        });
+        ry += used + 14;
+        ry = label(rx, ry, colW, "Subframes", "Moments in each frame: more is smoother and slower");
+        int[] subs = ReplayMenuScreen.SUBFRAMES;
+        used = pills(rx, ry, colW, numbers(subs), indexOf(subs, SubFrameMod.subframes), blur, out, i -> {
+            SubFrameMod.subframes = subs[i];
+            SubFrameMod.saveConfig();
+        });
+        ry += used + 14;
+        ry = label(rx, ry, colW, "Blur length", "In frames: 0.5 film, 1 smooth, 2 heavy");
+        double[] lengths = ReplayMenuScreen.INTENSITIES;
+        String[] lengthNames = new String[lengths.length];
+        int li = -1;
+        for (int i = 0; i < lengths.length; i++) {
+            lengthNames[i] = ReplayMenuScreen.intensityText(lengths[i]);
+            if (Math.abs(lengths[i] - SubFrameMod.shutter) < 1e-6) {
+                li = i;
+            }
+        }
+        used = pills(rx, ry, colW, lengthNames, li, blur, out, i -> {
+            SubFrameMod.shutter = lengths[i];
+            SubFrameMod.saveConfig();
+        });
+        ry += used + 14;
+        String style = BlendPlan.normalizeName(SubFrameMod.weighting);
+        ry = label(rx, ry, colW, "Blur style", blur ? ReplayMenuScreen.weightingHint(style) : null);
+        String[] styles = BlendPlan.WEIGHTINGS;
+        String[] styleNames = new String[styles.length];
+        int st = -1;
+        for (int i = 0; i < styles.length; i++) {
+            styleNames[i] = ReplayMenuScreen.shapeName(styles[i]);
+            if (styles[i].equals(style)) {
+                st = i;
+            }
+        }
+        used = pills(rx, ry, colW, styleNames, st, blur, out, i -> {
+            SubFrameMod.weighting = styles[i];
+            SubFrameMod.saveConfig();
+        });
+        ry += used + 20;
+        text("In the video", rx, ry, 15, true, th.text);
+        ry += 28;
+        toggle(rx, ry, "Show chests and inventories the player opened", SubFrameMod.showContainers, out,
+                () -> SubFrameMod.showContainers = !SubFrameMod.showContainers);
+        ry += 30;
+        toggle(rx, ry, "Draw the crosshair", SubFrameMod.crosshairOverlay, out,
+                () -> SubFrameMod.crosshairOverlay = !SubFrameMod.crosshairOverlay);
+    }
+
+    private float[] tourTarget(String which) {
+        switch (which) {
+            case "timeline": return rTimeline;
+            case "play": return rPlay;
+            case "speed": return rSpeed;
+            case "free": return rFree;
+            case "range": return rRange;
+            case "render": return rRender;
+            case "help": return rHelp;
+            default: return null;
+        }
+    }
+
+    private List<String> wrap(String s, float size, float max) {
+        List<String> lines = new ArrayList<String>();
+        StringBuilder line = new StringBuilder();
+        for (String word : s.split(" ")) {
+            String longer = line.length() == 0 ? word : line + " " + word;
+            if (line.length() > 0 && width(longer, size, false) > max) {
+                lines.add(line.toString());
+                line = new StringBuilder(word);
+            } else {
+                line.setLength(0);
+                line.append(longer);
+            }
+        }
+        if (line.length() > 0) {
+            lines.add(line.toString());
+        }
+        return lines;
+    }
+
+    /** One step of the tour: the screen dimmed except the part it is about, and a card beside that part. */
+    private void tourCard(List<Hit> out) {
+        if (tour >= TOUR.length) {
+            endTour();
+            return;
+        }
+        String[] step = TOUR[tour];
+        float[] t = tourTarget(step[0]);
+        int shade = 0xA8000000;
+        float ax = 0, ay = 0, aw = 0, ah = 0;
+        if (t == null) {
+            dim(0, 0, sw, sh, shade);
+        } else {
+            float p = 8;
+            ax = t[0] - p;
+            ay = t[1] - p;
+            aw = t[2] + 2 * p;
+            ah = t[3] + 2 * p;
+            dim(0, 0, sw, ay, shade);
+            dim(0, ay + ah, sw, sh - ay - ah, shade);
+            dim(0, ay, ax, ah, shade);
+            dim(ax + aw, ay, sw - ax - aw, ah, shade);
+            outline(ax, ay, aw, ah, 10, 2, th.accent);
+        }
+        float cw = t == null ? 460 : 390;
+        List<String> lines = wrap(step[2], 13.5f, cw - 48);
+        float ch = 22 + 20 + 32 + lines.size() * 20 + 16 + 34 + 22;
+        float cx, cy;
+        boolean above = true;
+        if (t == null) {
+            cx = (sw - cw) / 2;
+            cy = Math.max(16, (sh - 150 - ch) / 2);
+        } else {
+            cx = Math.max(16, Math.min(sw - cw - 16, t[0] + t[2] / 2 - cw / 2));
+            cy = ay - 14 - ch;
+            if (cy < 16) {
+                cy = ay + ah + 14;
+                above = false;
+            }
+        }
+        panel(cx, cy, cw, ch, th.r);
+        if (t != null) {
+            // a small arrow from the card to the part
+            float tipX = Math.max(cx + 24, Math.min(cx + cw - 24, t[0] + t[2] / 2));
+            if (above) {
+                triangle(tipX - 9, cy + ch - 0.5f, tipX + 9, cy + ch - 0.5f, tipX, cy + ch + 9, th.panel | 0xFF000000);
+            } else {
+                triangle(tipX, cy - 9, tipX + 9, cy + 0.5f, tipX - 9, cy + 0.5f, th.panel | 0xFF000000);
+            }
+        }
+        float yy = cy + 22;
+        text("Step " + (tour + 1) + " of " + TOUR.length, cx + 24, yy, 12, false, th.muted);
+        yy += 20;
+        text(step[1], cx + 24, yy, 18, true, th.text);
+        yy += 32;
+        for (String line : lines) {
+            text(line, cx + 24, yy, 13.5f, false, mix(th.text, th.muted, 0.3f));
+            yy += 20;
+        }
+        yy += 16;
+        boolean last = tour == TOUR.length - 1;
+        float bw = 96, bh = 34, bx = cx + cw - 24 - bw;
+        boolean hv = hover(bx, yy, bw, bh);
+        button(bx, yy, bw, bh, last ? "Done" : tour == 0 ? "Start" : "Next", true, hv);
+        out.add(new Hit(bx, yy, bw, bh, this::nextStep));
+        if (tour > 0) {
+            bx -= bw + 8;
+            hv = hover(bx, yy, bw, bh);
+            button(bx, yy, bw, bh, "Back", false, hv);
+            out.add(new Hit(bx, yy, bw, bh, () -> tour = Math.max(0, tour - 1)));
+        }
+        if (!last) {
+            String skip = tour == 0 ? "No thanks" : "Skip tour";
+            float skw = width(skip, 13, false);
+            hv = hover(cx + 24, yy, skw, bh);
+            text(skip, cx + 24, yy + 9, 13, false, hv ? th.text : th.muted);
+            out.add(new Hit(cx + 24, yy, skw, bh, this::endTour));
+        }
     }
 
     // ---- drawing ----
@@ -322,6 +1068,12 @@ final class ReplayControls {
             message = null;
             // shown for a moment as the replay starts
             lastKey = System.nanoTime();
+            menuOpen = false;
+            tour = -1;
+            resumeAfter = false;
+            if (!SubFrameMod.replayTourSeen) {
+                startTour();
+            }
         }
         layout();
         mx = units(mouseX);
@@ -335,13 +1087,14 @@ final class ReplayControls {
             lastMy = my;
         }
         boolean free = Freecam.cursorFree();
-        boolean want = drag != Drag.NONE || r.isPaused() || showKeys || now - lastKey < SHOW_NS
+        boolean want = drag != Drag.NONE || overlay() || r.isPaused() || showKeys || now - lastKey < SHOW_NS
                 || free && (now - lastMove < SHOW_NS || my > sh - 190);
         float dt = lastFrame == 0 ? 0 : Math.min(0.1f, (now - lastFrame) / 1e9f);
         lastFrame = now;
         appear = want ? Math.min(1, appear + dt / 0.18f) : Math.max(0, appear - dt / 0.25f);
         if (appear <= 0) {
             hits = new ArrayList<Hit>();
+            overlayHits = new ArrayList<Hit>();
             tw = 0;
             return;
         }
@@ -371,6 +1124,7 @@ final class ReplayControls {
         }
         try {
             bar(r, now);
+            overlays(r);
         } finally {
             if (onyx) {
                 try {
@@ -402,7 +1156,7 @@ final class ReplayControls {
         String name = r.playerName();
         String who = name == null || name.isEmpty() ? "Replay" : "Replay of " + name;
         float whoW = text(who, x + 22, y + 14, 14, true, th.text);
-        String keys = "Space play   Left/Right 5 s   I/O render range   J/K kills   F free camera   Esc menu   H all keys";
+        String keys = "Space play   Left/Right 5 s   I/O video part   J/K kills   F free camera   Esc menu   H all keys   ? tour";
         String keysFit = fit(keys, 12.5f, false, w * 0.5f);
         float keysW = width(keysFit, 12.5f, false);
         text(keysFit, x + w - 22 - keysW, y + 15.5f, 12.5f, false, th.muted);
@@ -477,6 +1231,7 @@ final class ReplayControls {
             ring(px, ty + 3, hoverTrack && hovered == null || drag == Drag.SEEK ? 9 : 7, 1, 0x40000000);
         }
         h2.add(new Hit(tx - 6, ty - 12, tw + 12, 30, TRACK));
+        rTimeline = new float[] {tx - 6, ty - 12, tw + 12, 30};
         // the time under the pointer (or the kill there) in a tip over the track
         if (hoverTrack || drag != Drag.NONE) {
             long t = drag != Drag.NONE ? dragNs : hovered != null ? hovered.ns : toNs(r, mx);
@@ -490,6 +1245,7 @@ final class ReplayControls {
         // the controls' row: from the right first, so the left side knows where to stop
         float ry = y + 68;
         List<Object[]> right = new ArrayList<Object[]>();
+        right.add(new Object[] {"?", 36f, false, tour >= 0, (Act) this::startTour});
         right.add(new Object[] {"Leave", 74f, false, false, (Act) r::quit});
         right.add(new Object[] {"Render", 84f, true, false, (Act) this::openMenu});
         if (r.rangeActive()) {
@@ -530,6 +1286,9 @@ final class ReplayControls {
         String time = clock(pos) + " / " + clock(total(r));
         text(time, bx + 8, ry + 11, 15, true, th.text);
         bx += 8 + Math.max(width(time, 15, true), width("00:00 / 00:00", 15, true)) + 18;
+        rPlay = new float[] {pcx - 20, ry, bx - 18 - (pcx - 20), 40};
+        rSpeed = null;
+        float speedX = bx;
         // the speed
         double current = speedFor(r);
         float pillsW = 0;
@@ -560,12 +1319,26 @@ final class ReplayControls {
                 }));
                 bx += pw + 4;
             }
+            rSpeed = new float[] {speedX - 4, ry + 2, bx - speedX + 4, 36};
         }
         // the right side
         rx = x + w - 22;
+        rFree = rRange = rRender = rHelp = null;
         for (Object[] b : right) {
             float bw = (Float) b[1];
             rx -= bw;
+            float[] where = {rx, ry + 4, bw, 32};
+            String label = (String) b[0];
+            if ("Free camera".equals(label)) {
+                rFree = where;
+            } else if ("Render".equals(label)) {
+                rRender = where;
+            } else if ("?".equals(label)) {
+                rHelp = where;
+            } else if ("In".equals(label) || "Out".equals(label)) {
+                rRange = rRange == null ? where : new float[] {Math.min(rRange[0], rx), ry + 4,
+                        Math.max(rRange[0] + rRange[2], rx + bw) - Math.min(rRange[0], rx), 32};
+            }
             boolean hv = hover(rx, ry + 4, bw, 32);
             button(rx, ry + 4, bw, 32, (String) b[0], (Boolean) b[2], hv);
             if ((Boolean) b[3]) {
@@ -637,7 +1410,7 @@ final class ReplayControls {
                 {"Right click", "free camera: see through a player's eyes"},
                 {view, "first / third person view"},
                 {menu, "luka menu"},
-                {"Esc", "replay menu (render settings, render)"},
+                {"Esc", "replay menu (make a video, options, the tour)"},
                 {"H", "hide this list"}};
         float keyW = 0, textW = 0;
         for (String[] k : keys) {
@@ -660,6 +1433,29 @@ final class ReplayControls {
     /** A press; true when the controls took it. */
     boolean mouseClicked(int x, int y, int button) {
         Replay r = Replay.active;
+        if (r != null && r.isPreview() && overlay()) {
+            // the menu and the tour take every click
+            if (button == 0) {
+                layout();
+                mx = units(x);
+                my = units(y);
+                Hit target = null;
+                for (int i = overlayHits.size() - 1; i >= 0 && target == null; i--) {
+                    Hit h = overlayHits.get(i);
+                    if (inside(mx, my, h.x, h.y, h.w, h.h)) {
+                        target = h;
+                    }
+                }
+                // a click anywhere but the box being typed in takes what was typed
+                if (editing != 0 && (editBox == null || !inside(mx, my, editBox[0], editBox[1], editBox[2], editBox[3]))) {
+                    commitEdit();
+                }
+                if (target != null) {
+                    target.act.run();
+                }
+            }
+            return true;
+        }
         if (r == null || !r.isPreview() || button != 0 || !Freecam.cursorFree() || appear < 0.5f) {
             return false;
         }

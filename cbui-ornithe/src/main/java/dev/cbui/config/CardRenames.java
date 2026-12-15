@@ -18,7 +18,9 @@ public final class CardRenames {
     {"PolyHitbox", "Hitboxes"},
     {"PolyCrosshair", "Crosshair"},
     // 2026-12-02: Shake Tweaks became the Camera card (with BetterHurtCam's rows and View bobbing on it)
-    {"Shake Tweaks", "Camera"}
+    {"Shake Tweaks", "Camera"},
+    // 2026-12-15: the Hypixel session box became Bed Wars Stats
+    {"Session Stats", "Bed Wars Stats"}
   };
 
   /**

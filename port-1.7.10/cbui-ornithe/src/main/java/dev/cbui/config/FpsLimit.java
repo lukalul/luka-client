@@ -1,12 +1,11 @@
 package dev.cbui.config;
 
-import java.io.File;
 import net.minecraft.client.Minecraft;
 
 /**
  * Max FPS reaches past the game's own top of 260. The top of the slider means unlimited, as 260 did: the game checks "below
  * the option's maximum" before it caps; FpsLimitMixin answers that check against {@link #MAX}. SubFrame reads luka.fpsMax. A saved 260 (unlimited
- * before) becomes {@link #MAX} once.
+ * before) is read as unlimited, see {@link #OLD_UNLIMITED}.
  */
 public final class FpsLimit {
   /** The top of the Max FPS slider: unlimited. Every lower value is a cap. */
@@ -18,19 +17,22 @@ public final class FpsLimit {
     return limit >= MAX || limit <= 0;
   }
 
+  /**
+   * The game's own top of the slider, which meant "Unlimited" before luka raised it. A saved 260 is read as unlimited on
+   * every start and every options load (FpsLimitOptionsMixin), not once: an options.txt written later with 260 (a fresh
+   * install, an older copy put back) held players at 260 FPS.
+   */
+  public static final int OLD_UNLIMITED = 260;
+
   /** At start, before anything sets the limit. */
   public static void install() {
     System.setProperty("luka.fpsMax", String.valueOf(MAX));
     try {
       Minecraft mc = Minecraft.getMinecraft();
-      File marker = new File(mc.mcDataDir, "config/cbui/fps-limit-" + MAX + ".txt");
-      if (marker.exists()) return;
-      if (mc.gameSettings.limitFramerate >= 260) {
+      if (mc.gameSettings.limitFramerate == OLD_UNLIMITED) {
         mc.gameSettings.limitFramerate = MAX;
         mc.gameSettings.saveOptions();
       }
-      marker.getParentFile().mkdirs();
-      marker.createNewFile();
     } catch (Throwable error) {
       dev.cbui.Cbui.reportOnce("fps limit", error);
     }

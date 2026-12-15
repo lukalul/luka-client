@@ -33,6 +33,12 @@ public class MixinNetworkManager {
 
     @Inject(method = "channelInactive", at = @At("HEAD"), require = 0)
     private void envoy$clearConnection(ChannelHandlerContext context, CallbackInfo callback) {
+        // a ping or other side connection closing must not wipe the server being played on
+        try {
+            if (ApolloNetwork.getInstance().isOtherConnection((NetworkManager) (Object) this)) return;
+        } catch (Throwable failure) {
+            Envoy.problem("connection end", failure);
+        }
         SERVER_CHANNELS.clear();
         HELD_CHANNELS.clear();
         Envoy.onDisconnect();

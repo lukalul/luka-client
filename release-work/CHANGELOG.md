@@ -2,6 +2,28 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 3.1.0
+**Replays**
+- Esc in a replay opens a simple Replay menu: pick a look (Smooth, Cinematic or Raw frames), the frame rate, the size and Discord, then Make video. All settings has every video option in the same menu.
+- A short tour of the replay controls the first time you open a replay; the ? button on the bar shows it again.
+- Smooth and Cinematic now blend 64 moments per frame at 30 or 60 fps, and Cinematic blurs longer. Raw frames lets you pick any frame rate.
+- "Smaller files" videos keep their quality in fast turns.
+- Discord videos are only as big as they need to be: the size you pick is the most, not the target.
+
+**New**
+- Custom item textures from resource packs (OptiFine CIT) on the Vulkan renderer: item icons, held items and worn armor.
+- Stretched resolutions (for example 1440x1080 stretched) in Video Settings > Resolution on the Vulkan renderer.
+- Settings > General > Keys: keys for this menu and for friends, and a switch for Shift+Tab.
+- Drag the menu scroll bar, and scroll tooltips that do not fit with the mouse wheel.
+- Ctrl+A in the mod menu search.
+- Saturation can turn a warning colour when it drops below a number you choose.
+- Session Stats is now called Bed Wars Stats.
+
+**Fixed**
+- The FPS was capped at 260 for some players since 3.0.0.
+- The instant replay key said "Join a world first" on servers.
+- Russian and other non-Latin text in Now Playing and the menus.
+
 ## 3.0.2
 **Fixed**
 - Medal and other clip recorders find the game again: the window is called "Minecraft 1.8.9 - luka" (or 1.7.10) instead of "luka".

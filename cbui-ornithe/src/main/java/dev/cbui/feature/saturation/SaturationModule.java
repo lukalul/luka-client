@@ -31,6 +31,11 @@ public final class SaturationModule extends AbstractHudModule implements Feature
   final Setting.Toggle healthRestored = Setting.showWhen(add(new Setting.Toggle(
       "Potential health restored", false, "While holding food, the health it could heal flashes on the hearts")), () -> !numberMode());
 
+  final Setting.Slider warnBelow = Setting.showWhen(grouped("Warning", add(new Setting.Slider(
+      "Warn below", 0, 0, 20, 1, "The number takes the colour below when it drops under this (0: never)"))), this::numberMode);
+  final Setting.Color warnColor = Setting.showWhen(grouped("Warning", add(new Setting.Color("Warning color", 0xFFFF5555,
+      "The number's colour under the value above"))), () -> numberMode() && warnBelow.get() > 0);
+
   /** Just right of the hunger bar (its icons end 91 units right of the screen centre, 39 above the bottom). */
   private static final float HOME_X = 100, HOME_Y = -28;
 
@@ -72,6 +77,14 @@ public final class SaturationModule extends AbstractHudModule implements Feature
   @Override protected void draw(float partialTicks, boolean editor) {
     String n = number(editor);
     size(Math.max(textWidth("20"), textWidth(n)), lineHeight());
-    text(n, 0, 0, textColor.get());
+    int colour = textColor.get();
+    if (!editor && !n.isEmpty() && warnBelow.get() > 0) {
+      try {
+        if (Integer.parseInt(n) < warnBelow.get()) colour = warnColor.get();
+      } catch (NumberFormatException ignored) {
+        // not a number: the normal colour
+      }
+    }
+    text(n, 0, 0, colour);
   }
 }

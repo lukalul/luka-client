@@ -95,7 +95,7 @@ public final class VideoOptions {
     add(list, "Other", toggle("Borderless fullscreen", GlobalOptions.borderless, false, "A window without a frame that covers the whole screen. Alt-tab and other windows keep working and the screen does not flicker when you switch"));
     if (Resolution.supported()) {
       String[] sizes = Resolution.choices();
-      add(list, "Other", choice("Resolution", Resolution.index(sizes), sizes, 0, "Fullscreen: the monitor switches to this resolution. Borderless: the game is drawn at this resolution and stretched over the screen, so it looks the same. Native is your monitor's own"));
+      add(list, "Other", choice("Resolution", Resolution.index(sizes), sizes, 0, "Native is your monitor's own. A stretched size (like 1440x1080 stretched) draws the game at that size and stretches it over the whole window, in every window mode. Other sizes: in fullscreen the monitor switches to it; in borderless the game is drawn at it and stretched over the screen"));
     }
     add(list, "Other", toggle("Advanced tooltips", g.advancedItemTooltips, false, "Item tooltips also show the item id and durability (F3+H)"));
     extras(list, "Steady F3");

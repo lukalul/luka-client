@@ -1,6 +1,7 @@
 package dev.customcolors;
 
 import dev.customcolors.core.AnimSpec;
+import dev.customcolors.core.CitSpec;
 import dev.customcolors.core.EggColours;
 import dev.customcolors.core.FrameClock;
 import dev.customcolors.core.FrameCutter;
@@ -8,12 +9,14 @@ import dev.customcolors.core.Glide;
 import dev.customcolors.core.GlyphMeasure;
 import dev.customcolors.core.GlyphTable;
 import dev.customcolors.core.Hex;
+import dev.customcolors.core.IntRanges;
 import dev.customcolors.core.LightPalette;
 import dev.customcolors.core.PackPaths;
 import dev.customcolors.core.Palette;
 import dev.customcolors.core.PaletteFormat;
 import dev.customcolors.core.SkinPaths;
 import dev.customcolors.core.SkinPick;
+import dev.customcolors.core.ValueMatch;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.FileInputStream;
@@ -44,6 +47,7 @@ public final class FormatChecks {
         eggs();
         skins();
         glide();
+        customItems();
         testPack(new File("testpack/cc-test/assets/minecraft/mcpatcher"));
         System.out.println("customcolors format checks: " + passed + " passed, " + failures + " failed");
         if (failures > 0) {
@@ -325,6 +329,57 @@ public final class FormatChecks {
         Properties p = new Properties();
         for (int i = 0; i + 1 < kv.length; i += 2) {
             p.setProperty(kv[i], kv[i + 1]);
+        }
+        return p;
+    }
+
+    private static void customItems() throws Exception {
+        IntRanges r = IntRanges.parse("0-5 10 20-");
+        check("range inside", r.contains(3) && r.contains(10) && r.contains(500));
+        check("range outside", !r.contains(7) && !r.contains(-1));
+        IntRanges pc = IntRanges.parse("50-100%");
+        check("range percent", pc.percent() && pc.contains(76) && !pc.contains(10));
+        check("range up to", IntRanges.parse("-3").contains(-50) && !IntRanges.parse("-3").contains(4));
+        check("range empty", IntRanges.parse(" ") == null);
+        check("value exact", ValueMatch.parse("crusher").matches("crusher") && !ValueMatch.parse("crusher").matches("Crusher"));
+        check("value pattern", ValueMatch.parse("pattern:*Crusher ?hest*").matches("\u00a76Crusher Chestplate"));
+        check("value ipattern", ValueMatch.parse("ipattern:*excalibur*").matches("Old EXCALIBUR"));
+        check("value pattern keeps dots", !ValueMatch.parse("pattern:a.b").matches("axb"));
+        check("value regex", ValueMatch.parse("regex:Crusher.*").matches("Crusher Chestplate"));
+        check("value iregex", ValueMatch.parse("iregex:crusher.*").matches("CRUSHER x"));
+        check("value bad regex", ValueMatch.parse("regex:(") == null);
+        same("cit bare texture", "minecraft|optifine/cit/a/x.png",
+            String.join("|", CitSpec.texturePath("x", "optifine/cit/a/r.properties")));
+        same("cit full texture", "minecraft|textures/items/apple.png",
+            String.join("|", CitSpec.texturePath("textures/items/apple", "optifine/cit/a/r.properties")));
+        File dir = new File("testpack/cc-test-cit/assets/minecraft");
+        Properties chest = props(new File(dir, "optifine/cit/crusher/crusher_chest.properties"));
+        CitSpec c = CitSpec.parse(chest, "optifine/cit/crusher/crusher_chest.properties");
+        check("cit armor read", c != null && c.type == CitSpec.ARMOR && c.items.length == 1 && c.nbt.size() == 1);
+        check("cit armor nbt", c != null && c.nbt.get(0).path.length == 1 && c.nbt.get(0).match.matches("crusher"));
+        check("cit armor layer", c != null && "optifine/cit/crusher/crusher_layer_1.png".equals(c.texture("diamond_layer_1")[1]));
+        check("cit armor no plain", c != null && c.texture("diamond_layer_2") == null);
+        CitSpec w = CitSpec.parse(props(new File(dir, "optifine/cit/worn/worn_sword.properties")), "optifine/cit/worn/worn_sword.properties");
+        check("cit default texture", w != null && w.type == CitSpec.ITEM && "optifine/cit/worn/worn_sword.png".equals(w.defaultTexture[1]));
+        CitSpec n = CitSpec.parse(props(new File(dir, "mcpatcher/cit/named/named_sword.properties")), "mcpatcher/cit/named/named_sword.properties");
+        check("cit name rule", n != null && n.weight == 10 && n.nbt.get(0).path.length == 2 && n.nbt.get(0).match.matches("Old Excalibur"));
+        Properties none = new Properties();
+        none.setProperty("type", "item");
+        check("enchantment names", CitSpec.enchantmentId("minecraft:sharpness") == 16 && CitSpec.enchantmentId("34") == 34
+            && CitSpec.enchantmentId("nope") == -1);
+        check("cit no items refused", CitSpec.parse(none, "optifine/cit/x.properties") == null);
+        none.setProperty("items", "stick");
+        none.setProperty("type", "model");
+        check("cit unknown type refused", CitSpec.parse(none, "optifine/cit/x.properties") == null);
+    }
+
+    private static Properties props(File f) throws Exception {
+        Properties p = new Properties();
+        InputStream in = new FileInputStream(f);
+        try {
+            p.load(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8));
+        } finally {
+            in.close();
         }
         return p;
     }

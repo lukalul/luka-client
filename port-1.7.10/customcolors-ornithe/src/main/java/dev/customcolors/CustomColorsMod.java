@@ -88,8 +88,9 @@ public final class CustomColorsMod implements IResourceManagerReloadListener {
         }
         return "customcolors " + ColorLoader.summary() + " lightmaps=" + LightmapPainter.count()
             + " unicodePages=" + FontPack.pageCount() + " animations=" + TextureAnimator.count()
-            + " mobSkinFiles=" + MobSkins.count() + " colours=" + Switches.colours()
-            + " randomMobs=" + Switches.randomMobs() + " hdFonts=" + Switches.hdFonts();
+            + " mobSkinFiles=" + MobSkins.count() + " citRules=" + dev.customcolors.cit.CustomItems.count()
+            + " citItemModels=" + dev.customcolors.cit.CustomItems.itemModels() + " colours=" + Switches.colours()
+            + " randomMobs=" + Switches.randomMobs() + " hdFonts=" + Switches.hdFonts() + " customItems=" + Switches.customItems();
     }
 
     /** Logs a hook failure once per place; the hook then falls back to vanilla. */

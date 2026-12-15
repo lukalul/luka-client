@@ -417,6 +417,11 @@ public final class Onyx {
 
   /** A text field: its text (or the hint when empty) and, when focused, a caret. */
   public static void field(Theme th, float x, float y, float w, float h, String text, String hint, boolean focused, boolean blink) {
+    field(th, x, y, w, h, text, hint, focused, blink, false);
+  }
+
+  /** A text field; {@code all}: the whole text is selected (Ctrl+A), drawn on the accent colour. */
+  public static void field(Theme th, float x, float y, float w, float h, String text, String hint, boolean focused, boolean blink, boolean all) {
     round(x, y, w, h, th.rs, th.field);
     outline(x, y, w, h, th.rs, 1, focused ? fade(th.accent, 0.6f) : th.line);
     float size = 14, ty = y + (h - size * 1.17f) / 2;
@@ -427,8 +432,9 @@ public final class Onyx {
     } else {
       float tw = width(text, size, false);
       float x0 = tw > w - 28 ? x + w - 14 - tw : x + 14;
+      if (all) rect(x0 - 1, ty - 1, tw + 2, size * 1.17f + 2, fade(th.accent, 0.45f));
       text(text, x0, ty, size, false, th.text);
-      if (focused && blink) rect(x0 + tw + 1, ty, 1, size * 1.17f, th.text);
+      if (focused && blink && !all) rect(x0 + tw + 1, ty, 1, size * 1.17f, th.text);
     }
     unclip();
   }

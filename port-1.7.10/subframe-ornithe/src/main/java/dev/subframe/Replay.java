@@ -1751,7 +1751,7 @@ final class Replay {
                     }
                     String args = SubFrameMod.discord ? Encoders.discordArgs(blendedOut, videoSeconds, w, h, outFps) : Encoders.args(blendedOut);
                     if (SubFrameMod.discord) {
-                        SubFrameMod.LOG.info("[render] Discord compatibility: H.264" + (blendedOut ? ", aiming under " + SubFrameMod.discordMb
+                        SubFrameMod.LOG.info("[render] Discord compatibility: H.264" + (blendedOut ? ", at most " + SubFrameMod.discordMb
                                 + " MB for " + String.format(java.util.Locale.ROOT, "%.1f", videoSeconds) + " s" : " (raw frames: no size target)"));
                     }
                     // H.264 level 6.2 (the top one NVENC accepts) allows about 4.18 M macroblocks per second: raw high-fps renders

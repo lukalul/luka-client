@@ -20,9 +20,13 @@ final class Encoders {
      * (-rc constqp) left look-ahead, multipass and adaptive quantisation nothing to decide, so those are not used either.
      * Measured 2026-11-27 on 300 frames of real 1080p footage (RTX 3070): -cq 17 without them = QP 17 with them
      * (4.6 vs 4.5 Mbit/s at 60 fps, SSIM 0.9795 vs 0.9792) and 16 % faster.
+     * The band stops 2 above the target: with q + 12 fast mouse turns (the whole picture moving, with motion blur) could
+     * drop to QP 29 and looked blocky. 2026-12-15, 15 s of 30 fps PvP with 64 subframes: H.264 quality 14 with the
+     * tight band = 26.6 Mbit/s, VMAF worst frame 97.0 (quality 17 with the wide one: 16.8 Mbit/s, 96.9); lossless
+     * HEVC of the same clip is about 120 Mbit/s.
      */
     static String cq(int q) {
-        return "-rc vbr -cq " + q + " -b:v 0 -qmin " + Math.max(0, q - 8) + " -qmax " + Math.min(51, q + 12);
+        return "-rc vbr -cq " + q + " -b:v 0 -qmin " + Math.max(0, q - 8) + " -qmax " + Math.min(51, q + 2);
     }
 
     private static String gpuBlended(boolean tuned) {
@@ -370,8 +374,10 @@ final class Encoders {
     /**
      * Discord compatibility: a file Discord plays in the app. H.264 (Discord does not play HEVC),
      * 4:2:0 colour, the index at the front (+faststart) so it starts at once. Blended renders aim at the chosen size
-     * with a capped bitrate; raw-frame renders keep their quality (no size target, so no size to
-     * choose). The graphics card's encoder when it can do this size and
+     * at the normal quality with the size as a ceiling (a peak rate from the size, not a target): a short or calm
+     * clip stays as small as its quality needs (15 s, 500 MB limit: 61 MB) and only a long one is squeezed to the
+     * limit, where it looked as good as a constant bitrate or better (10 MB: VMAF 95.9 vs 95.8). Raw-frame renders
+     * keep their quality (no size to choose). The graphics card's encoder when it can do this size and
      * rate, else x264 on the processor.
      */
     static String discordArgs(boolean blended, double seconds, int w, int h, int fps) {
@@ -381,7 +387,9 @@ final class Encoders {
         String rate;
         if (blended) {
             int k = discordVideoKbps(seconds);
-            rate = (gpu ? "-rc cbr " : "") + "-b:v " + k + "k -maxrate " + k + "k -bufsize " + (2 * k) + "k";
+            int q = SubFrameMod.gpuQp;
+            String cap = " -maxrate " + k + "k -bufsize " + (2 * k) + "k";
+            rate = gpu ? "-tune hq -rc vbr -cq " + q + " -b:v 0 -qmin " + Math.max(0, q - 8) + cap : "-crf 16" + cap;
         } else {
             rate = gpu ? "-tune hq " + cq(SubFrameMod.gpuQp) : "-crf 18";
         }

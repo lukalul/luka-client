@@ -12,7 +12,7 @@ import org.lwjgl.input.Mouse;
  * "Hypixel Utilities": the chat helpers Hypixel allows (AutoGG, AutoGL, AutoTip, accepting friend requests), Bed Wars
  * bed notes, chat filters and shortcut keys. Everything here only runs while connected to Hypixel, and
  * nothing plays the game: the only things sent are chat lines and commands, each with a delay and at most once per game.
- * The Bed Wars HUD, Session Stats and Hypixel Notifications boxes are separate cards.
+ * The Bed Wars HUD, Bed Wars Stats and Hypixel Notifications boxes are separate cards.
  */
 public final class HypixelModule extends FeatureModule {
   static volatile HypixelModule instance;

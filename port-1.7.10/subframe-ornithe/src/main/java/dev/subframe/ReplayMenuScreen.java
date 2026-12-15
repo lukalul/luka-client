@@ -16,29 +16,30 @@ import java.util.Map;
  * advanced one (subframes, blur length and shape, output, encoder, crosshair). Every change is saved at once.
  */
 final class ReplayMenuScreen extends GuiScreen {
-    private static final int[] FPS = {30, 60, 120, 240, 480, 960};
+    static final int[] FPS = {30, 60, 120, 240, 480, 960};
     /** Same bounds as {@code outputFps} in subframe.properties. */
-    private static final int MIN_FPS = 1, MAX_FPS = 1_000_000;
-    private static final int[] SUBFRAMES = {1, 4, 8, 16, 32, 64, 128};
+    static final int MIN_FPS = 1, MAX_FPS = 1_000_000;
+    static final int[] SUBFRAMES = {1, 4, 8, 16, 32, 64, 128};
 
     /** Blur length presets (the intensity / shutter: share of the gap to the next frame that each frame blurs). */
-    private static final double[] INTENSITIES = {0.25, 0.5, 0.75, 1.0, 1.5, 2.0};
+    static final double[] INTENSITIES = {0.25, 0.5, 0.75, 1.0, 1.5, 2.0};
 
     /** The blur styles offered on the basic page; the advanced page has all of {@link BlendPlan#WEIGHTINGS}. */
     private static final String[] BASIC_STYLES = {"equal", "gaussian_sym", "ascending"};
 
     /**
-     * Render presets: video fps, motion blur on, subframes, blur length, blur style. "Smooth 60" is the default settings;
-     * "Cinematic" a longer, camera-like blur (twice the subframes, so about twice the render time); "Raw frames" plain
-     * high-fps frames for blending in an editor or a blur tool (subframes, length and style are left as they were).
+     * Render presets: motion blur on, subframes, blur length, blur style. "Smooth" is the default settings (64 subframes,
+     * an even 0.5 blur); "Cinematic" a long, camera-like blur (64 subframes, length 1.5); both at 30 or 60 fps, whichever
+     * was chosen. "Raw frames" plain frames at any fps (240 when coming from a blurred preset) for an editor or a blur
+     * tool (subframes, length and style are left as they were).
      * Anything else is "Custom"; the player's own values are kept in {@link SubFrameMod#customPreset} when they pick a
      * preset, and picking Custom brings them back.
      */
-    static final String[] PRESET_NAMES = {"Smooth 60", "Cinematic", "Raw frames"};
+    static final String[] PRESET_NAMES = {"Smooth", "Cinematic", "Raw frames"};
     private static final int[] P_FPS = {60, 60, 240};
     private static final boolean[] P_BLEND = {true, true, false};
-    private static final int[] P_SUB = {16, 32, 0};
-    private static final double[] P_LENGTH = {0.5, 1.0, 0};
+    private static final int[] P_SUB = {64, 64, 0};
+    private static final double[] P_LENGTH = {0.5, 1.5, 0};
     private static final String[] P_STYLE = {"equal", "gaussian_sym", null};
 
     private static final int RESUME = 0, OPTIONS = 1, FPS_BTN = 2, SUB_BTN = 3, RENDER = 4, QUIT = 5, BLEND_BTN = 6, OUT_BTN = 7, ENC_BTN = 8, GAME_MENU_BTN = 9,
@@ -47,7 +48,7 @@ final class ReplayMenuScreen extends GuiScreen {
     /** Rows of render settings (the right column), on either page. */
     private static final int RIGHT_ROWS = 8;
     /** Render size presets (0 x 0 = the window's size); any other size is typed into the box beside the button. */
-    private static final int[][] SIZES = {{0, 0}, {1280, 720}, {1920, 1080}, {2560, 1440}, {3840, 2160}};
+    static final int[][] SIZES = {{0, 0}, {1280, 720}, {1920, 1080}, {2560, 1440}, {3840, 2160}};
     /** Same bounds as renderWidth/renderHeight in subframe.properties. */
     static final int MIN_SIZE = 16, MAX_W = 7680, MAX_H = 4320;
 
@@ -231,27 +232,52 @@ final class ReplayMenuScreen extends GuiScreen {
     /** The preset the current settings match, or -1 for Custom. */
     static int currentPreset() {
         for (int i = 0; i < PRESET_NAMES.length; i++) {
-            if (SubFrameMod.outputFps != P_FPS[i] || SubFrameMod.blend != P_BLEND[i]) {
+            if (SubFrameMod.blend != P_BLEND[i]) {
                 continue;
             }
             if (!P_BLEND[i]) {
-                return i;
+                return i; // raw frames: any fps
             }
             if (SubFrameMod.subframes == P_SUB[i] && Math.abs(SubFrameMod.shutter - P_LENGTH[i]) < 1e-6
-                    && BlendPlan.normalizeName(SubFrameMod.weighting).equals(P_STYLE[i])) {
+                    && BlendPlan.normalizeName(SubFrameMod.weighting).equals(P_STYLE[i])
+                    && (SubFrameMod.outputFps == 30 || SubFrameMod.outputFps == 60)) {
                 return i;
             }
         }
         return -1;
     }
 
+    /** Sets a preset; the fps the player chose is kept (30 or 60 with blur, the raw frames' own fps without). */
     static void applyPreset(int i) {
-        SubFrameMod.outputFps = P_FPS[i];
+        boolean blurBefore = SubFrameMod.blend;
+        int fps = SubFrameMod.outputFps;
         SubFrameMod.blend = P_BLEND[i];
         if (P_BLEND[i]) {
+            SubFrameMod.outputFps = fps == 30 ? 30 : 60;
             SubFrameMod.subframes = P_SUB[i];
             SubFrameMod.shutter = P_LENGTH[i];
             SubFrameMod.weighting = P_STYLE[i];
+        } else {
+            SubFrameMod.outputFps = blurBefore ? P_FPS[i] : fps;
+        }
+    }
+
+    /** A preset picked in the replay menu; the player's own values are kept first, as the preset button does. */
+    static void pickPreset(int i) {
+        if (currentPreset() < 0) {
+            SubFrameMod.customPreset = customSnapshot();
+        }
+        applyPreset(i);
+        SubFrameMod.saveConfig();
+    }
+
+    /** Make video: asks first when the render would be very big, then starts it (fetching ffmpeg when needed). */
+    static void renderNow(net.minecraft.client.Minecraft mc, Replay r, GuiScreen back) {
+        String[] big = bigRender(r, renderWidth(mc), renderHeight(mc));
+        if (big != null) {
+            mc.displayGuiScreen(new BigRenderScreen(back, big));
+        } else {
+            startChecked(mc, r, back);
         }
     }
 
@@ -852,9 +878,9 @@ final class ReplayMenuScreen extends GuiScreen {
 
     static String presetHint(int preset) {
         switch (preset) {
-            case 0: return "60 fps with light, even motion blur (the default)";
-            case 1: return "60 fps with long, camera-like motion blur (about 2x render time)";
-            case 2: return "240 fps without blur: for an editor or a frame-blending tool";
+            case 0: return "Light, even motion blur at 30 or 60 fps (the default)";
+            case 1: return "Long, camera-like motion blur at 30 or 60 fps";
+            case 2: return "Plain frames without blur at any fps: for an editor or a frame-blending tool";
             default: return "Your own settings; click for the presets (Custom comes back after them)";
         }
     }

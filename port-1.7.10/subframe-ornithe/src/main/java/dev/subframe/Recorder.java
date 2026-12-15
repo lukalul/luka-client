@@ -52,6 +52,8 @@ final class Recorder {
     private final long seed = new java.util.Random().nextLong();
     private final File dir;
     private final File spoolFile;
+    /** The game's own connection this recorder listens to (other connections, such as server list pings, come and go). */
+    private NetworkManager manager;
     private final RecordWriter spool;
     private volatile boolean capturing;
     private RecordWriter take;
@@ -109,11 +111,24 @@ final class Recorder {
                     .addBefore("packet_handler", "subframe_tap", new PacketTap());
             Determinism.seed = r.seed;
             Determinism.active = true;
+            r.manager = nm;
             active = r;
             SubFrameMod.LOG.info("SubFrame is listening (not recording). Press the start key to record.");
         } catch (Exception e) {
             SubFrameMod.LOG.error("Could not start the packet spool", e);
         }
+    }
+
+    /**
+     * A connection closed. Only the game's own connection ends the recorder: a server list ping still answering after
+     * the join closes later and used to stop it, so instant replay said "join a world first" on servers.
+     */
+    static void stopFor(NetworkManager closed) {
+        Recorder r = active;
+        if (r != null && r.manager != null && closed != r.manager) {
+            return;
+        }
+        stop();
     }
 
     /** The connection ended: finish any take, then delete the spool. */

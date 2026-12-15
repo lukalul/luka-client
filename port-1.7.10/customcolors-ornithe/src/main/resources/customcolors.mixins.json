@@ -3,10 +3,14 @@
   "package": "dev.customcolors.mixin",
   "compatibilityLevel": "JAVA_8",
   "client": [
+    "CcArmorBipedCitMixin",
+    "CcArmorPlayerCitMixin",
     "CcAuraParticleMixin",
     "CcDripParticleMixin",
     "CcFluidFogMixin",
     "CcFontRendererMixin",
+    "CcItemIconCitMixin",
+    "CcItemStackState",
     "CcLightmapMixin",
     "CcLilyPadMixin",
     "CcLiquidColorMixin",
@@ -24,6 +28,7 @@
     "CcStemMixin",
     "CcSwampBiomeMixin",
     "CcTextureManagerMixin",
+    "CcTextureMapMixin",
     "CcWorldProviderFogMixin",
     "CcWorldSkyMixin",
     "CcXpOrbRenderMixin"

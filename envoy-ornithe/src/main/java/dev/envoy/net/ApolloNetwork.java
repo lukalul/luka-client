@@ -86,6 +86,12 @@ public final class ApolloNetwork {
         Envoy.LOGGER.info("[Apollo] disconnected from the server");
     }
 
+    /** A connection that is not the one being played on (a server list ping that closes after the join). */
+    public boolean isOtherConnection(NetworkManager manager) {
+        NetworkManager play = playConnection;
+        return play != null && manager != play;
+    }
+
     /** Every connection ends here, server list pings included; only the end of the one being played on forgets the server. */
     public void onClosed(NetworkManager manager) {
         if (manager != playConnection) return;

@@ -16,10 +16,24 @@ import org.lwjgl.opengl.DisplayMode;
  *       picture over the screen. It looks like the same resolution in exclusive fullscreen.</li>
  * </ul>
  * A normal window is not affected. "Native" ({@link GlobalOptions#resolution} empty) is the monitor's own resolution.
+ * <p>
+ * Stretched sizes ("1440x1080 stretched"): the game is drawn at that size in every window mode (a normal window,
+ * borderless and fullscreen, where the monitor keeps its own mode) and the picture is stretched over the whole window, for
+ * a 4:3 or other narrow picture on a wide screen. The window reports the size to the game ({@code PylonDisplayMixin}), the
+ * mouse follows (pylon maps it from the real window), and the picture is stretched by the Vulkan renderer, or on the normal
+ * renderer by drawing the game's framebuffer over the real window ({@code StretchBlitMixin}). Any "WxH stretched" in the
+ * saved setting works, also one that is not in the list.
  */
 public final class Resolution {
   /** Size the borderless window reports to the game, 0 for its real size. Read by PylonDisplayMixin. */
   public static volatile int borderlessWidth, borderlessHeight;
+  /** The chosen size is a stretched one: reported in every window mode, not only borderless. Read by PylonDisplayMixin. */
+  public static volatile boolean stretched;
+  /** The window's real size, as the window would report it without this setting (kept by PylonDisplayMixin). */
+  public static volatile int realWidth, realHeight;
+  /** Suffix of the stretched choices. */
+  public static final String STRETCHED = " stretched";
+  private static boolean resizedForStretch;
 
   private static Object pylon;
   private static boolean pylonChecked;
@@ -50,10 +64,27 @@ public final class Resolution {
     }
   }
 
-  /** "Native", then every size the monitor offers, largest first. */
+  /**
+   * "Native", then stretched sizes at the monitor's height (4:3, 5:4, 16:10, and the usual smaller 4:3 ones), then every size
+   * the monitor offers, largest first.
+   */
   public static String[] choices() {
     List<String> out = new ArrayList<>();
     out.add("Native");
+    try {
+      DisplayMode desktop = Display.getDesktopDisplayMode();
+      int h = desktop == null ? 0 : desktop.getHeight(), w = desktop == null ? 0 : desktop.getWidth();
+      if (h >= 480) {
+        int[][] ratios = {{4, 3}, {5, 4}, {16, 10}};
+        for (int[] r : ratios) {
+          int sw = (h * r[0] / r[1]) & ~1;
+          if (sw < w) addStretched(out, sw, h);
+        }
+        for (int sh : new int[] {960, 768}) if (sh < h) addStretched(out, (sh * 4 / 3) & ~1, sh);
+      }
+    } catch (Throwable ignored) {
+      // no desktop mode: no stretched sizes
+    }
     try {
       DisplayMode[] modes = Display.getAvailableDisplayModes();
       List<int[]> sizes = new ArrayList<>();
@@ -87,8 +118,32 @@ public final class Resolution {
     frame();
   }
 
+  /** Test aid: {@code callstatic dev.cbui.config.Resolution choose 1440x1080 stretched} (the words come apart). */
+  public static String choose(String size, String suffix) {
+    choose(size + " " + suffix);
+    return status();
+  }
+
+  /** Test aid: what the setting does right now. */
+  public static String status() {
+    Minecraft mc = Minecraft.getMinecraft();
+    return "setting='" + GlobalOptions.resolution + "' stretched=" + stretched + " game=" + (mc == null ? "?" : mc.displayWidth + "x" + mc.displayHeight)
+        + " window=" + realWidth + "x" + realHeight + " blit=" + blitWidth(mc == null ? 0 : mc.displayWidth) + "x" + blitHeight(mc == null ? 0 : mc.displayHeight);
+  }
+
+  private static void addStretched(List<String> out, int w, int h) {
+    String s = w + "x" + h + STRETCHED;
+    if (!out.contains(s)) out.add(s);
+  }
+
+  /** The saved setting is a stretched size. */
+  public static boolean isStretched(String text) {
+    return text != null && text.endsWith(STRETCHED) && parse(text) != null;
+  }
+
   private static int[] parse(String text) {
     if (text == null || text.isEmpty()) return null;
+    if (text.endsWith(STRETCHED)) text = text.substring(0, text.length() - STRETCHED.length());
     int x = text.indexOf('x');
     if (x <= 0) return null;
     try {
@@ -108,16 +163,18 @@ public final class Resolution {
       Class<?> c = display.getClass();
       if (isExclusive == null) isExclusive = c.getMethod("isExclusiveFullscreen");
       int[] size = parse(GlobalOptions.resolution);
+      boolean stretch = size != null && isStretched(GlobalOptions.resolution);
       boolean exclusive = (Boolean) isExclusive.invoke(display);
       boolean fullscreen = mc.isFullScreen();
 
       // exclusive fullscreen: the monitor's mode (pylon picks the highest refresh rate for that size)
-      String wantExclusive = size == null ? "" : GlobalOptions.resolution;
+      // (a stretched size keeps the monitor's own mode: the picture is stretched, the screen does not switch)
+      String wantExclusive = size == null || stretch ? "" : GlobalOptions.resolution;
       if (!wantExclusive.equals(appliedExclusive)) {
         Method setMode = c.getMethod("setFullscreenDisplayMode", DisplayMode.class);
-        setMode.invoke(display, size == null ? null : new DisplayMode(size[0], size[1]));
+        setMode.invoke(display, wantExclusive.isEmpty() ? null : new DisplayMode(size[0], size[1]));
         appliedExclusive = wantExclusive;
-        boolean modeDiffers = size == null || Display.getWidth() != size[0] || Display.getHeight() != size[1];
+        boolean modeDiffers = wantExclusive.isEmpty() || realWidth != size[0] || realHeight != size[1];
         if (exclusive && fullscreen && modeDiffers) {
           // enter fullscreen again so the new mode takes effect (also at start-up, when the game went fullscreen before
           // this setting was read)
@@ -128,13 +185,18 @@ public final class Resolution {
 
       // borderless: the window reports the chosen size while it is borderless fullscreen (PylonDisplayMixin checks that
       // itself, so a switch to a normal window never sees the chosen size); the renderer stretches it over the screen
+      stretched = stretch;
       borderlessWidth = size == null ? 0 : size[0];
       borderlessHeight = size == null ? 0 : size[1];
 
       // in fullscreen the game does not follow size changes by itself. Not while SubFrame renders a replay (it sets
       // luka.rendering): the render sets the game to the video's size on purpose, and resizing it back every frame made
       // new framebuffers every frame (renders of a few minutes, and the editor's render game, slowed to a crawl)
-      if (fullscreen && System.getProperty("luka.rendering") == null) {
+      // a normal window follows size changes only when the window is resized, so a stretched size (and going back from one)
+      // is applied here too
+      boolean follow = fullscreen || stretch || resizedForStretch;
+      resizedForStretch = stretch;
+      if (follow && System.getProperty("luka.rendering") == null) {
         int w = Display.getWidth(), h = Display.getHeight();
         if (w > 0 && h > 0 && (w != mc.displayWidth || h != mc.displayHeight))
           ((dev.cbui.mixin.MinecraftResizeInvoker) mc).cbui$resize(w, h);
@@ -142,5 +204,35 @@ public final class Resolution {
     } catch (Throwable ignored) {
       // window not ready: next frame
     }
+  }
+
+  private static int vulkan = -1;
+
+  /**
+   * The normal renderer draws the game's framebuffer to the window at the game's size; while the window reports a chosen
+   * size this is the width to draw at instead (the window's real width, so the picture is stretched over it).
+   */
+  public static int blitWidth(int width) {
+    int[] s = blitSize();
+    return s == null ? width : Math.round(width * (float) s[0] / s[2]);
+  }
+
+  /** As {@link #blitWidth}, the height. */
+  public static int blitHeight(int height) {
+    int[] s = blitSize();
+    return s == null ? height : Math.round(height * (float) s[1] / s[3]);
+  }
+
+  /** {real width, real height, game width, game height} while the picture must be stretched by the game, else null. */
+  private static int[] blitSize() {
+    int bw = borderlessWidth, bh = borderlessHeight, rw = realWidth, rh = realHeight;
+    if (bw <= 0 || rw <= 0 || rh <= 0 || (rw == bw && rh == bh)) return null;
+    if (vulkan < 0) {
+      try { vulkan = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("astatine") ? 1 : 0; } catch (Throwable t) { vulkan = 0; }
+    }
+    if (vulkan == 1 || System.getProperty("luka.rendering") != null) return null;
+    Minecraft mc = Minecraft.getMinecraft();
+    if (mc == null || mc.displayWidth != bw || mc.displayHeight != bh) return null;
+    return new int[] {rw, rh, bw, bh};
   }
 }

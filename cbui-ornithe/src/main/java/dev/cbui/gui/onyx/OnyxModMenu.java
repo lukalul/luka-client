@@ -103,7 +103,11 @@ public final class OnyxModMenu extends GuiScreen {
   private int tab;
   private String search = "";
   private boolean searching;
+  /** The whole search text is selected (Ctrl+A): the next key replaces or clears it. */
+  private boolean searchAll;
   private float scroll, scrollTo, listH, room = 1;
+  /** The scroll bar while held: where on the bar it was taken ({@code -1}: not held), and the bar as last drawn. */
+  private float barGrab = -1, barY, barRoom, barH;
   private List<Hit> hits = new ArrayList<>();
   private List<Row> rows = new ArrayList<>();
   /** A slider being dragged: its row and track. */
@@ -137,7 +141,7 @@ public final class OnyxModMenu extends GuiScreen {
   private static final class Style {
     Setting.Toggle shadow, animations;
     Setting.Choice font, look;
-    Setting.Toggle achievements;
+    Setting.Toggle achievements, shiftTab;
     List<Setting<?>> copies = Collections.emptyList();
     /** The Appearance tab (saved in config/cbui/onyx.json, see {@link Onyx#theme()}). */
     Setting.Choice theme, blur;
@@ -302,6 +306,11 @@ public final class OnyxModMenu extends GuiScreen {
       style.achievements = new Setting.Toggle("Hide achievement popups", false, "Never show the achievement toast");
       style.achievements.set(dev.cbui.config.GlobalOptions.hideAchievements);
       out.add(new Row(style.achievements, "Popups", false, null));
+      out.add(new Row(gameKey("Open this menu", "Open luka module menu", "The key for this menu (also in Options > Controls)"), "Keys", false, null));
+      out.add(new Row(gameKey("Open friends", "Open friends", "A key of its own for the friends panel (also in Options > Controls)"), "Keys", false, null));
+      style.shiftTab = new Setting.Toggle("Shift+Tab opens friends", true, "Shift+Tab opens the friends panel, besides the key above");
+      style.shiftTab.set(OnyxFriends.shiftTab());
+      out.add(new Row(style.shiftTab, "Keys", false, null));
       for (String[] home : SETTINGS_HOME) {
         AbstractHudModule module = null;
         for (AbstractHudModule m : modules()) if (m.name().equals(home[0])) module = m;
@@ -320,6 +329,23 @@ public final class OnyxModMenu extends GuiScreen {
     List<Row> merged = new ArrayList<>();
     for (List<Row> g : by.values()) merged.addAll(g);
     return merged;
+  }
+
+  /** A row for one of the game's own keys (kept in options.txt, the same key as in Options > Controls). */
+  private Setting.Key gameKey(String label, String description, String tip) {
+    net.minecraft.client.settings.KeyBinding found = null;
+    if (mc.gameSettings != null) for (net.minecraft.client.settings.KeyBinding b : mc.gameSettings.keyBindings) if (description.equals(b.getKeyDescription())) found = b;
+    final net.minecraft.client.settings.KeyBinding key = found;
+    Setting.Key row = new Setting.Key(label, key == null ? 0 : key.getKeyCodeDefault(), tip);
+    if (key != null) row.bind(new Setting.Key.Binding() {
+      @Override public int get() { return key.getKeyCode(); }
+      @Override public void set(int code) {
+        key.setKeyCode(code);
+        net.minecraft.client.settings.KeyBinding.resetKeyBindingArrayAndHash();
+        mc.gameSettings.saveOptions();
+      }
+    });
+    return row;
   }
 
   /** Settings > Appearance, the rows of idek's tab (plus the menu animations): every Onyx screen follows them. */
@@ -575,6 +601,7 @@ public final class OnyxModMenu extends GuiScreen {
         // kept in onyx.json
       } else if (style != null && view == View.SETTINGS) {
         if (s == style.achievements) dev.cbui.config.GlobalOptions.hideAchievements = style.achievements.get();
+        else if (s == style.shiftTab) OnyxOptions.set("friendsShiftTab", String.valueOf(style.shiftTab.get()));
         else if (s == style.shadow) dev.cbui.config.StylePresets.textShadow(style.shadow.get(), modules());
         else if (s == style.font) {
           dev.cbui.config.GlobalOptions.uiFont = "luka".equals(style.font.get()) ? 0 : 1;
@@ -595,6 +622,7 @@ public final class OnyxModMenu extends GuiScreen {
   private void go(View v) {
     view = v;
     scroll = scrollTo = 0;
+    barGrab = -1;
     drag = listening = typing = palette = -1;
     resetArmed = 0;
     armed = status = "";
@@ -660,6 +688,7 @@ public final class OnyxModMenu extends GuiScreen {
     py = Onyx.units(mouseY);
     if (Math.abs(px - restX) > 2 || Math.abs(py - restY) > 2) { restX = px; restY = py; restSince = now; }
     if (drag >= 0) slide();
+    if (barGrab >= 0) barDrag();
     float goal = modsOpen ? 1 : 0;
     fold += (goal - fold) * Math.min(1, dt * 14);
     if (Math.abs(fold - goal) < 0.002f) fold = goal;
@@ -773,8 +802,9 @@ public final class OnyxModMenu extends GuiScreen {
   private void modsView(Onyx.Theme th, float x, float y, float w, float h, boolean blink) {
     float bw = 150, fw = w - bw - 12;
     int count = allCards().size();
-    Onyx.field(th, x, y, fw, 42, search, "Search " + count + " mods and their settings", searching, blink);
-    hit(x, y, fw, 42, () -> searching = true);
+    if (search.isEmpty() || !searching) searchAll = false;
+    Onyx.field(th, x, y, fw, 42, search, "Search " + count + " mods and their settings", searching, blink, searchAll);
+    hit(x, y, fw, 42, () -> { searching = true; searchAll = false; });
     Onyx.button(th, x + fw + 12, y, bw, 42, "Edit HUD layout", true, over(x + fw + 12, y, bw, 42));
     hit(x + fw + 12, y, bw, 42, this::openHudEditor);
     float top = y + 60;
@@ -824,10 +854,28 @@ public final class OnyxModMenu extends GuiScreen {
     save();
   }
 
+  /** The scroll bar: drawn at the list's right, and it takes the pointer (drag the bar, or press the track to jump there). */
   private void scrollbar(Onyx.Theme th, float x, float y, float room) {
     if (listH <= room + 1) return;
-    float h = Math.max(30, room * room / listH), t = scroll / (listH - room);
-    Onyx.round(x, y + (room - h) * t, 3, h, 1.5f, Onyx.fade(th.muted, 0.6f));
+    float h = Math.max(30, room * room / listH), t = scroll / (listH - room), by = y + (room - h) * t;
+    boolean hover = barGrab >= 0 || over(x - 6, y, 15, room);
+    Onyx.round(hover ? x - 1 : x, by, hover ? 5 : 3, h, hover ? 2.5f : 1.5f, Onyx.fade(hover ? th.text : th.muted, hover ? 0.7f : 0.6f));
+    barY = y;
+    barRoom = room;
+    barH = h;
+    final float thumb = by;
+    hit(x - 6, y, 15, room, () -> {
+      // pressed on the bar: keep the grab point; on the track: the bar's middle comes to the pointer
+      barGrab = py >= thumb && py <= thumb + barH ? py - thumb : barH / 2;
+      barDrag();
+    });
+  }
+
+  /** The bar follows the pointer while it is held. */
+  private void barDrag() {
+    if (barGrab < 0 || barRoom <= barH) return;
+    float t = Math.max(0, Math.min(1, (py - barGrab - barY) / (barRoom - barH)));
+    scroll = scrollTo = t * Math.max(0, listH - barRoom);
   }
 
   /** A card's page or a Settings tab: a header, then the rows (scrolled). */
@@ -1023,7 +1071,13 @@ public final class OnyxModMenu extends GuiScreen {
 
   private static String keyText(int code) {
     if (code == 0) return "None";
-    try { return GameSettings.getKeyDisplayString(code); } catch (Throwable ignored) { return "Key " + code; }
+    try {
+      String name = GameSettings.getKeyDisplayString(code);
+      if (name != null && !name.trim().isEmpty()) return name;
+    } catch (Throwable ignored) {
+      // the number below
+    }
+    return "Key " + code;
   }
 
   private static String numberText(Setting.Slider s, float v) {
@@ -1283,11 +1337,13 @@ public final class OnyxModMenu extends GuiScreen {
     py = Onyx.units(mouseY);
     if (picker != null) { picker.drag(px, py); return; }
     if (drag >= 0) slide();
+    if (barGrab >= 0) barDrag();
     if (widgetAt != null) widgetAt.drag(Math.round(px * Onyx.k() / guiScale()), Math.round(py * Onyx.k() / guiScale()));
   }
 
   @Override protected void mouseReleased(int mouseX, int mouseY, int state) {
     if (picker != null) picker.release();
+    barGrab = -1;
     if (drag >= 0) { Row r = drag < rows.size() ? rows.get(drag) : null; drag = -1; if (r != null) changed(r); }
     if (widgetAt != null) { widgetAt.release(); widgetAt = null; save(); }
   }
@@ -1338,6 +1394,15 @@ public final class OnyxModMenu extends GuiScreen {
       return;
     }
     if (view == View.MODS) {
+      boolean ctrl = GuiScreen.isCtrlKeyDown();
+      if (ctrl && key == Keyboard.KEY_A) { searching = true; searchAll = !search.isEmpty(); return; }
+      if (ctrl && key == Keyboard.KEY_C) { if (searchAll) GuiScreen.setClipboardString(search); return; }
+      if (searchAll) {
+        // a key on the selected text replaces it (Backspace and Delete just clear it)
+        searchAll = false;
+        if (key == Keyboard.KEY_BACK || key == Keyboard.KEY_DELETE) { search = ""; scrollTo = 0; searching = true; return; }
+        if ((ctrl && key == Keyboard.KEY_V) || (c >= 32 && c != 127)) { search = ""; scrollTo = 0; }
+      }
       if (key == Keyboard.KEY_BACK) { if (!search.isEmpty()) { search = search.substring(0, search.length() - 1); scrollTo = 0; } searching = true; }
       else if ((key == Keyboard.KEY_V && GuiScreen.isCtrlKeyDown())) { search += GuiScreen.getClipboardString(); searching = true; }
       else if (c >= 32 && c != 127 && (searching || Character.isLetterOrDigit(c))) { search += c; searching = true; scrollTo = 0; }

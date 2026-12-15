@@ -104,6 +104,16 @@ public final class LukaFontRenderer {
      */
     public static boolean moduleRoboto;
     private boolean vanilla(){return minecraft&&!moduleRoboto&&Minecraft.getMinecraft().fontRendererObj!=null;}
+    /**
+     * Text with a letter the Roboto atlas does not have (it holds the first 256 characters: Cyrillic, Greek, CJK and the
+     * rest came out as "?"): the whole text is drawn and measured with Minecraft's font, which has them.
+     */
+    private boolean vanilla(String text){
+        if(vanilla())return true;
+        if(text==null||Minecraft.getMinecraft().fontRendererObj==null)return false;
+        for(int i=0,n=text.length();i<n;i++)if(text.charAt(i)>=COUNT)return true;
+        return false;
+    }
     private int vanillaScale(){return requestedSize>=15?2:1;}
     private String vanillaText(String text){return source.getResourcePath().contains("Bold")?"\u00a7l"+text:text;}
     private float drawVanilla(String text,float x,float y,int color,boolean shadow){
@@ -114,8 +124,8 @@ public final class LukaFontRenderer {
         finally{GlStateManager.popMatrix();GlStateManager.color(1,1,1,1);}
         return Math.round(x)+end*s;
     }
-    public float drawString(String text,float x,float y,int color){if(text!=null&&!text.isEmpty()&&vanilla())return drawVanilla(text,x,y,color,false);return draw(text,x,y,color,false);}
-    public float drawStringWithShadow(String text,float x,float y,int color){if(text!=null&&!text.isEmpty()&&vanilla())return drawVanilla(text,x,y,color,true);return draw(text,x,y,color,true);}
+    public float drawString(String text,float x,float y,int color){if(text!=null&&!text.isEmpty()&&vanilla(text))return drawVanilla(text,x,y,color,false);return draw(text,x,y,color,false);}
+    public float drawStringWithShadow(String text,float x,float y,int color){if(text!=null&&!text.isEmpty()&&vanilla(text))return drawVanilla(text,x,y,color,true);return draw(text,x,y,color,true);}
     public float drawCentered(String text,float center,float y,int color){return drawString(text,center-getStringWidth(text)/2f,y,color);}
     public float drawCenteredWithShadow(String text,float center,float y,int color){return drawStringWithShadow(text,center-getStringWidth(text)/2f,y,color);}
     private float draw(String text,float x,float y,int baseColor,boolean shadow){
@@ -202,7 +212,7 @@ public final class LukaFontRenderer {
     // Minecraft-font widths, kept per text (2026-12-02, as on 1.8.9); cleared every second and on a scale change
     private final java.util.HashMap<String,Integer> vanillaWidths=new java.util.HashMap<String,Integer>();private long vanillaWidthsAt;private int vanillaWidthsScale;
     private int vanillaWidth(String text){int scale=vanillaScale();long now=System.currentTimeMillis();if(now-vanillaWidthsAt>1000L||scale!=vanillaWidthsScale||vanillaWidths.size()>2048){vanillaWidths.clear();vanillaWidthsAt=now;vanillaWidthsScale=scale;}Integer w=vanillaWidths.get(text);if(w==null){w=Minecraft.getMinecraft().fontRendererObj.getStringWidth(vanillaText(text))*scale;vanillaWidths.put(text,w);}return w;}
-    public int getStringWidth(String text){if(text==null)return 0;if(vanilla())return vanillaWidth(text);if(text==lastText)return lastWidth;int w=measure(text);lastText=text;lastWidth=w;return w;}
+    public int getStringWidth(String text){if(text==null)return 0;if(vanilla(text))return vanillaWidth(text);if(text==lastText)return lastWidth;int w=measure(text);lastText=text;lastWidth=w;return w;}
     private int measure(String text){Integer cached=widthCache.get(text);if(cached!=null)return cached;ensure();int width=0;for(int i=0;i<text.length();i++){char c=text.charAt(i);if(c=='\u00a7'&&i+1<text.length()){i++;continue;}if(c>=COUNT)c='?';Glyph g=glyphs[c];if(g!=null)width+=g.advance;}width=(int)Math.ceil(width/(float)built);if(widthCache.size()>1024)widthCache.clear();widthCache.put(text,width);return width;}
     public int lineHeight(){if(vanilla())return Minecraft.getMinecraft().fontRendererObj.FONT_HEIGHT*vanillaScale();ensure();return lineHeight;}
     private static int formatColor(char c,int fallback){int i="0123456789abcdef".indexOf(Character.toLowerCase(c));if(i<0)return c=='r'?fallback:fallback;int dark=(i>>3)*85,r=(i>>2&1)*170+dark,g=(i>>1&1)*170+dark,b=(i&1)*170+dark;if(i==6)r+=85;return (fallback&0xFF000000)|(r<<16)|(g<<8)|b;}

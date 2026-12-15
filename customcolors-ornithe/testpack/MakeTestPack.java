@@ -28,6 +28,7 @@ public final class MakeTestPack {
         file("cc-test-both", "assets/minecraft/mcpatcher/mob/sheep/sheep2.png", solid(64, 32, 0xFFFF8000));
         file("cc-test-both", "assets/minecraft/optifine/mob/sheep/sheep2.png", solid(64, 32, 0xFF8000FF));
         extra("cc-test-extra");
+        cit("cc-test-cit");
         System.out.println("test packs written to " + base.getCanonicalPath());
     }
 
@@ -127,6 +128,49 @@ public final class MakeTestPack {
         text(pack, "pack.mcmeta", "{\n  \"pack\": {\n    \"pack_format\": 1,\n    \"description\": \"customcolors test (extra)\"\n  }\n}\n");
         file(pack, "assets/minecraft/mcpatcher/lightmap/world0.png", lightmap(64, false));
         file(pack, "assets/minecraft/mcpatcher/lightmap/world-1.png", solid(16, 40, 0xFF00FF00));
+    }
+
+    /**
+     * Custom item textures. Give in game:
+     * {@code /give @p diamond_chestplate 1 0 {setbonus:"crusher"}} (red worn, magenta icon),
+     * {@code /give @p diamond_leggings 1 0 {setbonus:"crusher"}} (yellow worn, magenta icon),
+     * {@code /give @p diamond_sword 1 1200} (green icon: damage 50 % and up, texture named like the file),
+     * {@code /give @p diamond_sword 1 1200 {display:{Name:"Old Excalibur"}}} (cyan: name rule, higher weight),
+     * {@code /enchant @p sharpness 3} on an iron sword (orange).
+     */
+    private static void cit(String pack) throws IOException {
+        text(pack, "pack.mcmeta", "{\n  \"pack\": {\n    \"pack_format\": 1,\n    \"description\": \"customcolors test (custom items)\"\n  }\n}\n");
+        String o = "assets/minecraft/optifine/cit/";
+        text(pack, o + "crusher/crusher_chest.properties",
+            "type=armor\nitems=diamond_chestplate\nnbt.setbonus=crusher\ntexture.diamond_layer_1=crusher_layer_1\n");
+        file(pack, o + "crusher/crusher_layer_1.png", solid(64, 32, 0xFFFF0000));
+        text(pack, o + "crusher/crusher_legs.properties",
+            "type=armor\nitems=minecraft:diamond_leggings\nnbt.setbonus=crusher\ntexture.diamond_layer_2=crusher_layer_2.png\n");
+        file(pack, o + "crusher/crusher_layer_2.png", solid(64, 32, 0xFFFFFF00));
+        text(pack, o + "crusher/crusher_icon.properties",
+            "type=item\nitems=diamond_chestplate diamond_leggings\nnbt.setbonus=crusher\ntexture=crusher_icon\n");
+        file(pack, o + "crusher/crusher_icon.png", icon(0xFFFF00FF));
+        text(pack, o + "worn/worn_sword.properties", "type=item\nitems=diamond_sword\ndamage=50-100%\n");
+        file(pack, o + "worn/worn_sword.png", icon(0xFF00FF00));
+        text(pack, "assets/minecraft/mcpatcher/cit/named/named_sword.properties",
+            "items=276\nweight=10\nnbt.display.Name=ipattern:*excalibur*\ntexture=./excalibur.png\n");
+        file(pack, "assets/minecraft/mcpatcher/cit/named/excalibur.png", icon(0xFF00FFFF));
+        text(pack, o + "sharp/sharp.properties",
+            "type=item\nitems=iron_sword\nenchantmentIDs=sharpness\nenchantmentLevels=3-\ntexture=sharp\n");
+        file(pack, o + "sharp/sharp.png", icon(0xFFFF8000));
+    }
+
+    /** A 16x16 diamond shape in one colour on a clear background (so the flat model gets edge faces). */
+    private static BufferedImage icon(int argb) {
+        BufferedImage img = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < 16; y++) {
+            for (int x = 0; x < 16; x++) {
+                if (Math.abs(x - 7.5) + Math.abs(y - 7.5) <= 8) {
+                    img.setRGB(x, y, argb);
+                }
+            }
+        }
+        return img;
     }
 
     /** C03 test light map: blue night / grey day ramps, red lightning column, steady orange torch rows. */

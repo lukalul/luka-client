@@ -80,10 +80,15 @@ public final class OnyxFriends extends GuiScreen {
 
   /** Every key press in the game (KeyBinding.onTick): Shift+Tab with no screen open asks for the panel. */
   public static void keyDown(int key) {
-    if (key != Keyboard.KEY_TAB) return;
+    if (key != Keyboard.KEY_TAB || !shiftTab()) return;
     if (!Keyboard.isKeyDown(Keyboard.KEY_LSHIFT) && !Keyboard.isKeyDown(Keyboard.KEY_RSHIFT)) return;
     Minecraft mc = Minecraft.getMinecraft();
     if (mc.currentScreen == null && mc.theWorld != null) wanted = true;
+  }
+
+  /** Settings > General > Keys: Shift+Tab opens the panel (on unless turned off). */
+  public static boolean shiftTab() {
+    return OnyxOptions.flag("friendsShiftTab", true);
   }
 
   /**

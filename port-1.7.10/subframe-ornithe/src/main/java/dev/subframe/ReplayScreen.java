@@ -26,6 +26,10 @@ class ReplayScreen extends GuiScreen {
 
     @Override
     protected void mouseClicked(int x, int y, int button) {
+        if (ReplayControls.overlay()) {
+            controls.mouseClicked(x, y, button);
+            return;
+        }
         Replay r = Replay.active;
         if (r != null && r.isPreview() && Freecam.on() && button == 1) {
             Freecam.rightClick();
@@ -48,7 +52,7 @@ class ReplayScreen extends GuiScreen {
     public void handleMouseInput() {
         super.handleMouseInput();
         int wheel = Mouse.getEventDWheel();
-        if (wheel != 0 && getClass() == ReplayScreen.class) {
+        if (wheel != 0 && getClass() == ReplayScreen.class && !ReplayControls.overlay()) {
             controls.wheel(wheel, Mouse.getEventX() * width / mc.displayWidth);
         }
     }
@@ -62,7 +66,11 @@ class ReplayScreen extends GuiScreen {
      */
     @Override
     public void handleKeyboardInput() {
+        boolean held = ReplayControls.overlay();
         super.handleKeyboardInput();
+        if (held || ReplayControls.overlay()) {
+            return; // the menu and the tour keep the keys from the camera and the game
+        }
         try {
             int key = Keyboard.getEventKey() == 0 ? Keyboard.getEventCharacter() + 256 : Keyboard.getEventKey();
             boolean down = Keyboard.getEventKeyState();
@@ -86,6 +94,9 @@ class ReplayScreen extends GuiScreen {
             if (keyCode == Keyboard.KEY_ESCAPE) {
                 Replay.abort();
             }
+            return;
+        }
+        if (controls.overlayKey(typedChar, keyCode)) {
             return;
         }
         long step = isShiftKeyDown() ? 1_000_000_000L : 5_000_000_000L;

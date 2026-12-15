@@ -5,7 +5,7 @@ import dev.cbui.hud.Anchor;
 import dev.cbui.hud.Setting;
 
 /**
- * "Session Stats": what this play session on Hypixel added up to, counted from the server's own chat lines (game start,
+ * "Bed Wars Stats" (called Session Stats before 2026-12-15): what this play session on Hypixel added up to, counted from the server's own chat lines (game start,
  * kill and bed messages, "+N coins" and experience rewards, finished quests). Kills, finals and beds count in Bed Wars.
  */
 public final class SessionStatsModule extends AbstractHudModule {
@@ -30,7 +30,7 @@ public final class SessionStatsModule extends AbstractHudModule {
   private long builtMinute = -1;
 
   public SessionStatsModule() {
-    super("Session Stats", false, Anchor.CENTER_LEFT, 5, 40, 80, 40);
+    super("Bed Wars Stats", false, Anchor.CENTER_LEFT, 5, 40, 80, 40);
   }
 
   @Override public void tick() {
