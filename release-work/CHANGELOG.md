@@ -2,6 +2,10 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 3.1.2
+**Performance**
+- Higher FPS at very high frame rates: when frames come faster than 1 ms apart, luka still draws every frame but shows at most about 1,000 a second (always the newest). Windows charges a fixed cost for every frame shown, which held many PCs near 5,000 FPS. Measured: Vulkan +13 to +32 %, Normal renderer +11 to +47 %.
+
 ## 3.1.1
 **Replays**
 - New replays and clips are much smaller (a 30 s Hypixel clip about 8 times smaller): they no longer carry every lobby and game since you joined the server, only what the clip needs.

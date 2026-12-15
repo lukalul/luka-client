@@ -79,6 +79,87 @@ public final class FrameLimiter {
     lastFrame = now;
   }
 
+  /**
+   * Vanilla gives up the game thread's time slice after every frame (Thread.yield in runGameLoop). Kept: leaving it out
+   * measured no gain (rig, 1.8.9 Normal, uncapped). Rig switch: field:dev.cbui.render.FrameLimiter.yieldEachFrame=false.
+   */
+  public static volatile boolean yieldEachFrame = true;
+
+  public static void endOfFrame() {
+    if (yieldEachFrame) Thread.yield();
+  }
+
+  /**
+   * Normal renderer only (the Vulkan renderer has its own, PRESENT_GAP_US): without VSync, while frames are faster than this, a frame is put on screen at most once per this many microseconds; the frames between are
+   * drawn and their input read, but not swapped. Every swap costs a fixed slice of time in the window system's present on
+   * Windows. 0 = every frame swapped, as before (-Dluka.swapGapUs=0). Rig: field:dev.cbui.render.FrameLimiter.swapGapUs=N.
+   */
+  public static volatile int swapGapUs = Math.max(0, Math.min(1500, Integer.getInteger("luka.swapGapUs", 1000)));
+  private static long lastSwap;
+  private static long lastUpdate;
+  private static long updateNanos;
+  private static int vulkan = -1;
+  private static java.lang.invoke.MethodHandle pollEvents;
+
+  /** Replaces Display.update() in Minecraft.updateDisplay. */
+  public static void displayUpdate() {
+    long now = System.nanoTime();
+    if (lastUpdate != 0) updateNanos = (updateNanos * 7 + (now - lastUpdate)) / 8;
+    lastUpdate = now;
+    long gap = swapGapUs * 1000L;
+    if (gap > 0 && updateNanos > 0 && updateNanos < gap && now - lastSwap < gap && maySkipSwap() && pollOnly()) return;
+    Display.update();
+    lastSwap = System.nanoTime();
+  }
+
+  private static boolean maySkipSwap() {
+    if (vulkan < 0) {
+      try {
+        Class.forName("yt.ren.astatine.Native", false, FrameLimiter.class.getClassLoader());
+        vulkan = 1;
+      } catch (Throwable notThere) {
+        vulkan = 0;
+      }
+    }
+    if (vulkan == 1 || System.getProperty("luka.rendering") != null) return false;
+    // a frame cap needs no check: a capped frame is slower than the gap, and then every frame is swapped
+    return !net.minecraft.client.Minecraft.getMinecraft().gameSettings.enableVsync;
+  }
+
+  private static int glfw = -1;
+
+  /**
+   * What Display.update does besides the swap: window events and input. On LWJGL 3 under the LWJGL 2 names (1.8.9) that is
+   * glfwPollEvents and the Mouse/Keyboard polls; on LWJGL 2 (1.7.10) Display.processMessages, which polls them itself.
+   * False if neither can be done here.
+   */
+  private static boolean pollOnly() {
+    try {
+      if (glfw < 0) {
+        try {
+          Class<?> glfwClass = Class.forName("org.lwjgl.glfw.GLFW");
+          pollEvents = java.lang.invoke.MethodHandles.publicLookup().findStatic(glfwClass, "glfwPollEvents",
+              java.lang.invoke.MethodType.methodType(void.class));
+          glfw = 1;
+        } catch (ClassNotFoundException lwjgl2) {
+          glfw = 0;
+        }
+      }
+      if (glfw == 0) {
+        Display.processMessages();
+        return true;
+      }
+      pollEvents.invokeExact();
+      if (org.lwjgl.input.Mouse.isCreated()) org.lwjgl.input.Mouse.poll();
+      if (org.lwjgl.input.Keyboard.isCreated()) org.lwjgl.input.Keyboard.poll();
+      return true;
+    } catch (Throwable error) {
+      swapGapUs = 0;
+      dev.cbui.Cbui.reportOnce("swap gap", error);
+      return false;
+    }
+  }
+
   /** Rig: clears the frame ring. */
   public static String reset() {
     frameCount = 0;
