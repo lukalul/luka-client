@@ -39,6 +39,12 @@ final class SoundTrack {
     /** The track of the render in progress, or null. */
     static volatile SoundTrack current;
 
+    /**
+     * True while the render draws its throwaway frames before the first one: the game keeps ticking the same moment
+     * there, so a sound that repeats while it lasts (eating, drinking, walking) would pile up at the video's start.
+     */
+    static volatile boolean holding;
+
     private static final class Event {
         double at;
         ResourceLocation file;
@@ -59,6 +65,7 @@ final class SoundTrack {
 
     /** A render starts at this recorded time (ns). */
     static void begin(long startT) {
+        holding = false;
         current = new SoundTrack(startT);
     }
 
@@ -71,7 +78,7 @@ final class SoundTrack {
     /** SoundManager.playSound, at its start (before the master volume check, so a muted game still fills the track). */
     static void onSound(ISound sound) {
         SoundTrack s = current;
-        if (s == null || sound == null) return;
+        if (s == null || sound == null || holding) return;
         try {
             s.add(sound);
         } catch (Throwable t) {

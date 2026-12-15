@@ -341,11 +341,114 @@ final class Recorder {
             o.writeInt(renderDistance);
             o.writeBoolean(viewBobbing);
             o.writeLong(seed);
-            copyRecords(spoolFile, o);
+            copySpool(spoolFile, o, (int) takeStartTick);
             copyRecords(takeF, o);
         } finally {
             o.close();
         }
+    }
+
+    /**
+     * Copies the spool for a take or clip that starts at tick {@code fromTick}, without the world data from before the
+     * newest world change at or before that tick. The spool holds every packet since the connection started: a 30 s
+     * Hypixel clip carried 80 minutes of lobbies and old games (238 MB raw, and the render replayed all of it first).
+     * A join game packet starts a new world and scoreboard, and a respawn into another dimension a new world, so the
+     * chunks, entities, blocks, chat and sounds from before are never seen again. Kept from before: the tab list,
+     * plugin messages, difficulty, tab header and resource pack (they outlive a join), and between the newest join and
+     * the newest world change also that join, the scoreboard, health, XP, inventory, held slot and abilities.
+     * Measured: tema.sfr 238 -> 37 MB raw, a 30 s clip 161 -> 47 MB.
+     */
+    static void copySpool(File f, DataOutputStream out, int fromTick) throws IOException {
+        long join = -1, cut = -1, index = 0;
+        int dim = Integer.MIN_VALUE;
+        DataInputStream in = new DataInputStream(new BufferedInputStream(
+                new GZIPInputStream(new FileInputStream(f), 1 << 16), 1 << 16));
+        try {
+            while (true) {
+                int len = in.readInt();
+                byte[] rec = new byte[len];
+                in.readFully(rec);
+                if (len >= 21 && rec[0] == REC_PACKET) {
+                    int tk = intAt(rec, 9), id = intAt(rec, 13), size = intAt(rec, 17);
+                    if (tk > fromTick) {
+                        break;
+                    }
+                    if (id == 0x01 && size >= 6 && len >= 27) {
+                        dim = rec[21 + 5];
+                        join = cut = index;
+                    } else if (id == 0x07 && size >= 4 && len >= 25) {
+                        int d = intAt(rec, 21);
+                        if (d != dim) {
+                            cut = index;
+                        }
+                        dim = d;
+                    }
+                }
+                index++;
+            }
+        } catch (IOException end) {
+            // end of the readable data
+        } finally {
+            in.close();
+        }
+        if (cut < 0 || join < 0) {
+            copyRecords(f, out);
+            return;
+        }
+        in = new DataInputStream(new BufferedInputStream(new GZIPInputStream(new FileInputStream(f), 1 << 16), 1 << 16));
+        index = 0;
+        boolean firstJoin = true; // the session's first join stays too: the packets kept before the newest join need a world
+        try {
+            while (true) {
+                int len = in.readInt();
+                byte[] rec = new byte[len];
+                in.readFully(rec);
+                boolean joinGame = len >= 17 && rec[0] == REC_PACKET && intAt(rec, 13) == 0x01;
+                boolean keep = index >= cut || len < 17 || rec[0] != REC_PACKET
+                        || keptBeforeCut(intAt(rec, 13), index < join) || (joinGame && firstJoin);
+                if (joinGame) {
+                    firstJoin = false;
+                }
+                if (keep) {
+                    out.writeInt(len);
+                    out.write(rec);
+                }
+                index++;
+            }
+        } catch (IOException end) {
+            // end of the readable data
+        } finally {
+            in.close();
+        }
+    }
+
+    private static boolean keptBeforeCut(int id, boolean beforeJoin) {
+        switch (id) {
+            case 0x38: // player list
+            case 0x3F: // plugin message
+            case 0x41: // server difficulty
+            case 0x47: // tab header and footer
+            case 0x48: // resource pack
+                return true;
+            case 0x01: // join game
+            case 0x06: // health
+            case 0x09: // held slot
+            case 0x1F: // experience
+            case 0x2F: // set slot
+            case 0x30: // window items
+            case 0x39: // abilities
+            case 0x3B: // scoreboard objective
+            case 0x3C: // score
+            case 0x3D: // scoreboard display
+            case 0x3E: // teams
+                return !beforeJoin;
+            default:
+                return false;
+        }
+    }
+
+    private static int intAt(byte[] b, int o) {
+        return ((b[o] & 0xFF) << 24) | ((b[o + 1] & 0xFF) << 16) | ((b[o + 2] & 0xFF) << 8) | (b[o + 3] & 0xFF);
     }
 
     /** Copies whole records; a file that is still open ends abruptly, which just ends the copy. */
@@ -1027,7 +1130,7 @@ final class Recorder {
                         o.writeInt(clipDistance);
                         o.writeBoolean(clipBobbing);
                         o.writeLong(seed);
-                        copyRecords(spoolFile, o);
+                        copySpool(spoolFile, o, from);
                         boolean started = false;
                         for (InstantRing.Segment s : used) {
                             started = copyClipRecords(s.file, o, from, started);

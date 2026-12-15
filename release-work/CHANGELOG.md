@@ -2,6 +2,14 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 3.1.1
+**Replays**
+- New replays and clips are much smaller (a 30 s Hypixel clip about 8 times smaller): they no longer carry every lobby and game since you joined the server, only what the clip needs.
+- Make video starts faster.
+
+**Fixed**
+- A sound could repeat many times at the very start of a video (for example eating a golden apple).
+
 ## 3.1.0
 **Replays**
 - Esc in a replay opens a simple Replay menu: pick a look (Smooth, Cinematic or Raw frames), the frame rate, the size and Discord, then Make video. All settings has every video option in the same menu.

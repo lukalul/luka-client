@@ -1966,8 +1966,10 @@ final class Replay {
                 rlog.line("  settled state: " + RenderDiag.snapshot());
             }
             settleStart = 0;
+            SoundTrack.holding = false;
             return false;
         }
+        SoundTrack.holding = true;
         dryLeft--;
         dryDrawn++;
         try {
@@ -2464,6 +2466,18 @@ final class Replay {
                 mc.entityRenderer.updateCameraAndRender(partial, System.nanoTime());
                 draws++;
                 fSettle++;
+                if (draws > 2) {
+                    // Each draw here only asks for the sections in view, but the Vulkan renderer still queues the
+                    // whole scene for the graphics card and runs it at the next present: a big first build drew
+                    // about 64,000 times in 6 s and the present after it then took 9.6 s. A short pause per draw
+                    // leaves the builders the same time with a few hundred draws instead.
+                    try {
+                        Thread.sleep(3);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
             }
             vulkanCompiledAfter = chunks.vulkanCompiled();
             if (frameIndex < 5 && rlog != null) {
