@@ -41,8 +41,36 @@ final class Replay {
      * the game's own grab and release on the way (loading screen closing, viewer screen back) put the pointer in the middle
      * of the window. The viewer is always a screen with a free pointer; the free camera grabs the mouse itself.
      */
+    /** True while a render runs here, and always in the background render game. */
+    public static boolean keepPauseMenuShut() {
+        Replay r = active;
+        return r != null && !r.preview || System.getProperty("subframe.renderserver") != null;
+    }
+
     public static boolean holdsPointer() {
         return active != null;
+    }
+
+    /**
+     * While a replay is open the game's own grab and release of the mouse are skipped (MouseHelperMixin), so a grab
+     * left from play or from the free camera would keep the pointer hidden in the viewer, its menus and after leaving.
+     * Every frame: the mouse stays taken only while the free camera steers on the viewer's own screen.
+     */
+    static void keepPointerVisible() {
+        if (!org.lwjgl.input.Mouse.isCreated() || !org.lwjgl.input.Mouse.isGrabbed()) {
+            return;
+        }
+        Minecraft mc = Minecraft.getMinecraft();
+        Replay r = active;
+        if (r != null && Freecam.on() && !Freecam.cursorFree() && mc.currentScreen != null && mc.currentScreen == r.screen) {
+            return;
+        }
+        if (r == null && mc.currentScreen == null && mc.theWorld != null) {
+            return;
+        }
+        Freecam.freeCursor();
+        org.lwjgl.input.Mouse.setGrabbed(false);
+        mc.inGameHasFocus = false;
     }
     /** Set when a replay was started from the manager screen, so closing it goes back there. */
     static boolean returnToManager;
@@ -1137,6 +1165,10 @@ final class Replay {
             }
             mc.displayGuiScreen(screen);
             putPointerBack();
+        } else if (!preview && mc.currentScreen instanceof net.minecraft.client.gui.GuiIngameMenu) {
+            // a pause menu over a render would be drawn into the video
+            SubFrameMod.LOG.info("[render] the pause menu opened during the render; closed it");
+            mc.displayGuiScreen(screen);
         } else if (menuReleased && mc.currentScreen != null && mc.currentScreen != screen) {
             if (!clientScreenSeen) {
                 SubFrameMod.LOG.info("[viewer] the client opened " + mc.currentScreen.getClass().getName());
@@ -2625,6 +2657,7 @@ final class Replay {
         }
         finished = true;
         active = null;
+        keepPointerVisible();
         lastFinish = why;
         InputBridge.end();
         LukaBridge.end();

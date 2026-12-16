@@ -50,6 +50,13 @@ public final class Freecam {
         return !on || cursor;
     }
 
+    /** The pointer was let go because another screen opened: Tab takes it back to steer. */
+    static void freeCursor() {
+        if (on) {
+            cursor = true;
+        }
+    }
+
     static String describe() {
         if (!on) {
             return "";

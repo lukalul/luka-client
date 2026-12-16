@@ -74,8 +74,16 @@ final class StudioScreen extends ReplayScreen {
         H = mc.displayHeight / k;
     }
 
-    private float units(int guiCoord) {
-        return guiCoord * gui / k;
+    /**
+     * A pointer coordinate the game handed over, in units. The game scaled the window pixels by the screen's own size,
+     * which is stale when the window or the GUI scale changed while the screen was open: undone with that same size.
+     */
+    private float unitsX(int guiX) {
+        return guiX * (Math.max(1, mc.displayWidth) / (float) Math.max(1, this.width)) / k;
+    }
+
+    private float unitsY(int guiY) {
+        return guiY * (Math.max(1, mc.displayHeight) / (float) Math.max(1, this.height)) / k;
     }
 
     // ---- drawing ----
@@ -208,13 +216,16 @@ final class StudioScreen extends ReplayScreen {
             SubFrameMod.LOG.error("[studio] preview step failed", t);
         }
         layout();
-        mx = units(mouseX);
-        my = units(mouseY);
+        mx = unitsX(mouseX);
+        my = unitsY(mouseY);
         hits = new ArrayList<>();
         // the game's picture of this frame (the world and its HUD), taken before the studio covers the window
         boolean live = !hidden && mc.theWorld != null && Studio.top(Studio.playhead) != null && copyFrame();
         GL11.glPushMatrix();
         GL11.glScalef(1f / gui, 1f / gui, 1);
+        // flat shapes, all at the same depth: with the depth test on, a shape drawn over another one could lose to it
+        // along its diagonal and leave thin cracks showing the world behind
+        GL11.glDisable(GL11.GL_DEPTH_TEST);
         try {
             hit(0, 0, W, H, null);
             if (hidden) {
@@ -234,6 +245,7 @@ final class StudioScreen extends ReplayScreen {
                 pickerPopup();
             }
         } finally {
+            GL11.glEnable(GL11.GL_DEPTH_TEST);
             GL11.glPopMatrix();
         }
     }
@@ -847,8 +859,8 @@ final class StudioScreen extends ReplayScreen {
     @Override
     protected void mouseClicked(int x, int y, int button) {
         layout();
-        mx = units(x);
-        my = units(y);
+        mx = unitsX(x);
+        my = unitsY(y);
         if (lookingAround() || hidden) {
             if (button == 1 && lookingAround()) {
                 Freecam.rightClick();
@@ -874,8 +886,8 @@ final class StudioScreen extends ReplayScreen {
     @Override
     protected void mouseClickMove(int x, int y, int button, long timeSinceLastClick) {
         layout();
-        mx = units(x);
-        my = units(y);
+        mx = unitsX(x);
+        my = unitsY(y);
         if (drag != Drag.NONE) {
             dragTo();
         }

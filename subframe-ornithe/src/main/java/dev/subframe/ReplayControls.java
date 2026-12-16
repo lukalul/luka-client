@@ -177,14 +177,23 @@ final class ReplayControls {
 
     private void layout() {
         int dw = Math.max(1, mc.displayWidth), dh = Math.max(1, mc.displayHeight);
-        gui = Math.max(1, Math.round(dw / (float) Math.max(1, screen.width)));
+        // the scale the game draws screens with this frame (the screen's own width can be from an older size)
+        gui = Math.max(1, new net.minecraft.client.gui.ScaledResolution(mc).getScaleFactor());
         k = Math.max(0.5f, Math.min(6f, Math.min(dw / 1280f, dh / 720f)));
         sw = dw / k;
         sh = dh / k;
     }
 
-    private float units(int guiCoord) {
-        return guiCoord * gui / k;
+    /**
+     * A pointer coordinate the game handed over, in units. The game scaled the window pixels by the screen's own size,
+     * which is stale when the window or the GUI scale changed while the screen was open: undone with that same size.
+     */
+    private float unitsX(int guiX) {
+        return guiX * (Math.max(1, mc.displayWidth) / (float) Math.max(1, screen.width)) / k;
+    }
+
+    private float unitsY(int guiY) {
+        return guiY * (Math.max(1, mc.displayHeight) / (float) Math.max(1, screen.height)) / k;
     }
 
     private static boolean inside(float px, float py, float x, float y, float w, float h) {
@@ -1076,8 +1085,8 @@ final class ReplayControls {
             }
         }
         layout();
-        mx = units(mouseX);
-        my = units(mouseY);
+        mx = unitsX(mouseX);
+        my = unitsY(mouseY);
         long now = System.nanoTime();
         if (Math.abs(mx - lastMx) > 0.5f || Math.abs(my - lastMy) > 0.5f) {
             if (lastMx >= 0) {
@@ -1437,8 +1446,8 @@ final class ReplayControls {
             // the menu and the tour take every click
             if (button == 0) {
                 layout();
-                mx = units(x);
-                my = units(y);
+                mx = unitsX(x);
+                my = unitsY(y);
                 Hit target = null;
                 for (int i = overlayHits.size() - 1; i >= 0 && target == null; i--) {
                     Hit h = overlayHits.get(i);
@@ -1460,8 +1469,8 @@ final class ReplayControls {
             return false;
         }
         layout();
-        mx = units(x);
-        my = units(y);
+        mx = unitsX(x);
+        my = unitsY(y);
         lastMove = System.nanoTime();
         for (int i = hits.size() - 1; i >= 0; i--) {
             Hit h = hits.get(i);
@@ -1505,8 +1514,8 @@ final class ReplayControls {
             return;
         }
         layout();
-        mx = units(x);
-        my = units(y);
+        mx = unitsX(x);
+        my = unitsY(y);
         dragNs = toNs(r, mx);
         if (drag == Drag.IN) {
             dragNs = Math.min(dragNs, r.outNs() - MIN_RANGE_NS);
@@ -1541,7 +1550,7 @@ final class ReplayControls {
         layout();
         lastMove = System.nanoTime();
         fitView(r);
-        long anchor = toNs(r, clampX(units(guiX)));
+        long anchor = toNs(r, clampX(unitsX(guiX)));
         double f = (anchor - viewStart) / (double) viewLen;
         viewLen = wheel > 0 ? (long) (viewLen * 0.8) : (long) (viewLen * 1.25);
         fitView(r);

@@ -295,6 +295,9 @@ public final class SubFrameMod implements ClientModInitializer {
             if (recorder != null) {
                 recorder.onRenderStart();
             }
+            if (Replay.active != null) {
+                Replay.keepPointerVisible();
+            }
         } catch (Throwable t) {
             problem("onRenderStart", t);
         }
@@ -396,6 +399,10 @@ public final class SubFrameMod implements ClientModInitializer {
 
     /** A replay swaps worlds (opening, a jump back): the game's loading screen and its forced GC are skipped then. */
     /** True while a replay is open: the game's own mouse grab and release are skipped (see Replay.holdsPointer). */
+    public static boolean keepPauseMenuShut() {
+        return Replay.keepPauseMenuShut();
+    }
+
     public static boolean replayHoldsPointer() {
         return Replay.holdsPointer();
     }

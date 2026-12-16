@@ -23,6 +23,17 @@ abstract class MinecraftMixin {
         }
     }
 
+    /**
+     * The game opens its pause menu when the window has no focus and no screen is open. A render (and the hidden
+     * background render game, which never has focus) would then draw that menu into every frame of the video.
+     */
+    @Inject(method = "displayInGameMenu", at = @At("HEAD"), cancellable = true, require = 0)
+    private void subframe$noPauseMenuInRender(CallbackInfo ci) {
+        if (SubFrameMod.keepPauseMenuShut()) {
+            ci.cancel();
+        }
+    }
+
     @Inject(method = "runTick", at = @At("HEAD"))
     private void subframe$tickStart(CallbackInfo ci) {
         SubFrameMod.onClientTickStart();

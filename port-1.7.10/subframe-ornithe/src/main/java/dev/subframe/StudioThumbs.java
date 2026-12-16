@@ -235,11 +235,15 @@ final class StudioThumbs {
     }
 
     /** Makes the mipmaps (up to {@code levels} below the picture) of the bound 2D texture; false where the driver cannot. */
+    private static final boolean VULKAN = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("astatine");
+
     static boolean generateMipmaps(int levels) {
         int t = org.lwjgl.opengl.GL11.GL_TEXTURE_2D;
         try {
             org.lwjgl.opengl.ContextCapabilities caps = org.lwjgl.opengl.GLContext.getCapabilities();
-            if (!caps.OpenGL30 && !caps.GL_EXT_framebuffer_object) {
+            // the Vulkan renderer makes no mipmaps from glGenerateMipmap: the levels below the picture stay unfilled
+            // and drawing it smaller shows whatever memory they hold
+            if (VULKAN || !caps.OpenGL30 && !caps.GL_EXT_framebuffer_object) {
                 org.lwjgl.opengl.GL11.glTexParameteri(t, org.lwjgl.opengl.GL12.GL_TEXTURE_MAX_LEVEL, 0);
                 return false;
             }

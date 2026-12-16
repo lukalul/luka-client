@@ -2,6 +2,13 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 3.1.3
+**Fixed**
+- The mouse pointer was missing in the replay viewer, and sometimes in the game after leaving a replay.
+- The Replay menu and the tour were drawn too small after making a video, and clicks landed beside the buttons.
+- Videos made in the background could show the pause menu over every frame (for example after a Bed Wars game started).
+- Luka Studio on Vulkan: the timeline pictures and preview showed garbage, and thin lines cut across the studio.
+
 ## 3.1.2
 **Performance**
 - Higher FPS at very high frame rates: when frames come faster than 1 ms apart, luka still draws every frame but shows at most about 1,000 a second (always the newest). Windows charges a fixed cost for every frame shown, which held many PCs near 5,000 FPS. Measured: Vulkan +13 to +32 %, Normal renderer +11 to +47 %.
