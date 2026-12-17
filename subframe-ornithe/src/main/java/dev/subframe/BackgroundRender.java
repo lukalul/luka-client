@@ -106,6 +106,12 @@ final class BackgroundRender {
         File d = dir();
         File out = new File(d, String.format(Locale.ROOT, "%s%013d.job", prefix, System.currentTimeMillis()));
         File tmp = new File(d, out.getName() + ".tmp");
+        // the HUD's share of the picture comes from this game's window, not the render game's hidden one
+        Minecraft mc = Minecraft.getMinecraft();
+        if (job.getProperty("gui.factor") == null && mc.displayHeight > 0) {
+            job.setProperty("gui.factor", String.valueOf(new net.minecraft.client.gui.ScaledResolution(mc).getScaleFactor()));
+            job.setProperty("gui.height", String.valueOf(mc.displayHeight));
+        }
         try (OutputStream o = new FileOutputStream(tmp)) {
             job.store(o, "luka studio render");
         } catch (Throwable t) {

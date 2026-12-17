@@ -44,7 +44,11 @@ final class ReplayMenuScreen extends GuiScreen {
 
     private static final int RESUME = 0, OPTIONS = 1, FPS_BTN = 2, SUB_BTN = 3, RENDER = 4, QUIT = 5, BLEND_BTN = 6, OUT_BTN = 7, ENC_BTN = 8, GAME_MENU_BTN = 9,
             RES_BTN = 11, CONTAINERS_BTN = 12, WEIGHT_BTN = 13, INTENSITY_BTN = 14, LOSSLESS_BTN = 15, PRESET_BTN = 16, ADV_BTN = 17, CROSS_BTN = 18,
-            STYLE_BTN = 19, DISCORD_BTN = 20, DISCORD_SIZE_BTN = 21;
+            STYLE_BTN = 19, DISCORD_BTN = 20, DISCORD_SIZE_BTN = 21, VOL_GAME = 22, VOL_DESKTOP = 23, VOL_MIC = 24, DEL_DESKTOP = 25, DEL_MIC = 26;
+    /** The track delete waiting for its second click (DEL_DESKTOP / DEL_MIC) and when it was armed. */
+    private int armedDelete = -1;
+    private long armedAt;
+    private GuiButton delDesktop, delMic;
     /** Rows of render settings (the right column), on either page. */
     private static final int RIGHT_ROWS = 8;
     /** Render size presets (0 x 0 = the window's size); any other size is typed into the box beside the button. */
@@ -91,7 +95,8 @@ final class ReplayMenuScreen extends GuiScreen {
             titleY = Math.max(6, Math.min(height / 4 - 30, (height - total) / 2));
             headY = titleY + 14;
             int top = headY + 12;
-            placeLeft(leftX, top, new int[]{0, pitch, 2 * pitch, 5 * pitch, 6 * pitch});
+            placeLeft(leftX, top, new int[]{0, pitch, 2 * pitch, 6 * pitch, 7 * pitch});
+            placeVolumes(leftX, top + 3 * pitch, pitch);
             placeRight(rightX, top, pitch);
             hintY = top + block + 4;
         } else {
@@ -116,6 +121,34 @@ final class ReplayMenuScreen extends GuiScreen {
         String sel = active != null ? active.rangeLabel() : null;
         buttonList.add(new GuiButton(RENDER, x, y + dy[3], 200, 20, sel == null ? "Render video with these settings" : "Render " + sel + " with these settings"));
         buttonList.add(new GuiButton(QUIT, x, y + dy[4], 200, 20, "Close replay"));
+    }
+
+    /** Game sound, desktop audio and microphone volumes (and deleting a recorded track), three rows from {@code y}. */
+    private void placeVolumes(int x, int y, int pitch) {
+        Replay r = Replay.active;
+        AudioTracks a = r == null ? null : AudioTracks.load(r.recordingFile());
+        boolean desk = a != null && a.has(AudioTracks.DESKTOP), mic = a != null && a.has(AudioTracks.MIC);
+        buttonList.add(new VolumeSlider(VOL_GAME, VolumeSlider.GAME, x, y, 200));
+        VolumeSlider d = new VolumeSlider(VOL_DESKTOP, VolumeSlider.DESKTOP, x, y + pitch, desk ? 160 : 200);
+        d.enabled = desk;
+        d.label();
+        buttonList.add(d);
+        VolumeSlider m = new VolumeSlider(VOL_MIC, VolumeSlider.MIC, x, y + 2 * pitch, mic ? 160 : 200);
+        m.enabled = mic;
+        m.label();
+        buttonList.add(m);
+        delDesktop = delMic = null;
+        if (desk) {
+            buttonList.add(delDesktop = new GuiButton(DEL_DESKTOP, x + 164, y + pitch, 36, 20, "Del"));
+        }
+        if (mic) {
+            buttonList.add(delMic = new GuiButton(DEL_MIC, x + 164, y + 2 * pitch, 36, 20, "Del"));
+        }
+        where.put(VOL_GAME, new int[]{x, y, 200});
+        where.put(VOL_DESKTOP, new int[]{x, y + pitch, desk ? 160 : 200});
+        where.put(VOL_MIC, new int[]{x, y + 2 * pitch, mic ? 160 : 200});
+        if (desk) where.put(DEL_DESKTOP, new int[]{x + 164, y + pitch, 36});
+        if (mic) where.put(DEL_MIC, new int[]{x + 164, y + 2 * pitch, 36});
     }
 
     /** The render settings of the shown page, one row every {@code pitch} from {@code y}. */
@@ -566,6 +599,20 @@ final class ReplayMenuScreen extends GuiScreen {
             return;
         }
         switch (b.id) {
+            case DEL_DESKTOP:
+            case DEL_MIC:
+                if (armedDelete == b.id && System.currentTimeMillis() - armedAt < 4000) {
+                    String track = b.id == DEL_DESKTOP ? AudioTracks.DESKTOP : AudioTracks.MIC;
+                    AudioTracks.deleteTrack(r.recordingFile(), track);
+                    AudioPlayer.reload();
+                    armedDelete = -1;
+                    initGui();
+                } else {
+                    armedDelete = b.id;
+                    armedAt = System.currentTimeMillis();
+                    b.displayString = "\u00a7cSure?";
+                }
+                return;
             case RESUME:
                 mc.displayGuiScreen(r.screen());
                 break;
@@ -871,6 +918,15 @@ final class ReplayMenuScreen extends GuiScreen {
                 return "Draw the crosshair on the rendered video";
             case ADV_BTN:
                 return advanced ? "Back to the basic settings" : "Subframes, blur length and shape, output, encoder, crosshair";
+            case VOL_GAME:
+                return "The game's own sounds, here and in the video";
+            case VOL_DESKTOP:
+                return delDesktop != null ? "Other programs' sound recorded with this replay (Discord, music)" : "Turn on Desktop audio in Replays > Settings to record it";
+            case VOL_MIC:
+                return delMic != null ? "Your microphone, recorded with this replay" : "Pick a microphone in Replays > Settings to record it";
+            case DEL_DESKTOP:
+            case DEL_MIC:
+                return "Delete this track from the recording (click twice)";
             default:
                 return null;
         }

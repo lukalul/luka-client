@@ -640,6 +640,80 @@ final class ReplayControls {
         SubFrameMod.saveConfig();
     }
 
+    // ---- sound: game, desktop audio and microphone volumes (the viewer's and its videos') ----
+
+    /** The volume the pointer drags (VolumeSlider.GAME / DESKTOP / MIC), or -1. */
+    private int volDrag = -1;
+    /** A track delete waiting for its second click, and when it was armed. */
+    private String armedTrack;
+    private long armedTrackAt;
+
+    private void soundRows(Replay r, float x, float y, float w, List<Hit> out) {
+        AudioTracks a = AudioTracks.load(r.recordingFile());
+        text("Sound", x, y, 12.5f, true, th.muted);
+        y += 22;
+        for (int which = 0; which < 3; which++) {
+            String track = which == VolumeSlider.DESKTOP ? AudioTracks.DESKTOP : which == VolumeSlider.MIC ? AudioTracks.MIC : null;
+            volumeRow(r, x, y, w, which, track == null || a != null && a.has(track), track, out);
+            y += 30;
+        }
+    }
+
+    private static float volumeAt(float p) {
+        float v = Math.round(Math.max(0f, Math.min(1f, p)) * 40) / 20f;
+        return Math.abs(v - 1f) < 0.06f ? 1f : v;
+    }
+
+    private void volumeRow(final Replay r, float x, float y, float w, final int which, boolean has, final String track, List<Hit> out) {
+        String name = which == VolumeSlider.GAME ? "Game" : which == VolumeSlider.DESKTOP ? "Desktop" : "Mic";
+        text(name, x, y + 4, 12.5f, false, has ? th.text : th.muted);
+        final float bx = x + 64;
+        if (!has) {
+            text(fit("not recorded", 12, false, w - 64), bx, y + 4, 12, false, th.muted);
+            return;
+        }
+        // every row's bar the same length: room after it for the value and a Delete
+        final float bw = w - 64 - 112;
+        float v = VolumeSlider.get(which);
+        if (volDrag == which) {
+            if (org.lwjgl.input.Mouse.isButtonDown(0)) {
+                v = volumeAt((mx - bx) / bw);
+                VolumeSlider.set(which, v);
+            } else {
+                volDrag = -1;
+                SubFrameMod.saveConfig();
+            }
+        }
+        float fill = bw * v / 2f;
+        round(bx, y + 8, bw, 6, 3, th.off);
+        if (fill > 0) {
+            round(bx, y + 8, fill, 6, 3, th.accent);
+        }
+        circle(bx + fill, y + 11, 7, hover(bx - 8, y, bw + 16, 22) || volDrag == which ? 0xFFFFFFFF : th.text);
+        text(v <= 0f ? "Off" : Math.round(v * 100) + "%", bx + bw + 12, y + 4, 12, false, th.muted);
+        out.add(new Hit(bx - 8, y, bw + 16, 22, () -> {
+            volDrag = which;
+            VolumeSlider.set(which, volumeAt((mx - bx) / bw));
+        }));
+        if (track != null) {
+            final float dx = x + w - 44;
+            boolean armed = track.equals(armedTrack) && System.currentTimeMillis() - armedTrackAt < 4000;
+            String label = armed ? "Sure?" : "Delete";
+            boolean hv = hover(dx, y, 46, 22);
+            text(label, dx, y + 4, 12, false, armed ? 0xFFFF5555 : hv ? th.text : th.muted);
+            out.add(new Hit(dx, y, 46, 22, () -> {
+                if (track.equals(armedTrack) && System.currentTimeMillis() - armedTrackAt < 4000) {
+                    AudioTracks.deleteTrack(r.recordingFile(), track);
+                    AudioPlayer.reload();
+                    armedTrack = null;
+                } else {
+                    armedTrack = track;
+                    armedTrackAt = System.currentTimeMillis();
+                }
+            }));
+        }
+    }
+
     private void setFps(int fps) {
         SubFrameMod.outputFps = SubFrameMod.allowedFps(fps);
         SubFrameMod.saveConfig();
@@ -690,6 +764,7 @@ final class ReplayControls {
             out.add(new Hit(lx, ly, lw, 56, (Act) row[2]));
             ly += 62;
         }
+        soundRows(r, lx + 14, ly + 6, lw - 28, out);
         dim(x + 296, y + 86, 1, h - 112, th.line);
 
         // the right side: make a video

@@ -440,6 +440,42 @@ final class SelfTest {
         Replay.startPreview(new java.io.File(path));
     }
 
+    /** Rig: the left and right clicks per second the HUD shows now (luka's input track). */
+    public static String rigCps() throws Exception {
+        Class<?> c = Class.forName("dev.cbui.input.InputTrack");
+        long now = (Long) c.getMethod("now").invoke(null);
+        Object l = c.getMethod("left").invoke(null), r = c.getMethod("right").invoke(null);
+        java.lang.reflect.Method count = l.getClass().getMethod("count", long.class);
+        return "left=" + count.invoke(l, now) + " right=" + count.invoke(r, now) + " now=" + now;
+    }
+
+    /** Rig: opens the viewer's Replay menu. */
+    public static void rigReplayMenu() {
+        net.minecraft.client.gui.GuiScreen g = net.minecraft.client.Minecraft.getMinecraft().currentScreen;
+        if (g instanceof ReplayScreen) {
+            ((ReplayScreen) g).controls.openMenu();
+        }
+    }
+
+    /** Rig: opens the studio's Sound panel. */
+    public static void rigStudioSound() {
+        net.minecraft.client.gui.GuiScreen g = net.minecraft.client.Minecraft.getMinecraft().currentScreen;
+        if (g instanceof StudioScreen) {
+            ((StudioScreen) g).soundPanel = true;
+        }
+    }
+
+    /** Rig: renders a recording with the current settings (as the replay list's Render). */
+    public static void rigRender(String path) {
+        Replay.start(new java.io.File(path));
+    }
+
+    /** Rig: "which,value" sets a volume (0 game, 1 desktop audio, 2 microphone; 0..2). */
+    public static void rigVolume(String what) {
+        String[] p = what.split(",");
+        VolumeSlider.set(Integer.parseInt(p[0].trim()), Float.parseFloat(p[1].trim()));
+    }
+
     /** Rig: moves the viewer to a second of the recording. */
     public static void rigSeek(String seconds) {
         // runs inside a replay tick, as a click on the timeline does

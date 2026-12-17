@@ -50,10 +50,38 @@ public final class HitboxesModule extends FeatureModule implements Features.Sync
 
   public final Setting.Toggle hideWithHud = grouped(ALL, add(new Setting.Toggle("Hide when HUD is hidden", true,
       "")));
-  public final Setting.Toggle shrinkFar = grouped(ALL, add(new Setting.Toggle("Shrink lines far away", true,
-      "Thinner past about 4 blocks, down to 1 pixel")));
-  public final Setting.Toggle reachMargin = grouped(ALL, add(new Setting.Toggle("Include reach margin", true,
-      "Grow boxes to the area attacks really hit")));
+  /** The game's own F3+B look instead of luka's (no reach margin, fixed colours, thin lines). */
+  public final Setting.Toggle vanillaBoxes = grouped(ALL, add(new Setting.Toggle("Vanilla boxes", false,
+      "Boxes exactly as the game's own F3+B draws them: the entity's box without the reach margin, white edges, a red eye line on mobs and players, a blue look line, thin lines. Colour and line options are not used while it is on.")));
+  public final Setting.Toggle shrinkFar = Setting.showWhen(grouped(ALL, add(new Setting.Toggle("Shrink lines far away", true,
+      "Thinner past about 4 blocks, down to 1 pixel"))), () -> !vanillaBoxes.get());
+  public final Setting.Toggle reachMargin = Setting.showWhen(grouped(ALL, add(new Setting.Toggle("Include reach margin", true,
+      "Grow boxes to the area attacks really hit"))), () -> !vanillaBoxes.get());
+  // "Show boxes on": which kinds of entity get boxes at all, before any category's own visibility
+  static final String SHOW_ALL = "Everything";
+  static final String SHOW_PLAYERS = "Players only";
+  static final String SHOW_PICK = "Pick kinds";
+  /** One name per category index (Default is everything no other category takes: boats, minecarts, TNT...). */
+  private static final String[] KINDS = {"Everything else", "Other players", "You", "Creatures", "Hostile mobs", "Thrown items", "Arrows", "Fireballs", "Wither skulls", "Hanging entities", "Dropped items", "Experience orbs"};
+  public final Setting.Choice showOn = grouped(ALL, add(Setting.tip(new Setting.Choice("Show boxes on", SHOW_ALL, SHOW_ALL, SHOW_PLAYERS, SHOW_PICK),
+      "Players only: other players, and you in third person. Pick kinds: tick each kind below.")));
+  final Setting.Toggle[] showKind = kindToggles();
+
+  private Setting.Toggle[] kindToggles() {
+    Setting.Toggle[] out = new Setting.Toggle[KINDS.length];
+    for (int i = 0; i < KINDS.length; i++) {
+      out[i] = Setting.showWhen(grouped(ALL, add(new Setting.Toggle("Boxes on " + KINDS[i], true, ""))), () -> SHOW_PICK.equals(showOn.get()));
+    }
+    return out;
+  }
+
+  /** Whether entities of this category get boxes at all ("Show boxes on"). */
+  boolean shows(int category) {
+    String mode = showOn.get();
+    if (SHOW_PLAYERS.equals(mode)) return category == OTHER_PLAYERS || category == YOU;
+    if (SHOW_PICK.equals(mode)) return category < showKind.length && showKind[category].get();
+    return true;
+  }
   /** Only meant something while F3+B flipped a state inside the module; since 2026-12-02 it switches the module. */
   public final Setting.Toggle rememberToggle = Setting.showWhen(grouped(ALL, add(new Setting.Toggle("Remember toggle after restart", true,
       ""))), () -> false);
@@ -191,10 +219,11 @@ public final class HitboxesModule extends FeatureModule implements Features.Sync
   /** False when no category could draw anything right now, so the whole pass can be skipped. */
   boolean anythingToDraw() {
     for (int i = 0; i < groups.length; i++) {
+      if (!shows(i)) continue;
       String mode = visibilityOf(i).visibility.get();
       if (HitboxGroup.NEVER.equals(mode)) continue;
       if (HitboxGroup.WHEN_TOGGLED.equals(mode) && !toggled.get()) continue;
-      if (lookOf(i).anyPart()) return true;
+      if (vanillaBoxes.get() || lookOf(i).anyPart()) return true;
     }
     return false;
   }

@@ -117,6 +117,7 @@ public final class CustomItems {
         Map<Item, List<Rule>> items = new IdentityHashMap<Item, List<Rule>>();
         Map<Item, List<Rule>> armors = new IdentityHashMap<Item, List<Rule>>();
         int count = 0;
+        int setAside = 0;
         if (Switches.customItems()) {
             List<CitSpec> specs = new ArrayList<CitSpec>();
             for (String path : PackAccess.listSelected("cit")) {
@@ -142,9 +143,14 @@ public final class CustomItems {
                     continue;
                 }
                 boolean used = false;
+                int own = PackAccess.rank(PackAccess.at(spec.owner));
                 for (String name : spec.items) {
                     Item item = item(name);
                     if (item == null) {
+                        continue;
+                    }
+                    if (replacedAbove(item, spec.type == CitSpec.ARMOR, own)) {
+                        setAside++;
                         continue;
                     }
                     Map<Item, List<Rule>> into = spec.type == CitSpec.ARMOR ? armors : items;
@@ -168,6 +174,9 @@ public final class CustomItems {
         anyItem = !itemRules.isEmpty();
         anyArmor = !armorRules.isEmpty();
         ruleCount = count;
+        if (setAside > 0) {
+            CustomColorsMod.LOG.info("customcolors: {} custom item rule(s) left out for items a higher pack retextures", setAside);
+        }
     }
 
     /** After the block atlas is built: make the flat item models' quads. */
@@ -290,6 +299,88 @@ public final class CustomItems {
         } catch (Throwable t) {
             CustomColorsMod.reportOnce("custom armor texture", t);
             return loc;
+        }
+    }
+
+    /**
+     * True when a pack above the one holding the rule replaces this item's normal look (its picture or model, or for
+     * armor its worn texture). The rule then steps aside for that item, so an overlay pack placed over a main pack
+     * shows its own item, as it did before custom item rules were read.
+     */
+    private static boolean replacedAbove(Item item, boolean armor, int own) {
+        try {
+            for (ResourceLocation loc : looks(item, armor)) {
+                if (PackAccess.rank(loc) > own) {
+                    return true;
+                }
+            }
+        } catch (Throwable t) {
+            CustomColorsMod.reportOnce("custom item pack order", t);
+        }
+        return false;
+    }
+
+    /** The worn armor sheet prefix for a vanilla armor item name, or null. */
+    private static String armorPrefix(String name) {
+        String[] known = {"leather", "chainmail", "iron", "diamond", "golden"};
+        for (String k : known) {
+            if (name.startsWith(k + "_")) {
+                return k.equals("golden") ? "gold" : k;
+            }
+        }
+        return null;
+    }
+
+    private static String registryName(Item item) {
+        Object key = Item.itemRegistry.getNameForObject(item);
+        return key == null ? null : iconName(String.valueOf(key));
+    }
+
+    private static List<ResourceLocation> looks(Item item, boolean armor) {
+        List<ResourceLocation> out = new ArrayList<ResourceLocation>();
+        String name = registryName(item);
+        if (name == null) {
+            return out;
+        }
+        if (armor) {
+            String prefix = armorPrefix(name);
+            if (prefix != null) {
+                out.add(PackAccess.at("textures/models/armor/" + prefix + "_layer_1.png"));
+                out.add(PackAccess.at("textures/models/armor/" + prefix + "_layer_2.png"));
+            }
+            return out;
+        }
+        ResourceLocation model = PackAccess.at("models/item/" + name + ".json");
+        out.add(model);
+        String layer = layer0(model);
+        out.add(PackAccess.at("textures/" + (layer != null ? layer : "items/" + name) + ".png"));
+        return out;
+    }
+
+    private static final java.util.regex.Pattern LAYER0 = java.util.regex.Pattern.compile("\"layer0\"\\s*:\\s*\"([^\"]+)\"");
+
+    /** The model's first texture layer ("items/gold_sword"), from the model the selected packs give, or null. */
+    private static String layer0(ResourceLocation model) {
+        java.io.InputStream in = null;
+        try {
+            in = Minecraft.getMinecraft().getResourceManager().getResource(model).getInputStream();
+            java.util.Scanner sc = new java.util.Scanner(in, "UTF-8").useDelimiter("\\A");
+            java.util.regex.Matcher m = LAYER0.matcher(sc.hasNext() ? sc.next() : "");
+            if (!m.find()) {
+                return null;
+            }
+            String v = m.group(1);
+            return v.startsWith("minecraft:") ? v.substring("minecraft:".length()) : v;
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (in != null) {
+                try {
+                    in.close();
+                } catch (java.io.IOException ignored) {
+                    // nothing to do
+                }
+            }
         }
     }
 

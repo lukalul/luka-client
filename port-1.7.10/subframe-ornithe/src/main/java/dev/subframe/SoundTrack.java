@@ -56,17 +56,30 @@ final class SoundTrack {
 
     private final long startT;
     private volatile long nowT;
+    /** Recorded seconds per video second (studio speed), the recording (for its desktop/mic tracks) and the volumes. */
+    private final double speed;
+    private final File recording;
+    private final float gameGain, desktopGain, micGain;
+
+    /** Volumes {game, desktop, mic} a render job asked for (studio), else null: the viewer's settings. */
+    static volatile float[] jobVolumes;
     private final List<Event> events = new ArrayList<Event>();
 
-    private SoundTrack(long startT) {
+    private SoundTrack(long startT, File recording, double speed) {
         this.startT = startT;
         this.nowT = startT;
+        this.recording = recording;
+        this.speed = speed > 0 ? speed : 1;
+        float[] v = jobVolumes;
+        gameGain = v != null ? v[0] : SubFrameMod.volGame;
+        desktopGain = v != null ? v[1] : SubFrameMod.volDesktop;
+        micGain = v != null ? v[2] : SubFrameMod.volMic;
     }
 
-    /** A render starts at this recorded time (ns). */
-    static void begin(long startT) {
+    /** A render of this recording starts at this recorded time (ns), at this speed (recorded s per video s). */
+    static void begin(long startT, File recording, double speed) {
         holding = false;
-        current = new SoundTrack(startT);
+        current = new SoundTrack(startT, recording, speed);
     }
 
     /** The render is about to draw (and tick up to) this recorded time. */
@@ -96,9 +109,9 @@ final class SoundTrack {
         SoundCategory category = accessor.getSoundCategory();
         float level = category == null || category == SoundCategory.MASTER ? 1f : mc.gameSettings.getSoundLevel(category);
         Event e = new Event();
-        e.at = (nowT - startT) / 1e9;
+        e.at = (nowT - startT) / 1e9 / speed;
         e.file = entry.getSoundPoolEntryLocation();
-        e.gain = clamp((float) (sound.getVolume() * entry.getVolume() * level), 0f, 1f);
+        e.gain = clamp((float) (sound.getVolume() * entry.getVolume() * level), 0f, 1f) * gameGain;
         e.pitch = clamp((float) (sound.getPitch() * entry.getPitch()), 0.5f, 2f);
         e.range = 16f * Math.max(1f, sound.getVolume());
         e.positional = !"NONE".equals(String.valueOf(sound.getAttenuationType())); // the nested enum is not visible to javac in the remapped 1.7.10 jar
@@ -148,7 +161,8 @@ final class SoundTrack {
         synchronized (s.events) {
             list = new ArrayList<Event>(s.events);
         }
-        if (list.isEmpty()) {
+        final List<Object[]> extra = s.extraTracks();
+        if (list.isEmpty() && extra.isEmpty()) {
             SubFrameMod.LOG.info("[sound] no sounds in this render");
             return;
         }
@@ -164,7 +178,7 @@ final class SoundTrack {
         }
         Thread worker = new Thread(() -> {
             try {
-                mixAndAdd(list, files, seconds, ffmpeg, video, wavIfNoVideo);
+                mixAndAdd(list, files, seconds, ffmpeg, video, wavIfNoVideo, extra, s.startT, s.speed);
             } catch (Throwable t) {
                 SubFrameMod.LOG.error("[sound] adding the sound to the render failed", t);
             }
@@ -182,8 +196,21 @@ final class SoundTrack {
         }
     }
 
+    /** The recording's desktop/mic tracks for this render: {File, gain, startNs}, the muted ones left out. */
+    private List<Object[]> extraTracks() {
+        List<Object[]> out = new ArrayList<Object[]>();
+        AudioTracks a = AudioTracks.load(recording);
+        if (a == null) return out;
+        for (String t : a.tracks) {
+            float g = AudioTracks.MIC.equals(t) ? micGain : desktopGain;
+            if (g > 0f) out.add(new Object[]{AudioTracks.trackFile(recording, t), g, a.startNs});
+        }
+        return out;
+    }
+
     private static void mixAndAdd(List<Event> list, Map<ResourceLocation, byte[]> files, double seconds, String ffmpeg,
-                                  File video, File wavIfNoVideo) throws IOException, InterruptedException {
+                                  File video, File wavIfNoVideo, List<Object[]> extra, long startT, double speed)
+            throws IOException, InterruptedException {
         long t0 = System.nanoTime();
         Map<ResourceLocation, float[]> pcm = new HashMap<ResourceLocation, float[]>();
         for (Map.Entry<ResourceLocation, byte[]> f : files.entrySet()) {
@@ -225,6 +252,20 @@ final class SoundTrack {
                 pos += e.pitch;
             }
             used++;
+        }
+        // desktop audio and microphone: decoded at the render's speed from where the render starts
+        for (Object[] x : extra) {
+            File f = (File) x[0];
+            float g = (Float) x[1];
+            double from = (startT - (Long) x[2]) / 1e9;
+            Process p = AudioTracks.decoder(ffmpeg, f, from, seconds * speed, speed, "f32le");
+            byte[] raw = AudioTracks.readAll(p.getInputStream());
+            p.waitFor();
+            ByteBuffer bb = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN);
+            int n = Math.min(mix.length, raw.length / 4);
+            for (int i = 0; i < n; i++) mix[i] += bb.getFloat(i * 4) * g;
+            used++;
+            SubFrameMod.LOG.info(String.format(java.util.Locale.ROOT, "[sound] added %s at %.0f%% from %.2f s", f.getName(), g * 100, from));
         }
         // keep loud moments (many sounds at once) from clipping harshly: soft limit above 0.8
         for (int i = 0; i < mix.length; i++) {

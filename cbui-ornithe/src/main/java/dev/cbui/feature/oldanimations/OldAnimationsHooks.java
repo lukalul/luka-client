@@ -55,8 +55,9 @@ public final class OldAnimationsHooks {
       eyeHeight = target;
       return;
     }
-    // Sneak depth: the camera goes further down than the game's own 0.08 blocks (the aim itself is unchanged)
-    if (camera instanceof EntityPlayer && camera.isSneaking() && !sleeping) target -= SNEAK_DROP * (m.sneakDepth.get() - 1F);
+    // The camera always settles at the game's own eye height (0.08 lower while sneaking): attacks and block picks start
+    // there, here and on the server, so a deeper camera put the crosshair below where hits really land. Sneak depth
+    // lowers only the player models.
     // eased both ways (2026-12-09: going down used to snap); rising is instant without Longer Unsneak
     if (target < eyeHeight) eyeHeight += (target - eyeHeight) * 0.5f;
     else if (m.longerUnsneak.get()) eyeHeight += (target - eyeHeight) * 0.6f;
@@ -80,8 +81,8 @@ public final class OldAnimationsHooks {
   }
 
   /**
-   * Where a player model is drawn while sneaking: lowered by the game's drop times Sneak depth, eased over a few ticks.
-   * The own model follows the eased camera. (Before 2026-12-09 the own model was never lowered: the old sum was always 0.)
+   * Where a player model is drawn while sneaking: lowered by the game's model drop times Sneak depth, eased over a few
+   * ticks. The own model follows the eased camera. (Before 2026-12-09 the own model was never lowered: the old sum was always 0.)
    */
   public static double playerModelY(EntityLivingBase entity, double y, float partialTicks) {
     OldAnimationsModule m = OldAnimationsModule.active();
@@ -90,7 +91,7 @@ public final class OldAnimationsHooks {
     float depth = m.sneakDepth.get();
     if (entity == mc.thePlayer) {
       if (mc.getRenderViewEntity() != mc.thePlayer || mc.thePlayer.isPlayerSleeping()) return y;
-      float progress = MathHelper.clamp_float((1.62f - eyeHeight(partialTicks)) / (SNEAK_DROP * depth), 0.0f, 1.0f);
+      float progress = MathHelper.clamp_float((1.62f - eyeHeight(partialTicks)) / SNEAK_DROP, 0.0f, 1.0f);
       return y - MODEL_DROP * depth * progress;
     }
     if (((EntityPlayer) entity).isPlayerSleeping()) return y;

@@ -38,7 +38,7 @@ public final class GuiFastResourcePacks extends GuiScreen {
         search=new GuiTextField(fontRendererObj,layout.search.left,layout.search.top,layout.search.width(),layout.search.height());search.setMaxStringLength(80);search.setFocused(true);
         // two text buttons at the bottom; the path row has the back arrow (up one folder) and the extra pack folders icon.
         // Packs are dragged between the lists, within Selected to reorder, and onto a folder to move them. Clicking a part of the folder path goes back up too.
-        addButton(9,layout.openFolder,"Open pack folder");addButton(0,layout.done,"Done");
+        addButton(9,layout.openFolder,"Open pack folder");addButton(11,layout.random,"Random pack");addButton(0,layout.done,"Done");
         buttonList.add(new IconButton(3,layout.back,ICON_BACK));buttonList.add(new IconButton(10,layout.folders,ICON_FOLDERS));
         File root=mc.getResourcePackRepository().getDirResourcepacks();if(index==null){index=new PackIndex(root);index.refresh(false).thenRun(this::restoreSelection);}else index.refresh(false);
     }catch(Throwable t){fail("screen initialization",t);}}
@@ -142,8 +142,23 @@ public final class GuiFastResourcePacks extends GuiScreen {
     }
     private List<Object> buildAvailableRows(){ArrayList<Object> rows=new ArrayList<>();String q=search==null?"":search.getText().trim();if(!q.isEmpty())rows.addAll(index.search(q));else{for(String f:index.folders())if(parentOf(f).equals(folder))rows.add(new FolderRow(f));for(PackRecord p:index.snapshot())if(p.folderPath.equals(folder))rows.add(p);}synchronized(selected){rows.removeAll(selected);}rows.sort((a,b)->{if(a instanceof FolderRow&&!(b instanceof FolderRow))return-1;if(b instanceof FolderRow&&!(a instanceof FolderRow))return 1;return label(a).compareToIgnoreCase(label(b));});return rows;}
     @Override protected void actionPerformed(GuiButton b){try{
-        if(b.id==0&&!applying)applyAndClose();else if(b.id==1){folderCounts.clear();index.refresh(true);}else if(b.id==2){leaving=true;mc.displayGuiScreen(parent);}else if(b.id==3&&!folder.isEmpty())setFolder(parentOf(folder));else if(b.id==4)mc.displayGuiScreen(new GuiFolderName(this,index,folder));else if(b.id==5&&availableChoice>=0){List<Object>a=availableRows();if(availableChoice<a.size()&&a.get(availableChoice)instanceof PackRecord)mc.displayGuiScreen(new GuiMovePack(this,index,(PackRecord)a.get(availableChoice)));}else if(b.id==6){config.transparentBackground=!config.transparentBackground;updateButton(6,backgroundLabel());saveConfig();}else if(b.id==7){config.previews=!config.previews;updateButton(7,previewLabel());clearHover();saveConfig();}else if(b.id==8){cycleClearGlass();updateButton(8,clearGlassLabel());}else if(b.id==9)openPackFolder();else if(b.id==10)mc.displayGuiScreen(new GuiPackFolders(this,index));
+        if(b.id==0&&!applying)applyAndClose();else if(b.id==1){folderCounts.clear();index.refresh(true);}else if(b.id==2){leaving=true;mc.displayGuiScreen(parent);}else if(b.id==3&&!folder.isEmpty())setFolder(parentOf(folder));else if(b.id==4)mc.displayGuiScreen(new GuiFolderName(this,index,folder));else if(b.id==5&&availableChoice>=0){List<Object>a=availableRows();if(availableChoice<a.size()&&a.get(availableChoice)instanceof PackRecord)mc.displayGuiScreen(new GuiMovePack(this,index,(PackRecord)a.get(availableChoice)));}else if(b.id==6){config.transparentBackground=!config.transparentBackground;updateButton(6,backgroundLabel());saveConfig();}else if(b.id==7){config.previews=!config.previews;updateButton(7,previewLabel());clearHover();saveConfig();}else if(b.id==8){cycleClearGlass();updateButton(8,clearGlassLabel());}else if(b.id==9)openPackFolder();else if(b.id==10)mc.displayGuiScreen(new GuiPackFolders(this,index));else if(b.id==11)randomPack();
     }catch(Throwable t){fail("button",t);}}
+    /** The pack the last "Random pack" press put on top of Selected; the next press swaps it for another. */
+    private PackRecord rolled;
+    /**
+     * "Random pack": one pack, at random, from what the list is showing (the search results, or this folder and the
+     * folders inside it), put on top of Selected. Pressing again rerolls; Done applies it as usual.
+     */
+    private void randomPack(){List<PackRecord> pool=new ArrayList<>();String q=search==null?"":search.getText().trim();
+        if(!q.isEmpty()){for(Object o:index.search(q))if(o instanceof PackRecord)pool.add((PackRecord)o);}
+        else for(PackRecord p:index.snapshot())if(folder.isEmpty()||p.folderPath.equals(folder)||p.folderPath.startsWith(folder+"/"))pool.add(p);
+        synchronized(selected){if(rolled!=null&&(selected.isEmpty()||selected.get(0)!=rolled))rolled=null;
+            List<PackRecord> choices=new ArrayList<>();for(PackRecord p:pool)if(p.exists()&&p!=rolled&&!selected.contains(p))choices.add(p);
+            if(choices.isEmpty()){if(rolled==null)randomNote=System.currentTimeMillis();return;}
+            if(rolled!=null)selected.remove(0);
+            rolled=choices.get(new java.util.Random().nextInt(choices.size()));selected.add(0,rolled);selVersion++;selectedChoice=0;selectedScroll=0;}}
+    private long randomNote;
     @Override protected void mouseClicked(int x,int y,int button){try{super.mouseClicked(x,y,button);search.mouseClicked(x,y,button);if(button==1){nextPreviewGroup();return;}if(button!=0)return;List<Object> rows=availableRows();
         dragRow=null;dragging=false;pressX=x;pressY=y;
         if(layout.availableList.contains(x,y)){int choice=availableScroll+(y-layout.availableList.top)/FastPacksLayout.ROW_HEIGHT;if(choice<rows.size()){availableChoice=choice;selectedChoice=-1;Object row=rows.get(choice);if(row instanceof PackRecord&&x<layout.availableList.right-20){dragRow=(PackRecord)row;dragFrom=-1;}if(x>=layout.availableList.right-20)activateAvailable(row);else doubleActivate(choice,row);}}
@@ -191,7 +206,7 @@ public final class GuiFastResourcePacks extends GuiScreen {
         List<Object> rows=availableRows();clampScroll(rows.size());PackRecord hovered=null;int hx=0,hy=0;enableClip(layout.availableList);int visible=layout.availableList.height()/FastPacksLayout.ROW_HEIGHT+2;
         for(int i=availableScroll;i<Math.min(rows.size(),availableScroll+visible);i++){int y=layout.availableList.top+(i-availableScroll)*FastPacksLayout.ROW_HEIGHT;drawAvailable(rows.get(i),i,layout.availableList.left,y,layout.availableList.right);if(rows.get(i)instanceof PackRecord&&insideRow(mx,my,layout.availableList,y)){hovered=(PackRecord)rows.get(i);hx=layout.availableList.left;hy=y;}}disableClip();
         enableClip(layout.selectedList);synchronized(selected){for(int i=selectedScroll;i<Math.min(selected.size(),selectedScroll+visible);i++){int y=layout.selectedList.top+(i-selectedScroll)*FastPacksLayout.ROW_HEIGHT;PackRecord p=selected.get(i);drawPack(p,i,layout.selectedList.left,y,layout.selectedList.right,i==selectedChoice,true);if(insideRow(mx,my,layout.selectedList,y)){hovered=p;hx=layout.selectedList.left;hy=y;}}}disableClip();
-        if(index.isLoading())drawCenteredString(fontRendererObj,"Loading...",width/4,(layout.availableList.top+layout.availableList.bottom)/2,0xffff55);if(applying)drawCenteredString(fontRendererObj,"Applying...",width/2,layout.done.top-10,0xffff55);super.drawScreen(mx,my,partial);if(dragging)drawDrag(mx,my);else{drawIconTips(mx,my);updateAndDrawPreview(hovered,hx,hy);}
+        if(index.isLoading())drawCenteredString(fontRendererObj,"Loading...",width/4,(layout.availableList.top+layout.availableList.bottom)/2,0xffff55);if(applying)drawCenteredString(fontRendererObj,"Applying...",width/2,layout.done.top-10,0xffff55);else if(System.currentTimeMillis()-randomNote<2500)drawCenteredString(fontRendererObj,"No packs here to pick from",width/2,layout.done.top-10,0xffff55);super.drawScreen(mx,my,partial);if(dragging)drawDrag(mx,my);else{drawIconTips(mx,my);updateAndDrawPreview(hovered,hx,hy);}
     }catch(Throwable t){fail("drawing",t);}}
     private boolean insideRow(int mx,int my,FastPacksLayout.Rect list,int y){return mx>=list.left&&mx<list.right&&my>=y&&my<y+FastPacksLayout.ROW_HEIGHT&&my<list.bottom;}
     private void drawFastBackground(){if(!config.transparentBackground){drawBackground(0);return;}if(mc.theWorld==null)drawRect(0,0,width,height,0xff181818);drawGradientRect(0,0,width,height,0x99101010,0x77101010);}

@@ -17,6 +17,7 @@ public final class BuildHeightModule extends AbstractHudModule {
   private static final Minecraft mc = Minecraft.getMinecraft();
 
   private final Setting.Toggle showLeft = grouped("Show", add(new Setting.Toggle("Blocks left", true, "Blocks between your feet and the limit")));
+  private final Setting.Toggle numberOnly = grouped("Show", add(new Setting.Toggle("Number only", false, "Just the blocks left, e.g. 4")));
   private final Setting.Toggle note = grouped("Show", add(new Setting.Toggle("Warning note", true, "A note when you get close to the limit")));
   private final Setting.Toggle layer = grouped("Show", add(new Setting.Toggle("Limit layer", true, "A see-through layer at the limit while you are close to it")));
   final Setting.Slider range = grouped("Show", add(new Setting.Slider("Warn within (blocks)", 5, 1, 15, 1, "")));
@@ -32,6 +33,7 @@ public final class BuildHeightModule extends AbstractHudModule {
   private String line = "";
   private boolean lineWarn;
   private int builtLeft = Integer.MIN_VALUE;
+  private boolean builtPlain;
 
   public BuildHeightModule() {
     super("Build Height", true, Anchor.CENTER_LEFT, 5, 20, 80, 11);
@@ -105,12 +107,17 @@ public final class BuildHeightModule extends AbstractHudModule {
         HypixelNoticesModule.post("Build limit in " + Math.max(0, left) + (left == 1 ? " block" : " blocks"), 0xFFFFAA00);
       } else if (warned && left > range.get() + 2) warned = false;
     }
-    if (left == builtLeft) return;
+    if (left == builtLeft && numberOnly.get() == builtPlain) return;
     builtLeft = left;
-    int l = left == Integer.MAX_VALUE ? 4 : left;
-    line = l <= 0 ? "Build limit reached" : "Build limit: " + l + (l == 1 ? " block" : " blocks");
+    build(left == Integer.MAX_VALUE ? 4 : left);
+  }
+
+  private void build(int l) {
+    builtPlain = numberOnly.get();
+    if (builtPlain) line = Integer.toString(Math.max(0, l));
+    else line = l <= 0 ? "Build limit reached" : "Build limit: " + l + (l == 1 ? " block" : " blocks");
     lineWarn = l <= range.get();
-    size(Math.max(textWidth(line), 40), linesHeight(1));
+    size(Math.max(textWidth(line), builtPlain ? textWidth("00") : 40), linesHeight(1));
   }
 
   @Override protected boolean nothingToShow() {
@@ -118,10 +125,7 @@ public final class BuildHeightModule extends AbstractHudModule {
   }
 
   @Override protected void draw(float partialTicks, boolean editor) {
-    if (line.isEmpty()) {
-      line = "Build limit: 4 blocks";
-      size(Math.max(textWidth(line), 40), linesHeight(1));
-    }
+    if (line.isEmpty() || editor && numberOnly.get() != builtPlain) build(builtLeft == Integer.MIN_VALUE || builtLeft == Integer.MAX_VALUE ? 4 : builtLeft);
     text(line, 0, 0, lineWarn ? warnColour.get() : textColor.get());
   }
 }

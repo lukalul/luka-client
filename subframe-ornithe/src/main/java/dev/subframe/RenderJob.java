@@ -133,6 +133,14 @@ final class RenderJob {
                 SubFrameMod.renderWidth = intOr("width", 0, 0, ReplayMenuScreen.MAX_W) / 2 * 2;
                 SubFrameMod.renderHeight = intOr("height", 0, 0, ReplayMenuScreen.MAX_H) / 2 * 2;
             }
+            SubFrameMod.jobGuiFactor = intOr("gui.factor", 0, 0, 64);
+            SubFrameMod.jobGuiHeight = intOr("gui.height", 0, 0, 1 << 16);
+            // volumes of the game sound, desktop audio and microphone (0..2); missing = the player's viewer settings
+            if (p.getProperty("volume.game") != null || p.getProperty("volume.desktop") != null || p.getProperty("volume.mic") != null) {
+                SoundTrack.jobVolumes = new float[]{vol("volume.game", SubFrameMod.volGame), vol("volume.desktop", SubFrameMod.volDesktop), vol("volume.mic", SubFrameMod.volMic)};
+            } else {
+                SoundTrack.jobVolumes = null;
+            }
             if (p.getProperty("showContainers") != null) {
                 SubFrameMod.showContainers = Boolean.parseBoolean(p.getProperty("showContainers").trim());
             }
@@ -227,6 +235,10 @@ final class RenderJob {
         }
         running = true;
         write("rendering", null);
+    }
+
+    private float vol(String key, float fallback) {
+        return (float) Math.max(0, Math.min(2, dbl(key, fallback)));
     }
 
     private double dbl(String key, double fallback) {

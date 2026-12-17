@@ -5,8 +5,8 @@ public final class FastPacksLayout {
     public static final int ROW_HEIGHT = 40;
     /** Path row: back arrow, folder path, extra pack folders icon. */
     public final Rect title, search, back, breadcrumb, folders, availableHeading, selectedHeading;
-    /** Bottom row of buttons: Open pack folder, Done. */
-    public final Rect availableList, selectedList, openFolder, done;
+    /** Bottom row of buttons: Open pack folder, Random pack, Done. */
+    public final Rect availableList, selectedList, openFolder, random, done;
 
     private FastPacksLayout(int width, int height) {
         int m = 6, gap = 4, mid = width / 2;
@@ -23,9 +23,10 @@ public final class FastPacksLayout {
         selectedList = new Rect(mid + gap, 61, width - m, listBottom);
 
         int lowerY = height - 24;
-        int half = Math.max(1, (width - 2 * m - gap) / 2);
-        openFolder = new Rect(m, lowerY, m + half, lowerY + 20);
-        done = new Rect(m + half + gap, lowerY, width - m, lowerY + 20);
+        int third = Math.max(1, (width - 2 * m - 2 * gap) / 3);
+        openFolder = new Rect(m, lowerY, m + third, lowerY + 20);
+        random = new Rect(openFolder.right + gap, lowerY, openFolder.right + gap + third, lowerY + 20);
+        done = new Rect(random.right + gap, lowerY, width - m, lowerY + 20);
     }
 
     public static FastPacksLayout calculate(int width, int height) { return new FastPacksLayout(width, height); }

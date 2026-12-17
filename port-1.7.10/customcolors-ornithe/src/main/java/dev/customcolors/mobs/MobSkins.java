@@ -106,6 +106,7 @@ public final class MobSkins {
         for (int i = 0; i < alternates.length; i++) {
             out[i + 1] = PackAccess.at(alternates[i]);
             OwnTextures.note(out[i + 1]);
+            OwnTextures.usable(out[i + 1]);
         }
         return out;
     }

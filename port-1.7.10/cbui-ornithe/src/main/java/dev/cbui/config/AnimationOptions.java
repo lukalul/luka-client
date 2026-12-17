@@ -47,6 +47,9 @@ public final class AnimationOptions {
   }
 
   private static boolean isBreak(String base) {
-    return "iconcrack".equals(base) || "blockcrack".equals(base) || "blockdust".equals(base);
+    // item bits only: a broken block's bits are stopped at addBlockDestroyEffects / addBlockHitEffects
+    // (AnimationsParticleMixin), and "blockcrack" / "blockdust" are the sprint and landing dust, which show where someone
+    // invisible runs and lands; those keep their own rows under Particle types
+    return "iconcrack".equals(base);
   }
 }

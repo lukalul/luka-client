@@ -101,7 +101,8 @@ public final class HitboxPass {
     sampleView();
     float fov = ((HitboxesFovInvoker) mc.entityRenderer).cbui$hitboxFov(pt, true);
     pixelAtOne = 2.0 * Math.tan(Math.toRadians(fov) / 2.0) / Math.max(1, mc.displayHeight);
-    shrink = module.shrinkFar.get();
+    boolean vanilla = module.vanillaBoxes.get();
+    shrink = module.shrinkFar.get() && !vanilla;
     boolean toggled = module.toggled.get();
     Entity view = mc.getRenderViewEntity();
     Entity pointed = mc.pointedEntity;
@@ -112,6 +113,7 @@ public final class HitboxPass {
       Entity e = entities.get(i);
       if (e == null || e.isDead) continue;
       int category = HitboxesModule.categoryOf(e, you);
+      if (!module.shows(category)) continue;
       String mode = module.visibilityOf(category).visibility.get();
       if (HitboxGroup.NEVER.equals(mode)) continue;
       if (HitboxGroup.WHEN_TOGGLED.equals(mode) && !toggled) continue;
@@ -119,7 +121,7 @@ public final class HitboxPass {
       if (category == HitboxesModule.ARROWS && !arrowRules.stuckArrows.get()
           && e instanceof EntityArrow && ((EntityArrowAccessor) e).cbui$inGround()) continue;
       HitboxGroup look = module.lookOf(category);
-      if (!look.anyPart()) continue;
+      if (!vanilla && !look.anyPart()) continue;
       if (e == view && firstPerson) continue;
       if (e.isInvisible() || e.isInvisibleToPlayer(you)) continue;
       if (hologram(e)) continue;
@@ -146,7 +148,8 @@ public final class HitboxPass {
   private void entity(HitboxesModule module, HitboxGroup look, Entity e, boolean aimed, World world,
       double ox, double oy, double oz, float pt) {
     AxisAlignedBB box = e.getEntityBoundingBox();
-    double grow = module.reachMargin.get() ? e.getCollisionBorderSize() : 0.0;
+    boolean vanilla = module.vanillaBoxes.get();
+    double grow = module.reachMargin.get() && !vanilla ? e.getCollisionBorderSize() : 0.0;
     // Move the box from the entity's current position to where it is drawn this frame.
     double sx = e.lastTickPosX + (e.posX - e.lastTickPosX) * pt - e.posX - ox;
     double sy = e.lastTickPosY + (e.posY - e.lastTickPosY) * pt - e.posY - oy;
@@ -155,6 +158,10 @@ public final class HitboxPass {
     double x1 = box.maxX + grow + sx, y1 = box.maxY + grow + sy, z1 = box.maxZ + grow + sz;
     double eyeY = e.lastTickPosY + (e.posY - e.lastTickPosY) * pt - oy + e.getEyeHeight();
     double eyeX = (x0 + x1) / 2.0, eyeZ = (z0 + z1) / 2.0;
+    if (vanilla) {
+      vanillaBox(e, x0, y0, z0, x1, y1, z1, eyeX, eyeY, eyeZ, pt);
+      return;
+    }
 
     int state = 0;
     if (look.hitColours.get() && e instanceof EntityLivingBase && ((EntityLivingBase) e).hurtTime > 0) state = 2;
@@ -205,6 +212,40 @@ public final class HitboxPass {
       line(eyeX, eyeY, eyeZ, eyeX + dir.xCoord * LOOK_LENGTH, eyeY + dir.yCoord * LOOK_LENGTH,
           eyeZ + dir.zCoord * LOOK_LENGTH, look.lookWidth.get(), c, dashed, dash);
     }
+  }
+
+  /**
+   * "Vanilla boxes": what the game's own F3+B draws (RenderManager.renderDebugBoundingBox): the box in white, on
+   * living entities a thin red band at eye height (0.01 above and below), and a blue line 2 blocks along the look.
+   */
+  private void vanillaBox(Entity e, double x0, double y0, double z0, double x1, double y1, double z1,
+      double eyeX, double eyeY, double eyeZ, float pt) {
+    final int white = 0xFFFFFFFF, red = 0xFFFF0000, blue = 0xFF0000FF;
+    final float w = 1.0f;
+    line(x0, y0, z0, x1, y0, z0, w, white, false, 0);
+    line(x1, y0, z0, x1, y0, z1, w, white, false, 0);
+    line(x1, y0, z1, x0, y0, z1, w, white, false, 0);
+    line(x0, y0, z1, x0, y0, z0, w, white, false, 0);
+    line(x0, y1, z0, x1, y1, z0, w, white, false, 0);
+    line(x1, y1, z0, x1, y1, z1, w, white, false, 0);
+    line(x1, y1, z1, x0, y1, z1, w, white, false, 0);
+    line(x0, y1, z1, x0, y1, z0, w, white, false, 0);
+    line(x0, y0, z0, x0, y1, z0, w, white, false, 0);
+    line(x1, y0, z0, x1, y1, z0, w, white, false, 0);
+    line(x1, y0, z1, x1, y1, z1, w, white, false, 0);
+    line(x0, y0, z1, x0, y1, z1, w, white, false, 0);
+    if (e instanceof EntityLivingBase) {
+      for (int k = -1; k <= 1; k += 2) {
+        double ey = eyeY + k * 0.01;
+        line(x0, ey, z0, x1, ey, z0, w, red, false, 0);
+        line(x1, ey, z0, x1, ey, z1, w, red, false, 0);
+        line(x1, ey, z1, x0, ey, z1, w, red, false, 0);
+        line(x0, ey, z1, x0, ey, z0, w, red, false, 0);
+      }
+    }
+    Vec3 dir = e.getLook(pt);
+    line(eyeX, eyeY, eyeZ, eyeX + dir.xCoord * LOOK_LENGTH, eyeY + dir.yCoord * LOOK_LENGTH, eyeZ + dir.zCoord * LOOK_LENGTH,
+        w, blue, false, 0);
   }
 
   /** The 16 chat colours as the font draws them, by code 0-9, a-f. */

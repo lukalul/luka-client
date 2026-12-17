@@ -121,6 +121,15 @@ public final class OnyxModMenu extends GuiScreen {
   private final Set<String> openGroups = new HashSet<>();
   private final Map<String, Float> switches = new HashMap<>();
   private float px, py, restX, restY;
+  /**
+   * Where the panel was moved to (drag any empty part of it), from the centre. Kept until the game closes, so the
+   * menu opens where it was left; a double click on an empty part puts it back in the middle.
+   */
+  private static float offX, offY;
+  private boolean moving;
+  private float moveFromX, moveFromY, offFromX, offFromY;
+  private long lastGrab;
+  private Hit panelHit;
   private long restSince, opened, last;
   private Style style;
   /** The name box: {@link #PRESET} or {@link #PROFILE} while open, 0 when closed. */
@@ -707,13 +716,19 @@ public final class OnyxModMenu extends GuiScreen {
     Onyx.begin();
     Onyx.Theme th = Onyx.theme();
     float sw = Onyx.width(), sh = Onyx.height();
-    if (mc.theWorld != null) Onyx.rect(0, 0, sw, sh, Onyx.fade(th.dim, appear));
+    float pw = Math.max(520, Math.min(980, sw - 60)), ph = Math.max(320, Math.min(580, sh - 60));
+    // a moved panel stays reachable: at least 160 wide and its top 60 on the screen
+    offX = Math.max(-(sw + pw) / 2 + 160, Math.min((sw + pw) / 2 - 160, offX));
+    offY = Math.max(-(sh - ph) / 2, Math.min((sh + ph) / 2 - 60, offY));
+    boolean moved = offX != 0 || offY != 0;
+    // moved aside, the world and HUD behind are barely darkened, so changes show as they really look
+    if (mc.theWorld != null) Onyx.rect(0, 0, sw, sh, Onyx.fade(th.dim, appear * (moved ? 0.3f : 1f)));
     else Onyx.rect(0, 0, sw, sh, 0xFF050505);
     hits = new ArrayList<>();
-    float pw = Math.max(520, Math.min(980, sw - 60)), ph = Math.max(320, Math.min(580, sh - 60));
-    float x = (sw - pw) / 2, y = (sh - ph) / 2 + (1 - appear) * 12;
+    float x = (sw - pw) / 2 + offX, y = (sh - ph) / 2 + offY + (1 - appear) * 12;
     Onyx.panel(th, x, y, pw, ph, th.r);
     hit(x, y, pw, ph, null);
+    panelHit = hits.isEmpty() ? null : hits.get(hits.size() - 1);
     sidebar(th, x, y, ph);
     Onyx.rect(x + 210, y + 1, 1, ph - 2, th.line);
     float cx = x + 232, cy = y + 22, cw = pw - 232 - 30, ch = ph - 44;
@@ -1326,6 +1341,15 @@ public final class OnyxModMenu extends GuiScreen {
     searching = false;
     if (button != 0) return;
     if (h == null) { close(); return; }
+    if (h == panelHit && h.action == null) {
+      // an empty part of the panel: drag to move it, double click to centre it again
+      long now = System.currentTimeMillis();
+      if (now - lastGrab < 350) { offX = offY = 0; lastGrab = 0; return; }
+      lastGrab = now;
+      moving = true;
+      moveFromX = px; moveFromY = py; offFromX = offX; offFromY = offY;
+      return;
+    }
     if (h.action != null) {
       mc.getSoundHandler().playSound(net.minecraft.client.audio.PositionedSoundRecord.createPositionedSoundRecord(new net.minecraft.util.ResourceLocation("gui.button.press"), 1.0f));
       h.action.run();
@@ -1336,6 +1360,7 @@ public final class OnyxModMenu extends GuiScreen {
     px = Onyx.units(mouseX);
     py = Onyx.units(mouseY);
     if (picker != null) { picker.drag(px, py); return; }
+    if (moving) { offX = offFromX + px - moveFromX; offY = offFromY + py - moveFromY; return; }
     if (drag >= 0) slide();
     if (barGrab >= 0) barDrag();
     if (widgetAt != null) widgetAt.drag(Math.round(px * Onyx.k() / guiScale()), Math.round(py * Onyx.k() / guiScale()));
@@ -1343,6 +1368,7 @@ public final class OnyxModMenu extends GuiScreen {
 
   @Override protected void mouseReleased(int mouseX, int mouseY, int state) {
     if (picker != null) picker.release();
+    moving = false;
     barGrab = -1;
     if (drag >= 0) { Row r = drag < rows.size() ? rows.get(drag) : null; drag = -1; if (r != null) changed(r); }
     if (widgetAt != null) { widgetAt.release(); widgetAt = null; save(); }

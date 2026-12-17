@@ -225,6 +225,33 @@ public class LukaMainMenu extends GuiMainMenu {
 
     // ---- background: the vanilla title screen's panorama + blur, with luka's own six pictures ----
 
+    /** The title background drawn for a screen opened over the title, at that screen's size (made again if this screen
+     *  was closed); {@link #releaseBackdrop} when that screen closes. */
+    public void drawBackdrop(int w, int h, float partialTicks) {
+        width = w;
+        height = h;
+        if (panoramaImage == null && !panoramaFailed) {
+            try {
+                panoramaImage = new net.minecraft.client.shader.Framebuffer(256, 256, false);
+                panoramaCopy = new net.minecraft.client.shader.Framebuffer(256, 256, false);
+                panoramaImage.setFramebufferFilter(9729);
+                panoramaCopy.setFramebufferFilter(9729);
+            } catch (Throwable error) { panoramaFailed = true; Cbui.reportOnce("menu panorama", error); }
+        }
+        drawBackground(partialTicks);
+    }
+
+    /** The backdrop turns on: one tick. */
+    public void tickBackdrop() { panoramaTicks++; }
+
+    public void releaseBackdrop() {
+        try {
+            if (panoramaImage != null) panoramaImage.deleteFramebuffer();
+            if (panoramaCopy != null) panoramaCopy.deleteFramebuffer();
+        } catch (Throwable ignored) { }
+        panoramaImage = panoramaCopy = null;
+    }
+
     protected void drawBackground(float partialTicks) {
         if (!panoramaFailed) {
             try { renderSkybox(partialTicks); return; }

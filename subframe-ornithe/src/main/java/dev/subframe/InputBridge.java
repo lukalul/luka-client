@@ -13,6 +13,8 @@ final class InputBridge {
     private static boolean resolved, missing;
     private static int next;
     private static long lastT = Long.MIN_VALUE;
+    /** How far back a jump still plays mouse movement (ns). */
+    private static final long MOUSE_WINDOW_NS = 1_000_000_000L;
 
     private InputBridge() {
     }
@@ -59,11 +61,23 @@ final class InputBridge {
                 reset.invoke(null);
             }
             lastT = t;
-            clock.invoke(null, t / 1_000_000L);
+            // Each entry at its own time: a jump (to the In point, a seek, or back to the start) plays many entries
+            // at once, and stamped with the frame's time their clicks all fell into the last second (CPS 30+).
+            // Mouse movement from more than a second back is left out, so the trail does not leap across the pad.
+            long keepMouseFrom = t - MOUSE_WINDOW_NS;
             while (next < rec.inputCount && rec.inputT[next] <= t) {
-                replay.invoke(null, (Object) rec.inputData[next]);
+                long at = rec.inputT[next];
+                int[] d = rec.inputData[next];
+                if (at < keepMouseFrom && d != null && d.length > 5 && (d[4] != 0 || d[5] != 0)) {
+                    d = d.clone();
+                    d[4] = 0;
+                    d[5] = 0;
+                }
+                clock.invoke(null, at / 1_000_000L);
+                replay.invoke(null, (Object) d);
                 next++;
             }
+            clock.invoke(null, t / 1_000_000L);
         } catch (Throwable error) {
             missing = true;
             SubFrameMod.LOG.warn("luka input playback stopped: " + error);

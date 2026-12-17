@@ -59,6 +59,8 @@ final class Recorder {
     private Thread assembler;
     /** Instant replay's rolling take while it is switched on (luka's Instant Replay card), else null. */
     private volatile InstantRing ring;
+    /** Desktop sound and microphone while connected (settings), or null. */
+    private volatile AudioCapture audio;
     private long lastRingFrameNs;
     private final java.util.List<Thread> clipSavers = new java.util.ArrayList<Thread>();
 
@@ -101,6 +103,7 @@ final class Recorder {
         File dir = new File(mc.mcDataDir, "subframe");
         dir.mkdirs();
         InstantRing.cleanOld(dir);
+        AudioCapture.cleanOld(dir);
         try {
             String ts = new SimpleDateFormat("yyyyMMdd-HHmmss").format(new Date());
             Recorder r = new Recorder(dir, new File(dir, ".spool-" + ts + ".tmp"));
@@ -109,6 +112,7 @@ final class Recorder {
             Determinism.seed = r.seed;
             Determinism.active = true;
             r.manager = nm;
+            r.audio = AudioCapture.start(dir, r.t0);
             active = r;
             SubFrameMod.LOG.info("SubFrame is listening (not recording). Press the start key to record.");
         } catch (Exception e) {
@@ -157,6 +161,10 @@ final class Recorder {
         if (ring != null) {
             ring.close();
         }
+        if (r.audio != null) {
+            r.audio.stop();
+            r.audio = null;
+        }
         r.spool.close();
         if (!r.spoolFile.delete()) {
             r.spoolFile.deleteOnExit();
@@ -164,6 +172,30 @@ final class Recorder {
         if (Replay.active == null) {
             Determinism.active = false;
         }
+    }
+
+    /** The audio settings changed: restart the sound capture of this connection (unless a take is running). */
+    static void audioSettingsChanged() {
+        final Recorder r = active;
+        if (r == null || r.capturing) {
+            return;
+        }
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                synchronized (r) {
+                    AudioCapture old = r.audio;
+                    r.audio = null;
+                    if (old != null) {
+                        old.stop();
+                    }
+                    if (active == r) {
+                        r.audio = AudioCapture.start(r.dir, r.t0);
+                    }
+                }
+            }
+        }, "SubFrame audio restart");
+        t.setDaemon(true);
+        t.start();
     }
 
     static boolean isCapturing() {
@@ -271,6 +303,8 @@ final class Recorder {
         final RecordWriter t = take;
         final File takeF = takeFile;
         final File outF = finalFile;
+        final long audioFrom = takeStartNs - 1_000_000_000L, audioTo = System.nanoTime();
+        final AudioCapture sound = audio;
         take = null;
         t.close();
         chat("Recording stopped. Saving " + outF.getName() + "...");
@@ -279,6 +313,9 @@ final class Recorder {
                 try {
                     spool.flushAndWait();
                     assemble(outF, takeF);
+                    if (sound != null) {
+                        sound.save(outF, audioFrom, audioTo);
+                    }
                     String managerKey = SubFrameMod.keyName(SubFrameMod.managerKey);
                     chat("Saved " + outF.getName() + ". Watch it from the Replays button on the main menu" + (managerKey == null ? "." : " (or " + managerKey + " there)."));
                 } catch (Exception e) {
@@ -703,6 +740,14 @@ final class Recorder {
      * arrived before this instant was applied before this tick and one that arrived after it was applied after.
      */
     void onTickStart() {
+        AudioCapture a = audio;
+        if (a != null) {
+            // keep what a take in progress or an instant replay clip can still need
+            long now = System.nanoTime();
+            long keep = now - (ring != null ? SubFrameMod.instantSeconds + 30L : 30L) * 1_000_000_000L;
+            if (capturing) keep = Math.min(keep, takeStartNs - 2_000_000_000L);
+            a.prune(keep);
+        }
         if (!takeOn()) {
             return;
         }
@@ -1061,6 +1106,8 @@ final class Recorder {
         final boolean clipBobbing = gs.viewBobbing;
         final File out = new File(dir, "clip-" + new SimpleDateFormat("yyyyMMdd-HHmmss").format(new Date()) + ".sfr");
         final int seconds = Math.max(1, (now - from + 10) / 20);
+        final long audioTo = System.nanoTime(), audioFrom = audioTo - (long) (((now - from) / 20.0 + 1.5) * 1e9);
+        final AudioCapture sound = audio;
         chat("Saving the last " + clipLength(seconds) + "...");
         Thread saver = new Thread(new Runnable() {
             public void run() {
@@ -1087,6 +1134,9 @@ final class Recorder {
                         }
                     } finally {
                         o.close();
+                    }
+                    if (sound != null) {
+                        sound.save(out, audioFrom, audioTo);
                     }
                     chat("Saved " + out.getName() + " (" + clipLength(seconds) + "). Watch it from the Replays button on the main menu.");
                 } catch (Exception e) {

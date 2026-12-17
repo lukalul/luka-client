@@ -103,6 +103,7 @@ public final class CustomItems {
         Map<Item, List<Rule>> items = new IdentityHashMap<Item, List<Rule>>();
         Map<Item, List<Rule>> armors = new IdentityHashMap<Item, List<Rule>>();
         int count = 0;
+        int setAside = 0;
         if (Switches.customItems()) {
             List<CitSpec> specs = new ArrayList<CitSpec>();
             for (String path : PackAccess.listSelected("cit")) {
@@ -128,9 +129,14 @@ public final class CustomItems {
                     continue;
                 }
                 boolean used = false;
+                int own = PackAccess.rank(PackAccess.at(spec.owner));
                 for (String name : spec.items) {
                     Item item = item(name);
                     if (item == null) {
+                        continue;
+                    }
+                    if (replacedAbove(item, spec.type == CitSpec.ARMOR, own)) {
+                        setAside++;
                         continue;
                     }
                     Map<Item, List<Rule>> into = spec.type == CitSpec.ARMOR ? armors : items;
@@ -154,6 +160,9 @@ public final class CustomItems {
         anyItem = !itemRules.isEmpty();
         anyArmor = !armorRules.isEmpty();
         ruleCount = count;
+        if (setAside > 0) {
+            dev.customcolors.CustomColorsMod.LOG.info("customcolors: {} custom item rule(s) left out for items a higher pack retextures", setAside);
+        }
     }
 
     private static Map<Item, Rule[]> freeze(Map<Item, List<Rule>> in) {
@@ -180,6 +189,7 @@ public final class CustomItems {
             if (spec.type == CitSpec.ARMOR) {
                 rule.armor.put(e.getKey(), loc);
                 OwnTextures.note(loc);
+                OwnTextures.usable(loc);
             } else {
                 String path = e.getValue()[1];
                 String bare = path.substring(0, path.length() - 4);
@@ -192,7 +202,7 @@ public final class CustomItems {
                 }
                 // a picture the game already has in the atlas is shared, not added again
                 boolean had = registered.containsKey(name);
-                rule.icons.put(e.getKey(), map.registerIcon(name));
+                rule.icons.put(e.getKey(), icon(map, registered, name));
                 if (!had) {
                     REGISTERED.add(name);
                 }
@@ -267,6 +277,80 @@ public final class CustomItems {
             dev.customcolors.CustomColorsMod.reportOnce("custom armor texture", t);
             return loc;
         }
+    }
+
+    /**
+     * True when a pack above the one holding the rule replaces this item's normal look (its picture or model, or for
+     * armor its worn texture). The rule then steps aside for that item, so an overlay pack placed over a main pack
+     * shows its own item, as it did before custom item rules were read.
+     */
+    private static boolean replacedAbove(Item item, boolean armor, int own) {
+        try {
+            for (ResourceLocation loc : looks(item, armor)) {
+                if (PackAccess.rank(loc) > own) {
+                    return true;
+                }
+            }
+        } catch (Throwable t) {
+            dev.customcolors.CustomColorsMod.reportOnce("custom item pack order", t);
+        }
+        return false;
+    }
+
+    /** The worn armor sheet prefix for a vanilla armor item name, or null. */
+    private static String armorPrefix(String name) {
+        String[] known = {"leather", "chainmail", "iron", "diamond", "golden"};
+        for (String k : known) {
+            if (name.startsWith(k + "_")) {
+                return k.equals("golden") ? "gold" : k;
+            }
+        }
+        return null;
+    }
+
+    private static String registryName(Item item) {
+        Object key = Item.itemRegistry.getNameForObject(item);
+        return key == null ? null : iconName(String.valueOf(key));
+    }
+
+    private static List<ResourceLocation> looks(Item item, boolean armor) {
+        List<ResourceLocation> out = new ArrayList<ResourceLocation>();
+        String name = registryName(item);
+        if (name == null) {
+            return out;
+        }
+        if (armor) {
+            String prefix = armorPrefix(name);
+            if (prefix != null) {
+                out.add(PackAccess.at("textures/models/armor/" + prefix + "_layer_1.png"));
+                out.add(PackAccess.at("textures/models/armor/" + prefix + "_layer_2.png"));
+            }
+            return out;
+        }
+        // the item's icon was registered just before the atlas loads; its name is the picture's file name
+        net.minecraft.util.IIcon icon = item.getIconFromDamage(0);
+        String file = icon != null && icon.getIconName() != null ? iconName(icon.getIconName()) : name;
+        out.add(PackAccess.at("textures/items/" + file + ".png"));
+        return out;
+    }
+
+    /**
+     * The atlas picture for {@code name}. Names with a slash (pictures in a cit/ folder) are put in the atlas's table
+     * directly, since registerIcon refuses them on this version; completeResourceLocation then loads them from their
+     * own path.
+     */
+    @SuppressWarnings("unchecked")
+    private static net.minecraft.util.IIcon icon(TextureMap map, Map registered, String name) {
+        if (name.indexOf('/') < 0) {
+            return map.registerIcon(name);
+        }
+        Object have = registered.get(name);
+        if (have instanceof net.minecraft.util.IIcon) {
+            return (net.minecraft.util.IIcon) have;
+        }
+        CitSprite sprite = new CitSprite(name);
+        registered.put(name, sprite);
+        return sprite;
     }
 
     private static String iconName(String icon) {

@@ -46,6 +46,7 @@ public final class FontPack {
             Properties overrides = PackAccess.properties(new ResourceLocation(domain, root + "/font/" + stem + ".properties"));
             float[] advances = GlyphMeasure.advances(PackAccess.pixels(img), img.getWidth(), img.getHeight(), overrides);
             OwnTextures.note(sheet);
+            OwnTextures.usable(sheet);
             return new HdFontFace(sheet, advances);
         }
         return null;
@@ -70,6 +71,7 @@ public final class FontPack {
                 if (PackAccess.exists(loc)) {
                     PAGES[page] = loc;
                     OwnTextures.note(loc);
+                    OwnTextures.usable(loc);
                     return loc;
                 }
             }

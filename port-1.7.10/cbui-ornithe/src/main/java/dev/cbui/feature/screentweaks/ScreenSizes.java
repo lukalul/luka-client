@@ -78,9 +78,25 @@ public final class ScreenSizes {
     return cacheFactor;
   }
 
+  /**
+   * How much a replay render at its own size grows the GUI (set by the replay mod for the render, which scales the
+   * game's GUI the same way), so a fixed size keeps its share of the picture; 1 otherwise.
+   */
+  private static float renderRatio() {
+    String r = System.getProperty("luka.render.guiRatio");
+    if (r == null) return 1f;
+    try {
+      float v = Float.parseFloat(r);
+      return v > 0 && v < 64 ? v : 1f;
+    } catch (NumberFormatException e) {
+      return 1f;
+    }
+  }
+
   /** The scale for a size setting, or 0 when it is Game or comes out the same as the game's scale. */
   private static int ownFactor(Minecraft mc, int setting) {
     if (setting < 0) return 0;
+    if (setting > 0) setting = Math.max(1, Math.round(setting * renderRatio()));
     int f = factor(setting, mc.displayWidth, mc.displayHeight, mc.isUnicode());
     return f == gameFactor(mc) ? 0 : f;
   }

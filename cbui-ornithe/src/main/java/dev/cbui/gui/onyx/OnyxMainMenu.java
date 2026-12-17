@@ -36,7 +36,7 @@ import net.minecraft.util.ResourceLocation;
  * server list bottom right (a click joins). The panorama and every action are {@link LukaMainMenu}'s.
  */
 public final class OnyxMainMenu extends LukaMainMenu {
-  private enum Act { MULTI, SINGLE, REPLAYS, MODS, SETTINGS, OLD, CURRENT, QUIT, ACCOUNT, SERVER0, SERVER1, SERVER2, LOGS }
+  private enum Act { MULTI, SINGLE, REPLAYS, MODS, SETTINGS, OLD, CURRENT, QUIT, ACCOUNT, SKIN, SERVER0, SERVER1, SERVER2, LOGS }
 
   private static final int RECENT = 3;
   /** The game version this build is for; the other one of the pair is picked in the launcher. */
@@ -60,6 +60,14 @@ public final class OnyxMainMenu extends LukaMainMenu {
   private static volatile ResourceLocation face;
   private static volatile boolean faceAsked;
   private static volatile MinecraftProfileTexture faceTexture;
+  /** A skin just worn from the skin screen (its 64 x 64 picture), or NO_SKIN for the default one; taken by the next frame. */
+  private static volatile Object faceChange;
+  private static final Object NO_SKIN = new Object();
+
+  /** The skin screen changed the account's skin: the face top right follows. Any thread. */
+  static void wearing(BufferedImage drawn) {
+    faceChange = drawn != null ? drawn : NO_SKIN;
+  }
 
   static String version() {
     return displayVersion();
@@ -148,6 +156,17 @@ public final class OnyxMainMenu extends LukaMainMenu {
   }
 
   private static ResourceLocation face() {
+    Object change = faceChange;
+    if (change != null) {
+      faceChange = null;
+      faceTexture = null;
+      face = null;
+      if (change instanceof BufferedImage) {
+        try { face = net.minecraft.client.Minecraft.getMinecraft().getTextureManager().getDynamicTextureLocation("luka-account-face", new DynamicTexture((BufferedImage) change)); }
+        catch (Throwable error) { Cbui.reportOnce("onyx account face", error); }
+      }
+      return face;
+    }
     MinecraftProfileTexture t = faceTexture;
     if (face == null && t != null) {
       faceTexture = null;
@@ -229,6 +248,8 @@ public final class OnyxMainMenu extends LukaMainMenu {
     float aw = 8 + 32 + 10 + Math.max(Onyx.width(name, 14, true), Onyx.width(status, 12, false)) + 14;
     float[] account = { sw - 30 - aw, 30, aw, 48 };
     hits.add(new Object[] { account, Act.ACCOUNT });
+    float skinW = Onyx.width("Change skin", 13, true) + 30;
+    hits.add(new Object[] { new float[] { sw - 30 - skinW, account[1] + account[3] + 8, skinW, 30 }, Act.SKIN });
 
     // Recent servers, bottom right.
     float rowH = 50, listH = servers.isEmpty() ? 40 : servers.size() * rowH;
@@ -297,6 +318,12 @@ public final class OnyxMainMenu extends LukaMainMenu {
           Onyx.text(status, x + 50, yy + 26, 12, false, Onyx.mix(th.muted, th.accent, t));
           break;
         }
+        case SKIN: {
+          Onyx.round(x, yy, w, h, th.rs, Onyx.mix(th.button, th.text, t * 0.08f));
+          Onyx.outline(x, yy, w, h, th.rs, 1, th.line);
+          Onyx.label("Change skin", x, yy, w, h, 13, true, Onyx.mix(th.muted, th.text, 0.6f + 0.4f * t));
+          break;
+        }
         default:
           break;
       }
@@ -359,6 +386,7 @@ public final class OnyxMainMenu extends LukaMainMenu {
           case SETTINGS: mc.displayGuiScreen(new GuiOptions(this, mc.gameSettings)); break;
           case QUIT: if (quit.click("quit")) mc.shutdown(); break;
           case ACCOUNT: openAccounts(); break;
+          case SKIN: mc.displayGuiScreen(new OnyxSkins(this)); break;
           case LOGS: mc.displayGuiScreen(new SendLogsScreen(this)); break;
           case SERVER0: case SERVER1: case SERVER2: {
             int i = act.ordinal() - Act.SERVER0.ordinal();

@@ -30,9 +30,13 @@ public final class AnimationOptions {
     return !isBreak(type) || GlobalOptions.animationEnabled("item_block_break");
   }
 
+  /**
+   * Item bits only: a broken block's bits never come through here (AnimationsParticleMixin stops them at
+   * addBlockDestroyEffects / addBlockHitEffects), and the BLOCK_CRACK / BLOCK_DUST types are the sprint and landing dust,
+   * which show where someone invisible runs and lands. Those keep their own rows under Particle types.
+   */
   private static boolean isBreak(EnumParticleTypes type) {
-    return type == EnumParticleTypes.ITEM_CRACK || type == EnumParticleTypes.BLOCK_CRACK
-        || type == EnumParticleTypes.BLOCK_DUST || type == EnumParticleTypes.ITEM_TAKE;
+    return type == EnumParticleTypes.ITEM_CRACK || type == EnumParticleTypes.ITEM_TAKE;
   }
 
   public static String readable(EnumParticleTypes type) {

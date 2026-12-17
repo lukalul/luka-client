@@ -244,6 +244,9 @@ final class StudioScreen extends ReplayScreen {
             if (picker) {
                 pickerPopup();
             }
+            if (soundPanel) {
+                soundPopup();
+            }
         } finally {
             GL11.glEnable(GL11.GL_DEPTH_TEST);
             GL11.glPopMatrix();
@@ -395,7 +398,7 @@ final class StudioScreen extends ReplayScreen {
         String[] views = {"First person", "Behind", "Front"};
         final int view = mc.gameSettings.thirdPersonView % 3;
         choice("View", views[view], px, py, pw, () -> setView(view + 2), () -> setView(view + 1));
-        py += 36;
+        py += 32;
         text("RENDER", px, py, 11, MUTED);
         py += 18;
         choice("Size", Studio.SIZES[Studio.size], px, py, pw, () -> Studio.size = step(Studio.size, -1, Studio.SIZES.length),
@@ -409,6 +412,8 @@ final class StudioScreen extends ReplayScreen {
         py += 30;
         choice("HUD", Studio.HUD[Studio.hud], px, py, pw, () -> Studio.hud = step(Studio.hud, -1, Studio.HUD.length),
                 () -> Studio.hud = step(Studio.hud, 1, Studio.HUD.length));
+        py += 30;
+        choice("Sound", soundSummary(), px, py, pw, () -> soundPanel = true, () -> soundPanel = true);
         py += 34;
         float by = Math.min(py, y + h - 74);
         if (Studio.rendering()) {
@@ -800,6 +805,74 @@ final class StudioScreen extends ReplayScreen {
         picker = true;
     }
 
+    // ---- sound: the game, desktop audio and microphone volumes of this timeline ----
+
+    boolean soundPanel;
+    /** A track delete waiting for its second click: "<file>|<track>", and when it was armed. */
+    private String armedDelete;
+    private long armedAt;
+
+    private static String percent(float v) {
+        return v <= 0f ? "Off" : Math.round(v * 100) + "%";
+    }
+
+    private static String soundSummary() {
+        return percent(Studio.volGame) + " / " + percent(Studio.volDesktop) + " / " + percent(Studio.volMic);
+    }
+
+    private static float stepVolume(float v, int by) {
+        return Math.max(0f, Math.min(2f, Math.round(v * 10 + by) / 10f));
+    }
+
+    private void soundPopup() {
+        rect(0, 0, W, H, 0x80000000);
+        hit(0, 0, W, H, () -> soundPanel = false);
+        float pw = 420, ph = 250, px = (W - pw) / 2, py = (H - ph) / 2;
+        round(px, py, pw, ph, 14, 0xF40B0B0B);
+        outline(px, py, pw, ph, LINE);
+        hit(px, py, pw, ph, () -> { });
+        text("Sound", px + 20, py + 18, 16, TEXT);
+        text("Volumes of this timeline's preview and its video", px + 20, py + 40, 12, MUTED);
+        float rx = px + 20, rw = pw - 40, ry = py + 66;
+        choice("Game sound", percent(Studio.volGame), rx, ry, rw, () -> Studio.volGame = stepVolume(Studio.volGame, -1),
+                () -> Studio.volGame = stepVolume(Studio.volGame, 1));
+        ry += 32;
+        choice("Desktop audio", percent(Studio.volDesktop), rx, ry, rw, () -> Studio.volDesktop = stepVolume(Studio.volDesktop, -1),
+                () -> Studio.volDesktop = stepVolume(Studio.volDesktop, 1));
+        ry += 32;
+        choice("Microphone", percent(Studio.volMic), rx, ry, rw, () -> Studio.volMic = stepVolume(Studio.volMic, -1),
+                () -> Studio.volMic = stepVolume(Studio.volMic, 1));
+        ry += 40;
+        // the selected clip's recording: its tracks can be deleted (for every timeline and the viewer)
+        final Studio.Clip c = Studio.selectedClip();
+        AudioTracks a = c == null ? null : AudioTracks.load(c.file);
+        if (a == null) {
+            text(c == null ? "Select a clip to delete its recording's tracks" : "This clip's recording has no desktop or mic track", rx, ry + 8, 12, MUTED);
+        } else {
+            float bx = rx;
+            for (final String t : a.tracks) {
+                final String key = c.file.getAbsolutePath() + "|" + t;
+                boolean armed = key.equals(armedDelete) && System.currentTimeMillis() - armedAt < 4000;
+                String name = AudioTracks.label(t).toLowerCase(Locale.ROOT);
+                bx += button(armed ? "Sure? Delete " + name : "Delete " + name, bx, ry, 30, false, () -> {
+                    if (key.equals(armedDelete) && System.currentTimeMillis() - armedAt < 4000) {
+                        AudioTracks.deleteTrack(c.file, t);
+                        AudioPlayer.reload();
+                        armedDelete = null;
+                        Studio.say(AudioTracks.label(t) + " track deleted");
+                    } else {
+                        armedDelete = key;
+                        armedAt = System.currentTimeMillis();
+                    }
+                }) + 8;
+            }
+        }
+        button("Done", px + pw - 20 - width("Done", 13) - 26, py + ph - 48, 30, true, () -> {
+            soundPanel = false;
+            Studio.save();
+        });
+    }
+
     private void pickerPopup() {
         rect(0, 0, W, H, 0x80000000);
         hit(0, 0, W, H, () -> picker = false);
@@ -925,6 +998,11 @@ final class StudioScreen extends ReplayScreen {
     @Override
     protected void keyTyped(char c, int key) {
         boolean ctrl = isCtrlKeyDown(), shift = isShiftKeyDown();
+        if (key == Keyboard.KEY_ESCAPE && soundPanel) {
+            soundPanel = false;
+            Studio.save();
+            return;
+        }
         if (key == Keyboard.KEY_ESCAPE) {
             if (picker) {
                 picker = false;

@@ -521,7 +521,8 @@ final class ReplayManagerScreen extends GuiScreen {
      * download). Each change is written to subframe.properties at once.
      */
     static final class SettingsScreen extends GuiScreen {
-        private static final int AUTO = 0, INDICATOR = 1, CROSSHAIR = 2, FIND = 3, BACK = 4, VIDEOS = 6, VIDEOS_RESET = 7;
+        private static final int AUTO = 0, INDICATOR = 1, CROSSHAIR = 2, FIND = 3, BACK = 4, VIDEOS = 6, VIDEOS_RESET = 7, DESKTOP_AUDIO = 8, MIC = 9;
+        private GuiButton desktopButton, micButton;
         private GuiButton videosButton;
         /** Set by the folder picker thread, read on the game thread. */
         private volatile String picked;
@@ -545,11 +546,17 @@ final class ReplayManagerScreen extends GuiScreen {
             Keyboard.enableRepeatEvents(true);
             buttonList.clear();
             int x = width / 2 - 100;
-            top = Math.max(32, height / 2 - 92);
+            top = Math.max(32, height / 2 - 104);
+            AudioTracks.refreshMics();
             autoButton = new GuiButton(AUTO, x, top, 200, 20, "");
             indicatorButton = new GuiButton(INDICATOR, x, top + 24, 200, 20, "");
             crosshairButton = new GuiButton(CROSSHAIR, x, top + 48, 200, 20, "");
-            findButton = new GuiButton(FIND, x + FIELD_W + 4, top + 120, 200 - FIELD_W - 4, 20, "Find ffmpeg");
+            findButton = new GuiButton(FIND, x + FIELD_W + 4, top + 144, 200 - FIELD_W - 4, 20, "Find ffmpeg");
+            desktopButton = new GuiButton(DESKTOP_AUDIO, x, top + 96, 98, 20, "");
+            micButton = new GuiButton(MIC, x + 102, top + 96, 98, 20, "");
+            desktopButton.enabled = micButton.enabled = AudioTracks.WINDOWS;
+            buttonList.add(desktopButton);
+            buttonList.add(micButton);
             videosButton = new GuiButton(VIDEOS, x, top + 72, 150, 20, "");
             buttonList.add(videosButton);
             buttonList.add(new GuiButton(VIDEOS_RESET, x + 154, top + 72, 46, 20, "Reset"));
@@ -557,9 +564,9 @@ final class ReplayManagerScreen extends GuiScreen {
             buttonList.add(indicatorButton);
             buttonList.add(crosshairButton);
             buttonList.add(findButton);
-            buttonList.add(new GuiButton(BACK, width / 2 - 50, Math.min(height - 28, top + 174), 100, 20, "Done"));
+            buttonList.add(new GuiButton(BACK, width / 2 - 50, Math.min(height - 28, top + 198), 100, 20, "Done"));
             String text = pathField != null ? pathField.getText() : SubFrameMod.ffmpegPath;
-            pathField = new GuiTextField(5, fontRendererObj, fieldX = x, fieldY = top + 120, FIELD_W, 20);
+            pathField = new GuiTextField(5, fontRendererObj, fieldX = x, fieldY = top + 144, FIELD_W, 20);
             pathField.setMaxStringLength(400);
             pathField.setText(text);
             pathField.setCursorPositionZero();
@@ -570,6 +577,8 @@ final class ReplayManagerScreen extends GuiScreen {
             autoButton.displayString = "Record automatically: " + (SubFrameMod.autoRecord ? "ON" : "OFF");
             indicatorButton.displayString = "Recording indicator: " + (SubFrameMod.showIndicator ? "ON" : "OFF");
             crosshairButton.displayString = "Crosshair in videos: " + (SubFrameMod.crosshairOverlay ? "ON" : "OFF");
+            desktopButton.displayString = "Desktop: " + (SubFrameMod.recordDesktop ? "ON" : "OFF");
+            micButton.displayString = trimTo("Mic: " + AudioTracks.micName(SubFrameMod.micDevice), 92);
             String d = SubFrameMod.videoDir == null ? "" : SubFrameMod.videoDir.trim();
             videosButton.displayString = picking ? "Choosing..." : trimTo("Videos: " + (d.isEmpty() ? "replay folder" : new File(d).getName()), 142);
         }
@@ -655,6 +664,15 @@ final class ReplayManagerScreen extends GuiScreen {
                     break;
                 case CROSSHAIR:
                     SubFrameMod.crosshairOverlay = !SubFrameMod.crosshairOverlay;
+                    break;
+                case DESKTOP_AUDIO:
+                    SubFrameMod.recordDesktop = !SubFrameMod.recordDesktop;
+                    Recorder.audioSettingsChanged();
+                    break;
+                case MIC:
+                    SubFrameMod.micDevice = AudioTracks.nextMic(SubFrameMod.micDevice);
+                    SubFrameMod.micName = SubFrameMod.micDevice.isEmpty() || "default".equals(SubFrameMod.micDevice) ? "" : AudioTracks.micName(SubFrameMod.micDevice);
+                    Recorder.audioSettingsChanged();
                     break;
                 case FIND:
                     find();
@@ -832,10 +850,10 @@ final class ReplayManagerScreen extends GuiScreen {
             }
             drawDefaultBackground();
             drawCenteredString(fontRendererObj, "Replay settings", width / 2, top - 20, 0xFFFFFF);
-            drawString(fontRendererObj, "ffmpeg (needed to render videos):", fieldX, top + 108, 0xA0A0A0);
+            drawString(fontRendererObj, "ffmpeg (needed to render videos):", fieldX, top + 132, 0xA0A0A0);
             pathField.drawTextBox();
             if (!status.isEmpty()) {
-                drawCenteredString(fontRendererObj, trimTo(status, width - 20), width / 2, top + 146, statusColor);
+                drawCenteredString(fontRendererObj, trimTo(status, width - 20), width / 2, top + 170, statusColor);
             }
             super.drawScreen(mouseX, mouseY, partialTicks);
             String hint = null;
@@ -848,11 +866,15 @@ final class ReplayManagerScreen extends GuiScreen {
                 hint = "Draw the crosshair on rendered videos";
             } else if (over(x, top + 72, 200, mouseX, mouseY)) {
                 hint = "Where rendered videos are saved. Reset: next to the replays";
-            } else if (over(x, top + 120, 200, mouseX, mouseY)) {
+            } else if (over(x, top + 96, 98, mouseX, mouseY)) {
+                hint = AudioTracks.WINDOWS ? "Record the sound of other programs (Discord, music) as its own track" : "Desktop audio is recorded on Windows only for now";
+            } else if (over(x + 102, top + 96, 98, mouseX, mouseY)) {
+                hint = AudioTracks.WINDOWS ? "Record a microphone as its own track; click to pick: " + AudioTracks.micName(SubFrameMod.micDevice) : "The microphone is recorded on Windows only for now";
+            } else if (over(x, top + 144, 200, mouseX, mouseY)) {
                 hint = "Path to ffmpeg, or just ffmpeg if it is on PATH. Find checks it (and can download it)";
             }
             if (hint != null) {
-                drawCenteredString(fontRendererObj, hint, width / 2, Math.min(height - 12, top + 200), 0xA0A0A0);
+                drawCenteredString(fontRendererObj, hint, width / 2, Math.min(height - 12, top + 224), 0xA0A0A0);
             }
         }
 
@@ -992,6 +1014,7 @@ final class ReplayManagerScreen extends GuiScreen {
             if (rangeFile.exists()) {
                 rangeFile.renameTo(RenderRange.file(target));
             }
+            AudioTracks.rename(file, target);
             java.util.LinkedHashSet<File> folders = new java.util.LinkedHashSet<File>();
             folders.add(dir);
             folders.add(SubFrameMod.videoDirFor(target));
@@ -1075,6 +1098,7 @@ final class ReplayManagerScreen extends GuiScreen {
             file.delete();
             LiveCapture.liveFile(file).delete();
             RenderRange.file(file).delete();
+            AudioTracks.deleteAll(file);
             new File(new File(file.getParentFile(), "logs"), "record-" + baseName(file) + ".log").delete();
             new File(new File(file.getParentFile(), "logs"), "render-" + baseName(file) + ".log").delete();
             if (b.id == 1) {

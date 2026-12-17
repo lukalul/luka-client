@@ -72,6 +72,14 @@ public final class SubFrameMod implements ClientModInitializer {
     static boolean captureLive = Boolean.getBoolean("subframe.diff");
     static int liveStride = 8;
     static String ffmpegPath = "ffmpeg";
+    /** Record the desktop's sound (every program but the game) beside recordings (Windows). */
+    static volatile boolean recordDesktop = false;
+    /** Microphone recorded beside recordings: "" off, "default" the system's default, else a device id. */
+    static volatile String micDevice = "";
+    /** The chosen microphone's name, shown when it is not plugged in. */
+    static volatile String micName = "";
+    /** Volumes (0..2) of the game sound, desktop audio and microphone in the viewer and its renders. */
+    static volatile float volGame = 1f, volDesktop = 1f, volMic = 1f;
     /** Where rendered videos go; empty: next to the recording (the subframe folder). */
     static String videoDir = "";
 
@@ -93,6 +101,9 @@ public final class SubFrameMod implements ClientModInitializer {
     static String vaapiDevice = "";
     /** Render size; 0 = the game window's size. Set in the replay menu (presets or typed), kept in subframe.properties. */
     static int renderWidth, renderHeight;
+    /** For a render in the background game: the GUI scale factor and window height of the game that asked for it
+     *  (0 = not known: the render game's own window is used). */
+    static int jobGuiFactor, jobGuiHeight;
     /** The player's own render settings from before they picked a preset ("fps;blend;subframes;intensity;weighting"), "" = none. */
     static String customPreset = "";
     /** The replay tour was shown (it shows by itself the first time a replay opens). */
@@ -295,6 +306,9 @@ public final class SubFrameMod implements ClientModInitializer {
             }
             if (Replay.active != null) {
                 Replay.keepPointerVisible();
+            }
+            if (!renderGame()) {
+                AudioPlayer.frame();
             }
         } catch (Throwable t) {
             problem("onRenderStart", t);
@@ -506,6 +520,19 @@ public final class SubFrameMod implements ClientModInitializer {
         return FabricLoader.getInstance().getConfigDir().resolve("subframe.properties").toFile();
     }
 
+    /** True in the background game that renders for the studio and the launcher (never plays sound out loud). */
+    static boolean renderGame() {
+        return System.getProperty(RenderServer.PROPERTY) != null || Boolean.getBoolean("subframe.renderGame");
+    }
+
+    private static float volume(Properties p, String key) {
+        try {
+            return Math.max(0f, Math.min(2f, Float.parseFloat(p.getProperty(key, "1").trim())));
+        } catch (NumberFormatException e) {
+            return 1f;
+        }
+    }
+
     private static void loadConfig() {
         File file = configFile();
         Properties p = new Properties();
@@ -540,6 +567,12 @@ public final class SubFrameMod implements ClientModInitializer {
         disableVignette = bool(p, "disableVignette", disableVignette);
         captureLive = bool(p, "captureLive", captureLive) || Boolean.getBoolean("subframe.diff");
         ffmpegPath = p.getProperty("ffmpegPath", ffmpegPath);
+        recordDesktop = bool(p, "recordDesktop", recordDesktop);
+        micDevice = p.getProperty("micDevice", micDevice).trim();
+        micName = p.getProperty("micName", micName);
+        volGame = volume(p, "volumeGame");
+        volDesktop = volume(p, "volumeDesktop");
+        volMic = volume(p, "volumeMic");
         videoDir = p.getProperty("videoDir", videoDir);
         encoderArgs = System.getProperty("subframe.encoderArgs", p.getProperty("encoderArgs", encoderArgs)).replace('~', ' ');
         if (Encoders.OLD_CPU_BLENDED.equals(encoderArgs)) {
@@ -620,6 +653,12 @@ public final class SubFrameMod implements ClientModInitializer {
         p.setProperty("disableVignette", Boolean.toString(disableVignette));
         p.setProperty("captureLive", Boolean.toString(captureLive));
         p.setProperty("ffmpegPath", ffmpegPath);
+        p.setProperty("recordDesktop", Boolean.toString(recordDesktop));
+        p.setProperty("micDevice", micDevice);
+        p.setProperty("micName", micName);
+        p.setProperty("volumeGame", Float.toString(volGame));
+        p.setProperty("volumeDesktop", Float.toString(volDesktop));
+        p.setProperty("volumeMic", Float.toString(volMic));
         p.setProperty("videoDir", videoDir == null ? "" : videoDir);
         p.setProperty("encoder", encoderMode);
         p.setProperty("vaapiDevice", vaapiDevice);

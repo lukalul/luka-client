@@ -1823,6 +1823,31 @@ final class Replay {
     }
 
     /** Renders the whole recording to an mp4 with the current settings and the output fps / subframes from the menu. */
+    // ---- for the desktop/mic playback in the viewer (AudioPlayer) ----
+
+    File recordingFile() {
+        return recFile;
+    }
+
+    /** True while the viewer's clock runs: watching (not rendering), not paused, no menu over it. */
+    boolean clockRunning() {
+        return preview && !diffMode && !paused && !finished && mc.currentScreen == screen;
+    }
+
+    /** The viewer's recorded time (ns, the recording's clock). */
+    double clockNs() {
+        return tCur;
+    }
+
+    /** Recorded seconds per real second right now. */
+    double clockSpeed() {
+        return Studio.open ? previewSpeed : ReplayControls.speedFor(this);
+    }
+
+    boolean isWatching() {
+        return preview && !diffMode && !finished;
+    }
+
     void startRender() {
         readRenderSettings();
         restart(false);
@@ -1914,7 +1939,7 @@ final class Replay {
                 }
             }
             if (sink != null) {
-                SoundTrack.begin(rangeStartT);
+                SoundTrack.begin(rangeStartT, recFile, jobSpeed);
             }
         } catch (Throwable t) {
             SubFrameMod.LOG.error("Could not start offline renderer", t);
@@ -1930,7 +1955,16 @@ final class Replay {
             // becomes 4 in a 4K render), and goes back when the render ends
             savedGuiScale = mc.gameSettings.guiScale;
             int windowScale = new net.minecraft.client.gui.ScaledResolution(mc).getScaleFactor();
-            mc.gameSettings.guiScale = Math.max(1, Math.round(windowScale * (float) h / Math.max(1, mc.displayHeight)));
+            int windowHeight = mc.displayHeight;
+            // a render in the background game: its hidden window (often 854x480) is not what the player sees, so the
+            // share comes from the window of the game that asked for the render
+            if (SubFrameMod.jobGuiFactor > 0 && SubFrameMod.jobGuiHeight > 0) {
+                windowScale = SubFrameMod.jobGuiFactor;
+                windowHeight = SubFrameMod.jobGuiHeight;
+            }
+            mc.gameSettings.guiScale = Math.max(1, Math.round(windowScale * (float) h / Math.max(1, windowHeight)));
+            // fixed sizes of other mods (Screen Tweaks) grow by the same amount
+            System.setProperty("luka.render.guiRatio", String.valueOf(h / (float) Math.max(1, windowHeight)));
             pinSize();
             {
                 SubFrameMod.LOG.info("[render] render size " + w + "x" + h + " (window " + Display.getWidth() + "x" + Display.getHeight() + "), GUI scale " + windowScale + " -> " + mc.gameSettings.guiScale);
@@ -2833,6 +2867,7 @@ final class Replay {
         if (customSize) {
             customSize = false;
             mc.gameSettings.guiScale = savedGuiScale;
+            System.clearProperty("luka.render.guiRatio");
             try {
                 ((MinecraftAccessor) mc).subframe$resize(Math.max(1, Display.getWidth()), Math.max(1, Display.getHeight()));
             } catch (Throwable t) {

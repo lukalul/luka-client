@@ -2,6 +2,26 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 3.2.0
+**New**
+- Change skin: a new button under your account on the title screen. Use a player's name, a link to a PNG or a picture from your PC; slim or classic arms are worked out from the skin, and skins you used are kept for next time.
+- Replays can record your desktop sound and your microphone as their own tracks (Windows; Replays > Settings, pick the microphone there). Turn the game, desktop and mic up, down or off in the replay's Esc menu before making a video, and in Luka Studio. Each track can also be deleted.
+- Hitboxes: "Show boxes on" picks what gets boxes (everything, players only, or kinds you choose such as mobs, dropped items and arrows), and "Vanilla boxes" draws the game's own boxes.
+- Move the mods menu: drag an empty part of it to see your changes while it is open; double-click an empty part to centre it again.
+- Coordinates: "Numbers only", and the X, Y and Z switches let you keep just one (for example only Y). Build Height: "Number only".
+- Resource packs: a Random pack button.
+
+**Changed**
+- Crouching now moves the camera to your real eye height, where your hits and block picks start (1.8.9). Old Animations' Sneak depth now only lowers the player models.
+
+**Fixed**
+- Turning off block break particles also hid the dust from sprinting and landing.
+- The CPS counter (and the Keystrokes CPS) showed 17 to 30+ after jumping around in a replay or starting a video from the middle of a clip.
+- Luka Studio videos could draw the HUD about 3 times too big.
+- An overlay pack's items could lose to custom item textures from the pack under it.
+- 1.7.10: text could turn magenta after switching to a pack with an HD font and back.
+- 1.7.10: custom item textures from packs (mcpatcher/cit) did not load.
+
 ## 3.1.3
 **Fixed**
 - The mouse pointer was missing in the replay viewer, and sometimes in the game after leaving a replay.

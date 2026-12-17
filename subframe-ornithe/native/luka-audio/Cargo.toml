@@ -1,0 +1,16 @@
+[package]
+name = "luka-audio"
+version = "1.0.0"
+edition = "2021"
+description = "Records desktop sound (all programs except one process tree) and a microphone for SubFrame recordings"
+license = "AGPL-3.0-only"
+
+[dependencies]
+wasapi = "=0.28.0"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

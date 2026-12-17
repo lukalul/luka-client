@@ -81,6 +81,8 @@ final class Studio {
     }
 
     static boolean open;
+    /** This timeline's volumes (0..2) of the game sound, desktop audio and microphone. */
+    static volatile float volGame = 1f, volDesktop = 1f, volMic = 1f;
     static final List<Clip> clips = new ArrayList<>();
     static int selected = -1;
     static double playhead;
@@ -532,6 +534,9 @@ final class Studio {
         File status = new File(BackgroundRender.dir(), name + ".status");
         status.delete();
         job.setProperty("clips", String.valueOf(n));
+        job.setProperty("volume.game", String.valueOf(volGame));
+        job.setProperty("volume.desktop", String.valueOf(volDesktop));
+        job.setProperty("volume.mic", String.valueOf(volMic));
         job.setProperty("output", out.getAbsolutePath());
         job.setProperty("status", status.getAbsolutePath());
         job.setProperty("fps", String.valueOf(FPS[fps]));
@@ -627,6 +632,9 @@ final class Studio {
         p.setProperty("fps", String.valueOf(fps));
         p.setProperty("blur", String.valueOf(blur));
         p.setProperty("hud", String.valueOf(hud));
+        p.setProperty("volume.game", String.valueOf(volGame));
+        p.setProperty("volume.desktop", String.valueOf(volDesktop));
+        p.setProperty("volume.mic", String.valueOf(volMic));
         p.setProperty("playhead", fmt(playhead));
         File f = file();
         f.getParentFile().mkdirs();
@@ -668,6 +676,9 @@ final class Studio {
         }
         size = clamp(parseInt(p.getProperty("size"), 1), SIZES.length);
         fps = clamp(parseInt(p.getProperty("fps"), 1), FPS.length);
+        volGame = (float) Math.max(0, Math.min(2, parseDouble(p.getProperty("volume.game"), 1)));
+        volDesktop = (float) Math.max(0, Math.min(2, parseDouble(p.getProperty("volume.desktop"), 1)));
+        volMic = (float) Math.max(0, Math.min(2, parseDouble(p.getProperty("volume.mic"), 1)));
         blur = clamp(parseInt(p.getProperty("blur"), 0), BLUR.length);
         hud = clamp(parseInt(p.getProperty("hud"), 0), HUD.length);
         playhead = Math.max(0, parseDouble(p.getProperty("playhead"), 0));

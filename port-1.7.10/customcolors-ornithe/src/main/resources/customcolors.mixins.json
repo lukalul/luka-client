@@ -27,6 +27,7 @@
     "CcSpawnEggMixin",
     "CcStemMixin",
     "CcSwampBiomeMixin",
+    "CcTextureManagerAccess",
     "CcTextureManagerMixin",
     "CcTextureMapMixin",
     "CcWorldProviderFogMixin",

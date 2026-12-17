@@ -104,6 +104,28 @@ public final class PackAccess {
      * under {@code <root>/<folder>/} in the selected packs, for every root. Read from the pack folders and
      * zips directly, since resource packs cannot list their files.
      */
+    /**
+     * Where the highest selected pack holding {@code loc} sits in the pack order: 0 is the bottom pack, higher is
+     * higher priority, -1 when no selected pack has it (only the game's own files or mod resources).
+     */
+    public static int rank(ResourceLocation loc) {
+        ResourcePackRepository repo = Minecraft.getMinecraft().getResourcePackRepository();
+        if (repo == null || loc == null) {
+            return -1;
+        }
+        java.util.List<?> entries = repo.getRepositoryEntries();
+        for (int i = entries.size() - 1; i >= 0; i--) {
+            try {
+                if (((ResourcePackRepository.Entry) entries.get(i)).getResourcePack().resourceExists(loc)) {
+                    return i;
+                }
+            } catch (Exception ignored) {
+                // a pack that cannot answer counts as not having the file
+            }
+        }
+        return -1;
+    }
+
     public static SortedSet<String> listSelected(String folder) {
         SortedSet<String> out = new TreeSet<String>();
         ResourcePackRepository repo = Minecraft.getMinecraft().getResourcePackRepository();

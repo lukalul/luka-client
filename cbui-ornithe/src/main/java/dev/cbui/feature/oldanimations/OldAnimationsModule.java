@@ -15,9 +15,9 @@ public final class OldAnimationsModule extends FeatureModule {
       add(new Setting.Toggle("Health Flashing", true, "Hearts blink after damage, as in 1.7.")));
   public final Setting.Toggle smoothSneaking = grouped("Animations",
       add(new Setting.Toggle("Smooth Sneaking", true, "The camera and the player models lower and rise gradually; sneaking players use the 1.7 pose.")));
-  /** How far sneaking lowers the camera and the models, as a multiple of the game's own drop (2026-12-09). */
+  /** How far sneaking lowers the player models, as a multiple of the game's own drop. The camera keeps the real eye height. */
   public final Setting.Slider sneakDepth = Setting.showWhen(grouped("Animations",
-      add(new Setting.Slider("Sneak depth", 2F, 1F, 3F, .25F, "How far sneaking lowers the camera and players; 1 is the game's own small drop. Needs Smooth Sneaking."))),
+      add(new Setting.Slider("Sneak depth", 2F, 1F, 3F, .25F, "How far sneaking lowers player models; 1 is the game's own drop. Your camera stays at your real eye height, so aim matches the crosshair. Needs Smooth Sneaking."))),
       () -> smoothSneaking.get());
   public final Setting.Toggle longerUnsneak = Setting.showWhen(grouped("Animations",
       add(new Setting.Toggle("Longer Unsneak", true, "The camera rises slowly after sneaking. Needs Smooth Sneaking."))),

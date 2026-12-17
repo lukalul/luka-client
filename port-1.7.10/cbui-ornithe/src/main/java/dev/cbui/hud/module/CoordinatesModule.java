@@ -12,7 +12,7 @@ import net.minecraft.util.MathHelper;
  * after it).
  *
  * <p>Any set of values can be shown (only X, X and Z, only Y, ...): each axis has its
- * own switch. Two or three shown read "(x, z)"; one shown alone reads "Y: 64", so it is clear which it is.
+ * own switch. Two or three shown read "(x, z)"; one shown alone reads "Y: 64", so it is clear which it is. "Numbers only" drops the names and brackets ("64", "-1200, 1200").
  */
 public final class CoordinatesModule extends AbstractHudModule {
   private static final String[] COMPASS = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
@@ -26,6 +26,7 @@ public final class CoordinatesModule extends AbstractHudModule {
   private final Setting.Toggle showY = grouped("Display", add(new Setting.Toggle("Show Y", true, "Your height")));
   private final Setting.Toggle showZ = grouped("Display", add(new Setting.Toggle("Show Z", true, "")));
   private final Setting.Toggle facing = grouped("Display", add(new Setting.Toggle("Show facing", true, "Compass direction (e.g. NE): its own line when vertical, at the end of the line when horizontal")));
+  private final Setting.Toggle numbersOnly = grouped("Display", add(new Setting.Toggle("Numbers only", false, "Just the numbers: no X/Y/Z names and no brackets")));
   private final Setting.Toggle trend = grouped("Display", add(new Setting.Toggle("Show +/- trend", true, "Whether each number goes up or down as you walk forward (Y: as you look up or down)")));
 
   private final int[] value = new int[3], dir = new int[3];
@@ -35,7 +36,7 @@ public final class CoordinatesModule extends AbstractHudModule {
   private final String[] part = new String[3];
   private final int[] built = new int[3];
   private int builtMask = -1;
-  private boolean builtSample;
+  private boolean builtSample, builtPlain;
   private boolean live;
 
   public CoordinatesModule() { super("Coordinates", false, Anchor.TOP_LEFT, 5, 27, 90, 11); }
@@ -73,10 +74,11 @@ public final class CoordinatesModule extends AbstractHudModule {
   /** Rebuilds the one-line text when a number or an axis switch changed. */
   private void build() {
     int mask = mask();
-    boolean sample = !live;
-    if (mask == builtMask && sample == builtSample && built[0] == shownValue(0) && built[1] == shownValue(1) && built[2] == shownValue(2)) return;
+    boolean sample = !live, plain = numbersOnly.get();
+    if (mask == builtMask && sample == builtSample && plain == builtPlain && built[0] == shownValue(0) && built[1] == shownValue(1) && built[2] == shownValue(2)) return;
     builtMask = mask;
     builtSample = sample;
+    builtPlain = plain;
     int count = Integer.bitCount(mask);
     StringBuilder all = new StringBuilder();
     boolean first = true;
@@ -86,12 +88,13 @@ public final class CoordinatesModule extends AbstractHudModule {
         part[axis] = null;
         continue;
       }
-      String p = count == 1 ? AXES[axis] + ": " + built[axis] : (first ? "(" : ", ") + built[axis];
+      String p = plain ? (first ? "" : ", ") + built[axis]
+          : count == 1 ? AXES[axis] + ": " + built[axis] : (first ? "(" : ", ") + built[axis];
       first = false;
       part[axis] = p;
       all.append(p);
     }
-    if (count > 1) all.append(')');
+    if (count > 1 && !plain) all.append(')');
     line = all.toString();
   }
 
@@ -141,7 +144,7 @@ public final class CoordinatesModule extends AbstractHudModule {
       float end = 0;
       if (trend.get()) {
         for (int axis = 0; axis < 3; axis++) if (part[axis] != null) end = piece(part[axis], end, shownDir(axis));
-        if (count() > 1) {
+        if (count() > 1 && !numbersOnly.get()) {
           text(")", end, 0, color);
           end += textWidth(")");
         }
@@ -174,7 +177,7 @@ public final class CoordinatesModule extends AbstractHudModule {
   }
 
   private void axis(String name, int value, int dir, int yPos) {
-    String s = name + ": " + value;
+    String s = numbersOnly.get() ? Integer.toString(value) : name + ": " + value;
     text(s, 0, yPos, textColor.get());
     if (trend.get() && dir != 0) text(dir > 0 ? "+" : "-", textWidth(s) + textWidth(" "), yPos, dir > 0 ? UP : DOWN);
   }
