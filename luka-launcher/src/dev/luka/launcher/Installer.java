@@ -1082,7 +1082,7 @@ public final class Installer {
 
   /** Minimal standards-compliant JSON reader for Mojang metadata and dependencies.json. */
   /** Prism instances keep the game in their own folder; the launcher keeps it next to its files. */
-  private static File gameDir(File home) {
+  static File gameDir(File home) {
     String override = System.getProperty("luka.gameDir");
     return override != null ? new File(override) : new File(home, "game");
   }
