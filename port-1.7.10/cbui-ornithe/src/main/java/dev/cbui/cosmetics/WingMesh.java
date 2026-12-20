@@ -15,6 +15,22 @@ import org.lwjgl.opengl.GL11;
  */
 final class WingMesh {
   static final float STEP = 3;
+  /**
+   * Degrees each wing is raised outwards from its root, so the pair rises in a V from the upper back instead of
+   * hanging level and low. Applied to the root in WingLayer for near wings and baked into the far lists here.
+   */
+  static final float LIFT = 28;
+  /** Farthest the wing roots sit behind the body's centre, in pixels: the membrane lies on the back (body half depth 2). */
+  static final float BACK = 2.6f;
+  /** Farthest each wing root sits from the spine, in pixels, so the pair starts between the shoulder blades. */
+  static final float ROOT = 1.5f;
+  /** Degrees taken off the inner joint's sweep, so the wings stay near the plane of the back instead of standing off behind it. */
+  static final float SWEEP_CUT = 18;
+
+  /** Where a wing root sits from the spine, in pixels. */
+  static float root(WingModel m) { return Math.min(m.root, ROOT); }
+
+  private static final float LIFT_COS = (float) Math.cos(Math.toRadians(LIFT)), LIFT_SIN = (float) Math.sin(Math.toRadians(LIFT));
 
   final WingModel model;
   /** ((frame*2 + side)*joints + joint)*2 + {shape, glow}. */
@@ -112,7 +128,7 @@ final class WingMesh {
     if (joint == 0) {
       double r = Math.toRadians(bakeTurn);
       bakeC = (float) Math.cos(r); bakeS = (float) Math.sin(r);
-      bakeX = side * model.root / 16; bakeZ = 0;
+      bakeX = side * root(model) / 16; bakeZ = 0;
       return;
     }
     float t = side * model.joints[joint - 1].length / 16;
@@ -222,7 +238,10 @@ final class WingMesh {
 
   private void quad(int axis, int sign, float x, float y, float z, float w, float h, int u, int v, int tw, int th) {
     float nx = axis==0 ? sign*side : 0, nz = axis==2 ? sign : 0;
-    GL11.glNormal3f(bakeC*nx + bakeS*nz, axis==1 ? sign : 0, -bakeS*nx + bakeC*nz);
+    // far lists: the same raise about the root as WingLayer gives near wings (turned by -side*LIFT about Z)
+    float ls = flat ? -side*LIFT_SIN : 0, lc = flat ? LIFT_COS : 1, root = side*root(model)/16;
+    float ox = bakeC*nx + bakeS*nz, oy = axis==1 ? sign : 0;
+    GL11.glNormal3f(ox*lc - oy*ls, ox*ls + oy*lc, -bakeS*nx + bakeC*nz);
     boolean reverse = side*sign != (axis==2 ? 1 : -1);
     for (int i=0; i<4; i++) {
       int k = reverse ? 3-i : i;
@@ -230,7 +249,8 @@ final class WingMesh {
       float a = right ? w : 0, b = down ? h : 0;
       GL11.glTexCoord2f((u+(right?tw-.005f:.005f))/width, (v+(down?th-.005f:.005f))/height);
       float px = side*(x+(axis==0?0:a))/16, pz = (z+(axis==2?0:axis==0?a:b))/16;
-      GL11.glVertex3f(bakeC*px + bakeS*pz + bakeX, (y+(axis==1?0:b))/16, -bakeS*px + bakeC*pz + bakeZ);
+      float vx = bakeC*px + bakeS*pz + bakeX - root, vy = (y+(axis==1?0:b))/16;
+      GL11.glVertex3f(root + vx*lc - vy*ls, vx*ls + vy*lc, -bakeS*px + bakeC*pz + bakeZ);
     }
   }
 }

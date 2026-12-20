@@ -143,7 +143,7 @@ public final class WingLayer {
         float target = sneak ? j.sneak : glide ? j.glide : e.isSprinting() ? j.sprint : j.rest;
         base[i] += (target - base[i]) * k;
         float beat = m.wave[(phase-j.lag)&255] * strength;
-        angles[i] = CapeLayer.still ? j.rest : base[i] + j.flap*beat + j.open*open + j.land*land + j.hurt*hurt;
+        angles[i] = (CapeLayer.still ? j.rest : base[i] + j.flap*beat + j.open*open + j.land*land + j.hurt*hurt) - (i == 0 ? WingMesh.SWEEP_CUT : 0);
       }
       fresh = false;
     }
@@ -182,7 +182,7 @@ public final class WingLayer {
   public static float span(java.util.UUID id) {
     LukaNet.CapeRef ref = id == null ? null : LukaNet.wingsFor(id);
     if (ref == null || ref.model == null) return 0;
-    float half = ref.model.root;
+    float half = WingMesh.root(ref.model);
     for (WingModel.Joint j : ref.model.joints) half += j.length;
     return 2 * half / 16;
   }
@@ -207,25 +207,38 @@ public final class WingLayer {
       // full block light, or full sky light in daylight: the lightmap is already at its brightest there
       fullLight = !CapeLayer.still && (lightX >= 240 || lightY >= 240 && mc.theWorld != null && mc.theWorld.getSunBrightness(partial) >= .95f);
       GlStateManager.color(1,1,1,1);
-      float y = (m.top + (!CapeLayer.still && e.isSneaking() ? 2 : 0))/16;
+      float y = m.top/16;
       cape = cape || e.isWearing(net.minecraft.entity.player.EnumPlayerModelParts.CAPE) && e.getLocationCape() != null;
-      float z = (m.back + (cape ? 1 : 0))/16;
-      if (distant) {
-        // both wings in one draw: the inner joints' turn in 3 degree steps, the outer joints resting
-        int[] lists = mesh.far(frame, pose.angles[0]);
-        GlStateManager.translate(0, y, z);
-        try { draw(lists[0], lists[1]); }
-        finally { GlStateManager.translate(0, -y, -z); }
-      } else for (int sign=-1; sign<=1; sign+=2) {
-        GlStateManager.pushMatrix();
-        try {
-          for (int j=0; j<m.joints.length; j++) {
-            turn(j == 0 ? sign*m.root/16 : sign*m.joints[j-1].length/16, j == 0 ? y : 0, j == 0 ? z : 0, -sign*pose.angles[j]);
-            int at = mesh.nearIndex(frame, sign, j);
-            draw(mesh.near[at], mesh.near[at+1]);
-          }
-        } finally { GlStateManager.popMatrix(); }
-      }
+      float z = (Math.min(m.back, WingMesh.BACK) + (cape ? 1 : 0))/16;
+      // in the body's frame, like the game's own body: when sneaking it drops and leans forward (ModelBiped), and the wings with it
+      GlStateManager.pushMatrix();
+      try {
+        if (!CapeLayer.still && e.isSneaking()) {
+          GlStateManager.translate(0, 0.2f, 0);
+          GlStateManager.rotate(0.5f * (float) (180 / Math.PI), 1, 0, 0);
+        }
+        if (distant) {
+          // both wings in one draw: the inner joints' turn in 3 degree steps, the outer joints resting
+          int[] lists = mesh.far(frame, pose.angles[0]);
+          GlStateManager.translate(0, y, z);
+          try { draw(lists[0], lists[1]); }
+          finally { GlStateManager.translate(0, -y, -z); }
+        } else for (int sign=-1; sign<=1; sign+=2) {
+          GlStateManager.pushMatrix();
+          try {
+            for (int j=0; j<m.joints.length; j++) {
+              if (j == 0) {
+                // the root, then the wing raised outwards (WingMesh.LIFT), then its sweep about the raised hinge
+                GlStateManager.translate(sign*WingMesh.root(m)/16, y, z);
+                GlStateManager.rotate(-sign*WingMesh.LIFT, 0, 0, 1);
+                turn(0, 0, 0, -sign*pose.angles[0]);
+              } else turn(sign*m.joints[j-1].length/16, 0, 0, -sign*pose.angles[j]);
+              int at = mesh.nearIndex(frame, sign, j);
+              draw(mesh.near[at], mesh.near[at+1]);
+            }
+          } finally { GlStateManager.popMatrix(); }
+        }
+      } finally { GlStateManager.popMatrix(); }
     } finally {
       if (previous != bound) GlStateManager.bindTexture(previous);
       bound = previous;

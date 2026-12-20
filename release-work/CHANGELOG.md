@@ -2,6 +2,10 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 3.3.2
+**Changed**
+- Wings sit flat against your back, start between the shoulder blades and rise up and out in a V instead of hanging low and floating behind you. They also lean with your body when you sneak.
+
 ## 3.3.1
 **New**
 - Keystrokes: a "Custom" layout. Press Edit keys on the card to place your own keys: drag to move, drag a corner to resize, snapping to other keys. Pick any key or game action for each one, write your own label, add a space bar or mouse keys with CPS.
