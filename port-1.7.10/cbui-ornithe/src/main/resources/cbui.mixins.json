@@ -4,6 +4,8 @@
   "compatibilityLevel": "JAVA_8",
   "minVersion": "0.7.11",
   "client": [
+    "JumpResetNetMixin",
+    "JumpResetJumpMixin",
     "ServerAddressSrvMixin",
     "CenterInventoryMixin",
     "FpsContextMixin",
@@ -76,7 +78,7 @@
     "FogControlColourMixin",
     "GuiNewChatMixin",
     "MovementInputMixin",
-    "SnapTapMovementInputMixin", "CosmeticsCapeMixin",
+    "SnapTapMovementInputMixin", "CosmeticsCapeMixin", "WingTextureMixin", "WingLightMixin",
     "GuiAchievementMixin",
     "FontRendererMixin",
     "NickHiderFontRendererMixin",

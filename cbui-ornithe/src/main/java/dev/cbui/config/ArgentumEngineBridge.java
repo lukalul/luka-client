@@ -92,6 +92,27 @@ final class ArgentumEngineBridge {
     return row[2].equals("reload") ? 2 : 1;
   }
 
+  /**
+   * Holds Argentum's own entity culling off. It decides from GPU occlusion queries drawn on the last picture, so an entity
+   * that was at the edge of the screen behind something stays hidden for a moment after the view turns to it. luka's
+   * EntityCull covers the same case with rays that do not depend on where the camera looks.
+   */
+  static void holdEntityCullingOff() {
+    Object config = config();
+    if (config == null) return;
+    try {
+      Field f = config.getClass().getField("entityCulling");
+      if (!f.getBoolean(config)) return;
+      f.setBoolean(config, false);
+      dirty = true;
+      save();
+    } catch (NoSuchFieldException olderArgentum) {
+      // nothing to hold
+    } catch (Throwable error) {
+      Cbui.reportOnce("Argentum settings", error);
+    }
+  }
+
   /** Writes Argentum's file after changes. Returns 1 when a change needs the world rebuilt, else 0. */
   static int save() {
     if (!dirty || config() == null) return 0;

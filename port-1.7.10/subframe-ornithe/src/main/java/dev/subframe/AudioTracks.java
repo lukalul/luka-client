@@ -157,7 +157,15 @@ final class AudioTracks {
 
     /** Microphones as {id, name}; filled by {@link #refreshMics()}. */
     static volatile List<String[]> mics = Collections.emptyList();
-    private static volatile boolean listing;
+    private static volatile boolean listing, listed;
+
+    /** Lists the microphones the first time they are needed. */
+    static void listMicsOnce() {
+        if (!listed) {
+            listed = true;
+            refreshMics();
+        }
+    }
 
     /** Lists the microphones in the background (a fraction of a second). */
     static void refreshMics() {

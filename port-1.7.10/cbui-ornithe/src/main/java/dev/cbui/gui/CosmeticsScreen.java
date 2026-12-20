@@ -57,13 +57,16 @@ public final class CosmeticsScreen extends GuiScreen {
   }
 
   /** True lists the capes of the luka account (from the service); false the cape library in the game folder. */
-  private boolean account;
+  private boolean account, wings;
+  private List<?> lastSource;
+  private int lastFilter = -1;
+  private static final String[] ONLINE = {"CAPES", "WINGS"};
+  private static final String[] WITH_LIBRARY = {"CAPES", "WINGS", "LIBRARY"};
   /** A cape library folder exists in the game folder: the LIBRARY / ACCOUNT switch is shown. */
   private boolean hasLibrary;
   private final java.util.Set<String> libraryAsked = new java.util.HashSet<>();
   private List<Item> shown = new ArrayList<>();
   private String lastQuery = "\u0000";
-  private int lastCount = -1;
   private float scroll, scrollTarget;
   private final Map<String, ResourceLocation> thumbs = new HashMap<>();
   private final Map<String, BufferedImage> decoded = new ConcurrentHashMap<>();
@@ -93,23 +96,26 @@ public final class CosmeticsScreen extends GuiScreen {
     search.setFocused(true);
     Capes.entries(); // starts loading the library
     hasLibrary = Capes.library().isDirectory();
-    account = !hasLibrary || LukaNet.connected();
+    account = wings || !hasLibrary || LukaNet.connected();
     LukaNet.refreshCapes();
   }
 
-  private void setAccount(boolean value) {
-    if (account == value) return;
+  private void setAccount(int mode) {
+    boolean value = mode != 2;
+    if (account == value && wings == (mode == 1)) return;
+    wings = mode == 1;
     account = value;
-    thumbs.clear();
+    clearThumbs();
     decoded.clear();
     requested.clear();
     libraryAsked.clear();
     lastQuery = "\u0000";
-    if (value) LukaNet.refreshCapes();
+    if (value && !LukaNet.capesLoaded()) LukaNet.refreshCapes();
   }
 
   /** The id of the cape being worn, in the list on screen ("" when none). */
   private String activeId() {
+    if (wings) return LukaNet.selectedWings();
     if (!account) return Capes.selected();
     return LukaNet.capesLoaded() ? LukaNet.selectedCape() : "";
   }
@@ -123,28 +129,36 @@ public final class CosmeticsScreen extends GuiScreen {
   /** Why the account list is empty, or "" when it is not. */
   private String accountProblem() {
     dev.cbui.feature.online.LukaOnlineModule online = dev.cbui.feature.Features.get(dev.cbui.feature.online.LukaOnlineModule.class);
-    if (online != null && !online.userEnabled()) return "Capes come with Luka Online: switch on the Luka Online card in the luka menu";
-    if (LukaNet.needsMicrosoftAccount()) return "Capes need a Microsoft account: offline accounts cannot sign in to luka online";
-    if (!LukaNet.connected()) return "Not signed in to luka online (" + LukaNet.status() + "). Capes show once you are";
-    if (LukaNet.capesUnavailable()) return "Capes are not on luka online yet";
-    if (!LukaNet.capesLoaded()) return "Loading your capes...";
+    if (online != null && !online.userEnabled()) return "Cosmetics come with Luka Online: switch on the Luka Online card in the luka menu";
+    if (LukaNet.needsMicrosoftAccount()) return "Cosmetics need a Microsoft account: offline accounts cannot sign in to luka online";
+    if (!LukaNet.connected()) return "Not signed in to luka online (" + LukaNet.status() + "). Cosmetics show after you sign in";
+    if (LukaNet.capesUnavailable()) return "Cosmetics are not on luka online yet";
+    if (!LukaNet.capesLoaded()) return "Loading cosmetics...";
     return "";
   }
 
   private String accountStatus() {
-    String problem = accountProblem();
-    if (!problem.isEmpty()) return problem;
+    // the list area says what is wrong; the line above it stays empty instead of repeating it
+    if (!accountProblem().isEmpty()) return "";
     String id = activeId();
     String name = "";
     for (LukaNet.CapeEntry c : LukaNet.capes()) if (c.id.equals(id)) name = c.name;
     String action = LukaNet.lastAction();
-    return (id.isEmpty() ? "No cape" : "Wearing: " + name)
+    return (id.isEmpty() ? (wings ? "No wings" : "No cape") : "Wearing: " + name)
         + (action.isEmpty() || "...".equals(action) ? "" : "   " + action);
   }
 
   @Override
   public void onGuiClosed() {
+    clearThumbs();
+    requested.clear();
+    libraryAsked.clear();
     Keyboard.enableRepeatEvents(false);
+  }
+
+  private void clearThumbs() {
+    for (ResourceLocation location : thumbs.values()) mc.getTextureManager().deleteTexture(location);
+    thumbs.clear();
   }
 
   private void layoutPanel() {
@@ -159,19 +173,21 @@ public final class CosmeticsScreen extends GuiScreen {
 
   private void refilter() {
     String q = search.getText().trim().toLowerCase(java.util.Locale.ROOT);
+    List<?> source = account ? LukaNet.capes() : Capes.entries();
+    if (source == lastSource && filter == lastFilter && q.equals(lastQuery)) return;
+    lastSource = source;
+    lastFilter = filter;
+    lastQuery = q;
     List<Item> all = new ArrayList<>();
     if (account) {
       for (LukaNet.CapeEntry c : LukaNet.capes()) {
+        if (wings != (c.ref.model != null)) continue;
         boolean rank = "rank".equals(c.kind);
         all.add(new Item(c.id, c.name, c.owned ? (rank ? "rank cape" : "gift".equals(c.kind) ? "gift" : "owned") : (rank ? "rank only" : "locked"), c.animated, !c.owned, c.ref));
       }
     } else {
       for (Capes.Entry e : Capes.entries()) all.add(new Item(e.id, e.name, "", e.frames > 1 && e.motion >= 3.0, false, null));
     }
-    String key = q + "|" + filter + "|" + account;
-    if (key.equals(lastQuery) && all.size() == lastCount) return;
-    lastQuery = key;
-    lastCount = all.size();
     shown = new ArrayList<>();
     for (Item e : all) {
       if (filter == 1 && !e.animated) continue;
@@ -192,11 +208,11 @@ public final class CosmeticsScreen extends GuiScreen {
       Fonts.bold(14).drawString("COSMETICS", px + 12, py + 10, 0xFFD9C2FF);
       Fonts.regular(10).drawString(account ? accountStatus() : libraryStatus(), px + 12, py + 49, 0xFF8C849A);
       // which list: the cape library in the game folder, or the capes of the luka account
-      String[] modes = hasLibrary ? new String[] {"LIBRARY", "ACCOUNT"} : new String[0];
+      String[] modes = hasLibrary ? WITH_LIBRARY : ONLINE;
       int mx0 = px + 12;
       for (int i = 0; i < modes.length; i++) {
         int mw = Fonts.bold(9).getStringWidth(modes[i]) + 16;
-        boolean on = (i == 1) == account, over = Draw.inside(mouseX, mouseY, mx0, py + 31, mw, 15);
+        boolean on = i == (!account ? 2 : wings ? 1 : 0), over = Draw.inside(mouseX, mouseY, mx0, py + 31, mw, 15);
         Draw.rounded(mx0, py + 31, mx0 + mw, py + 46, 5, on ? 0xFF9D4EDD : over ? 0xFF3A2C52 : 0xFF2A2037);
         Fonts.bold(9).drawString(modes[i], mx0 + 8, py + 35, on ? 0xFFFFFFFF : 0xFFB8AFC9);
         mx0 += mw + 4;
@@ -207,7 +223,7 @@ public final class CosmeticsScreen extends GuiScreen {
       if (search.getText().isEmpty() && !search.isFocused()) Fonts.regular(10).drawString("Search", dev.luka.compat.Compat.x(search) + 4, dev.luka.compat.Compat.y(search) + 3, 0xFF5E5670);
       boolean removeHover = Draw.inside(mouseX, mouseY, px + pw - 12 - 68, py + 10, 68, 18);
       Draw.rounded(px + pw - 12 - 68, py + 10, px + pw - 12, py + 28, 5, removeHover ? 0xFF3A2C52 : 0xFF2A2037);
-      Fonts.bold(9).drawCentered("NO CAPE", px + pw - 12 - 34, py + 15, 0xFFD9C2FF);
+      Fonts.bold(9).drawCentered(wings ? "NO WINGS" : "NO CAPE", px + pw - 12 - 34, py + 15, 0xFFD9C2FF);
       String[] chips = {"ALL", "ANIMATED", "STILL"};
       int cxp = px + pw - 12;
       for (int i = chips.length - 1; i >= 0; i--) {
@@ -265,7 +281,8 @@ public final class CosmeticsScreen extends GuiScreen {
             });
           }
         }
-        if (thumb != null) Draw.texture(thumb, cx + 4 + (THUMB_W - FRONT_W) / 2f, cy + 4, FRONT_W, THUMB_H, e.locked ? .4f : 1f);
+        if (thumb != null && wings) Draw.texture(thumb, cx + 4, cy + 5, 66, 49.5f, e.locked ? .55f : 1f);
+        else if (thumb != null) Draw.texture(thumb, cx + 4 + (THUMB_W - FRONT_W) / 2f, cy + 4, FRONT_W, THUMB_H, e.locked ? .4f : 1f);
         String label = ellipsize(e.name, CELL_W - 6);
         Fonts.regular(9).drawString(label, cx + 4, cy + 4 + THUMB_H + 5, active ? 0xFFFFFFFF : e.locked ? 0xFF6F6580 : 0xFFB8AFC9);
         String sub = e.locked ? e.note : e.animated ? "animated" : account ? e.note : "";
@@ -274,7 +291,7 @@ public final class CosmeticsScreen extends GuiScreen {
       UiWidgets.endClip();
       if (account && shown.isEmpty()) {
         String problem = accountProblem();
-        String empty = !problem.isEmpty() ? problem : LukaNet.capes().isEmpty() ? "No capes on luka online yet" : "No cape matches";
+        String empty = !problem.isEmpty() ? problem : LukaNet.capes().isEmpty() ? "No capes on luka online yet" : (wings ? "No wings match" : "No cape matches");
         float cx = px + 12 + (pw - 24 - PREVIEW_W - 8) / 2f;
         Fonts.regular(10).drawCentered(ellipsize(empty, pw - PREVIEW_W - 40), cx, gridTop + 40, 0xFF8C849A);
       }
@@ -298,12 +315,16 @@ public final class CosmeticsScreen extends GuiScreen {
     Fonts.bold(10).drawString("PREVIEW", bx + 8, by + 8, 0xFFD9C2FF);
     String id = account ? activeId() : Capes.selected();
     if (mc.thePlayer != null && mc.theWorld != null) {
-      if (id.isEmpty()) {
-        Fonts.regular(9).drawString("No cape chosen", bx + 8, by + 24, 0xFF6F6580);
-      }
       updateSpin();
-      drawPlayer(bx + bw / 2, by + bh - 24, Math.min(70, bh / 3), spin);
+      // wings wider than the column shrink the player until they fit
+      float span = dev.cbui.cosmetics.WingLayer.span(mc.thePlayer.getUniqueID());
+      int fit = span > 0 ? (int) ((bw - 12) / span) : 70;
+      drawPlayer(bx + bw / 2, by + bh - 24, Math.min(Math.min(LukaNet.selectedWings().isEmpty() ? 70 : 49, fit), bh / 3), spin);
       Fonts.regular(8).drawString("Drag to turn", bx + 8, by + 22, 0xFF6F6580);
+    } else if (wings) {
+      ResourceLocation pair = thumbs.get(id);
+      if (pair != null) Draw.texture(pair, bx + 6, by + 28, 120, 90, 1f);
+      else Fonts.regular(9).drawString(id.isEmpty() ? "No wings chosen" : "Loading...", bx + 8, by + 24, 0xFF6F6580);
     } else {
       ResourceLocation worn = account ? dev.cbui.social.RemoteCapes.textureFor(java.util.UUID.fromString(LukaNet.self() == null ? "00000000-0000-0000-0000-000000000000" : LukaNet.self().uuid)) : Capes.current();
       if (worn != null) {
@@ -320,7 +341,7 @@ public final class CosmeticsScreen extends GuiScreen {
     ResourceLocation hovered = hoveredId.isEmpty() ? null : thumbs.get(hoveredId);
     if (hovered != null && !hoveredId.equals(id)) {
       Fonts.regular(8).drawString("UNDER THE POINTER", bx + 8, by + bh - 54, 0xFF6F6580);
-      Draw.texture(hovered, bx + 8, by + bh - 44, 25, 40, 1f);
+      Draw.texture(hovered, bx + 8, by + bh - 44, wings ? 53 : 25, 40, 1f);
     }
     hoveredId = "";
   }
@@ -415,17 +436,19 @@ public final class CosmeticsScreen extends GuiScreen {
       layoutPanel();
       search.mouseClicked(mouseX, mouseY, button);
       int mx0 = px + 12;
-      String[] modes = hasLibrary ? new String[] {"LIBRARY", "ACCOUNT"} : new String[0];
+      String[] modes = hasLibrary ? WITH_LIBRARY : ONLINE;
       for (int i = 0; i < modes.length; i++) {
         int mw = Fonts.bold(9).getStringWidth(modes[i]) + 16;
         if (Draw.inside(mouseX, mouseY, mx0, py + 31, mw, 15)) {
-          setAccount(i == 1);
+          setAccount(i);
           return;
         }
         mx0 += mw + 4;
       }
       if (Draw.inside(mouseX, mouseY, px + pw - 12 - 68, py + 10, 68, 18)) {
-        if (account) {
+        if (wings) {
+          if (LukaNet.connected() && !LukaNet.selectedWings().isEmpty()) LukaNet.equipWings(null);
+        } else if (account) {
           Capes.select("");
           if (LukaNet.connected() && !LukaNet.selectedCape().isEmpty()) LukaNet.equipCape(null);
         } else {
@@ -459,7 +482,9 @@ public final class CosmeticsScreen extends GuiScreen {
         float cx = x0 + col * (CELL_W + GAP);
         if (Draw.inside(mouseX, mouseY, cx, cy, CELL_W, CELL_H)) {
           Item item = shown.get(i);
-          if (account) {
+          if (wings) {
+            if (!item.locked && !item.id.equals(activeId())) LukaNet.equipWings(item.id);
+          } else if (account) {
             if (item.locked || item.id.equals(LukaNet.selectedCape())) return;
             Capes.select(""); // the account cape shows instead of one from the library
             LukaNet.equipCape(item.id);

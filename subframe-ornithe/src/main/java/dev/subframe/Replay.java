@@ -248,6 +248,9 @@ final class Replay {
 
     private final File recFile;
     private final RenderRange range;
+    /** The recording's camera path (see {@link CameraPath}); followed in the viewer while {@link #pathOn}, and in every render when it has two keyframes. */
+    private final CameraPath path;
+    private boolean pathOn;
     /** Absolute recording times (ns) of the selected render range; the whole recording when nothing is selected. */
     private long rangeStartT, rangeEndT;
     private double pendingSeekT = -1;
@@ -268,6 +271,7 @@ final class Replay {
         this.rec = rec;
         this.recFile = recFile;
         this.range = RenderRange.load(recFile);
+        this.path = CameraPath.load(recFile);
         this.diffMode = diffMode;
         this.preview = preview;
         this.outFile = outFile;
@@ -1783,6 +1787,73 @@ final class Replay {
         }
     }
 
+    // ---- the camera path ----
+
+    CameraPath cameraPath() {
+        return path;
+    }
+
+    boolean pathOn() {
+        return pathOn;
+    }
+
+    /** True when the camera follows the path: in the viewer while it is switched on, in every render of a recording that has one. */
+    boolean followsPath() {
+        return !diffMode && path.size() >= 2 && (!preview || pathOn);
+    }
+
+    /** The viewer's place on the recording's tick clock (ticks and partial tick). */
+    double ticksNow() {
+        return rec.gameTimeAt((long) tCur);
+    }
+
+    /** A moment on the tick clock as ns from the start of the recording (for the timeline). */
+    long nsAtTicks(double ticks) {
+        return Math.max(0, Math.min(totalNs(), rec.timeAtGame(ticks) - rec.startTime()));
+    }
+
+    /** The camera as it is now becomes a keyframe at the viewer's place, saved beside the recording. Null without a view. */
+    CameraPath.Key addPathKey() {
+        double[] v = Freecam.view();
+        if (v == null) {
+            return null;
+        }
+        CameraPath.Key k = new CameraPath.Key(ticksNow(), v[0], v[1], v[2], (float) v[3], (float) v[4]);
+        path.add(k);
+        path.save(recFile);
+        SubFrameMod.LOG.info(String.format(java.util.Locale.ROOT, "[path] keyframe at tick %.2f: %.2f %.2f %.2f yaw %.1f pitch %.1f (%d keyframes)",
+                k.t, k.x, k.y, k.z, k.yaw, k.pitch, path.size()));
+        return k;
+    }
+
+    /** Removes the keyframe nearest to {@code ticks} if it is within {@code within} ticks; false when there is none. */
+    boolean removePathKey(double ticks, double within) {
+        int i = path.nearest(ticks, within);
+        if (i < 0) {
+            return false;
+        }
+        path.keys.remove(i);
+        if (path.size() < 2) {
+            pathOn = false;
+        }
+        path.save(recFile);
+        SubFrameMod.LOG.info("[path] keyframe removed (" + path.size() + " left)");
+        return true;
+    }
+
+    void clearPath() {
+        path.keys.clear();
+        pathOn = false;
+        path.save(recFile);
+        SubFrameMod.LOG.info("[path] keyframes cleared");
+    }
+
+    /** Follows the path or stops following it (needs two keyframes); stopping leaves the free camera where the path had it. */
+    void setPathOn(boolean on) {
+        pathOn = on && path.size() >= 2;
+        SubFrameMod.LOG.info("[path] follow " + (pathOn ? "on" : "off"));
+    }
+
     private static final long MIN_RANGE_NS = 200_000_000L;
 
     /** Sets the first and last moment to render (ns from the start) and saves them next to the recording. */
@@ -1861,7 +1932,41 @@ final class Replay {
         finish("closed");
     }
 
+    /**
+     * The upright video frame the overlay is fitted into ({@link PhoneFrame}), in framebuffer pixels from the top left:
+     * {x, y, width, height, 1 when it is the viewer's preview}. Null when the picture is not an upright video.
+     */
+    static int[] phoneFrame(Minecraft mc) {
+        Replay r = active;
+        if (r == null || r.diffMode) {
+            return null;
+        }
+        if (!r.preview) {
+            if (r.running && r.customSize && PhoneFrame.upright(r.outW, r.outH)) {
+                return new int[] {0, 0, mc.displayWidth, mc.displayHeight, 0};
+            }
+            return null;
+        }
+        int vw = SubFrameMod.renderWidth, vh = SubFrameMod.renderHeight;
+        if (!PhoneFrame.upright(vw, vh)) {
+            return null;
+        }
+        // the middle of the window at the video's shape (the same vertical field of view, so the same picture)
+        int fh = mc.displayHeight;
+        int fw = Math.round(fh * vw / (float) vh);
+        int fy = 0;
+        if (fw > mc.displayWidth) {
+            fw = mc.displayWidth;
+            fh = Math.round(fw * vh / (float) vw);
+            fy = (mc.displayHeight - fh) / 2;
+        }
+        return new int[] {(mc.displayWidth - fw) / 2, fy, fw, fh, 1};
+    }
+
     private void startOutput() {
+        if (!preview && followsPath()) {
+            SubFrameMod.LOG.info("[render] the camera follows the recording's camera path (" + path.size() + " keyframes)");
+        }
         customSize = SubFrameMod.renderWidth > 0 && !preview && !diffMode;
         int w = customSize ? SubFrameMod.renderWidth : mc.displayWidth;
         int h = customSize ? SubFrameMod.renderHeight : mc.displayHeight;
@@ -1964,7 +2069,13 @@ final class Replay {
             }
             mc.gameSettings.guiScale = Math.max(1, Math.round(windowScale * (float) h / Math.max(1, windowHeight)));
             // fixed sizes of other mods (Screen Tweaks) grow by the same amount
-            System.setProperty("luka.render.guiRatio", String.valueOf(h / (float) Math.max(1, windowHeight)));
+            float guiRatio = h / (float) Math.max(1, windowHeight);
+            if (PhoneFrame.upright(w, h) && PhoneFrame.enabled()) {
+                // an upright video lays its overlay out at GUI scale 3 inside the part the apps leave free (PhoneFrame)
+                mc.gameSettings.guiScale = 3;
+                guiRatio = 3f / Math.max(1, windowScale);
+            }
+            System.setProperty("luka.render.guiRatio", String.valueOf(guiRatio));
             pinSize();
             {
                 SubFrameMod.LOG.info("[render] render size " + w + "x" + h + " (window " + Display.getWidth() + "x" + Display.getHeight() + "), GUI scale " + windowScale + " -> " + mc.gameSettings.guiScale);
@@ -2413,6 +2524,12 @@ final class Replay {
         if (p != null) {
             p.rotationYaw = p.prevRotationYaw = rec.yawAt(t);
             p.rotationPitch = p.prevRotationPitch = rec.pitchAt(t);
+        }
+        if (followsPath()) {
+            double[] cam = path.at(g);
+            if (cam != null) {
+                Freecam.follow(cam[0], cam[1], cam[2], (float) cam[3], (float) cam[4]);
+            }
         }
         Freecam.apply();
         Timer timer = ((MinecraftAccessor) mc).subframe$getTimer();

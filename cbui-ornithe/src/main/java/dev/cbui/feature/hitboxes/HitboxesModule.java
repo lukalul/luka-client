@@ -59,7 +59,7 @@ public final class HitboxesModule extends FeatureModule implements Features.Sync
   public final Setting.Toggle reachMargin = Setting.showWhen(grouped(ALL, add(new Setting.Toggle("Include reach margin", true,
       "Grow boxes to the area attacks really hit"))), () -> !vanillaBoxes.get());
   public final Setting.Toggle teamColours = Setting.showWhen(grouped(ALL, add(new Setting.Toggle("Team colours", false,
-      "Player boxes take the colour of their name, so teammates and enemies show apart on servers that colour names by team (Hypixel, CompMC). Aimed-at and hit colours still win."))), () -> !vanillaBoxes.get());
+      "Player boxes take the colour of their name, so teammates and enemies show apart on servers that colour names by team (Hypixel, CompMC). Aimed-at, hit and in-range colours still win."))), () -> !vanillaBoxes.get());
   // "Show boxes on": which kinds of entity get boxes at all, before any category's own visibility
   static final String SHOW_ALL = "Everything";
   static final String SHOW_PLAYERS = "Players only";
@@ -157,6 +157,9 @@ public final class HitboxesModule extends FeatureModule implements Features.Sync
         "Separate colours for the entity under the crosshair"));
     g.hitColours = more(title, styled, new Setting.Toggle(x + "Hit-cooldown colours", false,
         "Separate colours while it flashes after a hit"));
+    g.rangeColours = more(title, styled, new Setting.Toggle(x + "In-range colours", false,
+        "Separate colours while it is close enough for you to hit"));
+    final java.util.function.BooleanSupplier range = () -> styled.getAsBoolean() && g.rangeColours.get();
     final java.util.function.BooleanSupplier aimed = () -> styled.getAsBoolean() && g.aimedColours.get();
     final java.util.function.BooleanSupplier hit = () -> styled.getAsBoolean() && g.hitColours.get();
     g.fill = more(title, styled, new Setting.Toggle(x + "Fill faces", false, ""));
@@ -166,12 +169,16 @@ public final class HitboxesModule extends FeatureModule implements Features.Sync
         ""));
     g.fillHit = more(title, () -> fill.getAsBoolean() && hit.getAsBoolean(), new Setting.Color(x + "Fill colour, hit cooldown", 0x3FFF5555,
         ""));
+    g.fillRange = more(title, () -> fill.getAsBoolean() && range.getAsBoolean(), new Setting.Color(x + "Fill colour, in range", 0x3F55FF55,
+        ""));
     g.edges = more(title, styled, new Setting.Toggle(x + "Box edges", true, ""));
     final java.util.function.BooleanSupplier edges = () -> styled.getAsBoolean() && g.edges.get();
     g.edgeColour = more(title, edges, new Setting.Color(x + "Edge colour", 0xFFFFFFFF, ""));
     g.edgeAimed = more(title, () -> edges.getAsBoolean() && aimed.getAsBoolean(), new Setting.Color(x + "Edge colour, aimed at", 0xFFFFFFFF,
         ""));
     g.edgeHit = more(title, () -> edges.getAsBoolean() && hit.getAsBoolean(), new Setting.Color(x + "Edge colour, hit cooldown", 0xFFFF5555,
+        ""));
+    g.edgeRange = more(title, () -> edges.getAsBoolean() && range.getAsBoolean(), new Setting.Color(x + "Edge colour, in range", 0xFF55FF55,
         ""));
     g.edgeWidth = more(title, edges, new Setting.Slider(x + "Edge width", 1F, .5F, 3F, .25F, "1 is about vanilla's line width"));
     g.eye = base ? main(title, new Setting.Toggle(x + "Eye line", true, "The red line at eye height"))
@@ -182,6 +189,8 @@ public final class HitboxesModule extends FeatureModule implements Features.Sync
         ""));
     g.eyeHit = more(title, () -> eye.getAsBoolean() && hit.getAsBoolean(), new Setting.Color(x + "Eye line colour, hit cooldown", 0xFFFF5555,
         ""));
+    g.eyeRange = more(title, () -> eye.getAsBoolean() && range.getAsBoolean(), new Setting.Color(x + "Eye line colour, in range", 0xFFFF0000,
+        ""));
     g.eyeWidth = more(title, eye, new Setting.Slider(x + "Eye line width", 1F, .5F, 3F, .25F, ""));
     g.look = base ? main(title, new Setting.Toggle(x + "Look direction", true, "The blue line showing where it faces"))
         : more(title, styled, new Setting.Toggle(x + "Look direction", true, ""));
@@ -190,6 +199,8 @@ public final class HitboxesModule extends FeatureModule implements Features.Sync
     g.lookAimed = more(title, () -> look.getAsBoolean() && aimed.getAsBoolean(), new Setting.Color(x + "Look line colour, aimed at", 0xFF0000FF,
         ""));
     g.lookHit = more(title, () -> look.getAsBoolean() && hit.getAsBoolean(), new Setting.Color(x + "Look line colour, hit cooldown", 0xFFFF5555,
+        ""));
+    g.lookRange = more(title, () -> look.getAsBoolean() && range.getAsBoolean(), new Setting.Color(x + "Look line colour, in range", 0xFF0000FF,
         ""));
     g.lookWidth = more(title, look, new Setting.Slider(x + "Look line width", 1F, .5F, 3F, .25F, ""));
     return g;

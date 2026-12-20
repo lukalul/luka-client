@@ -182,6 +182,20 @@ public final class OnyxModMenu extends GuiScreen {
     return "settings tab " + TABS[n];
   }
 
+  /** Opens the menu on a card's page by the card's name. Test aid: {@code callstatic dev.cbui.gui.onyx.OnyxModMenu openCard Jump_Reset} (underscores stand for spaces). */
+  public static String openCard(String name) {
+    for (AbstractHudModule m : modules()) {
+      if (!m.name().equalsIgnoreCase(String.valueOf(name).replace('_', ' ').trim())) continue;
+      net.minecraft.client.Minecraft game = net.minecraft.client.Minecraft.getMinecraft();
+      OnyxModMenu menu = new OnyxModMenu(game.currentScreen);
+      game.displayGuiScreen(menu);
+      menu.card = m;
+      menu.go(View.CARD);
+      return "card " + m.name();
+    }
+    return "no card " + name;
+  }
+
   // ---- data ----
 
   private static List<AbstractHudModule> modules() {

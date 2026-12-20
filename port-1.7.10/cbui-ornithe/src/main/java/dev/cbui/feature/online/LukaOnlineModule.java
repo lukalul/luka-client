@@ -18,6 +18,7 @@ import net.minecraft.client.settings.KeyBinding;
  */
 public final class LukaOnlineModule extends FeatureModule implements dev.cbui.feature.Features.Synced {
   public final Setting.Toggle icons = add(new Setting.Toggle("Show luka icon on nametags", true, "A small luka mark by other luka players' names, in their rank colour."));
+  public final Setting.Toggle wings = addIf(dev.cbui.Release.COSMETICS, new Setting.Toggle("Show luka wings", true, "Show equipped wings."));
   public final Setting.Toggle capes = addIf(dev.cbui.Release.COSMETICS, new Setting.Toggle("Show luka capes", true, "Rank and gift capes of luka players. Minecraft and OptiFine capes win."));
   public final Setting.Toggle alerts = add(new Setting.Toggle("Friend alerts in chat", true, "A chat line when a friend comes online or sends you a friend request."));
   public final Setting.Toggle share = add(new Setting.Toggle("Show friends my server", true, "Off: friends only see that you are online."));

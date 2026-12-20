@@ -163,6 +163,7 @@ public final class Onyx {
             || Boolean.TRUE.equals(field(screen, "startInHud"))) return screen;
         return new OnyxModMenu((GuiScreen) field(screen, "parent"));
       }
+      if (screen.getClass() == dev.cbui.gui.CosmeticsScreen.class) return new OnyxCosmetics((GuiScreen) field(screen, "parent"));
       // the friends screen becomes the friends panel at the right (Shift+Tab, the Open friends key, the menus' friends buttons)
       if (screen.getClass() == dev.cbui.gui.FriendsScreen.class) return new OnyxFriends((GuiScreen) field(screen, "parent"));
     } catch (Throwable error) {

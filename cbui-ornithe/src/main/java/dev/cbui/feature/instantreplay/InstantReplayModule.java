@@ -27,6 +27,10 @@ public final class InstantReplayModule extends FeatureModule implements Features
       ""));
   private final Setting.Key keyRow = grouped("Key", add(new Setting.Key("Save clip key", 0,
       "")));
+  private final Setting.Toggle desktop = grouped("Sound", Setting.showWhen(add(new Setting.Toggle("Record desktop sound", false,
+      "Other programs (Discord, music) as their own track in replays and clips, not the game's own sound")), () -> this.audio));
+  private final Setting.Choice mic = grouped("Sound", Setting.showWhen(add(Setting.tip(new Setting.Choice("Microphone", "Off",
+      "Off", "System default"), "A microphone as its own track in replays and clips; click to pick one")), () -> this.audio));
 
   private static final String KEY_NAME = "Save instant replay clip";
 
@@ -36,6 +40,12 @@ public final class InstantReplayModule extends FeatureModule implements Features
   private boolean keyFailed;
   private Method push, save;
   private boolean noSubFrame;
+  /** SubFrame's sound settings (it saves them); the card's rows follow them and pass changes on. */
+  private Method getDesktop, setDesktop, micList, getMic, setMic;
+  private boolean audio;
+  private Boolean desktopApplied;
+  private String micApplied;
+  private int micListAge;
 
   public InstantReplayModule() {
     super("Instant Replay", true);
@@ -71,6 +81,16 @@ public final class InstantReplayModule extends FeatureModule implements Features
       Class<?> mod = Class.forName("dev.subframe.SubFrameMod");
       push = mod.getMethod("instantReplay", boolean.class, int.class);
       save = mod.getMethod("saveClip");
+      try {
+        getDesktop = mod.getMethod("recordDesktop");
+        setDesktop = mod.getMethod("recordDesktop", boolean.class);
+        micList = mod.getMethod("micChoices");
+        getMic = mod.getMethod("micChoice");
+        setMic = mod.getMethod("micChoice", String.class);
+        audio = (Boolean) mod.getMethod("audioSupported").invoke(null);
+      } catch (Throwable older) {
+        audio = false;
+      }
       return true;
     } catch (Throwable missing) {
       noSubFrame = true;
@@ -93,6 +113,7 @@ public final class InstantReplayModule extends FeatureModule implements Features
     } catch (Throwable error) {
       dev.cbui.Cbui.reportOnce("instant replay", error);
     }
+    syncSound();
     if (key == null && !listKey()) return;
     boolean pressed = false;
     while (key.isPressed()) pressed = true;
@@ -101,6 +122,36 @@ public final class InstantReplayModule extends FeatureModule implements Features
       save.invoke(null);
     } catch (Throwable error) {
       dev.cbui.Cbui.reportOnce("instant replay clip", error);
+    }
+  }
+
+  /**
+   * The sound rows: SubFrame holds and saves the values. A row the player changed is passed on; otherwise the row
+   * shows SubFrame's value (the first time, and when SubFrame refused, e.g. a microphone that is not plugged in).
+   */
+  private void syncSound() {
+    if (!audio) return;
+    try {
+      boolean theirs = (Boolean) getDesktop.invoke(null);
+      if (desktopApplied != null && desktop.get() != desktopApplied.booleanValue()) setDesktop.invoke(null, desktop.get());
+      else if (desktop.get() != theirs) desktop.set(theirs);
+      desktopApplied = desktop.get();
+      if (micApplied == null || --micListAge <= 0) {
+        mic.choices((String[]) micList.invoke(null));
+        micListAge = 40;
+      }
+      if (micApplied != null && !mic.get().equals(micApplied)) setMic.invoke(null, mic.get());
+      else {
+        String chosen = (String) getMic.invoke(null);
+        if (!mic.get().equals(chosen)) {
+          if (!mic.choices().contains(chosen)) mic.choices((String[]) micList.invoke(null));
+          mic.set(chosen);
+        }
+      }
+      micApplied = mic.get();
+    } catch (Throwable error) {
+      audio = false;
+      dev.cbui.Cbui.reportOnce("instant replay sound", error);
     }
   }
 

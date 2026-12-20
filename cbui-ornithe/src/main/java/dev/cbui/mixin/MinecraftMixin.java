@@ -47,6 +47,7 @@ public abstract class MinecraftMixin {
         // Borderless also from here, so a borderless start waits for the game in the main menu too (the HUD tick only runs in a world)
         if (dev.cbui.config.GlobalOptions.borderless) dev.cbui.config.Borderless.tick();
         dev.cbui.config.Resolution.frame();
+        dev.cbui.config.MacWindow.frame();
         dev.cbui.feature.rawinput.RawInputModule.sync();
     }
 

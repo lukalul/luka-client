@@ -67,11 +67,12 @@ public final class Freecam {
         if (on) {
             exit();
         } else {
-            enter();
+            enter(true);
         }
     }
 
-    private static void enter() {
+    /** Turns the camera on; {@code grab}: the mouse steers it at once, else the pointer stays free (Tab steers). */
+    private static void enter(boolean grab) {
         if (mc.theWorld == null || mc.thePlayer == null) {
             return;
         }
@@ -89,11 +90,13 @@ public final class Freecam {
         camera = new EntityOtherPlayerMP(mc.theWorld, new GameProfile(UUID.randomUUID(), "freecam"));
         pov = null;
         on = true;
-        cursor = false;
+        cursor = !grab;
         lastNs = System.nanoTime();
         mc.setRenderViewEntity(camera);
         apply();
-        Mouse.setGrabbed(true);
+        if (grab) {
+            Mouse.setGrabbed(true);
+        }
         SubFrameMod.LOG.info(String.format("[freecam] on at %.1f %.1f %.1f", x, y, z));
         mc.renderGlobal.setDisplayListEntitiesDirty();
     }
@@ -195,6 +198,56 @@ public final class Freecam {
         float cp = -MathHelper.cos(-pitch * 0.017453292F);
         float sp = MathHelper.sin(-pitch * 0.017453292F);
         return new Vec3(sy * cp, sp, cy * cp);
+    }
+
+    /**
+     * The view as it is now: {x, y, z, yaw, pitch} of the eye, the free camera's while it flies, else the eyes of
+     * whoever is the view (the recorded player, or the player looked through). Null without a world.
+     */
+    static double[] view() {
+        if (on && pov == null && camera != null) {
+            return new double[] {x, y, z, yaw, pitch};
+        }
+        Entity e = on && pov != null ? pov : mc.getRenderViewEntity();
+        if (e == null) {
+            e = mc.thePlayer;
+        }
+        if (e == null || mc.theWorld == null) {
+            return null;
+        }
+        float partial = ((dev.subframe.mixin.MinecraftAccessor) mc).subframe$getTimer().renderPartialTicks;
+        return new double[] {
+                e.prevPosX + (e.posX - e.prevPosX) * partial,
+                e.prevPosY + (e.posY - e.prevPosY) * partial + e.getEyeHeight(),
+                e.prevPosZ + (e.posZ - e.prevPosZ) * partial,
+                e.prevRotationYaw + (e.rotationYaw - e.prevRotationYaw) * partial,
+                e.prevRotationPitch + (e.rotationPitch - e.prevRotationPitch) * partial};
+    }
+
+    /**
+     * A camera path (or a check) puts the camera here: the eye at (px, py, pz) looking along (pyaw, ppitch). Turns the
+     * free camera on first, without taking the mouse, and leaves a player's eyes.
+     */
+    static void follow(double px, double py, double pz, float pyaw, float ppitch) {
+        if (!on) {
+            enter(false);
+            if (!on) {
+                return;
+            }
+        }
+        if (pov != null) {
+            pov = null;
+            if (camera != null) {
+                mc.setRenderViewEntity(camera);
+            }
+            mc.renderGlobal.setDisplayListEntitiesDirty();
+        }
+        x = px;
+        y = py;
+        z = pz;
+        yaw = pyaw;
+        pitch = MathHelper.clamp_float(ppitch, -90.0F, 90.0F);
+        apply();
     }
 
     /** Once per displayed frame: keys and mouse move the camera. */

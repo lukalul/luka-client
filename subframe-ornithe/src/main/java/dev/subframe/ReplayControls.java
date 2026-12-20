@@ -26,6 +26,8 @@ final class ReplayControls {
     static final double[] SPEEDS = {0.25, 0.5, 1, 2, 4, 8};
     private static final long MIN_VIEW_NS = 2_000_000_000L, SHOW_NS = 2_500_000_000L, MIN_RANGE_NS = 200_000_000L;
     private static final int KILL = 0xFF5AE06C;
+    /** Camera path keyframes on the timeline: the yellow of the path drawn in the world. */
+    private static final int PATH_KEY = 0xFFFFD933;
 
     // ---- the look (luka's Onyx themes, the same colours idek uses) ----
 
@@ -304,6 +306,92 @@ final class ReplayControls {
         } else {
             say(kills.isEmpty() ? "No kills in this replay" : next ? "No more kills ahead" : "No kills before this");
         }
+    }
+
+    // ---- the camera path ----
+
+    /** F and the Free camera button: the free camera on or off; either way the camera stops following the path. */
+    void toggleFree(Replay r) {
+        if (r.pathOn()) {
+            r.setPathOn(false);
+        }
+        Freecam.toggle();
+    }
+
+    /** N: the camera as it is now becomes a keyframe at this moment. */
+    void addPathKey(Replay r) {
+        CameraPath.Key k = r.addPathKey();
+        if (k == null) {
+            say("No camera to take a keyframe from");
+            return;
+        }
+        int n = r.cameraPath().size();
+        say("Keyframe at " + precise(r.nsAtTicks(k.t)) + " (" + n + (n == 1 ? " keyframe: add one more for a path)" : " keyframes)"));
+    }
+
+    /** M: the keyframe nearest to this moment goes; Shift+M: all of them. */
+    void removePathKey(Replay r, boolean all) {
+        CameraPath p = r.cameraPath();
+        if (p.size() == 0) {
+            say("No keyframes yet: N adds one");
+            return;
+        }
+        if (all) {
+            r.clearPath();
+            say("Keyframes cleared");
+            return;
+        }
+        r.removePathKey(r.ticksNow(), Double.MAX_VALUE);
+        say("Keyframe removed (" + p.size() + " left)");
+    }
+
+    /** P: the camera follows the path, or flies free again from where the path had it. */
+    void togglePath(Replay r) {
+        if (!r.pathOn() && r.cameraPath().size() < 2) {
+            say("The path needs two keyframes: move the free camera, press N, then again");
+            return;
+        }
+        r.setPathOn(!r.pathOn());
+        say(r.pathOn() ? "Following the camera path (P: free camera again)" : "Free camera again, where the path had it");
+    }
+
+    /** A right click on a keyframe mark over the timeline removes it; true when it did. */
+    boolean rightClickKey(int x, int y) {
+        Replay r = Replay.active;
+        if (r == null || !r.isPreview() || overlay() || !Freecam.cursorFree() || appear < 0.5f || tw <= 0) {
+            return false;
+        }
+        layout();
+        mx = unitsX(x);
+        my = unitsY(y);
+        if (!inside(mx, my, tx - 8, ty - 12, tw + 16, 30)) {
+            return false;
+        }
+        CameraPath p = r.cameraPath();
+        int best = -1;
+        float bestD = 8;
+        for (int i = 0; i < p.size(); i++) {
+            long ns = r.nsAtTicks(p.keys.get(i).t);
+            if (ns < viewStart || ns > viewStart + viewLen) {
+                continue;
+            }
+            float d = Math.abs(mx - toX(ns));
+            if (d <= bestD) {
+                best = i;
+                bestD = d;
+            }
+        }
+        if (best < 0) {
+            return false;
+        }
+        r.removePathKey(p.keys.get(best).t, 0);
+        say("Keyframe removed (" + p.size() + " left)");
+        return true;
+    }
+
+    /** True while the viewer's bar shows for this replay (the camera path is drawn in the world then). */
+    static boolean shown(Replay r) {
+        return r != null && stateFor == r && appear > 0;
     }
 
     private void setSpeed(Replay r, double s) {
@@ -621,8 +709,11 @@ final class ReplayControls {
         return SubFrameMod.blend ? SubFrameMod.BLEND_FPS : ReplayMenuScreen.FPS;
     }
 
+    /** Shown with an upright size (PhoneFrame). */
+    private static final String PHONE_HINT = "For TikTok, Shorts, Reels: the HUD avoids their buttons";
+
     private String[] sizeNames() {
-        return new String[] {"Window " + mc.displayWidth + "x" + mc.displayHeight, "720p", "1080p", "1440p", "4K"};
+        return new String[] {"Window " + mc.displayWidth + "x" + mc.displayHeight, "720p", "1080p", "1440p", "4K", "9:16"};
     }
 
     private int sizeIndex() {
@@ -834,6 +925,10 @@ final class ReplayControls {
             pill(px, cy, 30, SubFrameMod.renderWidth + "x" + SubFrameMod.renderHeight, true, out, null);
         }
         cy += 30 + 16;
+        if (PhoneFrame.upright(SubFrameMod.renderWidth, SubFrameMod.renderHeight) && PhoneFrame.enabled()) {
+            text(fit(PHONE_HINT, 11.5f, false, x + w - 28 - cx), cx, cy - 8, 11.5f, false, th.muted);
+            cy += 14;
+        }
 
         // Discord: a switch, and the limit when it is on
         toggle(cx, cy, "Small enough to send on Discord", SubFrameMod.discord, out, () -> SubFrameMod.discord = !SubFrameMod.discord);
@@ -926,7 +1021,8 @@ final class ReplayControls {
             box(lx + colW - 96, ly, 96, 1, indexOf(rates, SubFrameMod.outputFps) < 0 ? Integer.toString(SubFrameMod.outputFps) : "", "Other", out);
         }
         ly += used + 14;
-        ly = label(lx, ly, colW, "Size", "The window's, or a fixed one");
+        ly = label(lx, ly, colW, "Size", PhoneFrame.upright(SubFrameMod.renderWidth, SubFrameMod.renderHeight) && PhoneFrame.enabled()
+                ? PHONE_HINT : "The window's, or a fixed one");
         int si = sizeIndex();
         used = pills(lx, ly, colW - 134, sizeNames(), si, true, out, this::setSize);
         box(lx + colW - 126, ly, 126, 2, si < 0 ? SubFrameMod.renderWidth + "x" + SubFrameMod.renderHeight : "", "e.g. 2560x1080", out);
@@ -1240,7 +1336,7 @@ final class ReplayControls {
         String name = r.playerName();
         String who = name == null || name.isEmpty() ? "Replay" : "Replay of " + name;
         float whoW = text(who, x + 22, y + 14, 14, true, th.text);
-        String keys = "Space play   Left/Right 5 s   I/O video part   J/K kills   F free camera   Esc menu   H all keys   ? tour";
+        String keys = "Space play   Left/Right 5 s   I/O video part   J/K kills   F free camera   N/P camera path   Esc menu   H all keys   ? tour";
         String keysFit = fit(keys, 12.5f, false, w * 0.5f);
         float keysW = width(keysFit, 12.5f, false);
         text(keysFit, x + w - 22 - keysW, y + 15.5f, 12.5f, false, th.muted);
@@ -1253,8 +1349,16 @@ final class ReplayControls {
         if (r.isLooping()) {
             append(state, "looping");
         }
-        if (Freecam.on()) {
-            append(state, Freecam.describe() + (Freecam.cursorFree() ? " (Tab: steer)" : " (Tab: mouse, right click a player: their view)"));
+        int pathKeys = r.cameraPath().size();
+        if (r.pathOn()) {
+            append(state, "Following the camera path (" + pathKeys + " keyframes)");
+        } else {
+            if (Freecam.on()) {
+                append(state, Freecam.describe() + (Freecam.cursorFree() ? " (Tab: steer)" : " (Tab: mouse, right click a player: their view)"));
+            }
+            if (pathKeys > 0) {
+                append(state, pathKeys + (pathKeys == 1 ? " keyframe" : " keyframes"));
+            }
         }
         fitView(r);
         if (zoomed(r)) {
@@ -1295,7 +1399,18 @@ final class ReplayControls {
                 round(ex - 2, ty - 8, 4, 22, 2, grab || drag == Drag.IN && ex == ix || drag == Drag.OUT && ex == ox ? 0xFFFFFFFF : mix(th.accent, th.muted, 0.25f));
             }
         }
-        // kills: small diamonds over the track, as idek marks its keyframes
+        // camera path keyframes: small yellow diamonds over the track (a right click on one removes it)
+        for (CameraPath.Key key : r.cameraPath().keys) {
+            long kns = r.nsAtTicks(key.t);
+            if (kns < viewStart || kns > viewStart + viewLen) {
+                continue;
+            }
+            float kx = toX(kns);
+            float d = hoverTrack && Math.abs(mx - kx) <= 6 ? 6.5f : 5;
+            triangle(kx, ty + 3 - d, kx + d, ty + 3, kx - d, ty + 3, PATH_KEY);
+            triangle(kx, ty + 3 + d, kx - d, ty + 3, kx + d, ty + 3, PATH_KEY);
+        }
+        // kills: small diamonds over the track
         KillMarks.Kill hovered = null;
         for (KillMarks.Kill kill : r.kills()) {
             if (kill.ns < viewStart || kill.ns > viewStart + viewLen) {
@@ -1338,7 +1453,7 @@ final class ReplayControls {
         }
         right.add(new Object[] {"Out", 58f, false, false, (Act) () -> setOut(r)});
         right.add(new Object[] {"In", 52f, false, false, (Act) () -> setIn(r)});
-        right.add(new Object[] {"Free camera", 112f, false, Freecam.on(), (Act) Freecam::toggle});
+        right.add(new Object[] {"Free camera", 112f, false, Freecam.on() && !r.pathOn(), (Act) () -> toggleFree(r)});
         float rx = x + w - 22;
         for (Object[] b : right) {
             rx -= (Float) b[1] + 8;
@@ -1492,6 +1607,10 @@ final class ReplayControls {
                 {"F", "free camera (move keys, jump / sneak: up / down)"},
                 {"Tab", "free camera: mouse for the bar / steer"},
                 {"Right click", "free camera: see through a player's eyes"},
+                {"N", "camera path: keyframe here (free camera's place and look)"},
+                {"M / Shift+M", "remove the nearest keyframe / all of them"},
+                {"Right click mark", "remove that keyframe (yellow marks on the bar)"},
+                {"P", "camera follows the path / free again (renders follow it)"},
                 {view, "first / third person view"},
                 {menu, "luka menu"},
                 {"Esc", "replay menu (make a video, options, the tour)"},

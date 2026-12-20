@@ -2,6 +2,24 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 3.3.0
+**New**
+- New Cosmetics menu: your capes first, then the rest, with search, All / Animated / Still and a preview of your player that you can turn.
+- Wings: see them on other players and try them on in the Cosmetics preview. Wearing them is coming soon.
+- Jump Reset (HUD, off by default): after a hit it shows how your jump lined up: Perfect, ticks late, ticks early or No jump, with how often you get Perfect.
+- Hitboxes: "In-range colours" change a player's box colour while they are in reach.
+- Replays (1.8.9): camera path keyframes. In the replay viewer N adds a keyframe from the free camera, M removes the nearest one (Shift+M removes all) and P follows the path. Videos follow the path when a replay has 2 or more keyframes.
+- Replays (1.8.9): a 9:16 video size for TikTok, Shorts and Reels, with the HUD kept clear of the app's buttons and captions.
+
+**Changed**
+- Capes look sharper and smoother, most of all HD capes and capes further away. Still capes keep their full resolution.
+- Desktop sound and microphone for replays are now set on the Instant Replay card (Sound).
+
+**Fixed**
+- The Reach display showed the wrong distance in combos.
+- Players were sometimes not drawn (Normal renderer, 1.8.9).
+- Vulkan: particles past your render distance were not drawn (for example at render distance 2).
+
 ## 3.2.0
 **New**
 - Change skin: a new button under your account on the title screen. Use a player's name, a link to a PNG or a picture from your PC; slim or classic arms are worked out from the skin, and skins you used are kept for next time.

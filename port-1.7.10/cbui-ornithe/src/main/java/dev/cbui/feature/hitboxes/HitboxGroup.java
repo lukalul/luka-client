@@ -28,24 +28,29 @@ final class HitboxGroup {
   Setting.Toggle throughModel;
   Setting.Toggle aimedColours;
   Setting.Toggle hitColours;
+  Setting.Toggle rangeColours;
   Setting.Toggle fill;
   Setting.Color fillColour;
   Setting.Color fillAimed;
   Setting.Color fillHit;
+  Setting.Color fillRange;
   Setting.Toggle edges;
   Setting.Color edgeColour;
   Setting.Color edgeAimed;
   Setting.Color edgeHit;
+  Setting.Color edgeRange;
   Setting.Slider edgeWidth;
   Setting.Toggle eye;
   Setting.Color eyeColour;
   Setting.Color eyeAimed;
   Setting.Color eyeHit;
+  Setting.Color eyeRange;
   Setting.Slider eyeWidth;
   Setting.Toggle look;
   Setting.Color lookColour;
   Setting.Color lookAimed;
   Setting.Color lookHit;
+  Setting.Color lookRange;
   Setting.Slider lookWidth;
 
   HitboxGroup(String title) {
@@ -56,8 +61,8 @@ final class HitboxGroup {
     return fill.get() || edges.get() || eye.get() || look.get();
   }
 
-  /** Colour set to use: 0 = normal, 1 = aimed at, 2 = hit cooldown. */
-  int pick(int normal, int aimed, int hit, int state) {
-    return state == 2 ? hit : state == 1 ? aimed : normal;
+  /** Colour set to use: 0 = normal, 1 = aimed at, 2 = hit cooldown, 3 = within your reach. */
+  int pick(int normal, int aimed, int hit, int range, int state) {
+    return state == 2 ? hit : state == 1 ? aimed : state == 3 ? range : normal;
   }
 }

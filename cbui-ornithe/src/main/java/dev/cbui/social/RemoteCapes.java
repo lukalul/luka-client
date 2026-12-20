@@ -4,13 +4,11 @@ import dev.cbui.Cbui;
 import dev.cbui.feature.Features;
 import dev.cbui.feature.online.LukaOnlineModule;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import javax.imageio.ImageIO;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import dev.cbui.cosmetics.CapeTexture;
 import net.minecraft.util.ResourceLocation;
 
 /**
@@ -26,7 +24,7 @@ public final class RemoteCapes {
     volatile boolean failed, loading;
     volatile long failedAt;
     volatile int tries;
-    DynamicTexture texture;
+    CapeTexture texture;
     ResourceLocation location;
     int shown = -1;
   }
@@ -56,6 +54,15 @@ public final class RemoteCapes {
       if (module == null || !module.enabled() || !module.showCapes()) return null;
       LukaNet.Info info = LukaNet.info(player);
       LukaNet.CapeRef cape = info == null ? null : info.capeRef;
+      return texture(cape);
+    } catch (Throwable error) {
+      Cbui.reportOnce("remote cape", error);
+      return null;
+    }
+  }
+
+  public static ResourceLocation texture(LukaNet.CapeRef cape) {
+    try {
       if (cape == null) return null;
       Sheet sheet = sheets.get(cape.art);
       if (sheet == null) {
@@ -73,14 +80,14 @@ public final class RemoteCapes {
         return null;
       }
       if (sheet.texture == null) {
-        sheet.texture = new DynamicTexture(sheet.width, sheet.frameHeight);
-        sheet.location = Minecraft.getMinecraft().getTextureManager().getDynamicTextureLocation("luka_rcape_" + cape.art.substring(0, 12), sheet.texture);
+        sheet.texture = new CapeTexture(sheet.width, sheet.frameHeight);
+        sheet.location = new ResourceLocation("luka", "cape/remote_" + cape.art.substring(0, 12).toLowerCase(java.util.Locale.ROOT));
+        Minecraft.getMinecraft().getTextureManager().loadTexture(sheet.location, sheet.texture);
       }
       int frame = sheet.frames <= 1 ? 0 : (int) ((System.currentTimeMillis() / sheet.frameMs) % sheet.frames);
       if (frame != sheet.shown) {
         sheet.shown = frame;
-        System.arraycopy(sheet.pixels, frame * sheet.frameHeight * sheet.width, sheet.texture.getTextureData(), 0, sheet.width * sheet.frameHeight);
-        sheet.texture.updateDynamicTexture();
+        sheet.texture.upload(sheet.pixels, frame * sheet.frameHeight * sheet.width);
       }
       return sheet.location;
     } catch (Throwable error) {
@@ -114,7 +121,7 @@ public final class RemoteCapes {
     Thread thread = new Thread(new Runnable() {
       @Override public void run() {
         try {
-          BufferedImage image = ImageIO.read(new ByteArrayInputStream(LukaNet.fetch(cape.path())));
+          BufferedImage image = CapeArt.sheet(cape);
           Object[] cut = cut(image, cape.frames);
           if (cut == null) throw new IllegalStateException("bad cape picture");
           sheet.width = (Integer) cut[1];

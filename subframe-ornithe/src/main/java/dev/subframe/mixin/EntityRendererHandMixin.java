@@ -16,4 +16,21 @@ abstract class EntityRendererHandMixin {
             ci.cancel();
         }
     }
+
+    /** The replay viewer's camera path, drawn in the world after everything else, just before the hand. */
+    @Inject(method = "renderWorldPass", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/EntityRenderer;renderHand(FI)V"), require = 0)
+    private void subframe$cameraPath(int pass, float partialTicks, long finishTimeNano, CallbackInfo ci) {
+        dev.subframe.CameraPath.drawInWorld(partialTicks);
+    }
+
+    /** Upright videos and their preview: the in-game overlay goes into the part phone apps leave free (PhoneFrame). */
+    @Inject(method = "updateCameraAndRender", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiIngame;renderGameOverlay(F)V"), require = 0)
+    private void subframe$phoneOverlayIn(float partialTicks, long nanoTime, CallbackInfo ci) {
+        dev.subframe.PhoneFrame.enterOverlay();
+    }
+
+    @Inject(method = "updateCameraAndRender", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiIngame;renderGameOverlay(F)V", shift = At.Shift.AFTER), require = 0)
+    private void subframe$phoneOverlayOut(float partialTicks, long nanoTime, CallbackInfo ci) {
+        dev.subframe.PhoneFrame.leaveOverlay();
+    }
 }

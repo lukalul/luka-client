@@ -23,7 +23,7 @@ public final class HudManager {
   public HudManager() {
     // Direction, Resource packs, Memory, Clock and Server address boxes were removed 2026-12-09 (Coordinates shows the facing)
     modules.add(new KeystrokesModule()); modules.add(new MouseMovementModule()); modules.add(new CpsModule()); modules.add(new FpsModule()); modules.add(new CoordinatesModule());
-    modules.add(new ArmourModule()); modules.add(new PotionModule()); modules.add(new ToggleSprintModule()); modules.add(new PotionCounterModule()); modules.add(new ItemCounterModule()); modules.add(new PingModule()); modules.add(new ComboModule()); modules.add(new ReachModule()); modules.add(new ScoreboardModule()); modules.add(new BossBarModule()); modules.add(new GuiBlurModule()); modules.add(new TeamHudModule()); modules.add(new AlertsModule());
+    modules.add(new ArmourModule()); modules.add(new PotionModule()); modules.add(new ToggleSprintModule()); modules.add(new PotionCounterModule()); modules.add(new ItemCounterModule()); modules.add(new PingModule()); modules.add(new ComboModule()); modules.add(new ReachModule()); modules.add(new JumpResetModule()); modules.add(new ScoreboardModule()); modules.add(new BossBarModule()); modules.add(new GuiBlurModule()); modules.add(new TeamHudModule()); modules.add(new AlertsModule());
     try { modules.addAll(dev.cbui.feature.Features.create()); } catch (Throwable error) { Cbui.reportOnce("feature modules", error); }
     // the block being broken, for Block Break Progress and replays (InputTrack)
     dev.cbui.input.InputTrack.setBreakSource(out -> {

@@ -15,6 +15,23 @@ public final class CapeArt {
 
   private CapeArt() {}
 
+  // Share the decoded wing sheet between thumbnails and the world texture.
+  private static final Map<String, BufferedImage> wings = new ConcurrentHashMap<>();
+
+  public static BufferedImage sheet(LukaNet.CapeRef ref) throws java.io.IOException {
+    if (ref.model == null) return ImageIO.read(new ByteArrayInputStream(LukaNet.fetch(ref.path())));
+    synchronized (wings) {
+      BufferedImage image = wings.get(ref.art);
+      if (image == null) {
+        image = ImageIO.read(new ByteArrayInputStream(LukaNet.fetch(ref.path())));
+        if (image == null || !ref.model.valid(image, ref.frames)) throw new java.io.IOException("Invalid wing sheet");
+        if (wings.size() < 40) wings.put(ref.art, image);
+      }
+      if (!ref.model.valid(image, ref.frames)) throw new java.io.IOException("Invalid wing layout");
+      return image;
+    }
+  }
+
   /**
    * The front of a cape (the outer face, 10 x 16 of the 22 x 17 cape area, the side with the picture) as a W x H picture:
    * small capes get whole-pixel blocks, big ones are averaged down, so the picture stays sharp either way.
@@ -58,7 +75,13 @@ public final class CapeArt {
     Thread thread = new Thread(new Runnable() {
       @Override public void run() {
         try {
-          BufferedImage sheet = ImageIO.read(new ByteArrayInputStream(LukaNet.fetch(cape.path())));
+          BufferedImage sheet = sheet(cape);
+          if (cape.model != null) {
+            BufferedImage pair = cape.model.thumbnail(sheet, cape.frames);
+            done.put(cape.art, pair);
+            sink.put(cape.id, pair);
+            return;
+          }
           Object[] cut = RemoteCapes.cut(sheet, cape.frames);
           if (cut == null) return;
           BufferedImage small = front((int[]) cut[0], (Integer) cut[1], (Integer) cut[2]);

@@ -69,11 +69,12 @@ public final class Capes {
   }
 
   private static volatile Prepared pending;
-  private static DynamicTexture texture;
+  private static CapeTexture texture;
   private static ResourceLocation location;
   private static int fh, frames, frameTime, shownFrame = -1;
   private static int[] pixels;
   private static int sheetWidth;
+  private static int textureSerial;
   private static boolean started;
   /** True draws the cape with a ModelRenderer (the game's way); false with plain quads, which other mods cannot capture or batch. */
   public static boolean useModel = false;
@@ -121,6 +122,7 @@ public final class Capes {
         pending = null;
         pixels = null;
         texture = null;
+        if (location != null) Minecraft.getMinecraft().getTextureManager().deleteTexture(location);
         location = null;
         shownFrame = -1;
         loadSheet(want);
@@ -133,21 +135,17 @@ public final class Capes {
         fh = ready.frameHeight;
         frames = ready.frames;
         frameTime = ready.frameTime;
-        texture = new DynamicTexture(sheetWidth, fh);
-        location = Minecraft.getMinecraft().getTextureManager().getDynamicTextureLocation("luka_cape", texture);
-        if (sheetWidth > 88) {
-          dev.luka.compat.GlStateManager.bindTexture(texture.getGlTextureId());
-          GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
-          GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
-        }
+        if (location != null) Minecraft.getMinecraft().getTextureManager().deleteTexture(location);
+        texture = new CapeTexture(sheetWidth, fh);
+        location = new ResourceLocation("luka", "cape/worn_" + (++textureSerial));
+        Minecraft.getMinecraft().getTextureManager().loadTexture(location, texture);
         shownFrame = -1;
       }
       if (texture == null || pixels == null) return null;
       int frame = frames <= 1 ? 0 : (int) ((System.currentTimeMillis() / (50L * frameTime)) % frames);
       if (frame != shownFrame) {
         shownFrame = frame;
-        System.arraycopy(pixels, frame * fh * sheetWidth, texture.getTextureData(), 0, sheetWidth * fh);
-        texture.updateDynamicTexture();
+        texture.upload(pixels, frame * fh * sheetWidth);
         uploads++;
       }
       return location;
@@ -175,8 +173,9 @@ public final class Capes {
         g.dispose();
         int[] all = ((java.awt.image.DataBufferInt) argb.getRaster().getDataBuffer()).getData();
         int outW = w, outFh = frameHeight;
-        if (w >= 600) {
-          // a cape this big is drawn about 100 pixels tall: half the size looks the same and uploads a quarter of the data
+        if (w >= 600 && count > 1) {
+          // an animated cape this big uploads every frame: half the size (still far more pixels than it is drawn with) uploads a
+          // quarter of the data. A still cape keeps its full size: it is uploaded once.
           outW = w / 2;
           outFh = frameHeight / 2;
           int[] half = new int[outW * outFh * count];

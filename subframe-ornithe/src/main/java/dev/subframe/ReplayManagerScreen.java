@@ -523,6 +523,17 @@ final class ReplayManagerScreen extends GuiScreen {
     static final class SettingsScreen extends GuiScreen {
         private static final int AUTO = 0, INDICATOR = 1, CROSSHAIR = 2, FIND = 3, BACK = 4, VIDEOS = 6, VIDEOS_RESET = 7, DESKTOP_AUDIO = 8, MIC = 9;
         private GuiButton desktopButton, micButton;
+        /** With luka, the desktop sound and microphone are set on its Instant Replay card instead. */
+        private static final boolean LUKA_CARD = lukaCard();
+
+        private static boolean lukaCard() {
+            try {
+                Class.forName("dev.cbui.feature.instantreplay.InstantReplayModule", false, SettingsScreen.class.getClassLoader());
+                return true;
+            } catch (Throwable missing) {
+                return false;
+            }
+        }
         private GuiButton videosButton;
         /** Set by the folder picker thread, read on the game thread. */
         private volatile String picked;
@@ -555,8 +566,10 @@ final class ReplayManagerScreen extends GuiScreen {
             desktopButton = new GuiButton(DESKTOP_AUDIO, x, top + 96, 98, 20, "");
             micButton = new GuiButton(MIC, x + 102, top + 96, 98, 20, "");
             desktopButton.enabled = micButton.enabled = AudioTracks.WINDOWS;
-            buttonList.add(desktopButton);
-            buttonList.add(micButton);
+            if (!LUKA_CARD) {
+                buttonList.add(desktopButton);
+                buttonList.add(micButton);
+            }
             videosButton = new GuiButton(VIDEOS, x, top + 72, 150, 20, "");
             buttonList.add(videosButton);
             buttonList.add(new GuiButton(VIDEOS_RESET, x + 154, top + 72, 46, 20, "Reset"));
@@ -851,6 +864,9 @@ final class ReplayManagerScreen extends GuiScreen {
             drawDefaultBackground();
             drawCenteredString(fontRendererObj, "Replay settings", width / 2, top - 20, 0xFFFFFF);
             drawString(fontRendererObj, "ffmpeg (needed to render videos):", fieldX, top + 132, 0xA0A0A0);
+            if (LUKA_CARD) {
+                drawCenteredString(fontRendererObj, "Desktop sound and mic: Instant Replay card", width / 2, top + 102, 0xA0A0A0);
+            }
             pathField.drawTextBox();
             if (!status.isEmpty()) {
                 drawCenteredString(fontRendererObj, trimTo(status, width - 20), width / 2, top + 170, statusColor);
@@ -866,9 +882,9 @@ final class ReplayManagerScreen extends GuiScreen {
                 hint = "Draw the crosshair on rendered videos";
             } else if (over(x, top + 72, 200, mouseX, mouseY)) {
                 hint = "Where rendered videos are saved. Reset: next to the replays";
-            } else if (over(x, top + 96, 98, mouseX, mouseY)) {
+            } else if (!LUKA_CARD && over(x, top + 96, 98, mouseX, mouseY)) {
                 hint = AudioTracks.WINDOWS ? "Record the sound of other programs (Discord, music) as its own track" : "Desktop audio is recorded on Windows only for now";
-            } else if (over(x + 102, top + 96, 98, mouseX, mouseY)) {
+            } else if (!LUKA_CARD && over(x + 102, top + 96, 98, mouseX, mouseY)) {
                 hint = AudioTracks.WINDOWS ? "Record a microphone as its own track; click to pick: " + AudioTracks.micName(SubFrameMod.micDevice) : "The microphone is recorded on Windows only for now";
             } else if (over(x, top + 144, 200, mouseX, mouseY)) {
                 hint = "Path to ffmpeg, or just ffmpeg if it is on PATH. Find checks it (and can download it)";
@@ -1014,6 +1030,10 @@ final class ReplayManagerScreen extends GuiScreen {
             if (rangeFile.exists()) {
                 rangeFile.renameTo(RenderRange.file(target));
             }
+            File pathFile = CameraPath.file(file);
+            if (pathFile.exists()) {
+                pathFile.renameTo(CameraPath.file(target));
+            }
             AudioTracks.rename(file, target);
             java.util.LinkedHashSet<File> folders = new java.util.LinkedHashSet<File>();
             folders.add(dir);
@@ -1098,6 +1118,7 @@ final class ReplayManagerScreen extends GuiScreen {
             file.delete();
             LiveCapture.liveFile(file).delete();
             RenderRange.file(file).delete();
+            CameraPath.file(file).delete();
             AudioTracks.deleteAll(file);
             new File(new File(file.getParentFile(), "logs"), "record-" + baseName(file) + ".log").delete();
             new File(new File(file.getParentFile(), "logs"), "render-" + baseName(file) + ".log").delete();

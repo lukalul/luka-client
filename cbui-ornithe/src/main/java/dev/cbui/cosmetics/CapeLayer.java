@@ -32,6 +32,44 @@ public final class CapeLayer {
     }
   }
 
+  /** The box compiled once into a list: one call per cape instead of a few dozen. */
+  private static int boxList;
+
+  private static void drawList() {
+    if (boxList == 0) {
+      int id = org.lwjgl.opengl.GL11.glGenLists(1);
+      if (id == 0) { drawBox(); return; }
+      org.lwjgl.opengl.GL11.glNewList(id, org.lwjgl.opengl.GL11.GL_COMPILE);
+      try { drawBox(); }
+      finally { org.lwjgl.opengl.GL11.glEndList(); }
+      boxList = id;
+    }
+    org.lwjgl.opengl.GL11.glCallList(boxList);
+  }
+
+  private static final java.nio.FloatBuffer matrix = org.lwjgl.BufferUtils.createFloatBuffer(16);
+
+  /** translate(0, 0, 0.125), then turns of a about X, b about Z and c about Y (degrees), as one matrix call. */
+  private static void place(float a, float b, float c) {
+    double ra = Math.toRadians(a), rb = Math.toRadians(b), rc = Math.toRadians(c);
+    float ca = (float) Math.cos(ra), sa = (float) Math.sin(ra), cb = (float) Math.cos(rb), sb = (float) Math.sin(rb);
+    float cc = (float) Math.cos(rc), sc = (float) Math.sin(rc);
+    // Rx * Rz, then * Ry
+    float m00 = cb, m01 = -sb, m02 = 0;
+    float m10 = ca*sb, m11 = ca*cb, m12 = -sa;
+    float m20 = sa*sb, m21 = sa*cb, m22 = ca;
+    float n00 = m00*cc - m02*sc, n02 = m00*sc + m02*cc;
+    float n10 = m10*cc - m12*sc, n12 = m10*sc + m12*cc;
+    float n20 = m20*cc - m22*sc, n22 = m20*sc + m22*cc;
+    matrix.clear();
+    matrix.put(n00).put(n10).put(n20).put(0)
+        .put(m01).put(m11).put(m21).put(0)
+        .put(n02).put(n12).put(n22).put(0)
+        .put(0).put(0).put(0.125F).put(1);
+    matrix.flip();
+    org.lwjgl.opengl.GL11.glMultMatrix(matrix);
+  }
+
   private static void drawBox() {
     float x = -5f, y = 0f, z = -1f, x1 = 5f, y1 = 16f, z1 = 0f;
     float[] v0 = {x, y, z}, v1 = {x1, y, z}, v2 = {x1, y1, z}, v3 = {x, y1, z}, v4 = {x, y, z1}, v5 = {x1, y, z1}, v6 = {x1, y1, z1}, v7 = {x, y1, z1};
@@ -67,7 +105,6 @@ public final class CapeLayer {
     GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
     mc.getTextureManager().bindTexture(texture);
     GlStateManager.pushMatrix();
-    GlStateManager.translate(0.0F, 0.0F, 0.125F);
     double d0 = player.prevChasingPosX + (player.chasingPosX - player.prevChasingPosX) * (double) partialTicks
         - (player.prevPosX + (player.posX - player.prevPosX) * (double) partialTicks);
     double d1 = player.prevChasingPosY + (player.chasingPosY - player.prevChasingPosY) * (double) partialTicks
@@ -86,14 +123,11 @@ public final class CapeLayer {
     float f4 = still ? 0.0F : player.prevCameraYaw + (player.cameraYaw - player.prevCameraYaw) * partialTicks;
     f1 += MathHelper.sin((player.prevDistanceWalkedModified + (player.distanceWalkedModified - player.prevDistanceWalkedModified) * partialTicks) * 6.0F) * 32.0F * f4;
     if (player.isSneaking()) f1 += 25.0F;
-    GlStateManager.rotate(6.0F + f2 / 2.0F + f1, 1.0F, 0.0F, 0.0F);
-    GlStateManager.rotate(f3 / 2.0F, 0.0F, 0.0F, 1.0F);
-    GlStateManager.rotate(-f3 / 2.0F, 0.0F, 1.0F, 0.0F);
-    GlStateManager.rotate(180.0F, 0.0F, 1.0F, 0.0F);
+    place(6.0F + f2 / 2.0F + f1, f3 / 2.0F, 180.0F - f3 / 2.0F);
     if (Capes.useModel) {
       cape.render(0.0625F);
     } else {
-      drawBox();
+      drawList();
     }
     GlStateManager.popMatrix();
     return true;

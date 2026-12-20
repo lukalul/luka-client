@@ -14,10 +14,19 @@ public abstract class CosmeticsLayerCapeMixin {
   @Inject(method = "doRenderLayer(Lnet/minecraft/client/entity/AbstractClientPlayer;FFFFFFF)V", at = @At("HEAD"), cancellable = true, require = 0)
   private void cbui$cape(AbstractClientPlayer player, float limbSwing, float limbSwingAmount, float partialTicks, float ageInTicks,
       float netHeadYaw, float headPitch, float scale, CallbackInfo ci) {
+    boolean custom = false;
+    long start = dev.cbui.cosmetics.WingLayer.timing ? System.nanoTime() : 0;
     try {
-      if (CapeLayer.render(player, partialTicks)) ci.cancel();
-    } catch (Throwable ignored) {
-      // the game's own cape stays
+      custom = CapeLayer.render(player, partialTicks);
+    } catch (Throwable error) {
+      dev.cbui.Cbui.reportOnce("cape", error);
     }
+    try {
+      dev.cbui.cosmetics.WingLayer.render(player, partialTicks, custom);
+    } catch (Throwable error) {
+      dev.cbui.Cbui.reportOnce("wings", error);
+    }
+    if (start != 0) dev.cbui.cosmetics.WingLayer.timed(System.nanoTime() - start);
+    if (custom) ci.cancel();
   }
 }

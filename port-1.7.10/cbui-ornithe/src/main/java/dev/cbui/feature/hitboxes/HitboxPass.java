@@ -110,6 +110,13 @@ public final class HitboxPass {
     Entity pointed = mc.pointedEntity;
     Entity mount = you.ridingEntity;
     HitboxGroup arrowRules = module.groups[HitboxesModule.ARROWS];
+    Vec3 eyes = you.getPosition(pt);
+    reachEyeX = eyes.xCoord - ox;
+    reachEyeY = eyes.yCoord - oy;
+    reachEyeZ = eyes.zCoord - oz;
+    double reach = mc.playerController != null && mc.playerController.extendedReach() ? 6.0 : 3.0;
+    reachSq = reach * reach;
+    reachFrom = you;
 
     for (int i = 0, n = entities.size(); i < n; i++) {
       Entity e = entities.get(i);
@@ -149,6 +156,24 @@ public final class HitboxPass {
     return w < 0 || h < 0 || d < 0 || w > MAX_BOX || h > MAX_BOX || d > MAX_BOX;
   }
 
+  /** Your eyes this frame, relative to the view, and the reach the game allows; for the in-range colours. */
+  private double reachEyeX, reachEyeY, reachEyeZ, reachSq;
+  private Entity reachFrom;
+
+  /** Whether the area an attack hits (the box grown by its collision border) is within your reach from your eyes. */
+  private boolean inReach(Entity e, AxisAlignedBB box, double sx, double sy, double sz) {
+    if (e == reachFrom || e == reachFrom.ridingEntity || !e.canBeCollidedWith()) return false;
+    double b = e.getCollisionBorderSize();
+    double dx = gap(reachEyeX, box.minX - b + sx, box.maxX + b + sx);
+    double dy = gap(reachEyeY, box.minY - b + sy, box.maxY + b + sy);
+    double dz = gap(reachEyeZ, box.minZ - b + sz, box.maxZ + b + sz);
+    return dx * dx + dy * dy + dz * dz <= reachSq;
+  }
+
+  private static double gap(double v, double min, double max) {
+    return v < min ? min - v : v > max ? v - max : 0.0;
+  }
+
   private void entity(HitboxesModule module, HitboxGroup look, Entity e, boolean aimed, World world,
       double ox, double oy, double oz, float pt) {
     AxisAlignedBB box = e.boundingBox;
@@ -172,6 +197,7 @@ public final class HitboxPass {
     int state = 0;
     if (look.hitColours.get() && e instanceof EntityLivingBase && ((EntityLivingBase) e).hurtTime > 0) state = 2;
     else if (look.aimedColours.get() && aimed) state = 1;
+    else if (look.rangeColours.get() && inReach(e, box, sx, sy, sz)) state = 3;
     boolean dashed = HitboxGroup.DASHED.equals(look.pattern.get());
     float dash = look.dash.get();
 
@@ -184,10 +210,10 @@ public final class HitboxPass {
     double ey = k != 1.0 ? pull(eyeY, camY, k) : eyeY;
 
     if (look.fill.get()) {
-      paintSolid(x0, y0, z0, x1, y1, z1, look.pick(look.fillColour.get(), look.fillAimed.get(), look.fillHit.get(), state));
+      paintSolid(x0, y0, z0, x1, y1, z1, look.pick(look.fillColour.get(), look.fillAimed.get(), look.fillHit.get(), look.fillRange.get(), state));
     }
     if (look.edges.get()) {
-      int c = look.pick(look.edgeColour.get(), look.edgeAimed.get(), look.edgeHit.get(), state);
+      int c = look.pick(look.edgeColour.get(), look.edgeAimed.get(), look.edgeHit.get(), look.edgeRange.get(), state);
       float w = look.edgeWidth.get();
       line(x0, y0, z0, x1, y0, z0, w, c, dashed, dash);
       line(x1, y0, z0, x1, y0, z1, w, c, dashed, dash);
@@ -203,7 +229,7 @@ public final class HitboxPass {
       line(x0, y0, z1, x0, y1, z1, w, c, dashed, dash);
     }
     if (look.eye.get()) {
-      int c = look.pick(look.eyeColour.get(), look.eyeAimed.get(), look.eyeHit.get(), state);
+      int c = look.pick(look.eyeColour.get(), look.eyeAimed.get(), look.eyeHit.get(), look.eyeRange.get(), state);
       float w = look.eyeWidth.get();
       line(x0, ey, z0, x1, ey, z0, w, c, dashed, dash);
       line(x1, ey, z0, x1, ey, z1, w, c, dashed, dash);
@@ -213,7 +239,7 @@ public final class HitboxPass {
     if (look.look.get()) {
       // Never pulled forward: it starts at the real eyes.
       Vec3 dir = Compat.look(e, pt);
-      int c = look.pick(look.lookColour.get(), look.lookAimed.get(), look.lookHit.get(), state);
+      int c = look.pick(look.lookColour.get(), look.lookAimed.get(), look.lookHit.get(), look.lookRange.get(), state);
       line(eyeX, eyeY, eyeZ, eyeX + dir.xCoord * LOOK_LENGTH, eyeY + dir.yCoord * LOOK_LENGTH,
           eyeZ + dir.zCoord * LOOK_LENGTH, look.lookWidth.get(), c, dashed, dash);
     }

@@ -271,6 +271,7 @@ public final class VideoOptions {
     // Argentum's screen is gone: Argentum Extras switches that luka also has are held neutral so luka's settings decide alone
     if (ArgentumExtrasBridge.neutralize() && dev.cbui.Cbui.config() != null && dev.cbui.Cbui.hud() != null)
       dev.cbui.Cbui.config().save(dev.cbui.Cbui.hud());
+    ArgentumEngineBridge.holdEntityCullingOff();
     System.setProperty("luka.fxaa", GlobalOptions.fxaa ? "true" : "false");
     boolean anyOff = GlobalOptions.anisotropy > 1;
     if (anyOff) System.setProperty("luka.anisotropy", Integer.toString(GlobalOptions.anisotropy));

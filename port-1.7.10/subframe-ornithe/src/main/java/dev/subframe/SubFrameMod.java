@@ -177,6 +177,72 @@ public final class SubFrameMod implements ClientModInitializer {
         return Recorder.instantRunning();
     }
 
+    /** Whether the desktop sound and a microphone can be recorded here (Windows so far). */
+    public static boolean audioSupported() {
+        return AudioTracks.WINDOWS;
+    }
+
+    /** Desktop sound recorded beside recordings and instant replay clips (luka's Instant Replay card sets it). */
+    public static boolean recordDesktop() {
+        return recordDesktop;
+    }
+
+    public static void recordDesktop(boolean on) {
+        if (recordDesktop == on) {
+            return;
+        }
+        recordDesktop = on;
+        saveConfig();
+        Recorder.audioSettingsChanged();
+    }
+
+    /** The microphone choices by name: Off, System default, then each microphone found (listed in the background). */
+    public static String[] micChoices() {
+        AudioTracks.listMicsOnce();
+        java.util.List<String> names = new java.util.ArrayList<String>();
+        names.add(AudioTracks.micName(""));
+        names.add(AudioTracks.micName("default"));
+        for (String[] m : AudioTracks.mics) {
+            if (!names.contains(m[1])) {
+                names.add(m[1]);
+            }
+        }
+        String current = AudioTracks.micName(micDevice);
+        if (!names.contains(current)) {
+            names.add(current);
+        }
+        return names.toArray(new String[0]);
+    }
+
+    /** The chosen microphone's name ("Off" when none). */
+    public static String micChoice() {
+        return AudioTracks.micName(micDevice);
+    }
+
+    /** Picks the microphone by one of the names from {@link #micChoices()}. */
+    public static void micChoice(String name) {
+        String id = null;
+        if (AudioTracks.micName("").equals(name)) {
+            id = "";
+        } else if (AudioTracks.micName("default").equals(name)) {
+            id = "default";
+        } else {
+            for (String[] m : AudioTracks.mics) {
+                if (m[1].equals(name)) {
+                    id = m[0];
+                    break;
+                }
+            }
+        }
+        if (id == null || id.equals(micDevice)) {
+            return; // the chosen one is not plugged in now: kept
+        }
+        micDevice = id;
+        micName = id.isEmpty() || "default".equals(id) ? "" : name;
+        saveConfig();
+        Recorder.audioSettingsChanged();
+    }
+
     /**
      * While a replay is shown or rendered: the frame rate the player had when it was recorded, at the moment being shown
      * (luka's FPS counter shows this instead of the replay's own drawing speed). -1 otherwise.

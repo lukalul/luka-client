@@ -483,6 +483,30 @@ final class Recording {
         return frameG[i] + (frameG[i + 1] - frameG[i]) * f;
     }
 
+    /** The recording time (ns, the frames' clock) when the game time first reached g ticks: the inverse of {@link #gameTimeAt}, clamped. */
+    long timeAtGame(double g) {
+        if (frameCount < 2 || g <= frameG[0]) {
+            return frameT[0];
+        }
+        if (g >= frameG[frameCount - 1]) {
+            return frameT[frameCount - 1];
+        }
+        // the first frame whose game time is past g; game time never goes back within a recording
+        int lo = 0, hi = frameCount - 1;
+        while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            if (frameG[mid] > g) {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        int i = Math.max(0, lo - 1);
+        double span = frameG[lo] - frameG[i];
+        double f = span <= 0 ? 0 : (g - frameG[i]) / span;
+        return frameT[i] + (long) ((frameT[lo] - frameT[i]) * f);
+    }
+
     /**
      * Packets the live game had processed when it drew the frame at time t. The live loop processes
      * packets at the start of an iteration, i.e. roughly when the previous frame ended, so the cutoff

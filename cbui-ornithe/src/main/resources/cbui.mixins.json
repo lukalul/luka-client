@@ -5,6 +5,8 @@
   "minVersion": "0.7.11",
   "client": [
     "ServerAddressSrvMixin",
+    "JumpResetNetMixin",
+    "JumpResetJumpMixin",
     "CenterInventoryMixin",
     "FpsContextMixin",
     "SkyClockWorldInfoMixin",
@@ -82,7 +84,7 @@
     "GuiNewChatMixin",
     "ArgentumPylonFullscreenMixin",
     "MovementInputMixin",
-    "SnapTapMovementInputMixin", "CosmeticsLayerCapeMixin",
+    "SnapTapMovementInputMixin", "CosmeticsLayerCapeMixin", "WingTextureMixin", "WingLightMixin",
     "GuiAchievementMixin",
     "FontRendererMixin",
     "NickHiderFontRendererMixin",

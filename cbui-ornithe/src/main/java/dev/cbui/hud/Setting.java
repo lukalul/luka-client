@@ -105,12 +105,14 @@ public abstract class Setting<T> {
     }
 
     public static final class Choice extends Setting<String> {
-        private final List<String> choices;
+        private volatile List<String> choices;
         public Choice(String name, String value, String... choices) {
             super(name, value, ""); this.choices=Collections.unmodifiableList(Arrays.asList(choices));
             if(!this.choices.contains(value))throw new IllegalArgumentException("Unknown default choice: "+value);
         }
         public List<String> choices(){return choices;}
+        /** A list that changes while the game runs (e.g. the microphones plugged in); the value is kept even if it left the list. */
+        public void choices(String... list){if(list.length>0)choices=Collections.unmodifiableList(Arrays.asList(list.clone()));}
         public void next(){int i=choices.indexOf(get());set(choices.get((i+1)%choices.size()));}
         @Override public void set(String value){if(choices.contains(value))super.set(value);}    }
 
