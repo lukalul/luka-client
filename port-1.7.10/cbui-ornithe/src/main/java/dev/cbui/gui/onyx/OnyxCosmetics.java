@@ -181,7 +181,10 @@ public final class OnyxCosmetics extends GuiScreen {
     } else {
       for (LukaNet.CapeEntry c : LukaNet.capes()) if (c.id.equals(id)) name = c.name;
     }
-    if (wings() && !LukaNet.WINGS_WEARABLE) return "Wings are coming soon. Pick one to try it on.";
+    if (wings() && !LukaNet.WINGS_WEARABLE) {
+      if (peek != null) return "Trying on " + peek.name + ". Wings are coming soon.";
+      if (id.isEmpty() || name.isEmpty()) return "Wings are coming soon. Pick one to try it on.";
+    }
     String worn = id.isEmpty() || name.isEmpty() ? (wings() ? "No wings on" : "No cape on") : "Wearing " + name;
     String action = library() ? "" : LukaNet.lastAction();
     return action.isEmpty() || "...".equals(action) ? worn : worn + "  ·  " + action;
@@ -443,7 +446,7 @@ public final class OnyxCosmetics extends GuiScreen {
   private int card(Onyx.Theme th, Item e, float x, float y, float w, boolean on, int budget) {
     boolean over = Onyx.inside(px, py, x, y, w, CARD_H) && Onyx.inside(px, py, grid[0], grid[1], grid[2], grid[3]);
     if (over) hoveredId = e.id;
-    boolean peeking = wings() && !LukaNet.WINGS_WEARABLE;
+    boolean peeking = wings() && !LukaNet.WINGS_WEARABLE && !e.owned; // wings you own are worn as usual
     if (peeking) on = peek != null && peek.id.equals(e.id);
     boolean open = e.owned || store() || peeking; // shown as it is (no lock, not dimmed)
     Onyx.round(x, y, w, CARD_H, th.rs, on ? th.selected : over && open ? Onyx.alpha(th.text, 0x1C) : th.card);
@@ -525,10 +528,11 @@ public final class OnyxCosmetics extends GuiScreen {
       chosen = e.id;
       return;
     }
-    if (wings() && !LukaNet.WINGS_WEARABLE) {
+    if (wings() && !LukaNet.WINGS_WEARABLE && !e.owned) {
       peek = e.ref == null || (peek != null && peek.id.equals(e.id)) ? null : e.ref;
       return;
     }
+    if (wings()) peek = null;
     if (forSale(e)) {
       setTab(3);
       chosen = e.id;

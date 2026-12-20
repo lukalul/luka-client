@@ -1093,7 +1093,9 @@ public final class OnyxModMenu extends GuiScreen {
     widget.draw(gx, gy, gw, mx, my);
     dev.luka.compat.GlStateManager.popMatrix();
     hit(x, y, w, widget.height() / f, () -> {
-      if (widget.click(gx, gy, gw, mx, my)) { widgetAt = widget; widgetX = gx; widgetY = gy; widgetW = gw; }
+      // where the click is now (mouseClicked has just set px, py), not where the pointer was when the row was drawn
+      int cx = Math.round(px * f), cy = Math.round(py * f);
+      if (widget.click(gx, gy, gw, cx, cy)) { widgetAt = widget; widgetX = gx; widgetY = gy; widgetW = gw; }
       save();
     });
   }

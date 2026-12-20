@@ -39,6 +39,34 @@ import java.util.UUID;
  */
 final class Replay {
     static volatile Replay active;
+    /** Whether the clip being watched recorded how far the hand was raised. */
+    static volatile boolean handRecorded;
+    /** Test helper: a time (ms from the start) for {@link #testState()} to jump to first, or -1. */
+    static volatile long testSeekMs = -1;
+
+    /** Test helper: jumps to testSeekMs when set, then tells the viewer's time and the player's sneak state. */
+    public static String testState() {
+        Replay r = active;
+        if (r == null) {
+            return "no replay";
+        }
+        if (testSeekMs >= 0) {
+            r.seekRel(testSeekMs * 1_000_000L);
+            testSeekMs = -1;
+        }
+        EntityPlayerSP p = Minecraft.getMinecraft().thePlayer;
+        PlayerState s = r.rec.stateAt(r.ticksRun);
+        int first = -1, last = -1;
+        for (int tk = 0; tk <= r.ticksRun + 400; tk++) {
+            PlayerState q = r.rec.stateAt(tk);
+            if (q != null && q.sneaking) {
+                if (first < 0) first = tk;
+                last = tk;
+            }
+        }
+        return "t=" + r.posNs() / 1_000_000L + "ms tick=" + r.ticksRun + " sneak=" + (p != null && p.isSneaking()) + " eye="
+            + (p == null ? 0 : p.getEyeHeight()) + " recorded=" + (s != null && s.sneaking) + " sneakTicks=" + first + ".." + last;
+    }
 
     /**
      * While a replay is open the game must not take or let go of the mouse: a jump back re-joins the recorded world, and
@@ -1328,6 +1356,7 @@ final class Replay {
         EntityPlayerSP p = mc.thePlayer;
         PlayerState s = rec.stateAt(ticksRun);
         if (p != null && s != null) {
+            handRecorded = s.hasHand;
             s.applyTo(p);
             if (s.hasPose) {
                 return;

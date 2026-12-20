@@ -5,6 +5,7 @@ import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.renderer.EntityRenderer;
 import net.minecraft.client.renderer.RenderGlobal;
 import dev.subframe.mixin.EntityRendererAccessor;
+import dev.subframe.mixin.ItemRendererAccessor;
 import dev.subframe.mixin.RenderGlobalAccessor;
 
 import java.io.DataInputStream;
@@ -51,6 +52,9 @@ final class PlayerState {
     float body, pbody, head, phead;
     double chaseX, chaseY, chaseZ, pchaseX, pchaseY, pchaseZ;
     private static final int POSE_BYTES = 7 * 4 + 6 * 8;
+    /** How far the held item was raised, now and a tick before. Clips made before this was saved do not have it. */
+    boolean hasHand;
+    float hand, phand;
 
     static PlayerState capture(EntityPlayerSP p) {
         PlayerState s = new PlayerState();
@@ -81,6 +85,10 @@ final class PlayerState {
         s.sneaking = p.isSneaking();
         s.onGround = p.onGround;
         s.useCount = p.isUsingItem() ? p.getItemInUseCount() : 0;
+        ItemRendererAccessor items = (ItemRendererAccessor) Minecraft.getMinecraft().entityRenderer.itemRenderer;
+        s.hasHand = true;
+        s.hand = items.subframe$getEquipped();
+        s.phand = items.subframe$getPrevEquipped();
         s.hasPose = true;
         s.limb = p.limbSwing; s.limbAmount = p.limbSwingAmount; s.plimbAmount = p.prevLimbSwingAmount;
         s.body = p.renderYawOffset; s.pbody = p.prevRenderYawOffset;
@@ -118,6 +126,11 @@ final class PlayerState {
         p.inventory.currentItem = slot;
         p.setSprinting(sprinting);
         p.setSneaking(sneaking);
+        // the local player's isSneaking() reads the movement input, not the entity flag: set both so the model,
+        // the name tag and the eye height crouch as recorded
+        if (p.movementInput != null) {
+            p.movementInput.sneak = sneaking;
+        }
         p.onGround = onGround;
         if (useCount > 0) {
             p.setItemInUse(p.getHeldItem(), useCount);
@@ -130,6 +143,11 @@ final class PlayerState {
             p.rotationYawHead = head; p.prevRotationYawHead = phead;
             p.chasingPosX = chaseX; p.chasingPosY = chaseY; p.chasingPosZ = chaseZ;
             p.prevChasingPosX = pchaseX; p.prevChasingPosY = pchaseY; p.prevChasingPosZ = pchaseZ;
+        }
+        if (hasHand) {
+            ItemRendererAccessor items = (ItemRendererAccessor) Minecraft.getMinecraft().entityRenderer.itemRenderer;
+            items.subframe$setEquipped(hand);
+            items.subframe$setPrevEquipped(phand);
         }
     }
 
@@ -154,6 +172,7 @@ final class PlayerState {
         o.writeFloat(body); o.writeFloat(pbody); o.writeFloat(head); o.writeFloat(phead);
         o.writeDouble(chaseX); o.writeDouble(chaseY); o.writeDouble(chaseZ);
         o.writeDouble(pchaseX); o.writeDouble(pchaseY); o.writeDouble(pchaseZ);
+        o.writeFloat(hand); o.writeFloat(phand);
     }
 
     static PlayerState read(DataInputStream i) throws IOException {
@@ -180,6 +199,10 @@ final class PlayerState {
             s.body = i.readFloat(); s.pbody = i.readFloat(); s.head = i.readFloat(); s.phead = i.readFloat();
             s.chaseX = i.readDouble(); s.chaseY = i.readDouble(); s.chaseZ = i.readDouble();
             s.pchaseX = i.readDouble(); s.pchaseY = i.readDouble(); s.pchaseZ = i.readDouble();
+        }
+        if (s.hasPose && i.available() >= 8) {
+            s.hasHand = true;
+            s.hand = i.readFloat(); s.phand = i.readFloat();
         }
         return s;
     }

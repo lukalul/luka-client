@@ -805,11 +805,21 @@ public final class LukaNet {
     equip(id, false);
   }
 
-  /** Wings can be seen and tried on in the cosmetics preview, but not worn yet: the store does not sell them yet. */
+  /**
+   * Wings anyone can wear once the store sells them. Until then everyone can see and try on wings in the cosmetics
+   * preview, and only wings given to the account can be worn.
+   */
   public static final boolean WINGS_WEARABLE = false;
 
+  /** True when this account owns these wings (a gift), so they can be worn before the store sells wings. */
+  public static boolean ownsWings(String id) {
+    if (id == null) return false;
+    for (CapeEntry c : capes()) if (c.owned && c.ref.model != null && id.equals(c.id)) return true;
+    return false;
+  }
+
   public static void equipWings(String id) {
-    if (id != null && !WINGS_WEARABLE) {
+    if (id != null && !WINGS_WEARABLE && !ownsWings(id)) {
       lastAction = "Wings are coming soon";
       return;
     }
@@ -977,6 +987,25 @@ public final class LukaNet {
       Long when = fetchedAt.get(uuid);
       long age = when == null ? Long.MAX_VALUE : now - when;
       if (cached == null || age > (cached == NONE ? MISSING_TTL : FOUND_TTL)) wanted.add(uuid);
+    }
+  }
+
+  /** When each player's last cape or wings change was seen in a heartbeat (service time), so each is looked up once. */
+  private static final Map<String, Long> changeSeen = new ConcurrentHashMap<String, Long>();
+
+  /**
+   * The heartbeat lists who changed their cape or wings lately ([uuid, time] pairs): players this game has looked up
+   * are looked up again now, so a change shows within a heartbeat instead of when the 5 minute cache runs out.
+   */
+  private static void lookUpChanged(com.google.gson.JsonArray changes) {
+    if (changeSeen.size() > 2000) changeSeen.clear();
+    for (com.google.gson.JsonElement e : changes) {
+      if (!e.isJsonArray() || e.getAsJsonArray().size() < 2) continue;
+      String uuid = e.getAsJsonArray().get(0).getAsString().toLowerCase(java.util.Locale.ROOT);
+      long at = e.getAsJsonArray().get(1).getAsLong();
+      Long seen = changeSeen.put(uuid, at);
+      if (seen != null && seen >= at) continue;
+      if (known.containsKey(uuid) || fetchedAt.containsKey(uuid)) wanted.add(uuid);
     }
   }
 
@@ -1161,6 +1190,7 @@ public final class LukaNet {
         friendsLoaded = true;
         if (!fastFriends) nextFriends = now + 600_000L;
         if (reply.has("latestMessage") && reply.get("latestMessage").getAsLong() > lastMessageId) nextMessages = 0;
+        if (reply.has("cosmeticChanges") && reply.get("cosmeticChanges").isJsonArray()) lookUpChanged(reply.getAsJsonArray("cosmeticChanges"));
       } else {
         combined = false;
       }

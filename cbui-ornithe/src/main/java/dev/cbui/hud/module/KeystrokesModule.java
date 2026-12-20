@@ -21,32 +21,39 @@ import org.lwjgl.opengl.GL11;
  * box in the chosen style using the module's background and text colours; a pressed key eases to the pressed colours
  * (optionally with a small pop, a rainbow sweep, a click ripple on LMB/RMB and a CPS bar). The keys show the keys
  * actually bound (W/A/S/D by default). An optional row of extra keys (any keyboard key or mouse button) sits under the
- * mouse keys.
+ * mouse keys. With the Custom layout the keys are the player's own: any key or game action, its own label, placed and
+ * sized freely in the key editor ({@link KeystrokesEditorScreen}).
  */
 public final class KeystrokesModule extends AbstractHudModule {
   private static final int FORWARD = 0, LEFT = 1, BACK = 2, RIGHT = 3, LMB = 4, RMB = 5, JUMP = 6, SNEAK = 7, KEYS = 8;
   /** Extra keys (the "Extra keys" row) take the slots after the fixed keys. */
   private static final int EXTRA = 6, SLOTS = KEYS + EXTRA;
-  // The "Smooth" style was inspired by AxolotlClient's keystrokes (https://github.com/AxolotlClient); luka's code is its own.
+  /** Keys of the Custom layout take the slots after those. */
+  static final int MAX_CUSTOM = 32;
+  // The "Smooth" style and the Custom layout (own keys, labels and places) were inspired by AxolotlClient's keystrokes
+  // (https://github.com/AxolotlClient); luka's code is its own.
   private static final String CLASSIC = "Classic", ROUNDED = "Rounded", OUTLINE = "Outline", GLASS = "Glass", SMOOTH = "Smooth";
-  private static final String WASD_MOUSE = "WASD + mouse", WASD_ONLY = "WASD only", FULL = "Full", COMPACT = "Compact";
+  private static final String WASD_MOUSE = "WASD + mouse", WASD_ONLY = "WASD only", FULL = "Full", COMPACT = "Compact", CUSTOM = "Custom";
   private static final int S_CLASSIC = 0, S_ROUNDED = 1, S_OUTLINE = 2, S_GLASS = 3, S_SMOOTH = 4;
   /** The key gap Smooth switches to (when the gap is still at its default). */
   private static final float SMOOTH_GAP = 1f;
 
-  private final Setting.Choice layout = grouped("Keys shown", add(Setting.tip(new Setting.Choice("Layout", WASD_MOUSE, WASD_MOUSE, WASD_ONLY, FULL, COMPACT),
-      "A preset that sets the switches below")));
-  private final Setting.Toggle mouseButtons = grouped("Keys shown", add(new Setting.Toggle("Show mouse buttons", true, "")));
+  private final Setting.Choice layout = grouped("Keys shown", add(Setting.tip(new Setting.Choice("Layout", WASD_MOUSE, WASD_MOUSE, WASD_ONLY, FULL, COMPACT, CUSTOM),
+      "A preset that sets the switches below. Custom: your own keys, labels and places")));
+  private final Setting.Text customKeys = Setting.widget(Setting.showWhen(grouped("Keys shown", add(new Setting.Text("Custom keys", "",
+      "Your own keys: any key or action, your own labels, placed in the key editor"))), () -> custom()), new KeystrokesKeysRow(this));
+  private final Setting.Toggle mouseButtons = Setting.showWhen(grouped("Keys shown", add(new Setting.Toggle("Show mouse buttons", true, ""))),
+      () -> !custom());
   private final Setting.Toggle showCps = Setting.showWhen(grouped("Keys shown", add(new Setting.Toggle("Show CPS", true, ""))),
-      () -> mouseButtons.get());
+      () -> !custom() && mouseButtons.get());
   private final Setting.Toggle cpsBar = Setting.showWhen(grouped("Keys shown", add(new Setting.Toggle("CPS bar", false, "A thin bar along the bottom of LMB and RMB that fills up to 20 CPS"))),
-      () -> mouseButtons.get());
+      () -> custom() || mouseButtons.get());
   private final Setting.Toggle smallCps = Setting.showWhen(grouped("Keys shown", adv(new Setting.Toggle("Small CPS text", false,
-      "Half-size CPS, so the mouse keys stay as tall as the others"))), () -> cps());
-  private final Setting.Text extraKeys = grouped("Keys shown", add(new Setting.Text("Extra keys", "",
-      "Up to 6 keys, like Q E F R 1 Tab MMB M4 M5")));
-  private final Setting.Toggle sneakKey = grouped("Keys shown", add(new Setting.Toggle("Show sneak key", false, "")));
-  private final Setting.Toggle spaceBar = grouped("Keys shown", add(new Setting.Toggle("Show space bar", false, "")));
+      "Half-size CPS, so the mouse keys stay as tall as the others"))), () -> custom() || cps());
+  private final Setting.Text extraKeys = Setting.showWhen(grouped("Keys shown", add(new Setting.Text("Extra keys", "",
+      "Up to 6 keys, like Q E F R 1 Tab MMB M4 M5"))), () -> !custom());
+  private final Setting.Toggle sneakKey = Setting.showWhen(grouped("Keys shown", add(new Setting.Toggle("Show sneak key", false, ""))), () -> !custom());
+  private final Setting.Toggle spaceBar = Setting.showWhen(grouped("Keys shown", add(new Setting.Toggle("Show space bar", false, ""))), () -> !custom());
   private final Setting.Choice style = grouped("Style", add(Setting.tip(new Setting.Choice("Key style", CLASSIC, CLASSIC, ROUNDED, OUTLINE, GLASS, SMOOTH),
       "Outline fills when pressed. Smooth: close, soft keys with small CPS text")));
   private final Setting.Toggle shadow = grouped("Style", add(new Setting.Toggle("Key shadow", false, "")));
@@ -68,10 +75,10 @@ public final class KeystrokesModule extends AbstractHudModule {
   private final Setting.Slider keyGap = grouped("Size", adv(new Setting.Slider("Key gap", 2, 0, 6, .5f, "")));
 
   /** Eased press amount per key: 0 up, 1 held. */
-  private final float[] fade = new float[SLOTS];
-  private final boolean[] wasDown = new boolean[SLOTS];
+  private final float[] fade = new float[SLOTS + MAX_CUSTOM];
+  private final boolean[] wasDown = new boolean[SLOTS + MAX_CUSTOM];
   /** When each key was last pressed (nanos, 0 = never): drives the pop. */
-  private final long[] pressedAt = new long[SLOTS];
+  private final long[] pressedAt = new long[SLOTS + MAX_CUSTOM];
   private static final int RIPPLES = 6;
   private static final float RIPPLE_MS = 420, POP_MIN_MS = 150;
   /** Start times of the running ripples (nanos, 0 = free slot): LMB's slots, then RMB's. */
@@ -79,9 +86,9 @@ public final class KeystrokesModule extends AbstractHudModule {
   private final int[] rippleNext = new int[2];
   /** The key code each label was made for, and the label (only rebuilt when a binding changes). */
   private final int[] codes = new int[KEYS];
-  private final String[] labels = new String[SLOTS];
+  private final String[] labels = new String[SLOTS + MAX_CUSTOM];
   /** The labels as drawn: cut short when a long key name does not fit its box. */
-  private final String[] shown = new String[SLOTS];
+  private final String[] shown = new String[SLOTS + MAX_CUSTOM];
   /** The extra keys' codes (keyboard codes, mouse buttons as -100 + button), parsed from the "Extra keys" text when it changes. */
   private final int[] extraCodes = new int[EXTRA];
   private int extraCount;
@@ -99,6 +106,10 @@ public final class KeystrokesModule extends AbstractHudModule {
   private long frameNanos, frameMillis;
   private float ease, barEase;
   private int styleIndex;
+  /** The Custom layout's keys, read from the "Custom keys" text when it changes. */
+  private final java.util.List<CustomKey> custom = new java.util.ArrayList<>();
+  private String customSource;
+  private int resolveTicks;
 
   public KeystrokesModule() {
     super("Keystrokes", true, Anchor.BOTTOM_RIGHT, -5, -5, 64, 38);
@@ -125,9 +136,9 @@ public final class KeystrokesModule extends AbstractHudModule {
   private boolean bar() { return mouseButtons.get() && cpsBar.get(); }
   private boolean small() { return cps() && smallCps.get(); }
   /** Height of the label plus the CPS line under it (the CPS at half size with Small CPS text). */
-  private float cpsLines() { return small() ? lineHeight() + 1 + lineHeight() / 2f : linesHeight(2); }
+  private float cpsLines(boolean half) { return half ? lineHeight() + 1 + lineHeight() / 2f : linesHeight(2); }
   /** Height of the mouse row: two text lines when the CPS is shown, and room for the CPS bar. */
-  private float mouseRow() { return (cps() ? Math.max(row(), cpsLines() + 3) : row()) + (bar() ? 3 : 0); }
+  private float mouseRow() { return (cps() ? Math.max(row(), cpsLines(small()) + 3) : row()) + (bar() ? 3 : 0); }
 
   private static int styleIndex(String s) {
     return ROUNDED.equals(s) ? S_ROUNDED : OUTLINE.equals(s) ? S_OUTLINE : GLASS.equals(s) ? S_GLASS : SMOOTH.equals(s) ? S_SMOOTH : S_CLASSIC;
@@ -151,6 +162,11 @@ public final class KeystrokesModule extends AbstractHudModule {
     if (!extra.equals(extraSource)) {
       extraSource = extra;
       parseExtra(extra);
+    }
+    String keysText = customKeys.get();
+    if (!keysText.equals(customSource)) {
+      customSource = keysText;
+      parseCustom(keysText);
     }
     if (mc.gameSettings != null) {
       label(FORWARD, mc.gameSettings.keyBindForward);
@@ -177,6 +193,10 @@ public final class KeystrokesModule extends AbstractHudModule {
     long now = dev.cbui.input.InputTrack.now();
     leftCps = dev.cbui.input.InputTrack.left().count(now);
     rightCps = dev.cbui.input.InputTrack.right().count(now);
+    if (custom()) {
+      tickCustom();
+      return;
+    }
     float g = gap(), h = 2 * row() + g;
     if (mouseButtons.get()) h += g + mouseRow();
     if (extraCount > 0) h += g + row();
@@ -188,6 +208,7 @@ public final class KeystrokesModule extends AbstractHudModule {
 
   /** The layout preset sets the key switches (and Compact the key size); leaving Compact restores the size if untouched. */
   private void applyLayout(String from, String to) {
+    if (CUSTOM.equals(to)) return; // the custom keys start from the keys shown so far (tickCustom)
     mouseButtons.set(!WASD_ONLY.equals(to));
     sneakKey.set(FULL.equals(to));
     spaceBar.set(FULL.equals(to));
@@ -258,7 +279,7 @@ public final class KeystrokesModule extends AbstractHudModule {
 
   /** An extra key held: live input only (replays do not record these keys), and not while typing in a screen. */
   private boolean extraDown(int code, boolean editor) {
-    if (dev.cbui.input.InputTrack.replaying() || (mc.currentScreen != null && !editor)) return false;
+    if (code == 0 || dev.cbui.input.InputTrack.replaying() || (mc.currentScreen != null && !editor)) return false;
     try {
       return code < 0 ? Mouse.isButtonDown(code + 100) : Keyboard.isKeyDown(code);
     } catch (Throwable notReady) {
@@ -312,7 +333,12 @@ public final class KeystrokesModule extends AbstractHudModule {
   }
 
   private String cpsText(int cps) {
-    if (shortCps) {
+    return cpsText(cps, shortCps);
+  }
+
+  /** "12 CPS", or only "12" when {@code number}. */
+  private String cpsText(int cps, boolean number) {
+    if (number) {
       if (cps >= CPS_NUMBER.length) return Integer.toString(cps);
       String text = CPS_NUMBER[cps];
       if (text == null) CPS_NUMBER[cps] = text = Integer.toString(cps);
@@ -335,6 +361,10 @@ public final class KeystrokesModule extends AbstractHudModule {
     ease = time <= 0 ? 1 : 1 - (float) Math.exp(-3 * ms / time);
     barEase = 1 - (float) Math.exp(-ms / 90f);
     styleIndex = styleIndex(style.get());
+    if (custom()) {
+      drawCustom(editor);
+      return;
+    }
     float key = key(), gap = gap(), row = row();
     float x2 = key + gap, x3 = 2 * (key + gap);
     box(FORWARD, shown[FORWARD], null, x2, 0, key, row, dev.cbui.input.InputTrack.down(dev.cbui.input.InputTrack.FORWARD, mc.gameSettings.keyBindForward));
@@ -367,45 +397,65 @@ public final class KeystrokesModule extends AbstractHudModule {
       if (labels[JUMP] != null) {
         box(JUMP, shown[JUMP], null, 0, y, contentWidth(), h, down);
       } else {
-        float t = animate(JUMP, down);
-        face(JUMP, 0, y, contentWidth(), h, t);
-        int line = Draw.lerpColor(textColor.get(), pressedText.get(), t);
-        if (smooth()) {
-          // a wide line across the bar, on a whole pixel, with the text's shadow under it
-          float inset = Math.max(3, Math.round(key / 5f)), ly = (float) Math.floor(y + h / 2f - .5f);
-          if (textShadow.get())
-            Draw.rect(inset + 1, ly + 1, contentWidth() - inset + 1, ly + 2, (line & 0xFCFCFC) >> 2 | (line & 0xFF000000));
-          Draw.rect(inset, ly, contentWidth() - inset, ly + 1, line);
-        } else {
-          Draw.rect(contentWidth() / 2f - 10, y + h / 2f - .5f, contentWidth() / 2f + 10, y + h / 2f + .5f, line);
-        }
+        spaceLine(JUMP, 0, y, contentWidth(), h, down);
       }
+    }
+  }
+
+  /** A space bar with no label: its face and a line across it. */
+  private void spaceLine(int i, float x, float y, float w, float h, boolean down) {
+    float t = animate(i, down);
+    face(i, x, y, w, h, t);
+    int line = Draw.lerpColor(textColor.get(), pressedText.get(), t);
+    if (smooth()) {
+      // a wide line across the bar, on a whole pixel, with the text's shadow under it
+      float inset = Math.max(3, Math.round(key() / 5f)), ly = (float) Math.floor(y + h / 2f - .5f);
+      if (textShadow.get())
+        Draw.rect(x + inset + 1, ly + 1, x + w - inset + 1, ly + 2, (line & 0xFCFCFC) >> 2 | (line & 0xFF000000));
+      Draw.rect(x + inset, ly, x + w - inset, ly + 1, line);
+    } else {
+      float half = Math.min(10, w / 2f - 2);
+      Draw.rect(x + w / 2f - half, y + h / 2f - .5f, x + w / 2f + half, y + h / 2f + .5f, line);
     }
   }
 
   /** One key: its box, the label in the middle, or the label and a second line (the CPS) under it. Text sits on whole pixels. */
   private void box(int i, String label, String second, float x, float y, float w, float h, boolean down) {
+    box(i, label, second, x, y, w, h, down, CustomKey.CENTRE, small());
+  }
+
+  /** {@code align}: the text's place (CustomKey LEFT, CENTRE, RIGHT); {@code half}: the second line at half size. */
+  private void box(int i, String label, String second, float x, float y, float w, float h, boolean down, int align, boolean half) {
     float t = animate(i, down);
     face(i, x, y, w, h, t);
     if (label == null) return;
     int color = Draw.lerpColor(textColor.get(), pressedText.get(), t);
-    float area = (i == LMB || i == RMB) && bar() ? h - 3 : h;
+    float area = barOn(i) ? h - 3 : h;
     if (second == null) {
-      text(label, Math.round(x + (w - textWidth(label)) / 2f), (float) Math.floor(y + (area - lineHeight()) / 2f + 1), color);
-    } else if (small()) {
+      text(label, textX(label, x, w, align), (float) Math.floor(y + (area - lineHeight()) / 2f + 1), color);
+    } else if (half) {
       // the label, and the CPS at half size under it
-      float top = (float) Math.floor(y + (area - cpsLines()) / 2f + 1);
-      text(label, Math.round(x + (w - textWidth(label)) / 2f), top, color);
+      float top = (float) Math.floor(y + (area - cpsLines(true)) / 2f + 1);
+      text(label, textX(label, x, w, align), top, color);
+      float sw = textWidth(second) / 2f;
       GlStateManager.pushMatrix();
-      GlStateManager.translate(Math.round(x + w / 2f), top + lineHeight() + 1, 0);
+      if (align == CustomKey.CENTRE) GlStateManager.translate(Math.round(x + w / 2f), top + lineHeight() + 1, 0);
+      else GlStateManager.translate(Math.round(align == CustomKey.LEFT ? x + 2 : x + w - 2 - sw), top + lineHeight() + 1, 0);
       GlStateManager.scale(.5f, .5f, 1);
-      text(second, -Math.round(textWidth(second) / 2f), 0, color);
+      text(second, align == CustomKey.CENTRE ? -Math.round(textWidth(second) / 2f) : 0, 0, color);
       GlStateManager.popMatrix();
     } else {
       float top = (float) Math.floor(y + (area - linesHeight(2)) / 2f + 1);
-      text(label, Math.round(x + (w - textWidth(label)) / 2f), top, color);
-      text(second, Math.round(x + (w - textWidth(second)) / 2f), top + lineStep(), color);
+      text(label, textX(label, x, w, align), top, color);
+      text(second, textX(second, x, w, align), top + lineStep(), color);
     }
+  }
+
+  /** Where a line of text starts in a key, on a whole pixel. */
+  private float textX(String s, float x, float w, int align) {
+    if (align == CustomKey.LEFT) return Math.round(x + 2);
+    if (align == CustomKey.RIGHT) return Math.round(x + w - 2 - textWidth(s));
+    return Math.round(x + (w - textWidth(s)) / 2f);
   }
 
   /** The key's box in the chosen style, with its shadow, ripples and CPS bar; {@code t} is the press amount. */
@@ -459,9 +509,10 @@ public final class KeystrokesModule extends AbstractHudModule {
         Draw.rounded(x, y, x + w, y + h, r, Draw.lerpColor(backgroundColor.get(), pressed, t));
         if (border.get()) Shapes.roundedOutline(x, y, x + w, y + h, r, 1, outline(borderColor.get(), t));
     }
-    if (i == LMB || i == RMB) {
-      if (ripple.get()) ripples(i - LMB, x, y, w, h, r, cx, cy);
-      if (bar()) cpsBar(i == LMB ? leftBar : rightBar, x, y, w, h, r, pressed);
+    int b = button(i);
+    if (b >= 0) {
+      if (ripple.get()) ripples(b, x, y, w, h, r, cx, cy);
+      if (barOn(i)) cpsBar(b == 0 ? leftBar : rightBar, x, y, w, h, r, pressed);
     }
     if (grow > 0) GlStateManager.popMatrix();
   }
@@ -496,8 +547,8 @@ public final class KeystrokesModule extends AbstractHudModule {
   private float animate(int i, boolean down) {
     if (down && !wasDown[i]) {
       pressedAt[i] = frameNanos;
-      if (i == LMB || i == RMB) {
-        int b = i - LMB;
+      int b = button(i);
+      if (b >= 0) {
         ripples[b * RIPPLES + rippleNext[b]] = frameNanos;
         rippleNext[b] = (rippleNext[b] + 1) % RIPPLES;
       }
@@ -579,6 +630,303 @@ public final class KeystrokesModule extends AbstractHudModule {
     }
     out[2 * k] = px;
     out[2 * k + 1] = py;
+  }
+
+  // ---- Custom layout: the player's own keys (2026-12-20) ----
+
+  boolean custom() { return CUSTOM.equals(layout.get()); }
+
+  /** The mouse button a key shows ripples for: 0 left, 1 right, -1 none. */
+  private int button(int i) {
+    if (i == LMB) return 0;
+    if (i == RMB) return 1;
+    int c = i - SLOTS;
+    return c >= 0 && c < custom.size() ? custom.get(c).button() : -1;
+  }
+
+  /** Whether a key draws the CPS bar along its bottom. */
+  private boolean barOn(int i) {
+    if (i == LMB || i == RMB) return bar();
+    int c = i - SLOTS;
+    return c >= 0 && c < custom.size() && cpsBar.get() && custom.get(c).cps();
+  }
+
+  private void parseCustom(String text) {
+    custom.clear();
+    for (String line : text.split("\n")) {
+      if (custom.size() == MAX_CUSTOM) break;
+      CustomKey k = CustomKey.decode(line.trim());
+      if (k == null) continue;
+      k.binding = k.action() == null ? null : binding(k.action());
+      custom.add(k);
+    }
+    for (int s = SLOTS; s < SLOTS + MAX_CUSTOM; s++) {
+      fade[s] = 0;
+      wasDown[s] = false;
+      pressedAt[s] = 0;
+      shown[s] = null;
+    }
+  }
+
+  private void tickCustom() {
+    if (custom.isEmpty() && customKeys.get().trim().isEmpty()) {
+      // the first time on Custom: start from the keys shown so far
+      customKeys.set(encode(defaultKeys()));
+      customSource = customKeys.get();
+      parseCustom(customSource);
+    }
+    if (++resolveTicks >= 20) {
+      // actions of mods that add their keys late
+      resolveTicks = 0;
+      for (CustomKey k : custom) if (k.binding == null && k.action() != null) k.binding = binding(k.action());
+    }
+    float right = 1, bottom = 1;
+    for (int c = 0; c < custom.size(); c++) {
+      CustomKey k = custom.get(c);
+      int code = k.code();
+      if (code != k.shownCode) {
+        k.shownCode = code;
+        k.text = labelFor(k, code);
+      }
+      shown[SLOTS + c] = fit(k.text, k.w - 2);
+      right = Math.max(right, k.x + k.w);
+      bottom = Math.max(bottom, k.y + k.h);
+    }
+    if (shadow.get()) bottom += 2;
+    size(right, bottom);
+  }
+
+  /** What a custom key says: its own text, or the name of the key it is bound to (a space bar on Space draws its line). */
+  private static String labelFor(CustomKey k, int code) {
+    if (!k.sync) return k.label.isEmpty() ? null : k.label;
+    if (k.kind == CustomKey.SPACE && code == Keyboard.KEY_SPACE) return null;
+    return name(code);
+  }
+
+  private void drawCustom(boolean editor) {
+    leftBar += (leftCps - leftBar) * barEase;
+    rightBar += (rightCps - rightBar) * barEase;
+    boolean half = smallCps.get();
+    // the same fit as the fixed layout's mouse keys (shortCps)
+    float cpsWidth = textWidth("20 CPS") * (half ? .5f : 1f);
+    for (int c = 0; c < custom.size(); c++) {
+      CustomKey k = custom.get(c);
+      int slot = SLOTS + c;
+      boolean down = customDown(k, editor);
+      String label = shown[slot];
+      if (k.kind == CustomKey.SPACE && label == null) {
+        spaceLine(slot, k.x, k.y, k.w, k.h, down);
+      } else if (k.cps()) {
+        int n = k.kind == CustomKey.LMB_CPS ? leftCps : rightCps;
+        box(slot, label == null ? "" : label, cpsText(n, cpsWidth > k.w + 4), k.x, k.y, k.w, k.h, down, k.align, half);
+      } else {
+        box(slot, label, null, k.x, k.y, k.w, k.h, down, k.align, false);
+      }
+    }
+  }
+
+  /** A custom key held: game actions go through InputTrack (so replays show them), other keys are read live. */
+  private boolean customDown(CustomKey k, boolean editor) {
+    KeyBinding b = k.binding;
+    GameSettings gs = mc.gameSettings;
+    if (b != null && gs != null) {
+      if (b == gs.keyBindForward) return dev.cbui.input.InputTrack.down(dev.cbui.input.InputTrack.FORWARD, b);
+      if (b == gs.keyBindLeft) return dev.cbui.input.InputTrack.down(dev.cbui.input.InputTrack.LEFT, b);
+      if (b == gs.keyBindBack) return dev.cbui.input.InputTrack.down(dev.cbui.input.InputTrack.BACK, b);
+      if (b == gs.keyBindRight) return dev.cbui.input.InputTrack.down(dev.cbui.input.InputTrack.RIGHT, b);
+      if (b == gs.keyBindJump) return dev.cbui.input.InputTrack.down(dev.cbui.input.InputTrack.JUMP, b);
+      if (b == gs.keyBindSneak) return dev.cbui.input.InputTrack.down(dev.cbui.input.InputTrack.SNEAK, b);
+    }
+    int code = k.code();
+    if (code == -100) return dev.cbui.input.InputTrack.mouseDown(0);
+    if (code == -99) return dev.cbui.input.InputTrack.mouseDown(1);
+    return extraDown(code, editor);
+  }
+
+  /** The game's key binding with this name (like "key.forward"), or null. */
+  KeyBinding binding(String description) {
+    if (description == null || mc.gameSettings == null || mc.gameSettings.keyBindings == null) return null;
+    for (KeyBinding b : mc.gameSettings.keyBindings) if (b != null && description.equals(b.getKeyDescription())) return b;
+    return null;
+  }
+
+  // what the key editor uses
+
+  int customCount() { return custom.size(); }
+  String customText() { return customKeys.get(); }
+  void customText(String text) {
+    customKeys.set(text);
+    tick();
+  }
+  void setCustomKeys(java.util.List<CustomKey> keys) { customText(encode(keys)); }
+  java.util.List<CustomKey> customKeysCopy() {
+    java.util.List<CustomKey> out = new java.util.ArrayList<>();
+    for (CustomKey k : custom) out.add(k.copy());
+    return out;
+  }
+  static String keyName(int code) { return name(code); }
+  float unit() { return key(); }
+  float spacing() { return gap(); }
+  float rowHeight() { return row(); }
+  float spaceHeight() { return barHeight(); }
+  float fullWidth() { return 3 * key() + 2 * gap(); }
+  float cpsKeyHeight() { return Math.max(row(), cpsLines(smallCps.get()) + 3) + (cpsBar.get() ? 3 : 0); }
+
+  static String encode(java.util.List<CustomKey> keys) {
+    StringBuilder out = new StringBuilder();
+    for (CustomKey k : keys) {
+      if (out.length() > 0) out.append('\n');
+      out.append(k.encode());
+    }
+    return out.toString();
+  }
+
+  /** The keys the fixed layout shows now, as custom keys in the same places. */
+  java.util.List<CustomKey> defaultKeys() {
+    java.util.List<CustomKey> out = new java.util.ArrayList<>();
+    float key = key(), gap = gap(), row = row(), full = fullWidth();
+    out.add(CustomKey.action(CustomKey.KEY, "key.forward", key + gap, 0, key, row));
+    out.add(CustomKey.action(CustomKey.KEY, "key.left", 0, row + gap, key, row));
+    out.add(CustomKey.action(CustomKey.KEY, "key.back", key + gap, row + gap, key, row));
+    out.add(CustomKey.action(CustomKey.KEY, "key.right", 2 * (key + gap), row + gap, key, row));
+    float y = 2 * (row + gap);
+    if (mouseButtons.get()) {
+      float half = (full - gap) / 2f, h = mouseRow();
+      boolean cps = cps();
+      out.add(CustomKey.action(cps ? CustomKey.LMB_CPS : CustomKey.KEY, "key.attack", 0, y, half, h));
+      out.add(CustomKey.action(cps ? CustomKey.RMB_CPS : CustomKey.KEY, "key.use", half + gap, y, half, h));
+      y += h + gap;
+    }
+    if (extraCount > 0) {
+      float w = extraWidth();
+      for (int k = 0; k < extraCount; k++) out.add(CustomKey.code(CustomKey.KEY, extraCodes[k], k * (w + gap), y, w, row));
+      y += row + gap;
+    }
+    if (sneakKey.get()) {
+      out.add(CustomKey.action(CustomKey.KEY, "key.sneak", 0, y, full, row));
+      y += row + gap;
+    }
+    if (spaceBar.get()) out.add(CustomKey.action(CustomKey.SPACE, "key.jump", 0, y, full, barHeight()));
+    return out;
+  }
+
+  /**
+   * One key of the Custom layout, saved as one line: kind|bind|x|y|w|h|align|sync|label. Sizes and places are in the
+   * module's own units (the box is as big as its keys reach).
+   */
+  static final class CustomKey {
+    static final int KEY = 0, SPACE = 1, LMB_CPS = 2, RMB_CPS = 3;
+    static final int LEFT = 0, CENTRE = 1, RIGHT = 2;
+    private static final String[] KINDS = {"key", "space", "lmb", "rmb"};
+    static final int MAX_LABEL = 24;
+
+    int kind = KEY;
+    /** "act:" + a game action's name (follows rebinds), "code:" + one key (mouse buttons -100 + button), or "". */
+    String bind = "";
+    String label = "";
+    /** Show the bound key's name instead of {@link #label}. */
+    boolean sync = true;
+    int align = CENTRE;
+    float x, y, w, h;
+    // while drawing
+    KeyBinding binding;
+    int shownCode = Integer.MIN_VALUE;
+    String text;
+
+    static CustomKey action(int kind, String action, float x, float y, float w, float h) {
+      return make(kind, "act:" + action, x, y, w, h);
+    }
+
+    static CustomKey code(int kind, int code, float x, float y, float w, float h) {
+      return make(kind, "code:" + code, x, y, w, h);
+    }
+
+    private static CustomKey make(int kind, String bind, float x, float y, float w, float h) {
+      CustomKey k = new CustomKey();
+      k.kind = kind;
+      k.bind = bind;
+      k.x = x;
+      k.y = y;
+      k.w = w;
+      k.h = h;
+      return k;
+    }
+
+    String action() { return bind.startsWith("act:") ? bind.substring(4) : null; }
+
+    int rawCode() {
+      if (!bind.startsWith("code:")) return 0;
+      try {
+        return Integer.parseInt(bind.substring(5));
+      } catch (NumberFormatException bad) {
+        return 0;
+      }
+    }
+
+    int code() { return binding != null ? binding.getKeyCode() : rawCode(); }
+    boolean cps() { return kind == LMB_CPS || kind == RMB_CPS; }
+
+    int button() {
+      if (kind == LMB_CPS) return 0;
+      if (kind == RMB_CPS) return 1;
+      int c = code();
+      return c == -100 ? 0 : c == -99 ? 1 : -1;
+    }
+
+    CustomKey copy() {
+      CustomKey k = make(kind, bind, x, y, w, h);
+      k.label = label;
+      k.sync = sync;
+      k.align = align;
+      k.binding = binding;
+      return k;
+    }
+
+    String encode() {
+      return KINDS[kind] + "|" + bind + "|" + num(x) + "|" + num(y) + "|" + num(w) + "|" + num(h) + "|" + align + "|"
+          + (sync ? 1 : 0) + "|" + clean(label);
+    }
+
+    static CustomKey decode(String line) {
+      String[] p = line.split("\\|", 9);
+      if (p.length < 9) return null;
+      int kind = java.util.Arrays.asList(KINDS).indexOf(p[0]);
+      if (kind < 0) return null;
+      CustomKey k = new CustomKey();
+      k.kind = kind;
+      k.bind = p[1];
+      try {
+        k.x = clamp(Float.parseFloat(p[2]), 0, 400);
+        k.y = clamp(Float.parseFloat(p[3]), 0, 400);
+        k.w = clamp(Float.parseFloat(p[4]), 4, 200);
+        k.h = clamp(Float.parseFloat(p[5]), 4, 200);
+        k.align = Math.max(LEFT, Math.min(RIGHT, Integer.parseInt(p[6])));
+      } catch (NumberFormatException bad) {
+        return null;
+      }
+      k.sync = "1".equals(p[7]);
+      k.label = clean(p[8]);
+      return k;
+    }
+
+    static float clamp(float v, float min, float max) {
+      return Float.isNaN(v) ? min : Math.max(min, Math.min(max, v));
+    }
+
+    /** One line of text: no line breaks or other control characters, at most {@link #MAX_LABEL} characters. */
+    static String clean(String s) {
+      if (s == null) return "";
+      StringBuilder out = new StringBuilder();
+      for (int i = 0; i < s.length() && out.length() < MAX_LABEL; i++) {
+        char c = s.charAt(i);
+        if (c >= ' ' && c != 127) out.append(c);
+      }
+      return out.toString();
+    }
+
+    static String num(float v) {
+      return v == Math.rint(v) ? Integer.toString((int) v) : Float.toString(v);
+    }
   }
 
   // the menu shows the main rows first, the rest folded (2026-12-09)

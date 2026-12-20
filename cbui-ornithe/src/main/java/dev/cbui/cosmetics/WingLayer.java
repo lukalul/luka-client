@@ -90,37 +90,62 @@ public final class WingLayer {
   }
 
   private static final class Pose {
-    int id, equipped, landed;
-    boolean airborne;
+    int id, equipped, landed, lastTick, airTicks;
     WingMesh mesh;
     final float[] angles = new float[4];
+    /** The pose being eased towards the current one (standing, sprinting, gliding, sneaking) and the flap's strength. */
+    final float[] base = new float[4];
+    float strength, lastTime;
+    boolean fresh = true;
+
+    /** Ticks off the ground before a landing counts: steps, slabs and a remote player's flickering ground flag do not. */
+    private static final int REAL_JUMP = 4;
+    /** How quickly the wings follow a change of pose, in ticks (about a third of the way per tick). */
+    private static final float EASE_TICKS = 2.5f;
 
     void update(AbstractClientPlayer e, float partial, WingMesh next) {
       WingModel m = next.model;
       int tick = e.ticksExisted;
-      boolean air = !e.onGround && !e.isInWater() && !e.isRiding();
       if (mesh != next || id != e.getEntityId() || tick < equipped) {
         mesh = next;
         id = e.getEntityId();
         equipped = tick;
         landed = tick - m.landTicks;
-        airborne = air;
+        lastTick = tick;
+        airTicks = 0;
+        fresh = true;
       }
-      if (airborne && e.onGround) landed = tick;
-      airborne = air;
-      boolean glide = e.capabilities.isFlying || (air && (e.posY < e.prevPosY || Math.abs(e.posY-e.prevPosY)<.01));
+      boolean air = !e.onGround && !e.isInWater() && !e.isRiding();
+      if (tick != lastTick) {
+        if (air) airTicks += tick - lastTick;
+        else {
+          if (airTicks >= REAL_JUMP) landed = tick;
+          airTicks = 0;
+        }
+        lastTick = tick;
+      }
+      boolean jumping = air && airTicks >= REAL_JUMP;
+      boolean glide = e.capabilities.isFlying || (jumping && (e.posY < e.prevPosY || Math.abs(e.posY-e.prevPosY)<.01));
       float time = tick + partial;
       int phase = (int) (time * (12.8f * m.speed));
       float open = m.settle[Math.min(64, (int)((time-equipped)*64/m.openTicks))];
       float land = m.settle[Math.min(64, (int)((time-landed)*64/m.landTicks))];
       float hurt = Math.max(0, e.hurtTime-partial)/10f;
       boolean sneak = e.isSneaking();
+      float want = sneak ? .08f : glide ? .18f : 1;
+      // drawn more than once a frame (shadows, previews): only time that passed moves the ease
+      float dt = Math.max(0, Math.min(4, time - lastTime));
+      float k = fresh ? 1 : 1 - (float) Math.exp(-dt / EASE_TICKS);
+      lastTime = time;
+      strength += (want - strength) * k;
       for (int i=0; i<m.joints.length; i++) {
         WingModel.Joint j = m.joints[i];
-        float angle = sneak ? j.sneak : glide ? j.glide : e.isSprinting() ? j.sprint : j.rest;
-        float beat = m.wave[(phase-j.lag)&255] * (sneak ? .08f : glide ? .18f : 1);
-        angles[i] = CapeLayer.still ? j.rest : angle + j.flap*beat + j.open*open + j.land*land + j.hurt*hurt;
+        float target = sneak ? j.sneak : glide ? j.glide : e.isSprinting() ? j.sprint : j.rest;
+        base[i] += (target - base[i]) * k;
+        float beat = m.wave[(phase-j.lag)&255] * strength;
+        angles[i] = CapeLayer.still ? j.rest : base[i] + j.flap*beat + j.open*open + j.land*land + j.hurt*hurt;
       }
+      fresh = false;
     }
   }
 

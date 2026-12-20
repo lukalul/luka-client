@@ -2,6 +2,21 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 3.3.1
+**New**
+- Keystrokes: a "Custom" layout. Press Edit keys on the card to place your own keys: drag to move, drag a corner to resize, snapping to other keys. Pick any key or game action for each one, write your own label, add a space bar or mouse keys with CPS.
+- Wings you own can now be worn from the Cosmetics menu.
+
+**Changed**
+- Cape and wings changes now show for other players within about 30 seconds instead of up to 5 minutes.
+- Wings move smoothly between standing, running, gliding and sneaking instead of snapping, and no longer replay the landing on every step or slab.
+
+**Fixed**
+- Footsteps from players far away or behind walls sounded right next to you, most of all on wood (1.8.9).
+- Replays: your own sneaking was not shown.
+- Replays: the sword sometimes dipped lower than it should while swinging.
+- Replays: flying the free camera made a player standing still play footsteps.
+
 ## 3.3.0
 **New**
 - New Cosmetics menu: your capes first, then the rest, with search, All / Animated / Still and a preview of your player that you can turn.

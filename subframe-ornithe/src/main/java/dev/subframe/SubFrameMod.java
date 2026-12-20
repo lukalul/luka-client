@@ -488,6 +488,16 @@ public final class SubFrameMod implements ClientModInitializer {
         return Replay.holdsPointer();
     }
 
+    /** True while a replay is watched: the player moves only as recorded (MovementInputReplayMixin). */
+    public static boolean replayHoldsPlayer() {
+        return Replay.active != null;
+    }
+
+    /** True while a replay of a clip without the recorded hand raise is being watched (ItemRendererReplayMixin). */
+    public static boolean replayWithoutHand() {
+        return Replay.active != null && !Replay.handRecorded;
+    }
+
     public static boolean replaySwapsWorld() {
         return Replay.loadingWorld || Replay.active != null;
     }
