@@ -587,6 +587,7 @@ final class Replay {
     private long joinedAt;
 
     private void connect() {
+        clearChatLines();
         packetIdx = 0;
         recordedContainer = null;
         ownInventoryOpen = false;
@@ -1358,6 +1359,7 @@ final class Replay {
         if (p != null && s != null) {
             handRecorded = s.hasHand;
             s.applyTo(p);
+            applyClientView(s);
             if (s.hasPose) {
                 return;
             }
@@ -1371,6 +1373,75 @@ final class Replay {
             p.rotationYawHead = s.yaw;
             p.prevRotationYawHead = s.pyaw;
         }
+    }
+
+    /** A replay starts (and starts over after a seek) with an empty chat: the lines come back as the recording reaches them. */
+    private void clearChatLines() {
+        try {
+            net.minecraft.client.gui.GuiNewChat chat = mc.ingameGUI.getChatGUI();
+            java.util.List<String> sent = new java.util.ArrayList<>(chat.getSentMessages());
+            chat.clearChatMessages();
+            chat.getSentMessages().addAll(sent);
+        } catch (Throwable t) {
+            SubFrameMod.LOG.warn("Could not clear the chat for the replay: " + t);
+        }
+    }
+
+    /** The viewer's own F5 view, put back when the replay ends; -1 while the replay has not changed it. */
+    private int viewBefore = -1;
+    /** The view the viewer picked in the replay (F5, the studio), or -1: the view as recorded, freelook included. */
+    static int viewerView = -1;
+
+    /** F5 in a replay: as recorded, first person, behind, in front, then as recorded again. */
+    static void cycleView() {
+        chooseView(viewerView >= 2 ? -1 : viewerView + 1);
+    }
+
+    /** {@code v}: 0 to 2 a fixed view, -1 the view as recorded. */
+    static void chooseView(int v) {
+        viewerView = v;
+        Minecraft game = Minecraft.getMinecraft();
+        Replay r = active;
+        if (v >= 0) {
+            game.gameSettings.thirdPersonView = v;
+            LookBridge.play(null);
+        } else if (r != null && r.rec != null) {
+            PlayerState s = r.rec.stateAt(r.ticksRun);
+            if (s != null) {
+                r.applyClientView(s);
+            }
+        }
+        if (game.renderGlobal != null) {
+            game.renderGlobal.setDisplayListEntitiesDirty();
+        }
+    }
+
+    /**
+     * The recording player's F5 view, freelook camera and chat box (clips from 2026-12-20 on). The free camera keeps its
+     * own view; the chat box still shows.
+     */
+    private void applyClientView(PlayerState s) {
+        if (!s.hasView) {
+            LookBridge.play(null);
+            RecordedChat.open = null;
+            return;
+        }
+        RecordedChat.open = s.chat;
+        if (viewerView >= 0 || Freecam.detached()) {
+            LookBridge.play(null);
+            return;
+        }
+        if (viewBefore < 0) {
+            viewBefore = mc.gameSettings.thirdPersonView;
+        }
+        mc.gameSettings.thirdPersonView = Math.max(0, Math.min(2, s.view));
+        if (!s.looking) {
+            LookBridge.play(null);
+            return;
+        }
+        PlayerState before = ticksRun > 0 ? rec.stateAt(ticksRun - 1) : null;
+        boolean was = before != null && before.hasView && before.looking;
+        LookBridge.play(new float[] {was ? before.lookYaw : s.lookYaw, was ? before.lookPitch : s.lookPitch, s.lookYaw, s.lookPitch, s.lookOrbit});
     }
 
     /**
@@ -2942,6 +3013,13 @@ final class Replay {
             SubFrameMod.LOG.info("[render] luka Motion Blur is back on");
         }
         Freecam.exit();
+        LookBridge.play(null);
+        RecordedChat.open = null;
+        viewerView = -1;
+        if (viewBefore >= 0) {
+            mc.gameSettings.thirdPersonView = viewBefore;
+            viewBefore = -1;
+        }
         if (finished) {
             return;
         }

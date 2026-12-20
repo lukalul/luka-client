@@ -488,6 +488,34 @@ public final class SubFrameMod implements ClientModInitializer {
         return Replay.holdsPointer();
     }
 
+    /** The game is adding a chat line the server sent (true) or is done with it (false). */
+    public static void serverChatLine(boolean on) {
+        RecordedChat.serverLine(on);
+    }
+
+    /** A chat line was added (GuiNewChatReplayMixin). */
+    public static void chatLineShown(net.minecraft.util.IChatComponent line, int id) {
+        try {
+            RecordedChat.onLine(line, id);
+        } catch (Throwable t) {
+            LOG.warn("Could not record a chat line: " + t);
+        }
+    }
+
+    /** The recording player's open chat box, drawn over a replay's HUD. */
+    public static void drawRecordedChat() {
+        try {
+            RecordedChat.draw();
+        } catch (Throwable t) {
+            LOG.warn("Could not draw the recorded chat box: " + t);
+        }
+    }
+
+    /** True while a replay shows the recording player's chat box open. */
+    public static boolean recordedChatOpen() {
+        return Replay.active != null && RecordedChat.open != null;
+    }
+
     /** True while a replay is watched: the player moves only as recorded (MovementInputReplayMixin). */
     public static boolean replayHoldsPlayer() {
         return Replay.active != null;

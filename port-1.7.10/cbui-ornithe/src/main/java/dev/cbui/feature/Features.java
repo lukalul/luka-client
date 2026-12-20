@@ -71,6 +71,7 @@ public final class Features {
     dev.cbui.feature.bridge.BridgeFeatures.addAll(ALL);
     add(new dev.cbui.feature.leaveguard.LeaveGuardModule());
     add(new dev.cbui.feature.centerinventory.CenterInventoryModule());
+    add(new dev.cbui.feature.containers.ContainersModule());
     add(new dev.cbui.feature.zoom.ZoomModule());
     add(new dev.cbui.feature.autoreconnect.AutoReconnectModule());
     add(new dev.cbui.feature.profiler.FpsProfilerModule());

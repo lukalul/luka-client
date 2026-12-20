@@ -395,9 +395,9 @@ final class StudioScreen extends ReplayScreen {
         py += 18;
         choice("Free camera (F)", Freecam.on() ? "On" : "Off", px, py, pw, Freecam::toggle, Freecam::toggle);
         py += 30;
-        String[] views = {"First person", "Behind", "Front"};
-        final int view = mc.gameSettings.thirdPersonView % 3;
-        choice("View", views[view], px, py, pw, () -> setView(view + 2), () -> setView(view + 1));
+        String[] views = {"As recorded", "First person", "Behind", "Front"};
+        final int view = Math.max(0, Math.min(3, Replay.viewerView + 1));
+        choice("View", views[view], px, py, pw, () -> setView(view + 3), () -> setView(view + 1));
         py += 32;
         text("RENDER", px, py, 11, MUTED);
         py += 18;
@@ -456,8 +456,7 @@ final class StudioScreen extends ReplayScreen {
         if (Freecam.on()) {
             return;
         }
-        mc.gameSettings.thirdPersonView = v % 3;
-        mc.renderGlobal.setDisplayListEntitiesDirty();
+        Replay.chooseView(v % 4 - 1);
     }
 
     // ---- the bottom: transport and timeline ----

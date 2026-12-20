@@ -2,6 +2,19 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 3.3.3
+**New**
+- Containers (off until you turn it on): in Bed Wars shop menus a left or right click buys the item without it jumping onto your cursor, on any server.
+- Replays show your F5 view, where you looked with Freelook, and your chat as you saw it: the open chat box with what you typed, and messages only your client showed.
+- Hotbar keys bound to mouse side buttons now move items into that slot in inventories and chests, like number keys.
+
+**Changed**
+- Middle click in menus works even when Pick Block is bound to another key.
+- In a replay, F5 switches between the recorded view and first person, behind and front.
+
+**Fixed**
+- Chat lines no longer pile up again each time you skip around in a replay.
+
 ## 3.3.2
 **Changed**
 - Wings sit flat against your back, start between the shoulder blades and rise up and out in a V instead of hanging low and floating behind you. They also lean with your body when you sneak.

@@ -52,6 +52,11 @@ final class PlayerState {
     private static final int POSE_BYTES = 7 * 4 + 6 * 8;
     /** How far the held item was raised, now and a tick before. Clips made before this was saved do not have it. */
     boolean hasHand;
+    /** The client's view (clips from 2026-12-20 on): F5 view, luka's freelook camera, the chat box (null = closed). */
+    boolean hasView, looking;
+    int view;
+    float lookYaw, lookPitch, lookOrbit;
+    String chat;
     float hand, phand;
 
     static PlayerState capture(EntityPlayerSP p) {
@@ -87,6 +92,14 @@ final class PlayerState {
         s.hasHand = true;
         s.hand = items.subframe$getEquipped();
         s.phand = items.subframe$getPrevEquipped();
+        s.hasView = true;
+        s.view = Minecraft.getMinecraft().gameSettings.thirdPersonView;
+        float[] look = LookBridge.capture();
+        if (look != null) {
+            s.looking = true;
+            s.lookYaw = look[0]; s.lookPitch = look[1]; s.lookOrbit = look[2];
+        }
+        s.chat = RecordedChat.capture();
         s.hasPose = true;
         s.limb = p.limbSwing; s.limbAmount = p.limbSwingAmount; s.plimbAmount = p.prevLimbSwingAmount;
         s.body = p.renderYawOffset; s.pbody = p.prevRenderYawOffset;
@@ -171,6 +184,10 @@ final class PlayerState {
         o.writeDouble(chaseX); o.writeDouble(chaseY); o.writeDouble(chaseZ);
         o.writeDouble(pchaseX); o.writeDouble(pchaseY); o.writeDouble(pchaseZ);
         o.writeFloat(hand); o.writeFloat(phand);
+        o.writeByte(view);
+        o.writeByte((looking ? 1 : 0) | (chat != null ? 2 : 0));
+        o.writeFloat(lookYaw); o.writeFloat(lookPitch); o.writeFloat(lookOrbit);
+        o.writeUTF(chat == null ? "" : chat);
     }
 
     static PlayerState read(DataInputStream i) throws IOException {
@@ -201,6 +218,15 @@ final class PlayerState {
         if (s.hasPose && i.available() >= 8) {
             s.hasHand = true;
             s.hand = i.readFloat(); s.phand = i.readFloat();
+        }
+        if (s.hasHand && i.available() >= 16) {
+            s.hasView = true;
+            s.view = i.readByte();
+            int flags = i.readByte();
+            s.lookYaw = i.readFloat(); s.lookPitch = i.readFloat(); s.lookOrbit = i.readFloat();
+            String typed = i.readUTF();
+            s.looking = (flags & 1) != 0;
+            s.chat = (flags & 2) != 0 ? typed : null;
         }
         return s;
     }

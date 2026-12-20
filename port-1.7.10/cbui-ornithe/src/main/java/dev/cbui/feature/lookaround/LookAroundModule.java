@@ -127,7 +127,7 @@ public final class LookAroundModule extends FeatureModule implements Features.Sy
         if (settings.thirdPersonView != viewNow) viewChanged(settings.thirdPersonView, true);
       }
       int shown = mc.gameSettings.thirdPersonView;
-      if (turned || (looking && shown != lastSeenView)) refreshEntities();
+      if (turned || replayLook != null && steering() || (looking && shown != lastSeenView)) refreshEntities();
       lastSeenView = shown;
       turned = false;
     } catch (Throwable error) {
@@ -311,14 +311,27 @@ public final class LookAroundModule extends FeatureModule implements Features.Sy
 
   // ---- render-time questions (pure reads) ----
 
-  /** True while the camera, not the player, follows the mouse. */
+  /**
+   * Replays: the recording player's freelook camera for this tick, {previous yaw, previous pitch, yaw, pitch, orbit
+   * scale}, or null when they were not looking around. Set by the replay each tick; the camera then turns as it did.
+   */
+  public static volatile float[] replayLook;
+
+  /** Recording: the freelook camera now, {yaw, pitch, orbit scale}, or null while not looking around. */
+  public static float[] replayCapture() {
+    LookAroundModule m = instance();
+    if (m == null || !m.looking || m.mc.thePlayer == null || m.mc.renderViewEntity != m.mc.thePlayer) return null;
+    return new float[] {m.yaw, m.pitch, m.orbitScale()};
+  }
+
+  /** True while the camera, not the player, follows the mouse (or a replay's recorded freelook). */
   public boolean steering() {
-    return looking && mc.thePlayer != null && mc.renderViewEntity == mc.thePlayer;
+    return (looking || replayLook != null) && mc.thePlayer != null && mc.renderViewEntity == mc.thePlayer;
   }
 
   /** Mouse movement for {@code entity}; true when the camera took it and the entity must not turn. */
   public boolean turn(Entity entity, float dx, float dy) {
-    if (!steering() || entity != mc.thePlayer) return false;
+    if (!looking || !steering() || entity != mc.thePlayer) return false;
     float scale = 0.15f * speed.get() / 100f;
     if (sideways.get()) yaw += dx * scale * (flipSideways.get() ? -1f : 1f);
     if (upDown.get()) pitch -= dy * scale * (flipUpDown.get() ? -1f : 1f);
@@ -330,11 +343,13 @@ public final class LookAroundModule extends FeatureModule implements Features.Sy
   }
 
   public float cameraYaw(float vanilla) {
-    return steering() ? yaw : vanilla;
+    float[] r = replayLook;
+    return !steering() ? vanilla : r != null ? r[2] : yaw;
   }
 
   public float cameraPitch(float vanilla) {
-    return steering() ? pitch : vanilla;
+    float[] r = replayLook;
+    return !steering() ? vanilla : r != null ? r[3] : pitch;
   }
 
   // ---- lending the camera angles to the player during camera maths ----
@@ -356,6 +371,15 @@ public final class LookAroundModule extends FeatureModule implements Features.Sy
     ownPrevYaw = player.prevRotationYaw;
     ownPitch = player.rotationPitch;
     ownPrevPitch = player.prevRotationPitch;
+    float[] r = replayLook;
+    if (r != null) {
+      // the recorded previous and current tick: the camera maths blends them by the frame's partial tick
+      player.prevRotationYaw = r[0];
+      player.prevRotationPitch = r[1];
+      player.rotationYaw = r[2];
+      player.rotationPitch = r[3];
+      return;
+    }
     player.rotationYaw = player.prevRotationYaw = yaw;
     player.rotationPitch = player.prevRotationPitch = pitch;
   }
@@ -379,6 +403,8 @@ public final class LookAroundModule extends FeatureModule implements Features.Sy
 
   /** Multiplier for the third-person orbit distance (the glide at the start). */
   public float orbitScale() {
+    float[] r = replayLook;
+    if (r != null) return steering() ? r[4] : 1f;
     if (!steering() || !glide.get() || viewNow == 0) return 1f;
     double t = (System.nanoTime() - glideFrom) / (GLIDE_SECONDS * 1.0E9);
     if (t >= 1) return 1f;
@@ -388,7 +414,7 @@ public final class LookAroundModule extends FeatureModule implements Features.Sy
   }
 
   public boolean forcesSmoothCamera() {
-    return steering() && smoothing.get() > 0f;
+    return replayLook == null && steering() && smoothing.get() > 0f;
   }
 
   /** Mouse-filter step: 100 % keeps vanilla's, lower values follow the mouse faster. */

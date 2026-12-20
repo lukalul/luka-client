@@ -32,6 +32,7 @@ abstract class GuiIngameMixin {
     private void subframe$indicator(float partialTick, CallbackInfo ci) {
         SubFrameMod.renderIndicator();
         SubFrameMod.drawRecordedContainer(partialTick);
+        SubFrameMod.drawRecordedChat();
     }
 
     @Inject(method = "showCrosshair", at = @At("RETURN"))

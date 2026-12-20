@@ -30,6 +30,7 @@ abstract class GuiIngameMixin {
     private void subframe$indicator(float partialTick, boolean hasScreen, int mouseX, int mouseY, CallbackInfo ci) {
         SubFrameMod.renderIndicator();
         SubFrameMod.drawRecordedContainer(partialTick);
+        SubFrameMod.drawRecordedChat();
     }
 
     /** 1.7.10 has no showCrosshair(): the crosshair is the third drawTexturedModalRect of renderGameOverlay, drawn unconditionally. */

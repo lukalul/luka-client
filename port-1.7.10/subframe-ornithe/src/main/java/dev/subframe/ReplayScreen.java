@@ -136,13 +136,12 @@ class ReplayScreen extends GuiScreen {
         }
     }
 
-    /** The perspective key (F5 by default): first person, behind, in front. Not while the free camera is on. */
+    /** The perspective key (F5 by default): as recorded, first person, behind, in front. Not while the free camera is on. */
     private void cyclePerspective() {
         if (Freecam.on()) {
             return;
         }
-        mc.gameSettings.thirdPersonView = (mc.gameSettings.thirdPersonView + 1) % 3;
-        mc.renderGlobal.onStaticEntitiesChanged();
+        Replay.cycleView();
     }
 
     @Override
