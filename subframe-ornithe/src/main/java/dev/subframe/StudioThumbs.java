@@ -22,18 +22,24 @@ import org.lwjgl.opengl.GL11;
 
 /**
  * Picture strips for the studio timeline: the background render game renders each recording once as small pictures,
- * one per second of the recording ({@code subframe/.studio-thumbs/<name>-<size>-<time>-frames/000001.png} is second 0),
- * and the studio draws them along each clip. Pictures load on a worker thread and upload a few per frame; the newest
- * few hundred stay on the graphics card.
+ * one per second of the recording ({@code subframe/.studio-thumbs/<name>-<size>-<time>-frames/000001.jpg} is second 0;
+ * strips made before 3.4.2 are PNG), and the studio draws them along each clip. Pictures load on a worker thread and
+ * upload a few per frame; the newest few hundred stay on the graphics card. Once a game, strips of recordings that are
+ * gone or changed are deleted, and the oldest unused ones go while the folder is over {@link #CAP_BYTES}.
  */
 final class StudioThumbs {
     static final int W = 256, H = 144;
     private static final int KEEP = 400, UPLOADS_PER_FRAME = 6;
+    static final long CAP_BYTES = 500L << 20;
+    /** A strip folder with no recording is left alone this long (a cut or a rename may still be on its way). */
+    private static final long ORPHAN_GRACE_MS = 3_600_000L;
+    private static boolean tidied;
 
     static final class Strip {
         final File frames;
         final File status;
         int count;
+        String ext = "jpg";
         boolean done, failed, queued;
         long lastCount;
 
@@ -73,13 +79,21 @@ final class StudioThumbs {
         if (s == null) {
             s = new Strip(new File(dir(), key + "-frames"), new File(BackgroundRender.dir(), "thumbs-" + Integer.toHexString(key.hashCode()) + ".status"));
             s.done = new File(s.frames, "done").isFile();
+            if (s.frames.isDirectory()) {
+                // last used now: the size cap removes the strips used longest ago first
+                s.frames.setLastModified(System.currentTimeMillis());
+            }
             strips.put(key, s);
+            tidyOnce();
         }
         long now = System.currentTimeMillis();
         if (now - s.lastCount > (s.done ? 60_000 : 1000)) {
             s.lastCount = now;
             if (!s.done && !s.failed) {
                 poll(s, rec, key);
+            }
+            if (new File(s.frames, "000001.png").isFile()) {
+                s.ext = "png";
             }
             s.count = count(s.frames);
         }
@@ -123,7 +137,7 @@ final class StudioThumbs {
         int n = 0;
         if (names != null) {
             for (String name : names) {
-                if (name.endsWith(".png")) {
+                if (name.endsWith(".png") || name.endsWith(".jpg")) {
                     n++;
                 }
             }
@@ -138,7 +152,7 @@ final class StudioThumbs {
             return null;
         }
         int n = Math.max(1, Math.min(s.count, (int) Math.floor(second) + 1));
-        String path = new File(s.frames, String.format(java.util.Locale.ROOT, "%06d.png", n)).getPath();
+        String path = new File(s.frames, String.format(java.util.Locale.ROOT, "%06d.", n) + s.ext).getPath();
         ResourceLocation loc = textures.get(path);
         if (loc != null) {
             return loc;
@@ -199,6 +213,130 @@ final class StudioThumbs {
                 aspects.remove(old.getValue());
             }
         }
+    }
+
+    /** Starts the tidy-up of the strip folder once a game, on a background thread. */
+    private static void tidyOnce() {
+        if (tidied) {
+            return;
+        }
+        tidied = true;
+        final java.util.Set<String> live = new java.util.HashSet<String>(strips.keySet());
+        Thread t = new Thread(() -> {
+            try {
+                tidy(dir(), ReplayManagerScreen.dir(), live, CAP_BYTES, System.currentTimeMillis());
+            } catch (Throwable e) {
+                SubFrameMod.LOG.warn("[studio] could not tidy the picture strips: " + e);
+            }
+        }, "SubFrame strip tidy");
+        t.setDaemon(true);
+        t.setPriority(Thread.MIN_PRIORITY);
+        t.start();
+    }
+
+    /**
+     * Deletes strips (and their render logs) of recordings that are no longer in the recordings folder (deleted, renamed
+     * or changed: the key holds the size and time), the sound files older versions left in strips, and then the strips
+     * used longest ago while the folder is over the cap. Strips in {@code keep} stay. Returns the bytes freed.
+     */
+    static long tidy(File thumbs, File recordings, java.util.Set<String> keep, long cap, long now) {
+        File[] entries = thumbs.listFiles();
+        if (entries == null) {
+            return 0;
+        }
+        java.util.Set<String> wanted = new java.util.HashSet<String>(keep);
+        File[] recs = recordings.listFiles();
+        if (recs != null) {
+            for (File r : recs) {
+                if (r.isFile() && r.getName().endsWith(".sfr")) {
+                    wanted.add(key(r));
+                }
+            }
+        }
+        long freed = 0;
+        java.util.List<File> kept = new java.util.ArrayList<File>();
+        for (File e : entries) {
+            String name = e.getName();
+            if (e.isDirectory() && name.endsWith("-frames")) {
+                String key = name.substring(0, name.length() - "-frames".length());
+                if (!wanted.contains(key) && now - e.lastModified() > ORPHAN_GRACE_MS) {
+                    freed += delete(e);
+                    continue;
+                }
+                File wav = new File(e, "sound.wav");
+                if (wav.isFile()) {
+                    long n = wav.length();
+                    if (wav.delete()) {
+                        freed += n;
+                    }
+                }
+                kept.add(e);
+            } else if (e.isDirectory() && name.equals("logs")) {
+                File[] logs = e.listFiles();
+                if (logs != null) {
+                    for (File l : logs) {
+                        String n = l.getName();
+                        String key = n.startsWith("render-") && n.endsWith(".log") ? n.substring(7, n.length() - 4) : null;
+                        if ((key == null || !wanted.contains(key)) && now - l.lastModified() > ORPHAN_GRACE_MS) {
+                            freed += delete(l);
+                        }
+                    }
+                }
+            }
+        }
+        long total = 0;
+        for (File e : kept) {
+            total += size(e);
+        }
+        kept.sort((a, b) -> Long.compare(a.lastModified(), b.lastModified()));
+        for (File e : kept) {
+            if (total <= cap) {
+                break;
+            }
+            String name = e.getName();
+            if (keep.contains(name.substring(0, name.length() - "-frames".length()))) {
+                continue;
+            }
+            long n = delete(e);
+            total -= n;
+            freed += n;
+            File log = new File(new File(thumbs, "logs"), "render-" + name.substring(0, name.length() - "-frames".length()) + ".log");
+            freed += delete(log);
+        }
+        if (freed > 0) {
+            SubFrameMod.LOG.info("[studio] picture strips tidied: " + (freed >> 10) + " KB freed, " + (total >> 10) + " KB kept");
+        }
+        return freed;
+    }
+
+    private static long size(File f) {
+        File[] kids = f.listFiles();
+        if (kids == null) {
+            return f.length();
+        }
+        long n = 0;
+        for (File k : kids) {
+            n += size(k);
+        }
+        return n;
+    }
+
+    /** Deletes a file or folder; returns the bytes it held. */
+    private static long delete(File f) {
+        if (!f.exists()) {
+            return 0;
+        }
+        long n = 0;
+        File[] kids = f.isDirectory() ? f.listFiles() : null;
+        if (kids != null) {
+            for (File k : kids) {
+                n += delete(k);
+            }
+        } else {
+            n = f.length();
+        }
+        f.delete();
+        return n;
     }
 
     /** Frees the pictures (the studio closed). */

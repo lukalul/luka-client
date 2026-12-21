@@ -304,6 +304,7 @@ final class Replay {
         this.path = CameraPath.load(recFile);
         this.diffMode = diffMode;
         this.preview = preview;
+        this.staleCloses = findStaleCloses(rec.packets);
         this.outFile = outFile;
         readRenderSettings();
         applyRange();
@@ -666,6 +667,7 @@ final class Replay {
                     continue;
                 }
                 packet.readPacketData(new PacketBuffer(Unpooled.wrappedBuffer(p.data)));
+                currentPkt = p;
                 applyPacket(packet);
             } catch (Throwable t) {
                 SubFrameMod.LOG.error("Packet " + p.id + " failed in replay", t);
@@ -944,43 +946,60 @@ final class Replay {
         }
     }
 
-    private static java.lang.reflect.Field closeWindowId;
-    private static boolean closeWindowIdLooked;
 
     /**
      * The game closes whatever window is open on any close-window packet, whichever window it names. Hypixel's shops
-     * open every page, purchase and category as a new window without closing the one before, and the recorder wrote
-     * the close of the page before one tick after the next page had opened: in the replay that close took the new page
-     * away, so the shop vanished for as long as the player then kept it open. A close that
-     * names another window than the one open is skipped; close 0 (the server closing any window) still applies.
+     * open every page, purchase and category as a new window without closing the one before, and recorders before
+     * 2.1.19 wrote the close of the page before one tick after the next page had opened: in the replay that close took
+     * the new page away. Those closes are found when the replay starts ({@link #findStaleCloses}) and skipped here.
      */
     private boolean staleClose(Packet packet) {
-        if (!(packet instanceof net.minecraft.network.play.server.S2EPacketCloseWindow) || mc.thePlayer == null) {
-            return false;
-        }
-        net.minecraft.inventory.Container open = mc.thePlayer.openContainer;
-        if (open == null || open == mc.thePlayer.inventoryContainer) {
-            return false;
-        }
-        if (!closeWindowIdLooked) {
-            closeWindowIdLooked = true;
-            for (java.lang.reflect.Field f : net.minecraft.network.play.server.S2EPacketCloseWindow.class.getDeclaredFields()) {
-                if (f.getType() == int.class && !java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
-                    f.setAccessible(true);
-                    closeWindowId = f;
-                    break;
+        return packet instanceof net.minecraft.network.play.server.S2EPacketCloseWindow && currentPkt != null
+                && staleCloses.contains(currentPkt);
+    }
+
+    /** The recorded packet being applied now. */
+    private Recording.Pkt currentPkt;
+    /** Close-window packets of the recording that close nothing the player closed (see {@link #findStaleCloses}). */
+    private java.util.Set<Recording.Pkt> staleCloses = java.util.Collections.emptySet();
+
+    /**
+     * A close that names another window than the one open (and not 0, the server closing any window) is the close of
+     * the page before written late if the open window gets a close of its own at the next close. Otherwise it is the
+     * player closing the window that is open: that window opened and was closed between two of the recorder's ticks,
+     * so the recorder still named the one before (a shop page refreshed by a purchase as Esc was pressed), and
+     * skipping it left the shop on the screen for the rest of the replay.
+     */
+    static java.util.Set<Recording.Pkt> findStaleCloses(java.util.List<Recording.Pkt> ps) {
+        java.util.Set<Recording.Pkt> stale = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Recording.Pkt, Boolean>());
+        int open = 0;
+        for (int i = 0; i < ps.size(); i++) {
+            Recording.Pkt p = ps.get(i);
+            if (p.data == null || p.data.length == 0) {
+                continue;
+            }
+            if (p.id == 0x2D) {
+                open = p.data[0] & 255;
+            } else if (p.id == 0x2E) {
+                int id = p.data[0] & 255;
+                if (id != 0 && open != 0 && id != open) {
+                    int next = -1;
+                    for (int j = i + 1; j < ps.size(); j++) {
+                        Recording.Pkt q = ps.get(j);
+                        if (q.id == 0x2E && q.data != null && q.data.length > 0) {
+                            next = q.data[0] & 255;
+                            break;
+                        }
+                    }
+                    if (next == open) {
+                        stale.add(p);
+                        continue;
+                    }
                 }
+                open = 0;
             }
         }
-        if (closeWindowId == null) {
-            return false;
-        }
-        try {
-            int id = closeWindowId.getInt(packet);
-            return id != 0 && id != open.windowId;
-        } catch (Throwable t) {
-            return false;
-        }
+        return stale;
     }
 
     /**
@@ -1166,6 +1185,7 @@ final class Replay {
                 return;
             }
             packet.readPacketData(new PacketBuffer(Unpooled.wrappedBuffer(p.data)));
+            currentPkt = p;
             applyPacket(packet);
         } catch (Throwable t) {
             SubFrameMod.LOG.error("Packet " + p.id + " failed in replay", t);
@@ -2125,7 +2145,7 @@ final class Replay {
             if (SubFrameMod.exportVideo) {
                 if (SubFrameMod.outputPng) {
                     File dir = new File(outFile.getParentFile(), outFile.getName().replaceAll("\\.mp4$", "") + "-frames");
-                    sink = new PngSink(dir, bw, bh, outFps);
+                    sink = new PngSink(dir, bw, bh, outFps, RenderJob.thumbs);
                 } else {
                     boolean blendedOut = SubFrameMod.blend || forcedBlend;
                     double videoSeconds = (rangeEndT - rangeStartT) / 1e9;
@@ -3078,7 +3098,8 @@ final class Replay {
             sink.close();
             boolean png = sink instanceof PngSink;
             File frames = new File(outFile.getParentFile(), outFile.getName().replaceAll("\\.mp4$", "") + "-frames");
-            SoundTrack.end(png ? null : outFile, png ? new File(frames, "sound.wav") : null, frameIndex / (double) outFps,
+            // studio picture strips need no sound (it was about 10 MB per minute of recording)
+            SoundTrack.end(png ? null : outFile, png && !RenderJob.thumbs ? new File(frames, "sound.wav") : null, frameIndex / (double) outFps,
                     SubFrameMod.ffmpegPath);
         } else {
             SoundTrack.current = null;

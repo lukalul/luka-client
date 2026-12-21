@@ -34,6 +34,8 @@ import java.util.Properties;
 final class RenderJob {
     static final String PROPERTY = "subframe.renderjob";
     private static RenderJob job;
+    /** The job running now makes studio picture strips: small JPEG pictures and no sound file. */
+    static boolean thumbs;
 
     private final File jobFile;
     private final Properties p = new Properties();
@@ -101,6 +103,7 @@ final class RenderJob {
                 in.close();
             }
             preview = Boolean.parseBoolean(p.getProperty("preview", "false").trim());
+            thumbs = preview;
             status = new File(p.getProperty("status", jobFile.getPath() + ".status"));
             clips = Integer.parseInt(p.getProperty("clips", "0").trim());
             if (clips < 1) {
@@ -302,7 +305,7 @@ final class RenderJob {
         int n = 0;
         if (names != null) {
             for (String name : names) {
-                if (name.endsWith(".png")) {
+                if (name.endsWith(".png") || name.endsWith(".jpg")) {
                     n++;
                 }
             }

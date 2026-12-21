@@ -156,7 +156,7 @@ final class SoundTrack {
     static void end(File video, File wavIfNoVideo, double seconds, String ffmpeg) {
         SoundTrack s = current;
         current = null;
-        if (s == null || seconds <= 0) return;
+        if (s == null || seconds <= 0 || video == null && wavIfNoVideo == null) return;
         final List<Event> list;
         synchronized (s.events) {
             list = new ArrayList<Event>(s.events);

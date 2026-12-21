@@ -784,7 +784,9 @@ final class Recorder {
             // only a real close: a window that replaced the last one (shop pages) came with the server's open packet,
             // and the game would close the new one on this packet whatever window it names (older viewers)
             if (liveWindow != 0 && window == 0) {
-                packet(new net.minecraft.network.play.server.S2EPacketCloseWindow(liveWindow));
+                // window 0: closes whatever is open in every viewer. The window closed may not be the last one seen here
+                // (opened and closed between two ticks), and a close naming another window is skipped by 3.4.1 and older
+                packet(new net.minecraft.network.play.server.S2EPacketCloseWindow(0));
             }
             liveWindow = window;
             boolean inventory = mc.currentScreen instanceof net.minecraft.client.gui.inventory.GuiInventory

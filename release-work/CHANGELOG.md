@@ -2,6 +2,11 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 3.4.2
+**Fixed**
+- Replays: a shop window closed right after a purchase no longer stays on the screen for the rest of the replay.
+- Replay studio: the picture cache (.studio-thumbs) no longer fills up: pictures are about ten times smaller, no sound copy is kept, and old pictures are cleaned up.
+
 ## 3.4.1
 **New**
 - Replays: Render scale in All settings (1x to 4x) draws each video frame bigger and shrinks it for smoother edges (anti-aliasing).

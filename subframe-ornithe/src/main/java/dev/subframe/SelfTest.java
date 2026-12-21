@@ -545,6 +545,11 @@ final class SelfTest {
         SubFrameMod.LOG.info("[timing] fps " + net.minecraft.client.Minecraft.getDebugFPS() + " on " + net.minecraft.client.Minecraft.getMinecraft().currentScreen);
     }
 
+    /** Rig: adds a recording to the end of the studio timeline. */
+    public static void rigAddClip(String path) {
+        Studio.addCut(new java.io.File(path));
+    }
+
     /** Rig: opens the studio (with this recording when the timeline is empty). */
     public static void rigStudio(String path) {
         Studio.openStudio(new java.io.File(path));

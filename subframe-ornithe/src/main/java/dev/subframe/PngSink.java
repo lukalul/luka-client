@@ -11,6 +11,7 @@ import java.util.concurrent.BlockingQueue;
 /**
  * Writes every frame as frames/000001.png, 000002.png ... so any other tool (ffmpeg, Blender, Smoothie,
  * After Effects) can blend or edit them. PNG encoding runs on a worker thread so the game keeps rendering.
+ * Studio picture strips are written as JPEG instead (000001.jpg ...): about a sixth of the size.
  */
 final class PngSink implements FrameSink {
     private static final byte[] END = new byte[0];
@@ -22,13 +23,19 @@ final class PngSink implements FrameSink {
     private int index;
     private long lastHash;
     private int lastGlError;
+    private final boolean jpg;
 
-    PngSink(File dir, int w, int h, int fps) throws IOException {
+    PngSink(File dir, int w, int h, int fps, boolean jpg) throws IOException {
         this.dir = dir;
         this.w = w;
         this.h = h;
+        this.jpg = jpg;
         if (!dir.isDirectory() && !dir.mkdirs()) {
             throw new IOException("Cannot create " + dir);
+        }
+        if (jpg) {
+            worker = writer();
+            return;
         }
         PrintWriter pw = new PrintWriter(new File(dir, "README.txt"), "UTF-8");
         pw.println("SubFrame frame sequence: " + w + "x" + h + " at " + fps + " fps, numbered from 000001.png.");
@@ -43,7 +50,11 @@ final class PngSink implements FrameSink {
         pw.println("  ffmpeg -framerate " + fps + " -i %06d.png -vf \"tmix=frames=" + k + ",select='not(mod(n\\," + k
                 + "))',setpts=N/(60*TB),scale=out_color_matrix=bt709:out_range=tv\" -r 60 -c:v libx264 -crf 16 -pix_fmt yuv420p" + color + " blended.mp4");
         pw.close();
-        worker = new Thread(new Runnable() {
+        worker = writer();
+    }
+
+    private Thread writer() {
+        Thread t = new Thread(new Runnable() {
             public void run() {
                 try {
                     int n = 0;
@@ -52,14 +63,41 @@ final class PngSink implements FrameSink {
                         if (px == END) {
                             break;
                         }
-                        ImageIO.write(toImage(px), "png", new File(PngSink.this.dir, String.format("%06d.png", ++n)));
+                        File f = new File(PngSink.this.dir, String.format("%06d." + (jpg ? "jpg" : "png"), ++n));
+                        if (jpg) {
+                            writeJpeg(toImage(px), f);
+                        } else {
+                            ImageIO.write(toImage(px), "png", f);
+                        }
                     }
                 } catch (Exception e) {
                     SubFrameMod.LOG.error("PNG writer failed", e);
                 }
             }
         }, "SubFrame-PNG");
-        worker.start();
+        t.start();
+        return t;
+    }
+
+    private static void writeJpeg(BufferedImage img, File f) throws IOException {
+        javax.imageio.ImageWriter w = ImageIO.getImageWritersByFormatName("jpg").next();
+        javax.imageio.ImageWriteParam param = w.getDefaultWriteParam();
+        param.setCompressionMode(javax.imageio.ImageWriteParam.MODE_EXPLICIT);
+        param.setCompressionQuality(0.85f);
+        // written under another name, so a reader never sees half a picture
+        File tmp = new File(f.getParentFile(), f.getName() + ".tmp");
+        javax.imageio.stream.ImageOutputStream out = ImageIO.createImageOutputStream(tmp);
+        try {
+            w.setOutput(out);
+            w.write(null, new javax.imageio.IIOImage(img, null, null), param);
+        } finally {
+            out.close();
+            w.dispose();
+        }
+        if (!tmp.renameTo(f)) {
+            tmp.delete();
+            throw new IOException("Cannot write " + f);
+        }
     }
 
     /** GL rows run bottom-up, so flip. */
