@@ -2,6 +2,13 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 3.4.1
+**New**
+- Replays: Render scale in All settings (1x to 4x) draws each video frame bigger and shrinks it for smoother edges (anti-aliasing).
+
+**Fixed**
+- Players no longer go missing in replays after rewinding or skipping, for example across a new round.
+
 ## 3.4.0
 **New**
 - Wings can be bought in the Store tab of the Cosmetics menu and worn, like capes.

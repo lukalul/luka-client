@@ -548,6 +548,7 @@ final class Studio {
         job.setProperty("fps", String.valueOf(FPS[fps]));
         job.setProperty("width", String.valueOf(SIZE_PX[size][0]));
         job.setProperty("height", String.valueOf(SIZE_PX[size][1]));
+        job.setProperty("scale", String.valueOf(SubFrameMod.renderScale));
         boolean blend = BLUR[blur] > 1;
         job.setProperty("blend", String.valueOf(blend));
         job.setProperty("subframes", String.valueOf(BLUR[blur]));

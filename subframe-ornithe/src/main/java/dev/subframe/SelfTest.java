@@ -477,6 +477,25 @@ final class SelfTest {
     }
 
     /** Rig: moves the viewer to a second of the recording. */
+    /** Other players in the replay world: name, entity id, block position (and whether the tab list knows them). */
+    public static String rigPlayers() {
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getMinecraft();
+        if (mc.theWorld == null) return "no world";
+        StringBuilder b = new StringBuilder();
+        int n = 0;
+        for (Object o : mc.theWorld.playerEntities) {
+            net.minecraft.entity.player.EntityPlayer e = (net.minecraft.entity.player.EntityPlayer) o;
+            if (e == mc.thePlayer) continue;
+            n++;
+            b.append(e.getName()).append('#').append(e.getEntityId()).append('@').append((int) Math.floor(e.posX)).append(',')
+                    .append((int) Math.floor(e.posY)).append(',').append((int) Math.floor(e.posZ))
+                    .append(mc.theWorld.loadedEntityList.contains(e) ? "" : " NOTLOADED").append(mc.theWorld.getEntityByID(e.getEntityId()) == e ? "" : " NOID").append(e.isInvisible() ? " inv" : "").append(e.isDead ? " dead" : "").append("; ");
+        }
+        int tab = mc.getNetHandler() == null ? -1 : mc.getNetHandler().getPlayerInfoMap().size();
+        Replay rp = Replay.active;
+        return (rp == null ? "-" : String.format(java.util.Locale.ROOT, "%.2f", rp.posNs() / 1e9)) + (rp != null && rp.isPaused() ? " paused " : " playing ") + n + " players, tab " + tab + ", entities " + mc.theWorld.loadedEntityList.size() + ", " + mc.renderGlobal.getDebugInfoEntities() + ", me@" + (mc.thePlayer == null ? "-" : (int) mc.thePlayer.posX + "," + (int) mc.thePlayer.posZ) + ": " + b;
+    }
+
     public static void rigSeek(String seconds) {
         // runs inside a replay tick, as a click on the timeline does
         Replay r = Replay.active;

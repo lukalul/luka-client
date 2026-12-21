@@ -158,6 +158,8 @@ final class Replay {
     private int windowStableFrames;
     private long windowHiddenSince;
     private Accumulator acc;
+    /** Shrinks supersampled frames to the video size before they are written (null at render scale 1). */
+    private Downscaler downscaler;
     private FrameSink sink;
 
     private boolean overrodeSettings;
@@ -1116,6 +1118,7 @@ final class Replay {
             return;
         }
         java.util.List<net.minecraft.entity.Entity> unloaded = ((dev.subframe.mixin.WorldUnloadAccessor) world).subframe$unloaded();
+        StaleUnloads.drop(world, unloaded);
         if (unloaded.isEmpty()) {
             return;
         }
@@ -1651,7 +1654,16 @@ final class Replay {
         }
         try {
             if (sink != null && !dry) {
-                sink.writeFrame();
+                if (downscaler != null) {
+                    int drawn = downscaler.shrink();
+                    try {
+                        sink.writeFrame();
+                    } finally {
+                        downscaler.restore(drawn);
+                    }
+                } else {
+                    sink.writeFrame();
+                }
             }
         } catch (Exception e) {
             SubFrameMod.LOG.error("Writing frame failed", e);
@@ -2072,8 +2084,18 @@ final class Replay {
             SubFrameMod.LOG.info("[render] the camera follows the recording's camera path (" + path.size() + " keyframes)");
         }
         customSize = SubFrameMod.renderWidth > 0 && !preview && !diffMode;
-        int w = customSize ? SubFrameMod.renderWidth : mc.displayWidth;
-        int h = customSize ? SubFrameMod.renderHeight : mc.displayHeight;
+        // the video's size; the game draws at scale times that (render scale), and frames are shrunk before writing
+        int bw = customSize ? SubFrameMod.renderWidth : mc.displayWidth;
+        int bh = customSize ? SubFrameMod.renderHeight : mc.displayHeight;
+        int scale = preview || diffMode || SubFrameMod.renderScale <= 1 ? 1 : Downscaler.fit(bw, bh, SubFrameMod.renderScale);
+        if (scale < SubFrameMod.renderScale && !preview && !diffMode) {
+            SubFrameMod.LOG.warn("[render] render scale " + SubFrameMod.renderScale + "x is too big for " + bw + "x" + bh + " on this graphics card; using " + scale + "x");
+        }
+        if (scale > 1) {
+            customSize = true;
+        }
+        int w = bw * scale;
+        int h = bh * scale;
         if (diffMode) {
             try {
                 loadLiveFrames(w, h);
@@ -2103,14 +2125,14 @@ final class Replay {
             if (SubFrameMod.exportVideo) {
                 if (SubFrameMod.outputPng) {
                     File dir = new File(outFile.getParentFile(), outFile.getName().replaceAll("\\.mp4$", "") + "-frames");
-                    sink = new PngSink(dir, w, h, outFps);
+                    sink = new PngSink(dir, bw, bh, outFps);
                 } else {
                     boolean blendedOut = SubFrameMod.blend || forcedBlend;
                     double videoSeconds = (rangeEndT - rangeStartT) / 1e9;
                     if (SubFrameMod.maxSeconds > 0) {
                         videoSeconds = Math.min(videoSeconds, SubFrameMod.maxSeconds);
                     }
-                    String args = SubFrameMod.discord ? Encoders.discordArgs(blendedOut, videoSeconds, w, h, outFps) : Encoders.args(blendedOut);
+                    String args = SubFrameMod.discord ? Encoders.discordArgs(blendedOut, videoSeconds, bw, bh, outFps) : Encoders.args(blendedOut);
                     if (SubFrameMod.discord) {
                         SubFrameMod.LOG.info("[render] Discord compatibility: H.264" + (blendedOut ? ", at most " + SubFrameMod.discordMb
                                 + " MB for " + String.format(java.util.Locale.ROOT, "%.1f", videoSeconds) + " s" : " (raw frames: no size target)"));
@@ -2118,10 +2140,10 @@ final class Replay {
                     // H.264 level 6.2 (the top one NVENC accepts) allows about 4.18 M macroblocks per second: raw high-fps renders
                     // (e.g. 960 fps at 1080p) exceed it and NVENC fails with "Invalid Level", leaving an empty file
                     // (not for Discord: Discord does not play HEVC, and discordArgs already chose an encoder that takes the rate)
-                    if (!SubFrameMod.discord && args.contains("h264_nvenc") && Encoders.gpuMaxFps(args, w, h) < outFps) {
+                    if (!SubFrameMod.discord && args.contains("h264_nvenc") && Encoders.gpuMaxFps(args, bw, bh) < outFps) {
                         String hevc = Encoders.hevcGpuArgs();
                         if (hevc != null) {
-                            SubFrameMod.LOG.warn("[render] " + outFps + " fps at " + w + "x" + h + " is above H.264's limit; using HEVC on the GPU");
+                            SubFrameMod.LOG.warn("[render] " + outFps + " fps at " + bw + "x" + bh + " is above H.264's limit; using HEVC on the GPU");
                             args = hevc;
                         }
                     }
@@ -2130,12 +2152,12 @@ final class Replay {
                     // is refused, the encoder is told a rate it accepts and FfmpegSink rescales the finished file's timestamps
                     // to the real one: same frames, GPU speed
                     int encodeFps = outFps;
-                    if (Encoders.isGpu(args) && !Encoders.acceptsRate(args, w, h, outFps)) {
-                        encodeFps = Math.min(outFps, Encoders.gpuMaxFps(args, w, h));
-                        while (encodeFps > 30 && !Encoders.acceptsRate(args, w, h, encodeFps)) {
+                    if (Encoders.isGpu(args) && !Encoders.acceptsRate(args, bw, bh, outFps)) {
+                        encodeFps = Math.min(outFps, Encoders.gpuMaxFps(args, bw, bh));
+                        while (encodeFps > 30 && !Encoders.acceptsRate(args, bw, bh, encodeFps)) {
                             encodeFps /= 2;
                         }
-                        SubFrameMod.LOG.warn("[render] the GPU encoder refuses " + outFps + " fps at " + w + "x" + h + "; encoding at "
+                        SubFrameMod.LOG.warn("[render] the GPU encoder refuses " + outFps + " fps at " + bw + "x" + bh + "; encoding at "
                                 + encodeFps + " fps, then setting the file's frame rate to " + outFps);
                     }
                     Integer testRate = Integer.getInteger("subframe.test.encodeFps"); // rig check of the rescaling path
@@ -2144,8 +2166,12 @@ final class Replay {
                     }
                     SubFrameMod.LOG.info("[render] encoder arguments: " + args);
                     encoderUsed = args;
-                    sink = new FfmpegSink(SubFrameMod.ffmpegPath, w, h, outFps, encodeFps, args, outFile, null);
+                    sink = new FfmpegSink(SubFrameMod.ffmpegPath, bw, bh, outFps, encodeFps, args, outFile, null);
                 }
+            }
+            if (scale > 1) {
+                downscaler = new Downscaler(w, h, scale);
+                SubFrameMod.LOG.info("[render] render scale " + scale + "x: drawn at " + w + "x" + h + ", written at " + bw + "x" + bh);
             }
             if (sink != null) {
                 SoundTrack.begin(rangeStartT, recFile, jobSpeed);
@@ -3059,6 +3085,10 @@ final class Replay {
         }
         if (acc != null) {
             acc.delete();
+        }
+        if (downscaler != null) {
+            downscaler.delete();
+            downscaler = null;
         }
         deleteRenderTarget();
         if (liveIn != null) {

@@ -103,6 +103,8 @@ public final class SubFrameMod implements ClientModInitializer {
     static String vaapiDevice = "";
     /** Render size; 0 = the game window's size. Set in the replay menu (presets or typed), kept in subframe.properties. */
     static int renderWidth, renderHeight;
+    /** Render scale (supersampling): frames are drawn this many times bigger, then shrunk to the video size (Downscaler). */
+    static int renderScale = 1;
     /** For a render in the background game: the GUI scale factor and window height of the game that asked for it
      *  (0 = not known: the render game's own window is used). */
     static int jobGuiFactor, jobGuiHeight;
@@ -691,6 +693,7 @@ public final class SubFrameMod implements ClientModInitializer {
         encoderMode = p.getProperty("encoder", encoderMode);
         vaapiDevice = p.getProperty("vaapiDevice", vaapiDevice);
         phoneSafeArea = !"false".equalsIgnoreCase(p.getProperty("phoneSafeArea", "true").trim());
+        renderScale = integer(p, "renderScale", 1, 1, 4);
         renderWidth = integer(p, "renderWidth", 0, 0, 7680) / 2 * 2;
         renderHeight = integer(p, "renderHeight", 0, 0, 4320) / 2 * 2;
         if (renderWidth < 16 || renderHeight < 16) {
@@ -770,6 +773,7 @@ public final class SubFrameMod implements ClientModInitializer {
         p.setProperty("encoder", encoderMode);
         p.setProperty("vaapiDevice", vaapiDevice);
         p.setProperty("phoneSafeArea", Boolean.toString(phoneSafeArea));
+        p.setProperty("renderScale", Integer.toString(renderScale));
         p.setProperty("renderWidth", Integer.toString(renderWidth));
         p.setProperty("renderHeight", Integer.toString(renderHeight));
         p.setProperty("encoderArgs", encoderArgs);

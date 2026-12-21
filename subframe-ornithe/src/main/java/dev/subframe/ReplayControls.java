@@ -1075,6 +1075,13 @@ final class ReplayControls {
         used = pills(lx, ly, colW - 134, sizeNames(), si, true, out, this::setSize);
         box(lx + colW - 126, ly, 126, 2, si < 0 ? SubFrameMod.renderWidth + "x" + SubFrameMod.renderHeight : "", "e.g. 2560x1080", out);
         ly += used + 14;
+        ly = label(lx, ly, colW, "Render scale", SubFrameMod.renderScale > 1
+                ? "Drawn " + SubFrameMod.renderScale + "x bigger, then shrunk: smoother edges, slower render" : "Draw each frame bigger, then shrink it (anti-aliasing)");
+        used = pills(lx, ly, colW, new String[] {"1x", "2x", "3x", "4x"}, SubFrameMod.renderScale - 1, true, out, i -> {
+            SubFrameMod.renderScale = i + 1;
+            SubFrameMod.saveConfig();
+        });
+        ly += used + 14;
         ly = label(lx, ly, colW, "Save as", SubFrameMod.outputPng ? "One PNG picture per frame, in a folder" : "One video file");
         used = pills(lx, ly, colW, new String[] {"Video", "PNG pictures"}, SubFrameMod.outputPng ? 1 : 0, true, out, i -> {
             SubFrameMod.outputPng = i == 1;

@@ -37,7 +37,7 @@ final class RenderServer {
     private int jobsDone;
 
     // the settings each job may change, as the game had them when the server started
-    private int outputFps, subframes, maxSeconds, renderWidth, renderHeight;
+    private int outputFps, subframes, maxSeconds, renderWidth, renderHeight, renderScale;
     private double shutter;
     private String weighting;
     private boolean exportVideo, blend, outputPng, showContainers;
@@ -159,6 +159,7 @@ final class RenderServer {
         maxSeconds = SubFrameMod.maxSeconds;
         renderWidth = SubFrameMod.renderWidth;
         renderHeight = SubFrameMod.renderHeight;
+        renderScale = SubFrameMod.renderScale;
         exportVideo = SubFrameMod.exportVideo;
         blend = SubFrameMod.blend;
         outputPng = SubFrameMod.outputPng;
@@ -184,6 +185,7 @@ final class RenderServer {
         SubFrameMod.maxSeconds = maxSeconds;
         SubFrameMod.renderWidth = renderWidth;
         SubFrameMod.renderHeight = renderHeight;
+        SubFrameMod.renderScale = renderScale;
         SubFrameMod.exportVideo = exportVideo;
         SubFrameMod.blend = blend;
         SubFrameMod.outputPng = outputPng;

@@ -23,6 +23,7 @@
     "NetHandlerChatReplayMixin",
     "GuiNewChatReplayMixin",
     "EntityAccessor",
+    "WorldStaleUnloadMixin",
     "WorldUnloadAccessor",
     "DataWatcherAccessor",
     "GuiIngameMixin",

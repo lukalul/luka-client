@@ -133,6 +133,9 @@ final class RenderJob {
                 SubFrameMod.renderWidth = intOr("width", 0, 0, ReplayMenuScreen.MAX_W) / 2 * 2;
                 SubFrameMod.renderHeight = intOr("height", 0, 0, ReplayMenuScreen.MAX_H) / 2 * 2;
             }
+            if (p.getProperty("scale") != null) {
+                SubFrameMod.renderScale = intOr("scale", 1, 1, 4);
+            }
             SubFrameMod.jobGuiFactor = intOr("gui.factor", 0, 0, 64);
             SubFrameMod.jobGuiHeight = intOr("gui.height", 0, 0, 1 << 16);
             // volumes of the game sound, desktop audio and microphone (0..2); missing = the viewer's own settings
