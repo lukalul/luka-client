@@ -93,6 +93,7 @@ public final class SaturationHud {
 
   /** Before the hunger icons are drawn: the exhaustion bar behind them. */
   public static void beforeFood(Gui gui, int screenWidth, int screenHeight) {
+    if (dev.cbui.feature.screentweaks.ScreenTweaksModule.hideFoodBar()) return;
     SaturationModule m = active();
     if (m == null || !m.exhaustion.get() || exhaustion <= 0.01f) return;
     try {
@@ -106,6 +107,7 @@ public final class SaturationHud {
 
   /** After the hunger icons: saturation outline and the held-food previews. */
   public static void afterFood(Gui gui, int screenWidth, int screenHeight) {
+    if (dev.cbui.feature.screentweaks.ScreenTweaksModule.hideFoodBar()) return;
     SaturationModule m = active();
     if (m == null) return;
     Minecraft mc = Minecraft.getMinecraft();

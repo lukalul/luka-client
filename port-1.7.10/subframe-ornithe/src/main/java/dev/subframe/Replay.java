@@ -393,6 +393,10 @@ final class Replay {
         }
     }
 
+    Recording recording() {
+        return rec;
+    }
+
     File file() {
         return recFile;
     }

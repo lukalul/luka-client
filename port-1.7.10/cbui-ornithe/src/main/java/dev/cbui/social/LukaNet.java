@@ -798,10 +798,10 @@ public final class LukaNet {
   }
 
   /**
-   * Wings anyone can wear once the store sells them. Until then everyone can see and try on wings in the cosmetics
-   * preview, and only wings given to the account can be worn.
+   * Wings are sold in the store and worn like capes (the server refuses wings the account does not own). When false,
+   * everyone can see and try on wings in the cosmetics preview, and only wings given to the account can be worn.
    */
-  public static final boolean WINGS_WEARABLE = false;
+  public static final boolean WINGS_WEARABLE = true;
 
   /** True when this account owns these wings (a gift), so they can be worn before the store sells wings. */
   public static boolean ownsWings(String id) {

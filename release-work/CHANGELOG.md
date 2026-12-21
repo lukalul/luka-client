@@ -2,6 +2,18 @@
 
 The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
 
+## 3.4.0
+**New**
+- Wings can be bought in the Store tab of the Cosmetics menu and worn, like capes.
+- Screen Tweaks can hide the hunger bar and the armor bar.
+- Replays: Save clip (C) writes the In-Out part as its own replay file and puts it on the studio timeline.
+- DamageTint: with Tint armour too, the enchantment shine on armor keeps its own colour (can be switched off).
+
+**Fixed**
+- The luka logo now shows next to nametags that servers replace with their own (faction and team tags in game), not just plain names.
+- Coordinates on the right side of the screen sit against the edge and grow to the left.
+- Armor from custom item packs (such as enchantment overlays) changes with the armor you wear instead of keeping the first look it showed (Vulkan).
+
 ## 3.3.3
 **New**
 - Containers (off until you turn it on): in Bed Wars shop menus a left or right click buys the item without it jumping onto your cursor, on any server.

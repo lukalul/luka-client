@@ -173,7 +173,7 @@
     "RenderScaleMinecraftAccessor",
     "ColourCorrectionEntityRendererMixin",
     "ScreenTweaksNetHandlerMixin", "ScreenTweaksMinecraftMixin", "ScreenTweaksScreenMixin", "ScreenTweaksContainerMixin", "ScreenTweaksLayersMixin",
-    "ScreenTweaksRendererMixin", "ScreenTweaksHotbarMixin", "ScreenTweaksEnchantMixin",
+    "ScreenTweaksRendererMixin", "ScreenTweaksHotbarMixin", "ScreenTweaksBarsMixin", "ScreenTweaksEnchantMixin",
     "ParticlesEffectRendererMixin", "ParticlesEntityMixin", "ParticlesPotionMixin", "ParticlesAttackMixin", "ParticlesPlayerMixin", "ParticlesNetHandlerMixin", "ParticlesRenderGlobalMixin", "ParticlesPackColourMixin", "ViewOverlaysEntityFireMixin"
   ],
   "injectors": {

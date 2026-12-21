@@ -62,6 +62,10 @@ public final class ScreenTweaksModule extends FeatureModule {
       ScreenSizes.GAME, ScreenSizes.SIZES),
       "GUI scale of the hotbar, the held item name and the health, food, armour and XP bars, kept at the bottom centre."
           + " Game uses the GUI scale; Auto is the largest that fits")));
+  private final Setting.Toggle hideFood = grouped("Bars", add(new Setting.Toggle("Hide hunger bar", false,
+      "The hunger icons above the hotbar are not drawn (a ridden animal's health still is)")));
+  private final Setting.Toggle hideArmour = grouped("Bars", add(new Setting.Toggle("Hide armor bar", false,
+      "The armour icons above the health bar are not drawn")));
 
   public ScreenTweaksModule() {
     super("Screen Tweaks", true);
@@ -72,12 +76,38 @@ public final class ScreenTweaksModule extends FeatureModule {
 
   @Override public String searchWords() {
     return "container chest inventory gui menu cursor mouse click outside close opacity transparent background title label colour color"
-        + " size scale gui scale hotbar health food armour armor xp bars bigger smaller";
+        + " size scale gui scale hotbar health food armour armor xp bars bigger smaller hide hunger bar armor bar";
   }
 
   private static ScreenTweaksModule active() {
     ScreenTweaksModule m = instance;
     return m != null && m.enabled() ? m : null;
+  }
+
+  // ---- bars ----
+
+  /** True when the hunger icons should not be drawn. */
+  public static boolean hideFoodBar() {
+    ScreenTweaksModule m = active();
+    return m != null && m.hideFood.get();
+  }
+
+  /** True when the armour icons should not be drawn. */
+  public static boolean hideArmourBar() {
+    ScreenTweaksModule m = active();
+    return m != null && m.hideArmour.get();
+  }
+
+  /**
+   * False for an icon of a hidden bar. The bars are told apart by where the icon sits in the game's icon sheet, which
+   * stays the same whatever other mods do to the drawing code: hunger icons are the 9x9 row at 27, armour icons the
+   * first three 9x9 cells of the row at 9 (a ridden animal's hearts share that row further right).
+   */
+  public static boolean drawBarIcon(int u, int v, int width, int height) {
+    if (width != 9 || height != 9) return true;
+    if (v == 27) return !hideFoodBar();
+    if (v == 9 && u <= 34) return !hideArmourBar();
+    return true;
   }
 
   // ---- sizes ----

@@ -1,0 +1,52 @@
+package dev.cbui.mixin;
+
+import dev.cbui.Cbui;
+import dev.cbui.feature.hurttint.HurtTintModule;
+import net.minecraft.client.renderer.entity.RendererLivingEntity;
+import net.minecraft.client.renderer.entity.layers.LayerArmorBase;
+import net.minecraft.entity.EntityLivingBase;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/**
+ * DamageTint "Leave enchant glint untinted": with Tint armour too, the hurt overlay is switched off while the armour's
+ * enchantment glint is drawn and switched back on for the next armour piece, so only the armour itself takes the colour.
+ */
+@Mixin(LayerArmorBase.class)
+public abstract class HurtTintGlintMixin {
+  @Shadow @Final private RendererLivingEntity<?> renderer;
+  @Unique private boolean cbui$overlayParked;
+
+  private static final String GLINT = "Lnet/minecraft/client/renderer/entity/layers/LayerArmorBase;renderGlint"
+      + "(Lnet/minecraft/entity/EntityLivingBase;Lnet/minecraft/client/model/ModelBase;FFFFFFF)V";
+
+  @Inject(method = "renderLayer", at = @At(value = "INVOKE", target = GLINT), require = 0)
+  private void cbui$glintStart(EntityLivingBase entity, float limbSwing, float limbSwingAmount, float partialTicks,
+      float ageInTicks, float netHeadYaw, float headPitch, float scale, int armorSlot, CallbackInfo ci) {
+    cbui$overlayParked = false;
+    try {
+      if (!HurtTintModule.overlayOn || !HurtTintModule.glintUntinted()) return;
+      ((HurtTintRendererInvoker) renderer).cbui$unsetBrightness();
+      cbui$overlayParked = true;
+    } catch (Throwable error) {
+      Cbui.reportOnce("damage tint glint", error);
+    }
+  }
+
+  @Inject(method = "renderLayer", at = @At(value = "INVOKE", target = GLINT, shift = At.Shift.AFTER), require = 0)
+  private void cbui$glintEnd(EntityLivingBase entity, float limbSwing, float limbSwingAmount, float partialTicks,
+      float ageInTicks, float netHeadYaw, float headPitch, float scale, int armorSlot, CallbackInfo ci) {
+    if (!cbui$overlayParked) return;
+    cbui$overlayParked = false;
+    try {
+      ((HurtTintRendererInvoker) renderer).cbui$setBrightness(entity, partialTicks, true);
+    } catch (Throwable error) {
+      Cbui.reportOnce("damage tint glint", error);
+    }
+  }
+}

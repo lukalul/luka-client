@@ -138,7 +138,8 @@
     "HurtTintLivingEntityMixin",
     "HurtTintNetHandlerMixin",
     "VanillaBrandMixin",
-    "HurtTintRendererLivingMixin", "HurtTintArmorMixin",
+    "HurtTintRendererLivingMixin", "HurtTintArmorMixin", "HurtTintGlintMixin", "HurtTintOverlayStateMixin",
+    "HurtTintRendererInvoker",
     "HurtTintRenderDragonMixin",
     "CrosshairGuiIngameMixin",
     "HitboxesFovInvoker",
@@ -191,7 +192,7 @@
     "RenderScaleMinecraftAccessor",
     "ColourCorrectionEntityRendererMixin",
     "ScreenTweaksNetHandlerMixin", "ScreenTweaksMinecraftMixin", "ScreenTweaksScreenMixin", "ScreenTweaksContainerMixin", "ScreenTweaksLayersMixin",
-    "ScreenTweaksRendererMixin", "ScreenTweaksHotbarMixin", "ScreenTweaksEnchantMixin",
+    "ScreenTweaksRendererMixin", "ScreenTweaksHotbarMixin", "ScreenTweaksBarsMixin", "ScreenTweaksEnchantMixin",
     "ParticlesEffectRendererMixin", "ParticlesEntityMixin", "ParticlesPotionMixin", "ParticlesAttackMixin", "ParticlesNetHandlerMixin", "ParticlesRenderGlobalMixin", "ParticlesPackColourMixin", "SoundMixerOwnStepsMixin", "SoundFixMonoMixin", "ViewOverlaysEntityFireMixin"
   ],
   "injectors": {

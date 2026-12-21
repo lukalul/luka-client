@@ -251,6 +251,12 @@ final class Studio {
         }
     }
 
+    /** Puts a clip cut in the viewer on the timeline (loads the saved timeline first when the studio was not open yet). */
+    static void addCut(File file) {
+        load();
+        add(file);
+    }
+
     /** Adds a recording after the last clip on the first track (its whole length once that is known). */
     static void add(File file) {
         remember();

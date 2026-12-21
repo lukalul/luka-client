@@ -120,6 +120,24 @@ public final class CoordinatesModule extends AbstractHudModule {
     return w;
   }
 
+  private boolean onRight() {
+    Anchor a = anchor();
+    return a == Anchor.TOP_RIGHT || a == Anchor.CENTER_RIGHT || a == Anchor.BOTTOM_RIGHT;
+  }
+
+  /** Width of the one-line text as drawn right now: only the signs and the compass label that are showing. */
+  private int shownLineWidth(String facingText) {
+    int w = textWidth(line);
+    if (trend.get()) {
+      for (int axis = 0; axis < 3; axis++) {
+        int d = shownDir(axis);
+        if (part[axis] != null && d != 0) w += textWidth(d > 0 ? "+" : "-");
+      }
+    }
+    if (facing.get()) w += (line.isEmpty() ? 0 : textWidth(" ")) + textWidth(facingText);
+    return w;
+  }
+
   private int signWidth() { return Math.max(textWidth("+"), textWidth("-")); }
 
   private int facingWidth() {
@@ -141,7 +159,9 @@ public final class CoordinatesModule extends AbstractHudModule {
     String facingText = sample ? "N" : COMPASS[compass];
     int color = textColor.get();
     if (!vertical()) {
-      float end = 0;
+      // the box keeps room for every sign and the widest compass label; on the right side of the screen that spare
+      // room goes on the left, so the text sits against the screen edge and grows to the left
+      float end = onRight() ? Math.max(0, lineWidth() - shownLineWidth(facingText)) : 0;
       if (trend.get()) {
         for (int axis = 0; axis < 3; axis++) if (part[axis] != null) end = piece(part[axis], end, shownDir(axis));
         if (count() > 1 && !numbersOnly.get()) {
@@ -149,8 +169,8 @@ public final class CoordinatesModule extends AbstractHudModule {
           end += textWidth(")");
         }
       } else {
-        text(line, 0, 0, color);
-        end = textWidth(line);
+        text(line, end, 0, color);
+        end += textWidth(line);
       }
       if (facing.get()) text(facingText, end + (line.isEmpty() ? 0 : textWidth(" ")), 0, color);
       return;

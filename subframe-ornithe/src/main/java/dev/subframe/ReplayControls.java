@@ -273,6 +273,54 @@ final class ReplayControls {
         say("Render from " + precise(r.inNs()) + " to " + precise(r.outNs()));
     }
 
+    private volatile boolean cutting;
+    private volatile java.io.File cutDone;
+    private volatile String cutFail;
+
+    /** Saves the In..Out part as a recording of its own and puts it on the studio timeline. */
+    void saveCut(final Replay r) {
+        if (!r.rangeActive()) {
+            say("Set the part first: I at its start, O at its end");
+            return;
+        }
+        if (cutting) {
+            say("Still saving the last clip");
+            return;
+        }
+        cutting = true;
+        final java.io.File src = r.file();
+        final Recording rec = r.recording();
+        final long in = r.inNs(), out = r.outNs();
+        say("Saving the clip...");
+        Thread t = new Thread(() -> {
+            try {
+                cutDone = ClipCut.cut(src, rec, in, out);
+            } catch (Throwable e) {
+                SubFrameMod.LOG.warn("Could not save the clip", e);
+                cutFail = String.valueOf(e.getMessage());
+            } finally {
+                cutting = false;
+            }
+        }, "SubFrame-Cut");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** Main thread, every drawn frame: a clip saved by {@link #saveCut} goes on the studio timeline. */
+    private void pollCut() {
+        java.io.File f = cutDone;
+        if (f != null) {
+            cutDone = null;
+            Studio.addCut(f);
+            say("Saved " + f.getName() + " and put it on the studio timeline");
+        }
+        String e = cutFail;
+        if (e != null) {
+            cutFail = null;
+            say("Could not save the clip: " + e);
+        }
+    }
+
     void clearRange(Replay r) {
         r.clearRange();
         say("Render: the whole recording");
@@ -1235,6 +1283,7 @@ final class ReplayControls {
     // ---- drawing ----
 
     void draw(FontRenderer font, int mouseX, int mouseY) {
+        pollCut();
         Replay r = Replay.active;
         if (r == null || !r.isPreview()) {
             return;
@@ -1336,7 +1385,7 @@ final class ReplayControls {
         String name = r.playerName();
         String who = name == null || name.isEmpty() ? "Replay" : "Replay of " + name;
         float whoW = text(who, x + 22, y + 14, 14, true, th.text);
-        String keys = "Space play   Left/Right 5 s   I/O video part   J/K kills   F free camera   N/P camera path   Esc menu   H all keys   ? tour";
+        String keys = "Space play   Left/Right 5 s   I/O video part   C save clip   J/K kills   F free camera   N/P camera path   Esc menu   H all keys   ? tour";
         String keysFit = fit(keys, 12.5f, false, w * 0.5f);
         float keysW = width(keysFit, 12.5f, false);
         text(keysFit, x + w - 22 - keysW, y + 15.5f, 12.5f, false, th.muted);
@@ -1450,6 +1499,7 @@ final class ReplayControls {
         if (r.rangeActive()) {
             right.add(new Object[] {"Clear", 64f, false, false, (Act) () -> clearRange(r)});
             right.add(new Object[] {"Loop", 64f, false, r.isLooping(), (Act) () -> toggleLoop(r)});
+            right.add(new Object[] {"Save clip", 96f, false, cutting, (Act) () -> saveCut(r)});
         }
         right.add(new Object[] {"Out", 58f, false, false, (Act) () -> setOut(r)});
         right.add(new Object[] {"In", 52f, false, false, (Act) () -> setIn(r)});
@@ -1603,6 +1653,7 @@ final class ReplayControls {
                 {"I / O", "start / end of the part to render"},
                 {"X", "clear that part (render everything)"},
                 {"L", "loop the part"},
+                {"C", "save the part as its own clip, put on the studio timeline"},
                 {"J / K", "previous / next kill"},
                 {"F", "free camera (move keys, jump / sneak: up / down)"},
                 {"Tab", "free camera: mouse for the bar / steer"},

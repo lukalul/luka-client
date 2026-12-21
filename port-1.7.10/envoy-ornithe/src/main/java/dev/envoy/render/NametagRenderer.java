@@ -400,6 +400,7 @@ public final class NametagRenderer {
             for (int i = 0; i < prepared.size(); i++) {
                 prepared.get(i).draw(font, -i * lineHeight, 255, true);
             }
+            drawMark(player, prepared, lineHeight, true);
         } else {
             // like vanilla: behind blocks only a faint copy shows (none for a crouching player), and the tag is drawn in
             // full only where the player can be seen. Drawing it all through walls made tags shine through trees and
@@ -410,11 +411,13 @@ public final class NametagRenderer {
                 for (int i = 0; i < prepared.size(); i++) {
                     prepared.get(i).draw(font, -i * lineHeight, 0x20, true);
                 }
+                drawMark(player, prepared, lineHeight, false);
             }
             GlStateManager.enableDepth();
             for (int i = 0; i < prepared.size(); i++) {
                 prepared.get(i).draw(font, -i * lineHeight, 255, !faint);
             }
+            drawMark(player, prepared, lineHeight, true);
         }
 
         if (detailed && drawGear && EnvoySettings.staffTagEquipment) {
@@ -427,6 +430,56 @@ public final class NametagRenderer {
         GlStateManager.disableBlend();
         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
         GL11.glPopMatrix();
+    }
+
+    private static java.lang.reflect.Method mark;
+    private static boolean markLooked;
+
+    /**
+     * The luka mark of a luka player, left of the tag line with their name (the bottom line when no line has it), as on
+     * the game's own nametag: a server's tag replaces that nametag, so the mark is drawn here too. Drawn by cbui, reached
+     * by reflection; nothing when cbui is missing.
+     */
+    private static void drawMark(EntityLivingBase owner, List<PreparedLine> prepared, int lineHeight, boolean solid) {
+        if (!(owner instanceof EntityPlayer) || prepared.isEmpty()) {
+            return;
+        }
+        try {
+            if (!markLooked) {
+                markLooked = true;
+                try {
+                    mark = Class.forName("dev.cbui.social.RankIcon").getMethod("draw", net.minecraft.entity.Entity.class,
+                        float.class, float.class, boolean.class);
+                } catch (ClassNotFoundException absent) {
+                    mark = null;
+                }
+            }
+            if (mark == null) {
+                return;
+            }
+            int line = nameLine(((EntityPlayer) owner).getGameProfile().getName(), prepared);
+            mark.invoke(null, owner, (float) (-prepared.get(line).width / 2), (float) (-line * lineHeight), solid);
+        } catch (Throwable t) {
+            mark = null;
+            dev.envoy.Envoy.problem("nametag luka mark", t);
+        }
+    }
+
+    /** The index of the first line whose text contains the name, else 0 (the line just above the head). */
+    private static int nameLine(String name, List<PreparedLine> prepared) {
+        if (name == null || name.isEmpty()) {
+            return 0;
+        }
+        for (int i = 0; i < prepared.size(); i++) {
+            StringBuilder text = new StringBuilder();
+            for (AdventureText.Run run : prepared.get(i).runs) {
+                text.append(run.display);
+            }
+            if (text.toString().replaceAll("\u00a7.", "").contains(name)) {
+                return i;
+            }
+        }
+        return 0;
     }
 
     private static void drawBackground(int x1, int y1, int x2, int y2) {

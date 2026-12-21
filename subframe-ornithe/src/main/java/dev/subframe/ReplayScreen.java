@@ -132,6 +132,8 @@ class ReplayScreen extends GuiScreen {
             controls.setOut(r);
         } else if (keyCode == Keyboard.KEY_X) {
             controls.clearRange(r);
+        } else if (keyCode == Keyboard.KEY_C) {
+            controls.saveCut(r);
         } else if (keyCode == Keyboard.KEY_L) {
             controls.toggleLoop(r);
         } else if (keyCode == Keyboard.KEY_LEFT) {

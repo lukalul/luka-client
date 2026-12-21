@@ -36,6 +36,8 @@ public final class HurtTintModule extends FeatureModule {
    */
   public final Setting.Toggle armour = add(new Setting.Toggle("Tint armour too", false,
       "The hurt colour also covers worn armour, as in 1.7"));
+  public final Setting.Toggle glint = add(new Setting.Toggle("Leave enchant glint untinted", true,
+      "With Tint armour too, the enchantment shine on armour keeps its own colour"));
   public final Setting.Toggle fade = add(new Setting.Toggle("Fade the overlay", false,
       ""));
   public final Setting.Slider fadeTicks = add(new Setting.Slider("Fade length (ticks)", 10, 1, 10, 1,
@@ -69,6 +71,15 @@ public final class HurtTintModule extends FeatureModule {
   public static boolean tintArmour() {
     HurtTintModule module = active();
     return module != null && module.armour.get();
+  }
+
+  /** True while the renderer's hurt or flash overlay is set up (between its set and unset). */
+  public static boolean overlayOn;
+
+  /** True when the armour glint should be drawn without the hurt overlay. */
+  public static boolean glintUntinted() {
+    HurtTintModule module = active();
+    return module != null && module.armour.get() && module.glint.get();
   }
 
   /** The module when it exists and should act, else null. */
