@@ -133,7 +133,7 @@
     "HurtTintLivingEntityMixin",
     "HurtTintNetHandlerMixin",
     "VanillaBrandMixin",
-    "HurtTintRendererLivingMixin",
+    "HurtTintRendererLivingMixin", "HurtTintGlintMixin",
     "HurtTintRenderDragonMixin",
     "CrosshairGuiIngameMixin",
     "HitboxesFovInvoker",

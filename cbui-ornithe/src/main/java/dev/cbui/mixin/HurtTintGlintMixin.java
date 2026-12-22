@@ -1,5 +1,7 @@
 package dev.cbui.mixin;
 
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
+import net.minecraft.client.model.ModelBase;
 import dev.cbui.Cbui;
 import dev.cbui.feature.hurttint.HurtTintModule;
 import net.minecraft.client.renderer.entity.RendererLivingEntity;
@@ -16,6 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /**
  * DamageTint "Leave enchant glint untinted": with Tint armour too, the hurt overlay is switched off while the armour's
  * enchantment glint is drawn and switched back on for the next armour piece, so only the armour itself takes the colour.
+ * "Hide armour glint on hit": the glint is not drawn at all while the hurt overlay shows.
  */
 @Mixin(LayerArmorBase.class)
 public abstract class HurtTintGlintMixin {
@@ -24,6 +27,17 @@ public abstract class HurtTintGlintMixin {
 
   private static final String GLINT = "Lnet/minecraft/client/renderer/entity/layers/LayerArmorBase;renderGlint"
       + "(Lnet/minecraft/entity/EntityLivingBase;Lnet/minecraft/client/model/ModelBase;FFFFFFF)V";
+
+  @WrapWithCondition(method = "renderLayer", at = @At(value = "INVOKE", target = GLINT), require = 0)
+  private boolean cbui$glintShown(LayerArmorBase<?> layer, EntityLivingBase entity, ModelBase model, float limbSwing,
+      float limbSwingAmount, float partialTicks, float ageInTicks, float netHeadYaw, float headPitch, float scale) {
+    try {
+      return !HurtTintModule.hidesGlint(entity, partialTicks);
+    } catch (Throwable error) {
+      Cbui.reportOnce("damage tint glint", error);
+      return true;
+    }
+  }
 
   @Inject(method = "renderLayer", at = @At(value = "INVOKE", target = GLINT), require = 0)
   private void cbui$glintStart(EntityLivingBase entity, float limbSwing, float limbSwingAmount, float partialTicks,

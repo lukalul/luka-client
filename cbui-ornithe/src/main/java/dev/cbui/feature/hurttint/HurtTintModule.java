@@ -36,8 +36,10 @@ public final class HurtTintModule extends FeatureModule {
    */
   public final Setting.Toggle armour = add(new Setting.Toggle("Tint armour too", false,
       "The hurt colour also covers worn armour, as in 1.7"));
+  public final Setting.Toggle hideGlint = add(new Setting.Toggle("Hide armour glint on hit", true,
+      "With Tint armour too, the enchantment shine on armour is gone while the hurt colour shows"));
   public final Setting.Toggle glint = add(new Setting.Toggle("Leave enchant glint untinted", true,
-      "With Tint armour too, the enchantment shine on armour keeps its own colour"));
+      "With Tint armour too and the shine not hidden, it keeps its own colour"));
   public final Setting.Toggle fade = add(new Setting.Toggle("Fade the overlay", false,
       ""));
   public final Setting.Slider fadeTicks = add(new Setting.Slider("Fade length (ticks)", 10, 1, 10, 1,
@@ -80,6 +82,16 @@ public final class HurtTintModule extends FeatureModule {
   public static boolean glintUntinted() {
     HurtTintModule module = active();
     return module != null && module.armour.get() && module.glint.get();
+  }
+
+  /**
+   * True while this entity shows the hurt flash and the armour shine should be gone for that long. With a fade the shine is
+   * back as soon as the colour is.
+   */
+  public static boolean hidesGlint(EntityLivingBase entity, float partialTicks) {
+    if (entity == null || entity.hurtTime <= 0 && entity.deathTime <= 0) return false;
+    HurtTintModule module = active();
+    return module != null && module.armour.get() && module.hideGlint.get() && module.overlay(entity, partialTicks) >>> 24 != 0;
   }
 
   /** The module when it exists and should act, else null. */
@@ -184,6 +196,7 @@ public final class HurtTintModule extends FeatureModule {
 
   // the menu shows the main rows first, the rest folded (2026-12-09)
   {
+    shownWith("Tint armour too", "Hide armour glint on hit", "Leave enchant glint untinted");
     shownWith("Fade the overlay", "Fade length (ticks)", "Fade on death too");
     shownWith("Colour by hit kind", "Regular hit", "Critical hit", "Hit while blocking");
   }

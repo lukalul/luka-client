@@ -29,6 +29,8 @@ public final class HurtTintModule extends FeatureModule {
 
   public final Setting.Color colour = add(new Setting.Color("Hurt overlay colour", GAME_FLASH,
       "Opacity sets the strength"));
+  public final Setting.Toggle hideGlint = add(new Setting.Toggle("Hide armour glint on hit", false,
+      "The enchantment shine on armour is gone while the hurt colour shows"));
   public final Setting.Toggle fade = add(new Setting.Toggle("Fade the overlay", false,
       ""));
   public final Setting.Slider fadeTicks = add(new Setting.Slider("Fade length (ticks)", 10, 1, 10, 1,
@@ -56,6 +58,16 @@ public final class HurtTintModule extends FeatureModule {
   @Override
   public String searchWords() {
     return "hit color hit colour hurt color hurt colour red flash damage tint";
+  }
+
+  /**
+   * True while this entity shows the hurt flash and the armour shine should be gone for that long. With a fade the shine is
+   * back as soon as the colour is.
+   */
+  public static boolean hidesGlint(EntityLivingBase entity, float partialTicks) {
+    if (entity == null || entity.hurtTime <= 0 && entity.deathTime <= 0) return false;
+    HurtTintModule module = active();
+    return module != null && module.hideGlint.get() && module.overlay(entity, partialTicks) >>> 24 != 0;
   }
 
   /** The module when it exists and should act, else null. */

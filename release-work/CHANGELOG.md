@@ -3,6 +3,10 @@
 The launcher shows the notes below on its News page, and https://client.luka.wtf/changelog/ shows all of them. Add a new `## version`
 heading at the top for each release. A picture line right above a note belongs to that note.
 
+## 4.0.3
+![A player being hit, left with the enchantment shine over the hit colour, right without it](https://client.luka.wtf/changelog/4.0.3/hitglint.jpg)
+- Hit colour on enchanted armor: the enchantment shine is now gone while the hit colour shows, so the whole armor has one clear colour. On 1.8.9 this works with "Tint armour too" and is on by default. On 1.7.10 it is off by default. Find it in Mods > DamageTint > "Hide armour glint on hit".
+
 ## 4.0.2
 ![A number typed into the box beside a slider](https://client.luka.wtf/changelog/4.0.2/values.jpg)
 - Type any value: every slider in the mod menu has a number box. Click or double click it, type, press Enter. Exact numbers like 0.33 stay as you typed them, dragging still goes in steps. Up and Down change the number, Tab goes to the next one, Esc cancels. The volumes in Sounds have the box too.
