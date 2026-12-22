@@ -153,7 +153,7 @@ public final class LogSender {
   }
 
   /** The launcher's per-install id (-Dluka.installId); without the launcher, one kept in the game's config folder. */
-  private String installId() {
+  public String installId() {
     String id = System.getProperty("luka.installId", "").trim().toLowerCase(Locale.ROOT);
     if (id.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")) return id;
     File file = new File(game, "config/luka-install-id.txt");

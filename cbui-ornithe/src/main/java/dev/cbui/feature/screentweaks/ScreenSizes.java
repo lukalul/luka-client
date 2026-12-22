@@ -1,7 +1,6 @@
 package dev.cbui.feature.screentweaks;
 
 import dev.cbui.Cbui;
-import dev.cbui.hud.Setting;
 import java.lang.ref.WeakReference;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
@@ -12,7 +11,8 @@ import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
 
 /**
- * Screen Tweaks sizes: parts of the screen at a GUI scale of their own instead of the game's.
+ * Screen Tweaks sizes: parts of the screen at a GUI scale of their own instead of the game's. Text at a
+ * scale that is not a whole number goes through {@link SmoothText}.
  * <p>
  * Container screens: when one is given the window's scaled size ({@code setWorldAndResolution}, on opening and on every
  * window resize) it gets the size of its own scale instead ({@code ScreenTweaksScreenMixin}). Vanilla turns raw mouse
@@ -26,19 +26,23 @@ import org.lwjgl.opengl.GL11;
  * ({@code ScreenTweaksHotbarMixin}). Anything hooked inside those draw calls is scaled along with them.
  */
 public final class ScreenSizes {
-  /** Choice value that follows the game's GUI scale. */
-  public static final String GAME = "Game";
-  /** Choices of a size row: Game, then vanilla's GUI scale values (Auto = largest that fits, then fixed scales). */
-  public static final String[] SIZES = {GAME, "Auto", "1", "2", "3", "4", "5", "6"};
+  /** A size row's range: a share of the game's GUI size, 1 = the same as the game. */
+  public static final float SMALLEST = 0.1f, LARGEST = 3f, STEP = 0.05f;
+
+  /** What a size was saved as before the sizes became sliders: Game, Auto or a GUI scale. */
+  static final String GAME = "Game";
+  static final String[] OLD_SIZES = {GAME, "Auto", "1", "2", "3", "4", "5", "6"};
 
   /** Vanilla's smallest scaled window: a scale is only used while the window holds this many units. */
   private static final int MIN_W = 320, MIN_H = 240;
+  /** What the bottom HUD needs: the hotbar is 182 wide, the held item name starts 59 above the edge. */
+  private static final int HUD_W = 190, HUD_H = 120;
 
   /** The container screen laid out at its own scale, and that scale. */
   private static WeakReference<GuiScreen> sizedScreen = new WeakReference<GuiScreen>(null);
-  private static int sizedFactor;
+  private static float sizedFactor;
   /** Scale of the screen being drawn right now, 0 outside a sized draw. */
-  private static int drawFactor;
+  private static float drawFactor;
 
   /** Game scale cache, keyed by what vanilla's ScaledResolution reads. */
   private static int cacheW = -1, cacheH = -1, cacheGui = -1, cacheFactor = 1;
@@ -46,9 +50,12 @@ public final class ScreenSizes {
 
   private ScreenSizes() { }
 
-  /** The GUI scale setting a size row stands for: -1 for Game, 0 for Auto, else the fixed scale. */
-  static int scaleSetting(Setting.Choice choice) {
-    return choice.choices().indexOf(choice.get()) - 1;
+  /** The slider value that comes out like an old saved size does with the game's GUI scale now. */
+  static float fromOld(String old) {
+    Minecraft mc = Minecraft.getMinecraft();
+    int setting = java.util.Arrays.asList(OLD_SIZES).indexOf(old) - 1;
+    if (setting < 0) return 1f;
+    return factor(setting, mc.displayWidth, mc.displayHeight, mc.isUnicode()) / (float) gameFactor(mc);
   }
 
   /** Vanilla's GUI scale factor for a window size and a GUI scale setting (0 = auto). */
@@ -61,7 +68,7 @@ public final class ScreenSizes {
   }
 
   /** Window pixels to GUI units at a scale, rounded up the way vanilla does. */
-  static int units(int pixels, int factor) {
+  static int units(int pixels, float factor) {
     return (int) Math.ceil(pixels / (double) factor);
   }
 
@@ -80,26 +87,21 @@ public final class ScreenSizes {
   }
 
   /**
-   * How much a replay render at its own size grows the GUI (set by the replay mod for the render, which scales the
-   * game's GUI the same way), so a fixed size keeps its share of the picture; 1 otherwise.
+   * Screen pixels per GUI unit for a size, or 0 when it comes out the same as the game's. The slider position nearest to a
+   * whole number of pixels gives exactly that number, so the sizes that are sharp by themselves can be picked. A size is
+   * lowered to where the window still holds this many units.
    */
-  private static float renderRatio() {
-    String r = System.getProperty("luka.render.guiRatio");
-    if (r == null) return 1f;
-    try {
-      float v = Float.parseFloat(r);
-      return v > 0 && v < 64 ? v : 1f;
-    } catch (NumberFormatException e) {
-      return 1f;
-    }
+  private static float ownFactor(Minecraft mc, float size, float minWidth, float minHeight) {
+    int game = gameFactor(mc);
+    if (Math.abs(size - 1f) < STEP / 2) return 0f;
+    float f = snap(size * game, game);
+    f = Math.min(f, Math.max(game, Math.min(mc.displayWidth / minWidth, mc.displayHeight / minHeight)));
+    return f == game ? 0f : f;
   }
 
-  /** The scale for a size setting, or 0 when it is Game or comes out the same as the game's scale. */
-  private static int ownFactor(Minecraft mc, int setting) {
-    if (setting < 0) return 0;
-    if (setting > 0) setting = Math.max(1, Math.round(setting * renderRatio()));
-    int f = factor(setting, mc.displayWidth, mc.displayHeight, mc.isUnicode());
-    return f == gameFactor(mc) ? 0 : f;
+  static float snap(float f, int game) {
+    int whole = Math.round(f);
+    return whole >= 1 && Math.abs(f - whole) <= STEP / 2 * game + 1e-3f ? whole : f;
   }
 
   // ---- container screens ----
@@ -114,7 +116,7 @@ public final class ScreenSizes {
       if (!(screen instanceof GuiContainer)) return null;
       Minecraft mc = Minecraft.getMinecraft();
       boolean recorded = sizedScreen.get() == screen;
-      int f = ownFactor(mc, ScreenTweaksModule.containerScaleSetting());
+      float f = ownFactor(mc, ScreenTweaksModule.containerSize(), MIN_W, MIN_H);
       int gameFactor = gameFactor(mc);
       if (width == units(mc.displayWidth, gameFactor) && height == units(mc.displayHeight, gameFactor)) {
         if (f <= 0) {
@@ -144,12 +146,13 @@ public final class ScreenSizes {
    */
   public static boolean beginScreen(GuiScreen screen) {
     try {
-      int f = sizedFactor;
+      float f = sizedFactor;
       if (f <= 0 || screen == null || sizedScreen.get() != screen) return false;
       Minecraft mc = Minecraft.getMinecraft();
       if (screen.width != units(mc.displayWidth, f) || screen.height != units(mc.displayHeight, f)) return false;
       projection(mc.displayWidth / (double) f, mc.displayHeight / (double) f);
       drawFactor = f;
+      SmoothText.begin(f);
       return true;
     } catch (Throwable error) {
       Cbui.reportOnce("screen tweaks container size", error);
@@ -160,6 +163,7 @@ public final class ScreenSizes {
   /** After a sized screen drew: the game's own GUI projection again, as vanilla had set it up before the screen. */
   public static void endScreen() {
     drawFactor = 0;
+    SmoothText.end();
     try {
       ScaledResolution res = new ScaledResolution(Minecraft.getMinecraft());
       projection(res.getScaledWidth_double(), res.getScaledHeight_double());
@@ -188,21 +192,27 @@ public final class ScreenSizes {
     return screen.height - Mouse.getY() * screen.height / Math.max(1, mc.displayHeight) - 1;
   }
 
-  /** Scale factor a container reads from a fresh ScaledResolution while it draws (the enchanting book viewport). */
+  /** Scale factor the enchanting table reads for its book's viewport: 1 while a sized screen draws ({@link #book}). */
   public static int drawScale(int vanilla) {
-    return drawFactor > 0 ? drawFactor : vanilla;
+    return drawFactor > 0 ? 1 : vanilla;
   }
 
   /** Scaled width a container reads from a fresh ScaledResolution while it draws. */
   public static int drawWidth(int vanilla) {
-    int f = drawFactor;
+    float f = drawFactor;
     return f > 0 ? units(Minecraft.getMinecraft().displayWidth, f) : vanilla;
   }
 
   /** Scaled height a container reads from a fresh ScaledResolution while it draws. */
   public static int drawHeight(int vanilla) {
-    int f = drawFactor;
+    float f = drawFactor;
     return f > 0 ? units(Minecraft.getMinecraft().displayHeight, f) : vanilla;
+  }
+
+  /** One value of the book's viewport (320 x 240 units), worked out in GUI units, in window pixels. */
+  public static int book(int value, int width, int height) {
+    float f = drawFactor;
+    return f > 0 && width == 320 && height == 240 ? Math.round(value * f) : value;
   }
 
   // ---- bottom HUD ----
@@ -214,14 +224,17 @@ public final class ScreenSizes {
   public static boolean beginHud(int width, int height) {
     try {
       Minecraft mc = Minecraft.getMinecraft();
-      int f = ownFactor(mc, ScreenTweaksModule.hotbarScaleSetting());
+      float f = ownFactor(mc, ScreenTweaksModule.hotbarSize(), HUD_W, HUD_H);
       if (f <= 0) return false;
-      float k = f / (float) gameFactor(mc);
-      float x = width / 2, y = height;
+      int game = gameFactor(mc);
+      float k = f / (float) game;
+      // the exact bottom edge: the scaled height is rounded up, and a small HUD would sink below the window by it
+      float x = width / 2, y = Math.min(height, mc.displayHeight / (float) game);
       GlStateManager.pushMatrix();
       GlStateManager.translate(x, y, 0f);
       GlStateManager.scale(k, k, 1f);
       GlStateManager.translate(-x, -y, 0f);
+      SmoothText.begin(f);
       return true;
     } catch (Throwable error) {
       Cbui.reportOnce("screen tweaks hotbar size", error);
@@ -231,6 +244,7 @@ public final class ScreenSizes {
 
   /** After a part of the bottom HUD drew under {@link #beginHud(int, int)}. */
   public static void endHud() {
+    SmoothText.end();
     GlStateManager.popMatrix();
   }
 }

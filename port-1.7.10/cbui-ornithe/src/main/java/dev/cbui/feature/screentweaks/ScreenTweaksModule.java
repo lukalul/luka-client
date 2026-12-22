@@ -22,9 +22,9 @@ import org.lwjgl.opengl.GL11;
  * ({@code ScreenTweaksContainerMixin}).</li>
  * <li>Background and texture opacity, title and inventory label colours ({@code ScreenTweaksScreenMixin},
  * {@code ScreenTweaksContainerMixin}, {@code ScreenTweaksLayersMixin}).</li>
- * <li>Sizes: container screens and the bottom HUD each at their own GUI scale ({@link ScreenSizes}).</li>
+ * <li>Sizes: container screens and the bottom HUD each at a size of their own ({@link ScreenSizes}).</li>
  * </ul>
- * Opacity 100%, the 0x404040 colours and the "Game" sizes are vanilla, so those rows change nothing until they are moved.
+ * Opacity 100%, the 0x404040 colours and size 1 are vanilla, so those rows change nothing until they are moved.
  */
 public final class ScreenTweaksModule extends FeatureModule {
   /** The colour vanilla draws container titles and the "Inventory" label in. */
@@ -54,14 +54,19 @@ public final class ScreenTweaksModule extends FeatureModule {
       "The container name, for example Chest")));
   private final Setting.Color inventoryColour = grouped("Text", add(new Setting.Color("Inventory label colour", VANILLA_LABEL,
       "The Inventory label above your own slots")));
-  private final Setting.Choice containerSize = grouped("Sizes", add(Setting.tip(new Setting.Choice("Inventory & containers",
-      ScreenSizes.GAME, ScreenSizes.SIZES),
-      "GUI scale of the inventory, chests, furnaces and every other container. Game uses the GUI scale; Auto is the"
-          + " largest that fits; a number bigger than fits the window is lowered. Applies when a container opens")));
-  private final Setting.Choice hotbarSize = grouped("Sizes", add(Setting.tip(new Setting.Choice("Hotbar & bars",
-      ScreenSizes.GAME, ScreenSizes.SIZES),
-      "GUI scale of the hotbar, the held item name and the health, food, armour and XP bars, kept at the bottom centre."
-          + " Game uses the GUI scale; Auto is the largest that fits")));
+  private final Setting.Slider containerSize = grouped("Sizes", add(new Setting.Slider("Inventory size", 1f,
+      ScreenSizes.SMALLEST, ScreenSizes.LARGEST, ScreenSizes.STEP,
+      "Size of the inventory, chests, furnaces and every other container. 1 is the game's own size, 0.5 is half of it."
+          + " A size too big for the window is lowered. Applies when a container opens")));
+  private final Setting.Slider hotbarSize = grouped("Sizes", add(new Setting.Slider("Hotbar size", 1f,
+      ScreenSizes.SMALLEST, ScreenSizes.LARGEST, ScreenSizes.STEP,
+      "Size of the hotbar, the held item name and the health, food, armour and XP bars, kept at the bottom centre."
+          + " 1 is the game's own size, 0.5 is half of it")));
+  /** The sizes as they were saved before the sliders (a GUI scale); taken over once, then left at Game. */
+  private final Setting.Choice oldContainerSize = grouped("Sizes", Setting.showWhen(add(new Setting.Choice("Inventory & containers",
+      ScreenSizes.GAME, ScreenSizes.OLD_SIZES)), () -> false));
+  private final Setting.Choice oldHotbarSize = grouped("Sizes", Setting.showWhen(add(new Setting.Choice("Hotbar & bars",
+      ScreenSizes.GAME, ScreenSizes.OLD_SIZES)), () -> false));
   private final Setting.Toggle hideFood = grouped("Bars", add(new Setting.Toggle("Hide hunger bar", false,
       "The hunger icons above the hotbar are not drawn (a ridden animal's health still is)")));
   private final Setting.Toggle hideArmour = grouped("Bars", add(new Setting.Toggle("Hide armor bar", false,
@@ -112,16 +117,24 @@ public final class ScreenTweaksModule extends FeatureModule {
 
   // ---- sizes ----
 
-  /** The GUI scale setting for container screens (0 = auto, 1..6), or -1 to follow the game's own scale. */
-  static int containerScaleSetting() {
+  /** Size of container screens as a share of the game's GUI size. */
+  static float containerSize() {
     ScreenTweaksModule m = active();
-    return m == null ? -1 : ScreenSizes.scaleSetting(m.containerSize);
+    return m == null ? 1f : size(m.containerSize, m.oldContainerSize);
   }
 
-  /** The GUI scale setting for the bottom HUD (0 = auto, 1..6), or -1 to follow the game's own scale. */
-  static int hotbarScaleSetting() {
+  /** Size of the bottom HUD as a share of the game's GUI size. */
+  static float hotbarSize() {
     ScreenTweaksModule m = active();
-    return m == null ? -1 : ScreenSizes.scaleSetting(m.hotbarSize);
+    return m == null ? 1f : size(m.hotbarSize, m.oldHotbarSize);
+  }
+
+  private static float size(Setting.Slider slider, Setting.Choice old) {
+    if (!ScreenSizes.GAME.equals(old.get())) {
+      slider.set(ScreenSizes.fromOld(old.get()));
+      old.set(ScreenSizes.GAME);
+    }
+    return slider.get();
   }
 
   // ---- keep screens open ----

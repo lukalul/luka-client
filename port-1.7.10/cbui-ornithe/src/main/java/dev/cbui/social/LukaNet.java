@@ -1238,6 +1238,7 @@ public final class LukaNet {
       }
       signedFor = uuid;
       token = reply.get("token").getAsString();
+      Feedback.offer(reply.get("feedback"), self);
       status = "Connected";
       needsMicrosoft = false;
       backoff = 10_000L;
@@ -1493,6 +1494,8 @@ public final class LukaNet {
     }
   }
 
+  static void background(Runnable work) { worker.execute(work); }
+
   /** GET or POST JSON; returns the parsed reply object. */
   static JsonObject call(String method, String path, JsonObject body) throws IOException {
     HttpURLConnection c = (HttpURLConnection) new URL(api0() + path).openConnection();
@@ -1555,7 +1558,7 @@ public final class LukaNet {
   }
 
   /** A whole-number field, or {@code fallback} when it is missing or not a number. */
-  private static int num(JsonObject o, String key, int fallback) {
+  static int num(JsonObject o, String key, int fallback) {
     JsonElement e = o.get(key);
     try {
       return e == null || !e.isJsonPrimitive() || !e.getAsJsonPrimitive().isNumber() ? fallback : e.getAsInt();
@@ -1565,7 +1568,7 @@ public final class LukaNet {
   }
 
   /** A text or number field, or "" (also when the field is an object or array: a bad reply never throws here). */
-  private static String str(JsonObject o, String key) {
+  static String str(JsonObject o, String key) {
     JsonElement e = o.get(key);
     return e == null || !e.isJsonPrimitive() ? "" : e.getAsString();
   }
@@ -1575,6 +1578,7 @@ public final class LukaNet {
 
   /** For tests and tools: forget everything and sign in again. */
   public static void reset() {
+    Feedback.clear();
     token = null;
     self = null;
     emotesAllowed = false;

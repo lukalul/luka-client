@@ -93,7 +93,7 @@
     "MovementInputMixin",
     "SnapTapMovementInputMixin", "CosmeticsLayerCapeMixin", "HatNameMixin", "WorldSavingServerMixin", "WorldSavingFilesMixin", "WorldSavingMinecraftMixin", "LeaveFreezeMixin", "WingTextureMixin", "WingLightMixin",
     "GuiAchievementMixin",
-    "FontRendererMixin",
+    "FontRendererMixin", "SmoothTextFontMixin", "SmoothTextTextureMixin",
     "NickHiderFontRendererMixin",
     "NickHiderSkinMixin",
     "TabListMixin",

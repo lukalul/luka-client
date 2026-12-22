@@ -3,6 +3,14 @@
 The launcher shows the notes below on its News page, and https://client.luka.wtf/changelog/ shows all of them. Add a new `## version`
 heading at the top for each release. A picture line right above a note belongs to that note.
 
+## 4.0.1
+![The size sliders in Screen Tweaks above a smaller hotbar](https://client.luka.wtf/changelog/4.0.1/sizes.jpg)
+- Hotbar and inventory size: both are sliders now, from 0.1 to 3, instead of a few fixed steps. 1 is the normal size, 0.5 is half. Text, numbers and shadows stay clean at every size. Your old setting carries over. Find it in Mods > Screen Tweaks > Sizes.
+![The feedback form with two FPS numbers and the Top Hat](https://client.luka.wtf/changelog/4.0.1/feedback.jpg)
+- Tell us what you think: the title screen asks once for your FPS before and with luka and a few words, for a video about luka. Your name is shared with it, and you get the Top Hat for free. Say no and it never comes back.
+- 1.7.10: hearts, hunger and the hotbar no longer turn dark when you look at yourself (F5) on servers that give you their own name tag.
+- A small hotbar no longer sits a little below the edge of the screen at some window sizes.
+
 ## 4.0.0
 **Highlights**
 ![Pack Maker with sword looks from many packs](https://client.luka.wtf/changelog/4.0.0/pack-maker.jpg)

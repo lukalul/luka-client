@@ -120,6 +120,7 @@ public class LukaMainMenu extends GuiMainMenu {
     @Override public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         // luka V2: the font is asked for once, before the first title screen is shown
         if (dev.cbui.config.GlobalOptions.uiFont < 0) { mc.displayGuiScreen(new FontChoiceScreen(this)); return; }
+        if (FeedbackScreen.show(this)) return;
         try {
             long now = System.currentTimeMillis();
             float intro = this.intro ? Math.min(1f, (now - openedAt) / 750f) : 1f;

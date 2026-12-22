@@ -428,7 +428,6 @@ public final class NametagRenderer {
 
         GlStateManager.enableDepth();
         GlStateManager.depthMask(true);
-        GlStateManager.enableLighting();
         GlStateManager.disableBlend();
         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
         GL11.glPopMatrix();

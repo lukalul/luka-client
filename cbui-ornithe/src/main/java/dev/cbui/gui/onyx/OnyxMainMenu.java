@@ -204,6 +204,7 @@ public final class OnyxMainMenu extends LukaMainMenu {
 
   @Override public void drawScreen(int mouseX, int mouseY, float partialTicks) {
     if (dev.cbui.config.GlobalOptions.uiFont < 0) { mc.displayGuiScreen(new FontChoiceScreen(this)); return; }
+    if (dev.cbui.gui.FeedbackScreen.show(this)) return;
     try {
       GlStateManager.disableAlpha();
       drawBackground(partialTicks);

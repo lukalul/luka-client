@@ -32,6 +32,8 @@ public final class LightmapGuard {
     }
 
     public static void end() {
+        // the overlay comes next: with lighting on, hearts, food and hotbar are dark whenever no hand is drawn in between
+        GlStateManager.disableLighting(); GL11.glDisable(GL11.GL_LIGHTING);
         blending();
     }
 

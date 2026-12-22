@@ -1,6 +1,8 @@
 package dev.cbui.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.cbui.feature.screentweaks.ScreenSizes;
 import net.minecraft.client.gui.GuiEnchantment;
 import org.spongepowered.asm.mixin.Mixin;
@@ -29,5 +31,13 @@ public abstract class ScreenTweaksEnchantMixin {
       at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/ScaledResolution;getScaledHeight()I"))
   private int cbui$bookHeight(int vanilla) {
     return ScreenSizes.drawHeight(vanilla);
+  }
+
+  @WrapOperation(method = "drawGuiContainerBackgroundLayer", require = 0, at = {
+      @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GlStateManager;viewport(IIII)V"),
+      @At(value = "INVOKE", target = "Lorg/lwjgl/opengl/GL11;glViewport(IIII)V", remap = false)})
+  private void cbui$bookViewport(int x, int y, int width, int height, Operation<Void> original) {
+    original.call(ScreenSizes.book(x, width, height), ScreenSizes.book(y, width, height),
+        ScreenSizes.book(width, width, height), ScreenSizes.book(height, width, height));
   }
 }
