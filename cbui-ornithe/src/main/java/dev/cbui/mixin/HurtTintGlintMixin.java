@@ -24,6 +24,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class HurtTintGlintMixin {
   @Shadow @Final private RendererLivingEntity<?> renderer;
   @Unique private boolean cbui$overlayParked;
+  @Unique private HurtTintModule.Collected cbui$collected;
+  @Unique private float cbui$red, cbui$green, cbui$blue, cbui$alpha;
 
   private static final String GLINT = "Lnet/minecraft/client/renderer/entity/layers/LayerArmorBase;renderGlint"
       + "(Lnet/minecraft/entity/EntityLivingBase;Lnet/minecraft/client/model/ModelBase;FFFFFFF)V";
@@ -43,8 +45,19 @@ public abstract class HurtTintGlintMixin {
   private void cbui$glintStart(EntityLivingBase entity, float limbSwing, float limbSwingAmount, float partialTicks,
       float ageInTicks, float netHeadYaw, float headPitch, float scale, int armorSlot, CallbackInfo ci) {
     cbui$overlayParked = false;
+    cbui$collected = null;
     try {
-      if (!HurtTintModule.overlayOn || !HurtTintModule.glintUntinted()) return;
+      HurtTintModule.Collected collected = HurtTintModule.collected;
+      if (!HurtTintModule.overlayOn && collected == null || !HurtTintModule.glintUntinted()) return;
+      if (collected != null) {
+        cbui$red = HurtTintModule.overlayRed;
+        cbui$green = HurtTintModule.overlayGreen;
+        cbui$blue = HurtTintModule.overlayBlue;
+        cbui$alpha = HurtTintModule.overlayAlpha;
+        collected.cbui$overlay(0F, 0F, 0F, 0F);
+        cbui$collected = collected;
+        return;
+      }
       ((HurtTintRendererInvoker) renderer).cbui$unsetBrightness();
       cbui$overlayParked = true;
     } catch (Throwable error) {
@@ -55,6 +68,16 @@ public abstract class HurtTintGlintMixin {
   @Inject(method = "renderLayer", at = @At(value = "INVOKE", target = GLINT, shift = At.Shift.AFTER), require = 0)
   private void cbui$glintEnd(EntityLivingBase entity, float limbSwing, float limbSwingAmount, float partialTicks,
       float ageInTicks, float netHeadYaw, float headPitch, float scale, int armorSlot, CallbackInfo ci) {
+    if (cbui$collected != null) {
+      HurtTintModule.Collected collected = cbui$collected;
+      cbui$collected = null;
+      try {
+        collected.cbui$overlay(cbui$red, cbui$green, cbui$blue, cbui$alpha);
+      } catch (Throwable error) {
+        Cbui.reportOnce("damage tint glint", error);
+      }
+      return;
+    }
     if (!cbui$overlayParked) return;
     cbui$overlayParked = false;
     try {

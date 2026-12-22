@@ -126,6 +126,7 @@ public abstract class Setting<T> {
         /** A list that changes while the game runs (e.g. the microphones plugged in); the value is kept even if it left the list. */
         public void choices(String... list){if(list.length>0)choices=Collections.unmodifiableList(Arrays.asList(list.clone()));}
         public void next(){int i=choices.indexOf(get());set(choices.get((i+1)%choices.size()));}
+        public void previous(){int n=choices.size();set(choices.get((choices.indexOf(get())+n-1)%n));}
         @Override public void set(String value){if(choices.contains(value))super.set(value);}    }
 
     /** Adds a hover hint to a choice (its constructor has no tooltip parameter). */

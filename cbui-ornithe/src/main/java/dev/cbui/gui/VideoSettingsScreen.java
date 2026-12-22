@@ -233,6 +233,23 @@ public final class VideoSettingsScreen extends GuiScreen {
     if (key == Keyboard.KEY_ESCAPE) pending = this::back;
   }
 
+  /** Right click on a choice goes back one. */
+  @Override protected void mouseClicked(int mouseX, int mouseY, int button) {
+    super.mouseClicked(mouseX, mouseY, button);
+    if (button != 1 || pending != null) return;
+    for (GuiButton cell : cells) {
+      if (!(cell instanceof RowButton) || !(((RowButton) cell).setting instanceof Setting.Choice) || !cell.mousePressed(mc, mouseX, mouseY)) continue;
+      Setting.Choice choice = (Setting.Choice) ((RowButton) cell).setting;
+      cell.playPressSound(mc.getSoundHandler());
+      pending = () -> {
+        choice.previous();
+        PerfOptions.apply(choice);
+        cell.displayString = label(choice);
+      };
+      return;
+    }
+  }
+
   @Override public void handleMouseInput() {
     super.handleMouseInput();
     int wheel = Mouse.getEventDWheel();

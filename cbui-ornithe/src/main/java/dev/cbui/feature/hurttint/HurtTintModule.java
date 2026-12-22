@@ -78,6 +78,15 @@ public final class HurtTintModule extends FeatureModule {
   /** True while the renderer's hurt or flash overlay is set up (between its set and unset). */
   public static boolean overlayOn;
 
+  /** Argentum (the OpenGL renderer) collects mobs and draws them later, hurt overlay included, so the overlay is changed in what it collects. */
+  public interface Collected {
+    void cbui$overlay(float red, float green, float blue, float alpha);
+  }
+
+  /** What is being collected while a hurt overlay is set on it, else null; and that overlay. */
+  public static Collected collected;
+  public static float overlayRed, overlayGreen, overlayBlue, overlayAlpha;
+
   /** True when the armour glint should be drawn without the hurt overlay. */
   public static boolean glintUntinted() {
     HurtTintModule module = active();

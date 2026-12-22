@@ -32,7 +32,7 @@ public final class VideoOptions {
     add(list, "Main", toggle("VSync", g.enableVsync, false, "Matches the monitor refresh rate. Stops tearing but adds input delay"));
     add(list, "Main", toggle("View bobbing", g.viewBobbing, true, "The camera bobs as you walk. The Camera mod can keep the bob off for the view or the hand only"));
     add(list, "Main", toggle("Dynamic FOV", dev.cbui.feature.viewangle.ViewAngleModule.videoOn(), true, "Sprinting, speed effects, flying, drawing a bow and water widen or narrow your view. Off keeps it still. The FOVChanger mod can set each one apart"));
-    add(list, "Main", choice("GUI scale", g.guiScale, new String[] {"Auto", "Small", "Normal", "Large"}, 0, "Size of menus and the hotbar"));
+    add(list, "Main", guiScale(mc));
     add(list, "Main", slider("Brightness", Math.round(g.gammaSetting * 100f), 0, 100, 5, "Vanilla gamma. The Fullbright mod goes further"));
 
     add(list, "Quality", slider("Mipmap levels", g.mipmapLevels, 0, 4, 1, "Smooths distant textures. 0 is sharpest and fastest"));
@@ -243,6 +243,22 @@ public final class VideoOptions {
     Setting.Toggle t = new Setting.Toggle(name, def, tip);
     t.set(v);
     return t;
+  }
+
+  /**
+   * Auto and every size this window has room for (the game needs 320 x 240 GUI units), so a 1440p window goes to 6x and a 4K
+   * one to 9x. The place in the list is the number the game saves. A saved size too big for the window stays in the list.
+   */
+  private static Setting.Choice guiScale(Minecraft mc) {
+    int now = Math.max(0, Math.min(32, mc.gameSettings.guiScale));
+    int most = Math.max(Math.max(3, now), Math.min(mc.displayWidth / 320, mc.displayHeight / 240));
+    String[] names = new String[most + 1];
+    names[0] = "Auto";
+    names[1] = "Small";
+    names[2] = "Normal";
+    names[3] = "Large";
+    for (int i = 4; i <= most; i++) names[i] = i + "x";
+    return choice("GUI scale", now, names, 0, "Size of menus and the hotbar. Small is 1x, Normal 2x, Large 3x. A bigger window has more sizes, up to 9x at 4K. Right click goes back one");
   }
 
   private static Setting.Choice choice(String name, int index, String[] names, int def, String tip) {

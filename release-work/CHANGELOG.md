@@ -3,6 +3,11 @@
 The launcher shows the notes below on its News page, and https://client.luka.wtf/changelog/ shows all of them. Add a new `## version`
 heading at the top for each release. A picture line right above a note belongs to that note.
 
+## 4.0.5
+![Video Settings with the GUI scale set to 6x](https://client.luka.wtf/changelog/4.0.5/guiscale.jpg)
+- More GUI scales: Options > Video Settings > GUI scale now has every size your window has room for, not only Small, Normal and Large. That is up to 4x at 1080p, 6x at 1440p and 9x at 4K. Right click goes back one step, there and on the other choices in Video Settings.
+- DamageTint: "Leave enchant glint untinted" now also works on 1.8.9 with the Normal renderer.
+
 ## 4.0.3
 ![A player being hit, left with the enchantment shine over the hit colour, right without it](https://client.luka.wtf/changelog/4.0.3/hitglint.jpg)
 - Hit colour on enchanted armor: the enchantment shine is now gone while the hit colour shows, so the whole armor has one clear colour. On 1.8.9 this works with "Tint armour too" and is on by default. On 1.7.10 it is off by default. Find it in Mods > DamageTint > "Hide armour glint on hit".
