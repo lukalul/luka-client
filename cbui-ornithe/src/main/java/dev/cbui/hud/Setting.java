@@ -89,14 +89,26 @@ public abstract class Setting<T> {
 
     public static final class Slider extends Setting<Float> {
         private final float min, max, step;
+        /** How many of the finest typed steps make 1: whole numbers for whole steps, else 0.01 or as fine as the step is. */
+        private final double parts;
         public Slider(String name, float value, float min, float max, float step) { this(name, value, min, max, step, ""); }
         public Slider(String name, float value, float min, float max, float step, String tooltip) {
-            super(name, value, tooltip); this.min = min; this.max = max; this.step = step; set(value);
+            super(name, value, tooltip); this.min = min; this.max = max; this.step = step; this.parts = parts(step); set(value);
         }
         public float min() { return min; }
         public float max() { return max; }
         public float step() { return step; }
-        @Override public void set(Float value) { float v=Math.max(min,Math.min(max,value)); super.set(Math.round(v/step)*step); }
+        /** Digits after the point that a value can have. */
+        public int digits() { return (int) Math.round(Math.log10(parts)); }
+        private static double parts(float step) {
+            double parts = step >= 1 ? 1 : 100;
+            while (parts < 10000 && Math.abs(step * parts - Math.rint(step * parts)) > 1e-4 * parts) parts *= 10;
+            return parts;
+        }
+        /** Any value in the range (typed, or read from a file); {@link #slide} keeps to the steps. */
+        @Override public void set(Float value) { float v=Math.max(min,Math.min(max,value)); super.set((float) (Math.rint(v * parts) / parts)); }
+        /** A dragged value: the nearest step. */
+        public void slide(float value) { set((float) (Math.rint(Math.max(min, Math.min(max, value)) / (double) step) * step)); }
     }
 
     public static final class Color extends Setting<Integer> {

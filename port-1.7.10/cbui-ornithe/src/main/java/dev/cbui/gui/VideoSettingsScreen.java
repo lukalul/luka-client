@@ -422,7 +422,7 @@ public final class VideoSettingsScreen extends GuiScreen implements GuiYesNoCall
     private void moveTo(int mouseX) {
       float position = Math.max(0.0F, Math.min(1.0F, (mouseX - (xPosition + 4)) / (float) (width - 8)));
       float before = setting.get();
-      setting.set(setting.min() + position * (setting.max() - setting.min()));
+      setting.slide(setting.min() + position * (setting.max() - setting.min()));
       if (setting.get() != before) {
         PerfOptions.apply(setting);
         displayString = label(setting);

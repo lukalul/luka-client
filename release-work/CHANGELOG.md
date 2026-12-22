@@ -3,6 +3,10 @@
 The launcher shows the notes below on its News page, and https://client.luka.wtf/changelog/ shows all of them. Add a new `## version`
 heading at the top for each release. A picture line right above a note belongs to that note.
 
+## 4.0.2
+![A number typed into the box beside a slider](https://client.luka.wtf/changelog/4.0.2/values.jpg)
+- Type any value: every slider in the mod menu has a number box. Click or double click it, type, press Enter. Exact numbers like 0.33 stay as you typed them, dragging still goes in steps. Up and Down change the number, Tab goes to the next one, Esc cancels. The volumes in Sounds have the box too.
+
 ## 4.0.1
 ![The size sliders in Screen Tweaks above a smaller hotbar](https://client.luka.wtf/changelog/4.0.1/sizes.jpg)
 - Hotbar and inventory size: both are sliders now, from 0.1 to 3, instead of a few fixed steps. 1 is the normal size, 0.5 is half. Text, numbers and shadows stay clean at every size. Your old setting carries over. Find it in Mods > Screen Tweaks > Sizes.

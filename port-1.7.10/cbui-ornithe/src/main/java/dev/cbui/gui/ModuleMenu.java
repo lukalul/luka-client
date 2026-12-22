@@ -2973,7 +2973,7 @@ public class ModuleMenu extends GuiScreen {
       final int sliderX = x + sliderOff(w), sliderW = w - sliderOff(w) - 4;
       startSliderDrag(m -> {
         float before = slider.get();
-        slider.set((float) sliderValue(m, sliderX, sliderW, slider.min(), slider.max()));
+        slider.slide((float) sliderValue(m, sliderX, sliderW, slider.min(), slider.max()));
         if (slider.get() != before) afterChange(slider);
       }, this::saveCurrent);
     }
@@ -3069,7 +3069,7 @@ public class ModuleMenu extends GuiScreen {
       s.set(!s.get());
     } else if (setting instanceof Setting.Slider) {
       Setting.Slider s = (Setting.Slider) setting;
-      s.set((float) sliderValue(mx, x + sliderOff(w), w - sliderOff(w) - 4, s.min(), s.max()));
+      s.slide((float) sliderValue(mx, x + sliderOff(w), w - sliderOff(w) - 4, s.min(), s.max()));
     } else if (setting instanceof Setting.Choice) ((Setting.Choice) setting).next();
   }
 

@@ -39,6 +39,9 @@ public final class OnyxSounds extends GuiScreen {
   /** The slider being dragged: its sound and left end. */
   private String dragging;
   private float dragX;
+  /** The sound whose number is being typed, and its box. */
+  private String typing;
+  private final ValueBox box = new ValueBox();
 
   public OnyxSounds(GuiScreen parent) {
     this.parent = parent;
@@ -69,6 +72,7 @@ public final class OnyxSounds extends GuiScreen {
   }
 
   @Override public void onGuiClosed() {
+    keepTyped();
     Keyboard.enableRepeatEvents(false);
     if (module != null) module.save();
   }
@@ -112,7 +116,7 @@ public final class OnyxSounds extends GuiScreen {
     hit(x + 12, y + 14, 26, 34, this::close);
     Onyx.text("Sounds", x + 48, y + 20, 18, true, th.text);
     boolean blink = (System.currentTimeMillis() / 500) % 2 == 0;
-    Onyx.field(th, x + w - 238, y + 14, 220, 34, search, "Search all sounds", true, blink);
+    Onyx.field(th, x + w - 238, y + 14, 220, 34, search, "Search all sounds", typing == null, blink);
 
     float tx = x + 18;
     for (int i = 0; i < TABS.length; i++) {
@@ -165,7 +169,7 @@ public final class OnyxSounds extends GuiScreen {
     for (int i = 0; i < 9; i++) Onyx.rect(x + 19 + i, y + 23 - (9 - i) * 0.6f, 1.2f, (9 - i) * 1.2f, th.text);
     listHit(x + 8, y + 8, 30, 30, () -> SoundsModule.play(sound));
 
-    float sw = x + w - 48, sx = sw - 62 - SLIDER, room = sx - x - 62;
+    float sw = x + w - 48, bx = sw - 14 - ValueBox.W, sx = bx - 16 - SLIDER, room = sx - x - 62;
     Onyx.text(Onyx.fit(SoundNames.of(sound), 13.5f, true, room), x + 48, y + 7, 13.5f, true, on ? th.text : th.muted);
     Onyx.text(Onyx.fit(sound, 11.5f, false, room), x + 48, y + 25, 11.5f, false, th.muted);
 
@@ -176,7 +180,11 @@ public final class OnyxSounds extends GuiScreen {
       dragX = sx;
       drag();
     });
-    Onyx.right(Math.round(percent) + "%", sw - 12, y + 15, 12.5f, false, th.muted);
+    if (sound.equals(typing)) {
+      box.draw(th, bx, y + 9, ValueBox.W, System.currentTimeMillis() / 500 % 2 == 0);
+      box.range(th, sx, y + 31, SLIDER, "0", "100");
+    } else ValueBox.rest(th, bx, y + 9, ValueBox.W, Math.round(percent) + "%", inList && over(bx, y + 9, ValueBox.W, ValueBox.H));
+    listHit(bx - 2, y + 7, ValueBox.W + 4, 32, () -> { typing = sound; box.open(String.valueOf(Math.round(percent)), 0, 100); });
     Onyx.toggle(th, sw, y + 12, on ? 1 : 0);
     listHit(sw - 4, y + 6, 46, 34, () -> { if (module != null) module.mute(sound, on); });
   }
@@ -185,6 +193,34 @@ public final class OnyxSounds extends GuiScreen {
   private void listHit(float x, float y, float w, float h, Runnable action) {
     float y0 = Math.max(y, listTop), y1 = Math.min(y + h, listTop + listH);
     if (y1 > y0) hit(x, y0, w, y1 - y0, action);
+  }
+
+  private void keepTyped() {
+    String sound = typing;
+    typing = null;
+    if (sound == null || module == null || !box.changed()) return;
+    float percent = Math.round(Math.max(0, Math.min(100, box.value())));
+    if (percent == SoundsModule.percent(sound)) return;
+    module.set(sound, percent);
+    module.save();
+  }
+
+  private void boxKey(char c, int key) {
+    ValueBox.Did did = box.key(c, key);
+    int i = shown.indexOf(typing);
+    if (did == ValueBox.Did.DONE) keepTyped();
+    else if (did == ValueBox.Did.CANCEL) typing = null;
+    else if (did == ValueBox.Did.NEXT || did == ValueBox.Did.PREVIOUS) {
+      keepTyped();
+      i += did == ValueBox.Did.NEXT ? 1 : -1;
+      if (i < 0 || i >= shown.size()) return;
+      typing = shown.get(i);
+      box.open(String.valueOf(Math.round(SoundsModule.percent(typing))), 0, 100);
+      scroll = Math.max(Math.min(scroll, i * ROW_H), (i + 1) * ROW_H - listH);
+    } else if (did == ValueBox.Did.UP || did == ValueBox.Did.DOWN) {
+      float from = Float.isNaN(box.value()) ? SoundsModule.percent(typing) : box.value(), by = GuiScreen.isShiftKeyDown() ? 10 : 1;
+      box.show(String.valueOf(Math.round(Math.max(0, Math.min(100, did == ValueBox.Did.UP ? from + by : from - by)))));
+    }
   }
 
   private void drag() {
@@ -204,6 +240,7 @@ public final class OnyxSounds extends GuiScreen {
     try {
       px = Onyx.units(mouseX);
       py = Onyx.units(mouseY);
+      keepTyped();
       if (button != 0) return;
       for (int i = hits.size() - 1; i >= 0; i--) {
         Hit h = hits.get(i);
@@ -233,6 +270,7 @@ public final class OnyxSounds extends GuiScreen {
   }
 
   @Override protected void keyTyped(char c, int key) {
+    if (typing != null) { boxKey(c, key); return; }
     if (key == Keyboard.KEY_ESCAPE) {
       if (search.isEmpty()) close();
       else { search = ""; fill(); }

@@ -114,6 +114,10 @@ public final class OnyxModMenu extends GuiScreen {
   /** The colour wheel of row {@link #palette} while it is open. */
   private ColourWheel picker;
   private String typed = "";
+  /** The number box of row {@link #typing} when that is a slider, the value it had, and the boxes on screen (Tab). */
+  private final ValueBox box = new ValueBox();
+  private float boxWas;
+  private final List<Integer> boxes = new ArrayList<>();
   private long resetArmed;
   private final Set<String> openGroups = new HashSet<>();
   private final Map<String, Float> switches = new HashMap<>();
@@ -833,6 +837,7 @@ public final class OnyxModMenu extends GuiScreen {
     if (mc.theWorld != null) Onyx.rect(0, 0, sw, sh, Onyx.fade(th.dim, appear * (moved ? 0.3f : 1f)));
     else Onyx.rect(0, 0, sw, sh, 0xFF050505);
     hits = new ArrayList<>();
+    boxes.clear();
     float x = (sw - pw) / 2 + offX, y = (sh - ph) / 2 + offY + (1 - appear) * 12;
     Onyx.panel(th, x, y, pw, ph, th.r);
     hit(x, y, pw, ph, null);
@@ -1369,8 +1374,8 @@ public final class OnyxModMenu extends GuiScreen {
   }
 
   private static String numberText(Setting.Slider s, float v) {
-    if (s.step() >= 1) return String.valueOf(Math.round(v));
-    String t = String.format(Locale.ROOT, "%.2f", v);
+    if (s.digits() == 0) return String.valueOf(Math.round(v));
+    String t = String.format(Locale.ROOT, "%." + s.digits() + "f", v);
     while (t.contains(".") && (t.endsWith("0") || t.endsWith("."))) t = t.substring(0, t.length() - 1);
     return t;
   }
@@ -1408,17 +1413,17 @@ public final class OnyxModMenu extends GuiScreen {
     } else if (s instanceof Setting.Slider) {
       Setting.Slider sl = (Setting.Slider) s;
       float v = sl.get(), f = sl.max() > sl.min() ? (v - sl.min()) / (sl.max() - sl.min()) : 0;
-      float tw = Math.max(120, Math.min(220, w * 0.32f)), vw = 56, tx = right - vw - tw;
+      float tw = Math.max(120, Math.min(220, w * 0.32f)), vw = ValueBox.W + 16, tx = right - vw - tw, bx = right - ValueBox.W;
       boolean dragging = drag == i;
       Onyx.slider(th, tx, cy - 11, tw, f, dragging || over(tx - 8, y, tw + 16, 40));
       String number = numberText(sl, v);
-      if (typing == i) Onyx.field(th, right - vw + 9, y + 6, vw - 3, 28, typed, number, true, blink);
-      else {
-        if (over(right - vw + 10, y, vw - 4, 40)) Onyx.outline(right - vw + 10, y + 7, vw - 4, 26, 6, 1, th.line);
-        Onyx.right(number, right, y + 11, 13.5f, false, th.text);
-      }
+      boxes.add(i);
+      if (typing == i) {
+        box.draw(th, bx, y + 6, ValueBox.W, blink);
+        box.range(th, tx, cy + 8, tw, numberText(sl, sl.min()), numberText(sl, sl.max()));
+      } else ValueBox.rest(th, bx, y + 6, ValueBox.W, number, over(bx, y + 4, ValueBox.W, 32));
       hit(tx - 8, y, tw + 16, 40, () -> { drag = i; dragX = tx; dragW = tw; slide(); });
-      hit(right - vw + 10, y, vw - 4, 40, () -> { typing = i; typed = ""; });
+      hit(bx - 2, y + 4, ValueBox.W + 6, 32, () -> openBox(i));
       if (dragging) { dragX = tx; dragW = tw; }
       controlW = tw + vw + 8;
     } else if (s instanceof Setting.Choice) {
@@ -1592,6 +1597,38 @@ public final class OnyxModMenu extends GuiScreen {
     picker.draw(px, py);
   }
 
+  private void openBox(int i) {
+    Setting.Slider s = (Setting.Slider) rows.get(i).s;
+    typing = i;
+    boxWas = s.get();
+    box.open(numberText(s, boxWas), s.min(), s.max());
+  }
+
+  private void boxKey(Row row, char c, int key) {
+    Setting.Slider s = (Setting.Slider) row.s;
+    switch (box.key(c, key)) {
+      case DONE: commitText(); break;
+      case CANCEL:
+        typing = -1;
+        if (s.get() != boxWas) { s.set(boxWas); changed(row); }
+        break;
+      case NEXT: case PREVIOUS: {
+        int at = boxes.indexOf(typing), n = boxes.size(), to = GuiScreen.isShiftKeyDown() ? at + n - 1 : at + 1;
+        commitText();
+        if (at >= 0 && boxes.get(to % n) < rows.size() && rows.get(boxes.get(to % n)).s instanceof Setting.Slider) openBox(boxes.get(to % n));
+        break;
+      }
+      case UP: case DOWN: {
+        float from = Float.isNaN(box.value()) ? s.get() : box.value(), by = s.step() * (GuiScreen.isShiftKeyDown() ? 10 : 1);
+        s.set(key == Keyboard.KEY_UP ? from + by : from - by);
+        appearance(s, true);
+        box.show(numberText(s, s.get()));
+        break;
+      }
+      default:
+    }
+  }
+
   private void slide() {
     if (drag < 0 || drag >= rows.size() || dragW <= 0) return;
     Row row = rows.get(drag);
@@ -1600,7 +1637,7 @@ public final class OnyxModMenu extends GuiScreen {
     float f = Math.max(0, Math.min(1, (px - dragX) / dragW));
     float v = s.min() + (s.max() - s.min()) * f;
     if (Math.abs(v - s.get()) > 1e-6f) {
-      s.set(v);
+      s.slide(v);
       // panel opacity and roundness show while dragging (the menu size waits for the release: the slider would move under the pointer)
       appearance(s, true);
     }
@@ -1705,6 +1742,7 @@ public final class OnyxModMenu extends GuiScreen {
       return;
     }
     if (typing >= 0) {
+      if (typing < rows.size() && rows.get(typing).s instanceof Setting.Slider) { boxKey(rows.get(typing), c, key); return; }
       if (key == Keyboard.KEY_ESCAPE || key == Keyboard.KEY_RETURN) commitText();
       else if (key == Keyboard.KEY_BACK) { if (!typed.isEmpty()) typed = typed.substring(0, typed.length() - 1); }
       else if ((key == Keyboard.KEY_V && GuiScreen.isCtrlKeyDown())) typed += GuiScreen.getClipboardString();
@@ -1745,12 +1783,13 @@ public final class OnyxModMenu extends GuiScreen {
 
   private void commitText() {
     if (typing >= 0 && typing < rows.size() && rows.get(typing).s instanceof Setting.Slider) {
-      try {
-        ((Setting.Slider) rows.get(typing).s).set(Float.parseFloat(typed.trim().replace(',', '.').replace("%", "")));
-        changed(rows.get(typing));
-      } catch (NumberFormatException notNumber) {
-        // nothing typed, or not a number: the value stays
-      }
+      // nothing typed, or not a number: the value stays
+      Row row = rows.get(typing);
+      Setting.Slider s = (Setting.Slider) row.s;
+      if (box.changed()) s.set(box.value());
+      typing = -1;
+      if (s.get() != boxWas) changed(row);
+      return;
     }
     if (typing >= 0 && typing < rows.size() && rows.get(typing).s instanceof Setting.Text) {
       ((Setting.Text) rows.get(typing).s).set(typed);
