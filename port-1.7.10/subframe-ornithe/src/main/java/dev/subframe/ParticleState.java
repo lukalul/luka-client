@@ -165,13 +165,28 @@ final class ParticleState {
         return 'C';
     }
 
+    /** Each field's name as writeUTF writes it: the same few names are written for every particle. */
+    private static final Map<Field, byte[]> NAMES = new java.util.IdentityHashMap<Field, byte[]>();
+
+    private static byte[] name(Field f) throws IOException {
+        byte[] name = NAMES.get(f);
+        if (name == null) {
+            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            new java.io.DataOutputStream(bytes).writeUTF(f.getDeclaringClass().getName() + "#" + f.getName());
+            name = bytes.toByteArray();
+            NAMES.put(f, name);
+        }
+        return name;
+    }
+
+    /** Client thread only. */
     static void write(DataOutput o, EntityFX fx) throws IOException {
         Field[] fs = fields(fx.getClass());
         o.writeInt(fs.length);
         try {
             for (Field f : fs) {
-                o.writeUTF(f.getDeclaringClass().getName() + "#" + f.getName());
                 char type = typeOf(f.getType());
+                o.write(name(f));
                 o.writeChar(type);
                 switch (type) {
                     case 'I': o.writeDouble(f.getInt(fx)); break;
@@ -187,7 +202,7 @@ final class ParticleState {
             Field[] refs = refFields(fx.getClass());
             o.writeInt(refs.length);
             for (Field f : refs) {
-                o.writeUTF(f.getDeclaringClass().getName() + "#" + f.getName());
+                o.write(name(f));
                 Object v = f.get(fx);
                 if (v == null) {
                     o.writeChar('N');

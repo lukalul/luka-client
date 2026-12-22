@@ -37,6 +37,7 @@ final class RenderServer {
     private int jobsDone;
 
     // the settings each job may change, as the game had them when the server started
+    private boolean discord;
     private int outputFps, subframes, maxSeconds, renderWidth, renderHeight, renderScale;
     private double shutter;
     private String weighting;
@@ -87,6 +88,15 @@ final class RenderServer {
             }
         }
         if (current != null) {
+            // "<job name without .job>.cancel": that job stops, the game stays for the next one
+            File cancel = new File(dir, currentFile.getName().replaceAll("\\.running$", ".cancel"));
+            if (now - lastScan > 250) {
+                lastScan = now;
+                if (cancel.delete()) {
+                    SubFrameMod.LOG.info("[server] " + currentFile.getName() + " was cancelled");
+                    Replay.abort();
+                }
+            }
             current.step();
             if (!current.finished()) {
                 return;
@@ -152,6 +162,7 @@ final class RenderServer {
     }
 
     private void snapshot(Minecraft mc) {
+        discord = SubFrameMod.discord;
         outputFps = SubFrameMod.outputFps;
         subframes = SubFrameMod.subframes;
         shutter = SubFrameMod.shutter;
@@ -178,6 +189,8 @@ final class RenderServer {
         if (!ready) {
             return;
         }
+        Encoders.jobArgs = null;
+        SubFrameMod.discord = discord;
         SubFrameMod.outputFps = outputFps;
         SubFrameMod.subframes = subframes;
         SubFrameMod.shutter = shutter;

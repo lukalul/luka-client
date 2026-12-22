@@ -55,6 +55,9 @@ final class Recorder {
     private volatile boolean capturing;
     private RecordWriter take;
     private File takeFile;
+    private TakeRescue rescue;
+    /** A take could not be saved: its parts stay for the next start of the game. */
+    private volatile boolean keepSpool;
     private File finalFile;
     private Thread assembler;
     /** Instant replay's rolling take while it is switched on (luka's Instant Replay card), else null. */
@@ -80,6 +83,8 @@ final class Recorder {
     // header values of the take that is being recorded
     private String playerName = "";
     private String playerId = "";
+    /** This take's picture for the replay list is taken. */
+    private boolean coverTaken;
     private float fov;
     private int renderDistance;
     private boolean viewBobbing;
@@ -166,7 +171,7 @@ final class Recorder {
             r.audio = null;
         }
         r.spool.close();
-        if (!r.spoolFile.delete()) {
+        if (!r.keepSpool && !r.spoolFile.delete()) {
             r.spoolFile.deleteOnExit();
         }
         if (Replay.active == null) {
@@ -248,6 +253,10 @@ final class Recorder {
         if (capturing) {
             return;
         }
+        if (spool.failure() != null) {
+            chat("Cannot record: the disk refused the last write (" + spool.failure().getMessage() + "). Make room, then join again.");
+            return;
+        }
         Minecraft mc = Minecraft.getMinecraft();
         try {
             String ts = new SimpleDateFormat("yyyyMMdd-HHmmss").format(new Date());
@@ -271,7 +280,20 @@ final class Recorder {
             takeStartNs = System.nanoTime();
             takeStartTick = tick;
             takeNotes.setLength(0);
+            rescue = new TakeRescue();
+            rescue.playerName = playerName;
+            rescue.playerId = playerId;
+            rescue.fov = fov;
+            rescue.renderDistance = renderDistance;
+            rescue.viewBobbing = viewBobbing;
+            rescue.seed = seed;
+            rescue.startTick = (int) takeStartTick;
+            rescue.out = finalFile;
+            rescue.take = takeFile;
+            rescue.spool = spoolFile;
+            rescue.writeInfo();
             capturing = true;
+            coverTaken = false;
             // the replay's first frame needs the player where it is right now
             final EntityPlayerSP p = mc.thePlayer;
             if (p != null) {
@@ -299,9 +321,12 @@ final class Recorder {
         }
         capturing = false;
         LiveCapture.close();
+        if (!coverTaken && Minecraft.getMinecraft().theWorld != null) {
+            ReplayCovers.take(finalFile); // a take shorter than three seconds
+        }
         writeTakeLog();
         final RecordWriter t = take;
-        final File takeF = takeFile;
+        final TakeRescue parts = rescue;
         final File outF = finalFile;
         final long audioFrom = takeStartNs - 1_000_000_000L, audioTo = System.nanoTime();
         final AudioCapture sound = audio;
@@ -312,7 +337,8 @@ final class Recorder {
             public void run() {
                 try {
                     spool.flushAndWait();
-                    assemble(outF, takeF);
+                    parts.assemble();
+                    parts.done();
                     if (sound != null) {
                         sound.save(outF, audioFrom, audioTo);
                     }
@@ -320,9 +346,12 @@ final class Recorder {
                     chat("Saved " + outF.getName() + ". Watch it from the Replays button on the main menu" + (managerKey == null ? "." : " (or " + managerKey + " there)."));
                 } catch (Exception e) {
                     SubFrameMod.LOG.error("Could not save the recording", e);
-                    chat("Could not save the recording: " + e);
-                } finally {
-                    takeF.delete();
+                    if (outF.exists()) {
+                        chat("Saved " + outF.getName() + ", but not its sound: " + e.getMessage());
+                    } else {
+                        keepSpool = true;
+                        chat("Could not save the recording: " + e.getMessage() + ". Its parts are kept, luka tries again at the next start.");
+                    }
                 }
             }
         }, "SubFrame-Assemble");
@@ -368,22 +397,18 @@ final class Recorder {
         }
     }
 
-    private void assemble(File out, File takeF) throws IOException {
-        DataOutputStream o = new DataOutputStream(new BufferedOutputStream(
-                new GZIPOutputStream(new FileOutputStream(out), 1 << 16), 1 << 16));
+    /** The next record, or null at the end of what can be read (a file still being written, or cut off, ends anywhere). */
+    private static byte[] next(DataInputStream in) {
         try {
-            o.writeInt(MAGIC);
-            o.writeInt(VERSION);
-            o.writeUTF(playerName);
-            o.writeUTF(playerId);
-            o.writeFloat(fov);
-            o.writeInt(renderDistance);
-            o.writeBoolean(viewBobbing);
-            o.writeLong(seed);
-            copySpool(spoolFile, o, (int) takeStartTick);
-            copyRecords(takeF, o);
-        } finally {
-            o.close();
+            int len = in.readInt();
+            if (len <= 0 || len > (64 << 20)) {
+                return null;
+            }
+            byte[] rec = new byte[len];
+            in.readFully(rec);
+            return rec;
+        } catch (IOException end) {
+            return null;
         }
     }
 
@@ -403,10 +428,9 @@ final class Recorder {
         DataInputStream in = new DataInputStream(new BufferedInputStream(
                 new GZIPInputStream(new FileInputStream(f), 1 << 16), 1 << 16));
         try {
-            while (true) {
-                int len = in.readInt();
-                byte[] rec = new byte[len];
-                in.readFully(rec);
+            byte[] rec;
+            while ((rec = next(in)) != null) {
+                int len = rec.length;
                 if (len >= 21 && rec[0] == REC_PACKET) {
                     int tk = intAt(rec, 9), id = intAt(rec, 13), size = intAt(rec, 17);
                     if (tk > fromTick) {
@@ -425,8 +449,6 @@ final class Recorder {
                 }
                 index++;
             }
-        } catch (IOException end) {
-            // end of the readable data
         } finally {
             in.close();
         }
@@ -438,10 +460,9 @@ final class Recorder {
         index = 0;
         boolean firstJoin = true; // the session's first join stays too: the packets kept before the newest join need a world
         try {
-            while (true) {
-                int len = in.readInt();
-                byte[] rec = new byte[len];
-                in.readFully(rec);
+            byte[] rec;
+            while ((rec = next(in)) != null) {
+                int len = rec.length;
                 boolean joinGame = len >= 17 && rec[0] == REC_PACKET && intAt(rec, 13) == 0x01;
                 boolean keep = index >= cut || len < 17 || rec[0] != REC_PACKET
                         || keptBeforeCut(intAt(rec, 13), index < join) || (joinGame && firstJoin);
@@ -454,8 +475,6 @@ final class Recorder {
                 }
                 index++;
             }
-        } catch (IOException end) {
-            // end of the readable data
         } finally {
             in.close();
         }
@@ -491,19 +510,15 @@ final class Recorder {
     }
 
     /** Copies whole records; a file that is still open ends abruptly, which just ends the copy. */
-    private static void copyRecords(File f, DataOutputStream out) throws IOException {
+    static void copyRecords(File f, DataOutputStream out) throws IOException {
         DataInputStream in = new DataInputStream(new BufferedInputStream(
                 new GZIPInputStream(new FileInputStream(f), 1 << 16), 1 << 16));
         try {
-            while (true) {
-                int len = in.readInt();
-                byte[] rec = new byte[len];
-                in.readFully(rec);
-                out.writeInt(len);
+            byte[] rec;
+            while ((rec = next(in)) != null) {
+                out.writeInt(rec.length);
                 out.write(rec);
             }
-        } catch (IOException end) {
-            // end of the readable data
         } finally {
             in.close();
         }
@@ -525,11 +540,20 @@ final class Recorder {
             return;
         }
         try {
-            ByteArrayOutputStream bos = new ByteArrayOutputStream();
-            DataOutputStream d = new DataOutputStream(bos);
-            d.writeByte(type);
-            body.write(d);
-            byte[] rec = bos.toByteArray();
+            Scratch s = SCRATCH.get();
+            if (s.used || s.tooLarge()) {
+                SCRATCH.set(s = new Scratch());
+            }
+            s.reset();
+            byte[] rec;
+            s.used = true;
+            try {
+                s.data.writeByte(type);
+                body.write(s.data);
+                rec = s.toByteArray();
+            } finally {
+                s.used = false;
+            }
             if (world) {
                 spool.add(rec);
             } else {
@@ -550,6 +574,27 @@ final class Recorder {
             throw new IllegalStateException(e);
         }
     }
+
+    /** The buffer a thread writes its records into, kept between them: thousands are made every second. */
+    private static final class Scratch extends ByteArrayOutputStream {
+        final DataOutputStream data = new DataOutputStream(this);
+        boolean used;
+
+        Scratch() {
+            super(4096);
+        }
+
+        /** After a chunk packet: not worth keeping. */
+        boolean tooLarge() {
+            return buf.length > 256 * 1024;
+        }
+    }
+
+    private static final ThreadLocal<Scratch> SCRATCH = new ThreadLocal<Scratch>() {
+        @Override protected Scratch initialValue() {
+            return new Scratch();
+        }
+    };
 
     private long now() {
         return System.nanoTime() - t0;
@@ -719,9 +764,6 @@ final class Recorder {
         particlesSaved++;
         final int kx = ParticleState.quantise(fx.posX), ky = ParticleState.quantise(fx.posY), kz = ParticleState.quantise(fx.posZ);
         final String cls = fx.getClass().getName();
-        ByteArrayOutputStream fields = new ByteArrayOutputStream();
-        ParticleState.write(new DataOutputStream(fields), fx);
-        final byte[] payload = fields.toByteArray();
         emit(REC_PARTICLE, new Body() {
             public void write(DataOutputStream d) throws IOException {
                 d.writeInt(tk);
@@ -730,7 +772,7 @@ final class Recorder {
                 d.writeInt(ky);
                 d.writeInt(kz);
                 d.writeLong(pseed);
-                d.write(payload);
+                ParticleState.write(d, fx);
             }
         });
     }
@@ -817,7 +859,7 @@ final class Recorder {
             if (c == null) return;
             // while a chest or menu is open the client drops window-0 slot packets for anything but the hotbar, so its
             // slots go in as that window's (trackContainer); what changed is written here once it is closed again
-            if (p.openContainer != null && p.openContainer != c) return;
+            if (p.openContainer != null && p.openContainer != c && p.openContainer.windowId != 0) return;
             int n = Math.min(liveSlots.length, c.inventorySlots.size());
             for (int i = 5; i < n; i++) {
                 net.minecraft.item.ItemStack now = c.getSlot(i).getStack();
@@ -851,7 +893,8 @@ final class Recorder {
     private void trackContainer(net.minecraft.entity.player.EntityPlayer p) {
         try {
             net.minecraft.inventory.Container c = p.openContainer;
-            if (c == null || c == p.inventoryContainer) {
+            // the creative menu is a window of its own with id 0: its item list is not the player's inventory
+            if (c == null || c == p.inventoryContainer || c.windowId == 0) {
                 liveContainer = null;
                 liveContainerSlots = null;
             } else {
@@ -913,6 +956,12 @@ final class Recorder {
 
     /** End of a client tick: the state after tick n is stored as snapshot n. */
     void onTick() {
+        RecordWriter w = take;
+        if (capturing && w != null && (w.failure() != null || spool.failure() != null)) {
+            Exception why = w.failure() != null ? w.failure() : spool.failure();
+            chat("The disk refused the recording (" + why.getMessage() + "). Saving what is there.");
+            stopCapture();
+        }
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.theWorld != null) {
             // singleplayer pauses the world while the loading-terrain screen is open; those ticks do not count
@@ -982,6 +1031,10 @@ final class Recorder {
                 return;
             }
             lastRingFrameNs = nowNs;
+        }
+        if (capturing && !coverTaken && nowNs - takeStartNs > 3_000_000_000L && Minecraft.getMinecraft().currentScreen == null) {
+            coverTaken = true;
+            ReplayCovers.take(finalFile);
         }
         if (capturing && lastFrameNs != 0) {
             long gap = nowNs - lastFrameNs;
@@ -1110,16 +1163,18 @@ final class Recorder {
         final int seconds = Math.max(1, (now - from + 10) / 20);
         final long audioTo = System.nanoTime(), audioFrom = audioTo - (long) (((now - from) / 20.0 + 1.5) * 1e9);
         final AudioCapture sound = audio;
+        ReplayCovers.take(out);
         chat("Saving the last " + clipLength(seconds) + "...");
         Thread saver = new Thread(new Runnable() {
             public void run() {
+                File part = new File(dir, "." + out.getName() + ".tmp");
                 try {
                     spool.flushAndWait();
                     for (InstantRing.Segment s : used) {
                         s.writer.close(); // already closed or closing: waits until it is all on disk
                     }
                     DataOutputStream o = new DataOutputStream(new BufferedOutputStream(
-                            new GZIPOutputStream(new FileOutputStream(out), 1 << 16), 1 << 16));
+                            new GZIPOutputStream(new FileOutputStream(part), 1 << 16), 1 << 16));
                     try {
                         o.writeInt(MAGIC);
                         o.writeInt(VERSION);
@@ -1137,14 +1192,15 @@ final class Recorder {
                     } finally {
                         o.close();
                     }
+                    java.nio.file.Files.move(part.toPath(), out.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                     if (sound != null) {
                         sound.save(out, audioFrom, audioTo);
                     }
                     chat("Saved " + out.getName() + " (" + clipLength(seconds) + "). Watch it from the Replays button on the main menu.");
                 } catch (Exception e) {
                     SubFrameMod.LOG.error("Could not save the clip", e);
-                    chat("Could not save the clip: " + e);
-                    out.delete();
+                    chat("Could not save the clip: " + e.getMessage());
+                    part.delete();
                 } finally {
                     r.release(used);
                     synchronized (clipSavers) {
@@ -1171,10 +1227,9 @@ final class Recorder {
         DataInputStream in = new DataInputStream(new BufferedInputStream(
                 new GZIPInputStream(new FileInputStream(f), 1 << 16), 1 << 16));
         try {
-            while (true) {
-                int len = in.readInt();
-                byte[] rec = new byte[len];
-                in.readFully(rec);
+            byte[] rec;
+            while ((rec = next(in)) != null) {
+                int len = rec.length;
                 if (!started) {
                     if (len < 5 || rec[0] != REC_TICK) {
                         continue;
@@ -1188,8 +1243,6 @@ final class Recorder {
                 out.writeInt(len);
                 out.write(rec);
             }
-        } catch (java.io.EOFException end) {
-            // end of the segment
         } finally {
             in.close();
         }

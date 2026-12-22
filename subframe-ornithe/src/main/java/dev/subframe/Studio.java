@@ -38,6 +38,12 @@ final class Studio {
         File file;
         int track;
         double at, in, out, speed = 1;
+        /** Other names and skins, people that are not shown. */
+        Cast cast = new Cast();
+        /** Time of day (0..23999), -1 as recorded; no rain. */
+        int time = -1;
+        /** -1 as recorded, else {@link RenderLook#WEATHERS}. */
+        int weather = -1;
         int id;
         /** The end is a guess until the recording's length is known (then it becomes the whole recording). */
         boolean placeholder;
@@ -60,6 +66,9 @@ final class Studio {
             c.speed = speed;
             c.id = id;
             c.placeholder = placeholder;
+            c.cast = cast.copy();
+            c.time = time;
+            c.weather = weather;
             return c;
         }
 
@@ -134,6 +143,7 @@ final class Studio {
         open = false;
         playing = false;
         Replay.previewSpeed = 1;
+        shown(null);
         Replay r = Replay.active;
         Replay.returnToManager = true;
         if (r != null) {
@@ -331,24 +341,49 @@ final class Studio {
     // ---- recording lengths ----
 
     static Double lengthOf(final File f) {
-        final String key = f.getAbsolutePath();
-        if (lengths.containsKey(key)) {
-            return lengths.get(key);
+        Double s = lengths.get(f.getAbsolutePath());
+        if (s == null && (s = RecordingLength.of(f)) != null) {
+            lengths.put(f.getAbsolutePath(), s);
         }
-        lengths.put(key, null);
-        Thread t = new Thread(() -> {
-            double s = -1;
-            try {
-                Recording rec = Recording.loadShared(f);
-                s = (rec.endTime() - rec.startTime()) / 1e9;
-            } catch (Throwable e) {
-                SubFrameMod.LOG.warn("[studio] could not read " + f.getName() + ": " + e);
+        return s;
+    }
+
+    // ---- recordings that move or go ----
+
+    /** Clips whose recording is not there now (a drive that is not plugged in): kept in the timeline file as they are. */
+    private static final List<Properties> away = new ArrayList<>();
+
+    /** A recording got another name: its clips follow. */
+    static void moved(File from, File to) {
+        load(from, to);
+        boolean any = false;
+        for (Clip c : clips) {
+            File f = c.file.getAbsoluteFile();
+            if (f.equals(from.getAbsoluteFile()) || f.equals(to.getAbsoluteFile())) {
+                c.file = to;
+                any = true;
             }
-            lengths.put(key, s);
-        }, "luka-studio-length");
-        t.setDaemon(true);
-        t.start();
-        return null;
+        }
+        for (Properties p : away) {
+            if (new File(p.getProperty("file")).equals(from.getAbsoluteFile())) {
+                p.setProperty("file", to.getAbsolutePath());
+                any = true;
+            }
+        }
+        if (any) {
+            save();
+        }
+    }
+
+    /** A recording was deleted here: its clips go too, instead of waiting for it to come back. */
+    static void deleted(File f) {
+        load();
+        boolean any = clips.removeIf(c -> c.file.getAbsoluteFile().equals(f.getAbsoluteFile()));
+        any |= away.removeIf(p -> new File(p.getProperty("file")).equals(f.getAbsoluteFile()));
+        if (any) {
+            selected = -1;
+            save();
+        }
     }
 
     /** Clips added before their recording's length was known get their whole length (or lose a too long end). */
@@ -391,9 +426,40 @@ final class Studio {
         want = playhead;
     }
 
+    /** The clip on screen: its people and its sky (null: as recorded). */
+    private static void shown(Clip c) {
+        Cast.use(c == null ? null : c.cast);
+        RenderLook.time = c == null ? -1 : c.time;
+        RenderLook.weather = c == null ? -1 : c.weather;
+    }
+
+    private static void sky(Clip c, Properties p, String k) {
+        if (c.time >= 0) {
+            p.setProperty(k + "time", String.valueOf(c.time));
+        }
+        if (c.weather >= 0) {
+            p.setProperty(k + "weather", RenderLook.WEATHERS[c.weather]);
+        }
+    }
+
+    /** The other clips of the same recording get this clip's people. */
+    static void castForAll(Clip c) {
+        remember();
+        int n = 0;
+        for (Clip o : clips) {
+            if (o != c && o.file.equals(c.file)) {
+                o.cast = c.cast.copy();
+                n++;
+            }
+        }
+        say(n == 0 ? "This is the only clip of this recording" : "Set for " + n + (n == 1 ? " more clip" : " more clips"));
+        changed();
+    }
+
     /** Once per drawn frame of the studio screen: the preview follows the playhead, and the playhead the preview. */
     static void frame() {
         fixLengths();
+        shown(top(want >= 0 ? want : playhead));
         pollRender();
         Minecraft mc = Minecraft.getMinecraft();
         Replay r = Replay.active;
@@ -526,6 +592,8 @@ final class Studio {
             job.setProperty("clip." + n + ".start", fmt(c.in + (p.a - c.at) * c.speed));
             job.setProperty("clip." + n + ".end", fmt(c.in + (p.b - c.at) * c.speed));
             job.setProperty("clip." + n + ".speed", fmt(c.speed));
+            sky(c, job, "clip." + n + ".");
+            c.cast.write(job, "clip." + n + ".");
             n++;
         }
         if (n == 0) {
@@ -623,7 +691,6 @@ final class Studio {
 
     static void save() {
         Properties p = new Properties();
-        p.setProperty("clips", String.valueOf(clips.size()));
         for (int i = 0; i < clips.size(); i++) {
             Clip c = clips.get(i);
             String k = "clip." + i + ".";
@@ -634,6 +701,14 @@ final class Studio {
             p.setProperty(k + "out", fmt(c.out));
             p.setProperty(k + "speed", fmt(c.speed));
             p.setProperty(k + "placeholder", String.valueOf(c.placeholder));
+            sky(c, p, k);
+            c.cast.write(p, k);
+        }
+        p.setProperty("clips", String.valueOf(clips.size() + away.size()));
+        for (int i = 0; i < away.size(); i++) {
+            for (String name : away.get(i).stringPropertyNames()) {
+                p.setProperty("clip." + (clips.size() + i) + "." + name, away.get(i).getProperty(name));
+            }
         }
         p.setProperty("size", String.valueOf(size));
         p.setProperty("fps", String.valueOf(fps));
@@ -652,11 +727,19 @@ final class Studio {
             SubFrameMod.LOG.warn("[studio] could not save the timeline: " + t);
             return;
         }
-        f.delete();
-        tmp.renameTo(f);
+        try {
+            java.nio.file.Files.move(tmp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } catch (java.io.IOException e) {
+            SubFrameMod.LOG.warn("[studio] could not save the timeline: " + e);
+        }
     }
 
     private static void load() {
+        load(null, null);
+    }
+
+    /** Reads the saved timeline once. {@code from} was just renamed to {@code to}: its clips are not missing ones. */
+    private static void load(File from, File to) {
         if (loaded) {
             return;
         }
@@ -666,7 +749,20 @@ final class Studio {
         for (int i = 0; i < n; i++) {
             String k = "clip." + i + ".";
             String path = p.getProperty(k + "file");
-            if (path == null || !new File(path).isFile()) {
+            if (path == null) {
+                continue;
+            }
+            if (from != null && new File(path).equals(from.getAbsoluteFile())) {
+                path = to.getAbsolutePath();
+            }
+            if (!new File(path).isFile()) {
+                Properties clip = new Properties();
+                for (String name : p.stringPropertyNames()) {
+                    if (name.startsWith(k)) {
+                        clip.setProperty(name.substring(k.length()), p.getProperty(name));
+                    }
+                }
+                away.add(clip);
                 continue;
             }
             Clip c = new Clip();
@@ -678,6 +774,9 @@ final class Studio {
             c.out = Math.max(c.in + 0.1, parseDouble(p.getProperty(k + "out"), c.in + 10));
             c.speed = Math.max(0.05, Math.min(20, parseDouble(p.getProperty(k + "speed"), 1)));
             c.placeholder = Boolean.parseBoolean(p.getProperty(k + "placeholder", "false"));
+            c.time = Math.min(23999, parseInt(p.getProperty(k + "time"), -1));
+            c.weather = RenderLook.weather(p.getProperty(k + "weather"));
+            c.cast = Cast.read(p, k);
             clips.add(c);
             lengthOf(c.file);
         }
@@ -689,6 +788,9 @@ final class Studio {
         blur = clamp(parseInt(p.getProperty("blur"), 0), BLUR.length);
         hud = clamp(parseInt(p.getProperty("hud"), 0), HUD.length);
         playhead = Math.max(0, parseDouble(p.getProperty("playhead"), 0));
+        if (!away.isEmpty()) {
+            say(away.size() + (away.size() == 1 ? " clip is" : " clips are") + " left out: the recording is not there right now");
+        }
     }
 
     private static int clamp(int v, int n) {

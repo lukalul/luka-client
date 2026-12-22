@@ -27,6 +27,9 @@ import java.util.Properties;
  * clip.0.file=C:/.../rec-1.sfr  clip.0.start=1.5  clip.0.end=8.25
  * clip.1.file=C:/.../rec-2.sfr  clip.1.start=0    clip.1.end=4
  * </pre>
+ * {@code clip.N.time} (0..23999) and {@code clip.N.weather=clear|rain|snow} set the sky of one clip; other names, skins and hidden
+ * people of a clip: {@link Cast}.
+ * {@code encoder.args} replaces the ffmpeg output arguments (used when this ffmpeg accepts them).
  * With {@code preview=true} each clip becomes a folder of PNG frames instead ({@code clip.N.out}, a name ending in .mp4:
  * the frames go to the same name with -frames instead of .mp4, numbered from 000001.png), and nothing is joined: the
  * editor's picture strips. No {@code output} is needed then.
@@ -47,6 +50,9 @@ final class RenderJob {
     /** One job of a RenderServer: when it ends, the game stays for the next one instead of quitting. */
     private final boolean serverMode;
     private String lastState = "starting";
+    /** The whole job's sky, for clips without their own. */
+    private int jobTime = -1;
+    private int jobWeather = -1;
 
     private RenderJob(File jobFile, boolean serverMode) {
         this.jobFile = jobFile;
@@ -139,6 +145,11 @@ final class RenderJob {
             if (p.getProperty("scale") != null) {
                 SubFrameMod.renderScale = intOr("scale", 1, 1, 4);
             }
+            String encoder = p.getProperty("encoder.args", "").trim();
+            Encoders.jobArgs = encoder.isEmpty() ? null : encoder;
+            if (Encoders.jobArgs != null) {
+                SubFrameMod.discord = false;
+            }
             SubFrameMod.jobGuiFactor = intOr("gui.factor", 0, 0, 64);
             SubFrameMod.jobGuiHeight = intOr("gui.height", 0, 0, 1 << 16);
             // volumes of the game sound, desktop audio and microphone (0..2); missing = the viewer's own settings
@@ -152,6 +163,15 @@ final class RenderJob {
             }
             // the editor's look options (HUD, hidden things, FOV, time, ...), for this render only
             RenderLook.load(p);
+            jobTime = RenderLook.time;
+            jobWeather = RenderLook.weather;
+            for (int i = 0; i < clips && jobTime < 0; i++) {
+                // luka's Time Changer would win over a clip's own time
+                RenderLook.time = clipTime(i);
+                if (RenderLook.time >= 0) {
+                    break;
+                }
+            }
             RenderLook.applyHud();
             RenderLook.applyResourcePack(Minecraft.getMinecraft());
             SubFrameMod.LOG.info("[job] " + clips + " clip(s) to " + (preview ? "preview frames" : output) + " at " + SubFrameMod.outputFps + " fps");
@@ -190,6 +210,10 @@ final class RenderJob {
             running = false;
             String why = Replay.lastFinish;
             File seg = segments.get(segments.size() - 1);
+            if (why != null && why.startsWith("failed: ")) {
+                fail("Clip " + next + ": " + why.substring(8));
+                return;
+            }
             boolean made = preview ? pngCount(framesDir(seg)) > 0 : seg.isFile() && seg.length() > 0;
             if (why == null || !why.startsWith("finished") || !made) {
                 fail("Clip " + next + " did not render (" + why + "). See the render log in the recording's logs folder.");
@@ -235,12 +259,22 @@ final class RenderJob {
                 + dbl("clip." + i + ".speed", 1));
         Replay.lastFinish = null;
         double speed = Math.max(0.05, Math.min(20, dbl("clip." + i + ".speed", 1)));
+        int time = clipTime(i);
+        RenderLook.time = time >= 0 ? time : jobTime;
+        int weather = RenderLook.weather(p.getProperty("clip." + i + ".weather"));
+        RenderLook.weather = weather >= 0 ? weather : jobWeather;
+        Cast.use(Cast.read(p, "clip." + i + "."));
         if (file == null || !Replay.startJob(new File(file), start, end, seg, speed)) {
             fail("Clip " + (i + 1) + " could not start (" + file + ").");
             return;
         }
         running = true;
         write("rendering", null);
+    }
+
+    private int clipTime(int i) {
+        double t = dbl("clip." + i + ".time", -1);
+        return t < 0 ? -1 : (int) Math.min(23999, t);
     }
 
     private float vol(String key, float fallback) {

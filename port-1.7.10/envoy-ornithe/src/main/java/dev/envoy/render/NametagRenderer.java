@@ -309,6 +309,8 @@ public final class NametagRenderer {
     private static final class PreparedLine {
         final List<AdventureText.Run> runs;
         final int width;
+        /** The text without colour codes, made when it is first asked for. */
+        String plain;
 
         PreparedLine(List<AdventureText.Run> runs, FontRenderer font) {
             this.runs = runs;
@@ -471,11 +473,15 @@ public final class NametagRenderer {
             return 0;
         }
         for (int i = 0; i < prepared.size(); i++) {
-            StringBuilder text = new StringBuilder();
-            for (AdventureText.Run run : prepared.get(i).runs) {
-                text.append(run.display);
+            PreparedLine line = prepared.get(i);
+            if (line.plain == null) { // once per prepared text, not once per tag and frame
+                StringBuilder text = new StringBuilder();
+                for (AdventureText.Run run : line.runs) {
+                    text.append(run.display);
+                }
+                line.plain = text.toString().replaceAll("\u00a7.", "");
             }
-            if (text.toString().replaceAll("\u00a7.", "").contains(name)) {
+            if (line.plain.contains(name)) {
                 return i;
             }
         }

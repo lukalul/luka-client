@@ -25,6 +25,8 @@ public final class ToggleKey {
   private int code;
   /** Presses seen since the last tick (render/input thread writes, client tick reads; both are the client thread). */
   private int presses;
+  /** What a press does instead of switching the module on and off; only while the module is on. */
+  private Runnable action;
 
   private ToggleKey(AbstractHudModule module, String file, String title) {
     this.module = module;
@@ -35,7 +37,17 @@ public final class ToggleKey {
 
   /** Ties the module's key row to a new toggle key; returns the row. */
   public static Setting.Key attach(AbstractHudModule module, Setting.Key row, String file, String title) {
+    return attach(module, row, file, title, null);
+  }
+
+  /** A key that does {@code action} while the module is on. */
+  public static Setting.Key action(AbstractHudModule module, Setting.Key row, String file, Runnable action) {
+    return attach(module, row, file, "", action);
+  }
+
+  private static Setting.Key attach(AbstractHudModule module, Setting.Key row, String file, String title, Runnable action) {
     final ToggleKey toggle = new ToggleKey(module, file, title);
+    toggle.action = action;
     synchronized (ALL) {
       ALL.add(toggle);
     }
@@ -82,6 +94,10 @@ public final class ToggleKey {
     presses = 0;
     // an even number of presses in one tick cancels out
     if (n % 2 == 0 || code == 0 || mc.thePlayer == null || mc.currentScreen != null) return;
+    if (action != null) {
+      if (module.enabled()) action.run();
+      return;
+    }
     module.enabled(!module.userEnabled());
     if (dev.cbui.Cbui.config() != null && dev.cbui.Cbui.hud() != null) dev.cbui.Cbui.config().save(dev.cbui.Cbui.hud());
     try {

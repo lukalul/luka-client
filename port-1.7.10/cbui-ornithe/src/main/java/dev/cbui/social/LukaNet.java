@@ -48,10 +48,11 @@ public final class LukaNet {
   public static final class Info {
     /** {@code cape} is the id of the cape they wear ("" for none); {@code capeRef} has its picture and animation, or is null. */
     public final String uuid, name, rank, cape;
-    public final CapeRef capeRef, wings;
+    public final CapeRef capeRef, wings, hat;
 
-    Info(String uuid, String name, String rank, CapeRef capeRef, CapeRef wings) {
+    Info(String uuid, String name, String rank, CapeRef capeRef, CapeRef wings, CapeRef hat) {
       this.wings = wings;
+      this.hat = hat;
       this.uuid = uuid;
       this.name = name;
       this.rank = rank;
@@ -66,11 +67,13 @@ public final class LukaNet {
     public final int frames, frameMs;
 
     public final dev.cbui.cosmetics.WingModel model;
+    public final dev.cbui.cosmetics.HatModel hat;
     public final String meshKey;
 
-    CapeRef(String id, String name, String art, int frames, int frameMs, dev.cbui.cosmetics.WingModel model) {
+    CapeRef(String id, String name, String art, int frames, int frameMs, dev.cbui.cosmetics.WingModel model, dev.cbui.cosmetics.HatModel hat) {
       this.model = model;
-      this.meshKey = model == null ? null : art + model.config.toString();
+      this.hat = hat;
+      this.meshKey = model != null ? art + model.config.toString() : hat != null ? art + hat.config.toString() : null;
       this.id = id;
       this.name = name;
       this.art = art;
@@ -81,6 +84,27 @@ public final class LukaNet {
     /** Where the picture is, on luka's service (built from the hash, never from an address in the reply). */
     public String path() { return "/v1/cosmetics/art/" + art + ".png"; }
 
+    /** "cape", "wings" or "hat": also the slot it is worn in. */
+    public String kind() { return hat != null ? "hat" : model != null ? "wings" : "cape"; }
+
+    JsonObject toJson() {
+      JsonObject o = new JsonObject();
+      o.addProperty("id", id);
+      o.addProperty("name", name);
+      o.addProperty("art", art);
+      o.addProperty("frames", frames);
+      o.addProperty("frameMs", frameMs);
+      if (model != null) o.add("model", model.config);
+      if (hat != null) o.add("hat", hat.config);
+      return o;
+    }
+
+    /** The service's object of that kind, or null. */
+    static CapeRef parse(JsonElement e, String kind) {
+      CapeRef ref = parse(e);
+      return ref != null && ref.kind().equals(kind) ? ref : null;
+    }
+
     /** The service's cape object, or null (no cape, an older service that sends none, or anything unusable). */
     static CapeRef parse(JsonElement e) {
       if (e == null || !e.isJsonObject()) return null;
@@ -90,7 +114,8 @@ public final class LukaNet {
       int frames = num(o, "frames", 1), ms = num(o, "frameMs", 100);
       if (frames < 1 || frames > 64) return null;
       String name = SafeText.safeText(str(o, "name"), 40);
-      return new CapeRef(id, name.isEmpty() ? id : name, art, frames, Math.max(20, Math.min(10_000, ms)), dev.cbui.cosmetics.WingModel.parse(o.get("model")));
+      return new CapeRef(id, name.isEmpty() ? id : name, art, frames, Math.max(20, Math.min(10_000, ms)), dev.cbui.cosmetics.WingModel.parse(o.get("model")),
+          dev.cbui.cosmetics.HatModel.parse(o.get("hat")));
     }
   }
 
@@ -99,7 +124,7 @@ public final class LukaNet {
     public final String uuid, name, rank, cape, server;
     public final boolean online;
 
-    Person(JsonObject o) {
+    public Person(JsonObject o) {
       uuid = SafeText.uuidOrEmpty(str(o, "uuid"));
       name = SafeText.playerName(str(o, "name"));
       rank = str(o, "rank");
@@ -163,7 +188,7 @@ public final class LukaNet {
     }
   }
 
-  private static final Info NONE = new Info("", "", "", null, null);
+  private static final Info NONE = new Info("", "", "", null, null, null);
   // badges and capes change rarely: looked up again after 5 minutes (10 when the player is not on luka); 2026-12-03, fewer calls
   private static final long FOUND_TTL = 300_000L, MISSING_TTL = 600_000L;
   /** How long a player once seen as a luka user keeps the logo while the service says they are not online. */
@@ -189,6 +214,8 @@ public final class LukaNet {
   private static volatile String token;
   /** The Minecraft account {@code token} belongs to: when the game switches accounts, luka signs in again as the new one. */
   private static volatile String signedFor;
+  /** The login the last sign-in was tried with: another one (account switched, or signed in again) is tried at once. */
+  private static net.minecraft.util.Session triedWith;
   private static volatile Info self;
   private static volatile FriendsData friends = new FriendsData(Collections.<Person>emptyList(), Collections.<Person>emptyList(), Collections.<Person>emptyList());
   private static volatile String status = "Not connected";
@@ -273,6 +300,20 @@ public final class LukaNet {
     if (id == null) return null;
     CapeRef trying = tryOn;
     if (trying != null && trying.model != null && dev.cbui.cosmetics.CapeLayer.still && isLocalPlayer(id)) return trying;
+    Info found = shown(id);
+    return found == null ? null : found.wings;
+  }
+
+  /** The hat this player shows, or null; a render-only lookup like {@link #wingsFor}. */
+  public static CapeRef hatFor(UUID id) {
+    if (id == null) return null;
+    CapeRef trying = tryOn;
+    if (trying != null && trying.hat != null && dev.cbui.cosmetics.CapeLayer.still && isLocalPlayer(id)) return trying;
+    Info found = shown(id);
+    return found == null ? null : found.hat;
+  }
+
+  private static Info shown(UUID id) {
     Map<UUID, Info> replayed = replayInfo;
     Info me = self;
     Info found;
@@ -283,14 +324,14 @@ public final class LukaNet {
       Cached cached = byUuid.get(id);
       found = cached == null ? null : cached.info;
     }
-    return found == null ? null : found.wings;
+    return found;
   }
 
   public static Info info(UUID id) {
     CapeRef trying = tryOn;
-    if (trying != null && trying.model == null && id != null && dev.cbui.cosmetics.CapeLayer.still && isLocalPlayer(id)) {
+    if (trying != null && trying.model == null && trying.hat == null && id != null && dev.cbui.cosmetics.CapeLayer.still && isLocalPlayer(id)) {
       Info me = self;
-      return new Info(id.toString(), me == null ? "" : me.name, me == null ? "member" : me.rank, trying, me == null ? null : me.wings);
+      return new Info(id.toString(), me == null ? "" : me.name, me == null ? "member" : me.rank, trying, me == null ? null : me.wings, me == null ? null : me.hat);
     }
     Map<UUID, Info> replayed = replayInfo;
     if (replayed != null) return id == null ? null : replayed.get(id); // a replay shows what was shown when it was recorded
@@ -330,59 +371,63 @@ public final class LukaNet {
     JsonObject all = new JsonObject();
     for (Object o : mc.theWorld.playerEntities) {
       Info i = info(((EntityPlayer) o).getUniqueID());
-      if (i == null) continue;
+      boolean emoting = !dev.cbui.feature.emotes.Emotes.playing(((EntityPlayer) o).getUniqueID()).isEmpty();
+      if (i == null && !emoting) continue;
+      if (i == null) i = new Info("", "", "", null, null, null);
       JsonObject e = new JsonObject();
       e.addProperty("n", i.name);
       e.addProperty("r", i.rank);
-      if (i.capeRef != null) {
-        JsonObject c = new JsonObject();
-        c.addProperty("id", i.capeRef.id);
-        c.addProperty("name", i.capeRef.name);
-        c.addProperty("art", i.capeRef.art);
-        c.addProperty("frames", i.capeRef.frames);
-        c.addProperty("frameMs", i.capeRef.frameMs);
-        e.add("c", c);
-      }
-      if (i.wings != null && i.wings.model != null) {
-        JsonObject w = new JsonObject();
-        w.addProperty("id", i.wings.id);
-        w.addProperty("name", i.wings.name);
-        w.addProperty("art", i.wings.art);
-        w.addProperty("frames", i.wings.frames);
-        w.addProperty("frameMs", i.wings.frameMs);
-        w.add("model", i.wings.model.config);
-        e.add("wings", w);
-      }
+      if (i.capeRef != null) e.add("c", i.capeRef.toJson());
+      if (i.wings != null && i.wings.model != null) e.add("wings", i.wings.toJson());
+      if (i.hat != null) e.add("hat", i.hat.toJson());
+      dev.cbui.feature.emotes.Emotes.capture(((EntityPlayer) o).getUniqueID(), e);
       all.add(((EntityPlayer) o).getUniqueID().toString(), e);
     }
     String text = all.toString();
-    if (text.length() > 60_000) return null; // a record holds at most 64 KB
-    if (text.equals(lastCaptured) && now - lastFullAt < 10_000L) return null;
-    lastCaptured = text;
+    if (text.length() > 60_000) { // a record holds at most 64 KB: a crowd goes without its hats
+      for (Map.Entry<String, JsonElement> en : all.entrySet()) en.getValue().getAsJsonObject().remove("hat");
+      text = all.toString();
+      if (text.length() > 60_000) return null;
+    }
+    String same = text.replaceAll("\"emoteAge\":-?\\d+", ""); // the age alone is no change
+    if (same.equals(lastCaptured) && now - lastFullAt < 10_000L) return null;
+    lastCaptured = same;
     lastFullAt = now;
     return text;
   }
 
   /** Playback: from now on luka shows exactly these users (one recorded snapshot). */
   public static void replayApply(String json) {
+    replayApplyAt(json, 0);
+  }
+
+  /** The same, for a moment {@code later} ms after the snapshot was taken. */
+  public static void replayApplyAt(String json, long later) {
     Map<UUID, Info> map = new java.util.HashMap<UUID, Info>();
+    Map<UUID, Object[]> emotes = new java.util.HashMap<UUID, Object[]>();
     try {
       JsonObject all = new JsonParser().parse(json).getAsJsonObject();
       for (Map.Entry<String, JsonElement> en : all.entrySet()) {
         if (!en.getValue().isJsonObject()) continue;
         JsonObject e = en.getValue().getAsJsonObject();
-        map.put(UUID.fromString(en.getKey()), new Info(en.getKey(), SafeText.safeText(str(e, "n"), 16), SafeText.safeText(str(e, "r"), 24), CapeRef.parse(e.get("c")), CapeRef.parse(e.get("wings"))));
+        map.put(UUID.fromString(en.getKey()), new Info(en.getKey(), SafeText.safeText(str(e, "n"), 16), SafeText.safeText(str(e, "r"), 24), CapeRef.parse(e.get("c")), CapeRef.parse(e.get("wings")), CapeRef.parse(e.get("hat"), "hat")));
+        if (e.has("emote")) emotes.put(UUID.fromString(en.getKey()), new Object[] {e.get("emote").getAsString(), e.get("emoteAge").getAsLong() + later});
       }
     } catch (RuntimeException bad) {
       return; // a damaged record changes nothing
     }
     replayInfo = map;
+    dev.cbui.feature.emotes.Emotes.only(emotes, null);
   }
+
+  /** Whether a replay is being watched or rendered. */
+  public static boolean inReplay() { return replayInfo != null; }
 
   /** The replay closed: back to the live service. */
   public static void replayEnd() {
     replayInfo = null;
     lastCaptured = null;
+    dev.cbui.feature.emotes.Emotes.clear();
   }
 
   public static Info self() { return self; }
@@ -399,6 +444,115 @@ public final class LukaNet {
   public static void fastFriends(boolean on) {
     fastFriends = on;
     if (on) nextFriends = 0;
+  }
+
+  // ---- emotes: which luka players near you play one now
+
+  private static long nextEmotes;
+  private static volatile boolean busyEmotes;
+
+  /** Whether the service lets this account play emotes (told at sign-in). */
+  private static volatile boolean emotesAllowed;
+
+  public static boolean emotesAllowed() {
+    return emotesAllowed && token != null;
+  }
+
+  /** What the service was last told of my emote ("" = none) and when that one began. */
+  private static String toldEmote = "";
+  private static long toldStart, nextTold;
+  private static volatile boolean busyTold;
+  /** The last report did not arrive: tell it again. */
+  private static volatile boolean toldFailed;
+
+  /**
+   * Every client tick: the emote I play now ("" = none) and how many ms it has run. A change is told at once, again
+   * when it did not arrive, and a running one every 30 seconds: the service drops what is no longer reported.
+   */
+  public static void ownEmote(final String id, long age) {
+    long now = System.currentTimeMillis();
+    if (token == null || busyTold || now < nextTold || now < emotesOffUntil) return;
+    final long start = now - age;
+    boolean same = !toldFailed && id.equals(toldEmote) && (id.isEmpty() || Math.abs(start - toldStart) < 900);
+    if (same && (id.isEmpty() || now < toldAgain)) return;
+    toldEmote = id;
+    toldStart = start;
+    toldFailed = false;
+    toldAgain = now + 30_000L;
+    nextTold = now + 400L; // the service keeps no two closer than 300 ms
+    busyTold = true;
+    worker.execute(new Runnable() {
+      @Override public void run() {
+        try {
+          JsonObject body = new JsonObject();
+          if (!id.isEmpty()) {
+            body.addProperty("id", id);
+            body.addProperty("age", Math.max(0, System.currentTimeMillis() - start));
+          }
+          call("POST", "/v1/emotes", body);
+        } catch (ApiException e) {
+          if (e.code == 404) emotesOffUntil = System.currentTimeMillis() + 600_000L;
+          else if (e.code == 403) emotesAllowed = false;
+          else retryEmote();
+        } catch (Exception e) {
+          retryEmote();
+        } finally {
+          busyTold = false;
+        }
+      }
+    });
+  }
+
+  private static long toldAgain;
+
+  private static void retryEmote() {
+    toldFailed = true;
+    nextTold = System.currentTimeMillis() + 2000L;
+  }
+
+  /** A service without emotes is asked again after ten minutes. */
+  private static volatile long emotesOffUntil;
+
+  /** Once a second, and only while another luka player is near enough to be seen. */
+  private static void tickEmotes(Minecraft mc, long now) {
+    if (now < nextEmotes || now < emotesOffUntil || busyEmotes || mc.theWorld == null || mc.isSingleplayer() || !dev.cbui.feature.emotes.EmotesModule.wantsOthers()) return;
+    nextEmotes = now + 1000L;
+    final StringBuilder ids = new StringBuilder();
+    int n = 0;
+    for (Object o : mc.theWorld.playerEntities) {
+      EntityPlayer p = (EntityPlayer) o;
+      if (p == mc.thePlayer || n == 40 || p.getDistanceSqToEntity(mc.thePlayer) > 64 * 64) continue;
+      Info i = info(p.getUniqueID());
+      if (i == null || i.name.isEmpty()) continue;
+      ids.append(n++ == 0 ? "" : ",").append(p.getUniqueID());
+    }
+    final UUID me = mc.thePlayer.getUniqueID();
+    if (n == 0) return;
+    busyEmotes = true;
+    worker.execute(new Runnable() {
+      @Override public void run() {
+        try {
+          final Map<UUID, Object[]> list = new java.util.HashMap<UUID, Object[]>();
+          long asked = System.currentTimeMillis();
+          JsonObject emotes = call("GET", "/v1/emotes?uuids=" + ids, null).getAsJsonObject("emotes");
+          // the ages were right about halfway through the request
+          long way = Math.min(1000, Math.max(0, System.currentTimeMillis() - asked) / 2);
+          for (Map.Entry<String, JsonElement> e : emotes.entrySet()) {
+            JsonObject v = e.getValue().getAsJsonObject();
+            list.put(UUID.fromString(e.getKey()), new Object[] {v.get("id").getAsString(), v.get("age").getAsLong() + way});
+          }
+          Minecraft.getMinecraft().addScheduledTask(new Runnable() {
+            @Override public void run() { if (replayInfo == null) dev.cbui.feature.emotes.Emotes.only(list, me); }
+          });
+        } catch (ApiException e) {
+          if (e.code == 404) emotesOffUntil = System.currentTimeMillis() + 600_000L;
+        } catch (Exception ignored) {
+          // asked again in a second
+        } finally {
+          busyEmotes = false;
+        }
+      }
+    });
   }
 
   // ---- pings: mark a place for the friends who are on the same server
@@ -533,6 +687,7 @@ public final class LukaNet {
     openChat = uuid == null ? "" : uuid;
     if (!openChat.isEmpty()) {
       synchronized (conversations) { unreadCount.remove(openChat); }
+      dev.cbui.gui.onyx.MessagePopups.read(openChat);
       nextMessages = 0;
     }
   }
@@ -566,7 +721,8 @@ public final class LukaNet {
       JsonArray array = reply.getAsJsonArray("messages");
       Info me = self;
       boolean quiet = !messagesLoaded; // the first load is history: no alerts for it
-      int shown = 0, hidden = 0;
+      Map<String, Integer> fresh = new java.util.LinkedHashMap<String, Integer>(); // friend: how many new
+      Map<String, String> last = new HashMap<String, String>();
       if (array != null && me != null) {
         for (JsonElement e : array) {
           // each message on its own: one the game cannot read is skipped, never stops the ones after it
@@ -598,17 +754,16 @@ public final class LukaNet {
             }
           }
           if (incoming && !quiet && !other.equals(openChat)) {
-            // a burst of messages shows a few lines and a count, not a wall of chat
-            if (shown < 3) {
-              notices.add("§5[luka] §f" + nameOf(other) + "§7: §f" + m.text);
-              shown++;
-            } else {
-              hidden++;
-            }
+            Integer n = fresh.get(other);
+            fresh.put(other, n == null ? 1 : n + 1);
+            last.put(other, m.text);
           }
         }
       }
-      if (hidden > 0) notices.add("§5[luka] §7" + hidden + " more message" + (hidden == 1 ? "" : "s") + " in Friends");
+      for (Map.Entry<String, Integer> e : fresh.entrySet()) {
+        Person from = person(e.getKey());
+        if (from != null) dev.cbui.gui.onyx.MessagePopups.arrived(from, last.get(e.getKey()), e.getValue());
+      }
       messagesLoaded = true;
     } catch (Exception ignored) {
       // tried again on the next round
@@ -618,9 +773,14 @@ public final class LukaNet {
     }
   }
 
-  private static String nameOf(String uuid) {
-    for (Person p : friends.friends) if (p.uuid.equals(uuid)) return p.name;
-    return "a friend";
+  private static Person person(String uuid) {
+    for (Person p : friends.friends) if (p.uuid.equals(uuid)) return p;
+    return null;
+  }
+
+  public static String nameOf(String uuid) {
+    Person p = person(uuid);
+    return p == null ? "a friend" : p.name;
   }
 
   // ---- capes
@@ -629,6 +789,11 @@ public final class LukaNet {
   public static String selectedWings() {
     Info me = self;
     return me == null || me.wings == null ? "" : me.wings.id;
+  }
+
+  public static String selectedHat() {
+    Info me = self;
+    return me == null || me.hat == null ? "" : me.hat.id;
   }
 
   public static String selectedCape() { return capeSelected; }
@@ -660,10 +825,8 @@ public final class LukaNet {
           for (JsonElement e : array) {
             if (e == null || !e.isJsonObject()) continue;
             JsonObject o = e.getAsJsonObject();
-            boolean wing = "wings".equals(str(o, "kind"));
-            if (o.has("kind") && !wing && !"cape".equals(str(o, "kind"))) continue;
-            CapeRef ref = CapeRef.parse(o);
-            if (ref == null || wing != (ref.model != null)) continue;
+            CapeRef ref = CapeRef.parse(o, o.has("kind") ? str(o, "kind") : "cape");
+            if (ref == null) continue;
             boolean forRanks = o.has("ranks") && o.get("ranks").isJsonArray() && o.getAsJsonArray("ranks").size() > 0;
             String source = owned.get(ref.id);
             boolean animated = (o.has("animated") && o.get("animated").isJsonPrimitive() && o.get("animated").getAsBoolean()) || ref.frames > 1;
@@ -673,7 +836,7 @@ public final class LukaNet {
           CapeRef worn = CapeRef.parse(equipped.get("cape"));
           capeSelected = worn == null ? "" : worn.id;
           Info me = self;
-          if (me != null) self = new Info(me.uuid, me.name, me.rank, worn, CapeRef.parse(equipped.get("wings")));
+          if (me != null) self = new Info(me.uuid, me.name, me.rank, worn, CapeRef.parse(equipped.get("wings")), CapeRef.parse(equipped.get("hat"), "hat"));
           capeCatalog = list;
           capesLoaded = true;
         } catch (ApiException e) {
@@ -692,7 +855,7 @@ public final class LukaNet {
 
   // ---- store
 
-  /** One item for sale: the cosmetic, its kind ("cape" or "wings"), Tebex's price and whether this account owns it. */
+  /** One item for sale: the cosmetic, its kind ("cape", "wings" or "hat"), Tebex's price and whether this account owns it. */
   public static final class StoreItem {
     public final CapeRef ref;
     public final String kind, price, currency;
@@ -733,13 +896,15 @@ public final class LukaNet {
         try {
           JsonObject reply = call("GET", "/v1/store", null);
           List<StoreItem> list = new ArrayList<StoreItem>();
-          JsonArray array = reply.has("items") && reply.get("items").isJsonArray() ? reply.getAsJsonArray("items") : new JsonArray();
+          JsonArray array = new JsonArray();
+          // hats come in a list of their own: clients from before hats would sell them as capes
+          for (String part : new String[] {"items", "hats"}) if (reply.has(part) && reply.get(part).isJsonArray()) array.addAll(reply.getAsJsonArray(part));
           for (JsonElement e : array) {
             if (e == null || !e.isJsonObject()) continue;
             JsonObject o = e.getAsJsonObject();
-            CapeRef ref = CapeRef.parse(o);
             String kind = str(o, "kind");
-            if (ref == null || ("wings".equals(kind)) != (ref.model != null)) continue;
+            CapeRef ref = CapeRef.parse(o, kind);
+            if (ref == null) continue;
             boolean owned = o.has("owned") && o.get("owned").isJsonPrimitive() && o.get("owned").getAsBoolean();
             list.add(new StoreItem(ref, kind, str(o, "price"), str(o, "currency"), owned));
           }
@@ -794,7 +959,7 @@ public final class LukaNet {
 
   /** Wears this cape on my account (null = no cape). Other luka players see it within a minute (their lookup), I see it at once. */
   public static void equipCape(final String id) {
-    equip(id, false);
+    equip(id, "cape");
   }
 
   /**
@@ -815,13 +980,18 @@ public final class LukaNet {
       lastAction = "Wings are coming soon";
       return;
     }
-    equip(id, true);
+    equip(id, "wings");
   }
 
-  private static void equip(final String id, final boolean wing) {
-    final String slot = wing ? "wings" : "cape";
+  /** Wears this hat on my account (null = no hat). */
+  public static void equipHat(String id) {
+    equip(id, "hat");
+  }
+
+  private static void equip(final String id, final String slot) {
+    final boolean cape = "cape".equals(slot);
     final String previous = capeSelected;
-    if (!wing) capeSelected = id == null ? "" : id; // shown at once; put back if the service says no
+    if (cape) capeSelected = id == null ? "" : id; // shown at once; put back if the service says no
     lastAction = "...";
     worker.execute(new Runnable() {
       @Override public void run() {
@@ -833,15 +1003,15 @@ public final class LukaNet {
           JsonObject reply = call("POST", "/v1/me/equip", body);
           JsonObject equipped = reply.has("equipped") && reply.get("equipped").isJsonObject() ? reply.getAsJsonObject("equipped") : new JsonObject();
           CapeRef worn = CapeRef.parse(equipped.get(slot));
-          if (!wing) capeSelected = worn == null ? "" : worn.id;
+          if (cape) capeSelected = worn == null ? "" : worn.id;
           Info me = self;
-          if (me != null) self = new Info(me.uuid, me.name, me.rank, wing ? me.capeRef : worn, wing ? worn : me.wings);
-          lastAction = (wing ? "Wings" : "Cape") + (id == null ? " removed" : " changed");
+          if (me != null) self = new Info(me.uuid, me.name, me.rank, cape ? worn : me.capeRef, "wings".equals(slot) ? worn : me.wings, "hat".equals(slot) ? worn : me.hat);
+          lastAction = (cape ? "Cape" : "hat".equals(slot) ? "Hat" : "Wings") + (id == null ? " removed" : " changed");
         } catch (ApiException e) {
-          if (!wing) capeSelected = previous;
+          if (cape) capeSelected = previous;
           lastAction = e.code == 404 && id != null && capeCatalog.isEmpty() ? NO_CAPES : e.getMessage();
         } catch (Exception e) {
-          if (!wing) capeSelected = previous;
+          if (cape) capeSelected = previous;
           lastAction = "Could not reach luka online";
         }
       }
@@ -887,8 +1057,16 @@ public final class LukaNet {
         reset();
       }
       if (token == null) {
+        if (triedWith != null && triedWith != mc.getSession() && !signingIn) {
+          // the last login was refused or luka was not reachable; that wait (up to 30 minutes) is not this login's
+          reset();
+          needsMicrosoft = false;
+          status = "Signing in";
+          backoff = 10_000L;
+        }
         if (now >= nextSession && !signingIn && mc.getSession() != null) {
           signingIn = true;
+          triedWith = mc.getSession();
           final String id = String.valueOf(mc.getSession().getProfile().getId());
           final String name = mc.getSession().getUsername();
           worker.execute(new Runnable() {
@@ -913,6 +1091,7 @@ public final class LukaNet {
         });
       }
       if (dev.cbui.Release.PINGS) tickPings(mc, module, now);
+      tickEmotes(mc, now);
       if (dev.cbui.Release.MESSAGES && now >= nextMessages && !busyMessages && self != null) {
         busyMessages = true;
         worker.execute(new Runnable() {
@@ -1048,7 +1227,9 @@ public final class LukaNet {
       if (reply.has("heartbeatSeconds")) heartbeatMs = Math.max(15, Math.min(300, reply.get("heartbeatSeconds").getAsInt())) * 1000L;
       if (reply.has("combinedHeartbeatSeconds")) combinedHeartbeatMs = Math.max(15, Math.min(300, reply.get("combinedHeartbeatSeconds").getAsInt())) * 1000L;
       JsonObject user = reply.getAsJsonObject("user");
-      self = new Info(str(user, "uuid"), str(user, "name"), str(user, "rank"), CapeRef.parse(user.get("cape")), CapeRef.parse(user.get("wings")));
+      self = new Info(str(user, "uuid"), str(user, "name"), str(user, "rank"), CapeRef.parse(user.get("cape")), CapeRef.parse(user.get("wings")), CapeRef.parse(user.get("hat"), "hat"));
+      // a service that does not say it yet: the owner rank
+      emotesAllowed = user.has("emotes") ? user.get("emotes").getAsBoolean() : "owner".equals(str(user, "rank"));
       capesUnavailable = false; // a new sign-in may be to a newer service
       try {
         selfUuid = UUID.fromString(self.uuid);
@@ -1240,7 +1421,7 @@ public final class LukaNet {
         Info before = known.get(id);
         if (e != null && e.isJsonObject()) {
           JsonObject o = e.getAsJsonObject();
-          known.put(id, new Info(id, str(o, "name"), str(o, "rank"), CapeRef.parse(o.get("cape")), CapeRef.parse(o.get("wings"))));
+          known.put(id, new Info(id, str(o, "name"), str(o, "rank"), CapeRef.parse(o.get("cape")), CapeRef.parse(o.get("wings")), CapeRef.parse(o.get("hat"), "hat")));
           missingSince.remove(id);
         } else if (before != null && before != NONE && now - missingSince.computeIfAbsent(id, k -> now) < STICKY_MS) {
           // seen as a luka user before: a short gap in their connection to the service (it only counts players heard
@@ -1396,6 +1577,8 @@ public final class LukaNet {
   public static void reset() {
     token = null;
     self = null;
+    emotesAllowed = false;
+    toldEmote = "";
     known.clear();
     fetchedAt.clear();
     byUuid.clear();

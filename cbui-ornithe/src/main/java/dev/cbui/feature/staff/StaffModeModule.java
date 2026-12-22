@@ -63,6 +63,9 @@ public final class StaffModeModule extends FeatureModule implements Features.Syn
     }
   }
 
+  /** The Vulkan renderer builds its own terrain, which these hooks do not reach. */
+  private static final boolean VULKAN = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("astatine");
+
   private boolean xrayOn() {
     return enabled() && xray.get() && call("allowsXray");
   }
@@ -98,6 +101,10 @@ public final class StaffModeModule extends FeatureModule implements Features.Syn
       if (staffMode && !keysRegistered) registerKeys(mc);
       else if (!staffMode && keysRegistered) unregisterKeys(mc);
       if (keysRegistered) pollKeys(mc);
+    }
+    if (VULKAN && xray.get()) {
+      xray.set(false);
+      say("X-Ray: §cnot available with the Vulkan renderer yet §7(switch to Normal in the launcher to use it)");
     }
     boolean running = xrayOn();
     int mask = wantedMask();
@@ -228,7 +235,7 @@ public final class StaffModeModule extends FeatureModule implements Features.Syn
       boolean down = xrayKey.isKeyDown(); // KeyBinding state, so a mouse button works too (Keyboard.isKeyDown would throw on a negative code)
       if (down && !keyWasDown) {
         xray.set(!xray.get());
-        announce("X-Ray", xray.get(), call("allowsXray"));
+        if (!VULKAN) announce("X-Ray", xray.get(), call("allowsXray"));
       }
       keyWasDown = down;
     }

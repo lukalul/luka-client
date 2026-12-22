@@ -11,6 +11,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class AnimationsWeatherMixin {
   @Inject(method = "renderRainSnow", at = @At("HEAD"), cancellable = true, require = 0)
   private void cbui$filterWeather(float partialTicks, CallbackInfo ci) {
-    if (!GlobalOptions.animationEnabled("rain_snow")) ci.cancel();
+    if (!GlobalOptions.animationEnabled("rain_snow") && !dev.cbui.feature.customweather.CustomWeatherModule.replayFalls()) ci.cancel();
   }
 }

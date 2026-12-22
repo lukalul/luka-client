@@ -52,7 +52,7 @@ final class ReplayMenuScreen extends GuiScreen {
     /** Rows of render settings (the right column), on either page. */
     private static final int RIGHT_ROWS = 8;
     /** Render size presets (0 x 0 = the window's size); any other size is typed into the box beside the button. */
-    static final int[][] SIZES = {{0, 0}, {1280, 720}, {1920, 1080}, {2560, 1440}, {3840, 2160}};
+    static final int[][] SIZES = {{0, 0}, {1280, 720}, {1920, 1080}, {2560, 1440}, {3840, 2160}, {1080, 1920}};
     /** Same bounds as renderWidth/renderHeight in subframe.properties. */
     static final int MIN_SIZE = 16, MAX_W = 7680, MAX_H = 4320;
 

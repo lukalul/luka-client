@@ -50,34 +50,57 @@ public abstract class TabListMixin {
    * that limit (the first Math.min, the 80-player cut, never equals it).
    */
   @org.spongepowered.asm.mixin.Unique private int cbui$listWidth;
-  @org.spongepowered.asm.mixin.Unique private boolean cbui$fitPushed;
-
-  @org.spongepowered.asm.mixin.injection.Inject(method = "renderPlayerlist", at = @At("HEAD"), require = 0)
-  private void cbui$fitStart(int width, net.minecraft.scoreboard.Scoreboard scoreboard, net.minecraft.scoreboard.ScoreObjective objective,
-      org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
-    cbui$listWidth = width;
-  }
+  /** The luka marks of this drawing: x, y, colour. */
+  @org.spongepowered.asm.mixin.Unique private final java.util.List<float[]> cbui$marks = new java.util.ArrayList<>();
+  /** The width the names asked for in the last drawing, and the one the current drawing is scaled for. */
+  @org.spongepowered.asm.mixin.Unique private int cbui$natural, cbui$scaledFor;
 
   @ModifyArg(method = "renderPlayerlist", at = @At(value = "INVOKE", target = "Ljava/lang/Math;min(II)I"), index = 1, require = 0)
   private int cbui$fitWidth(int natural, int limit) {
-    int width = cbui$listWidth;
-    if (limit != width - 50 || natural <= limit || limit <= 0 || cbui$fitPushed) return limit;
-    if (!TabListModule.fitToScreen()) return limit; // Auto scale off: the game's own column squeeze at full size
-    float scale = limit / (float) natural;
-    net.minecraft.client.renderer.GlStateManager.pushMatrix();
-    net.minecraft.client.renderer.GlStateManager.translate(width / 2f, 10f, 0f);
-    net.minecraft.client.renderer.GlStateManager.scale(scale, scale, 1f);
-    net.minecraft.client.renderer.GlStateManager.translate(-width / 2f, -10f, 0f);
-    cbui$fitPushed = true;
-    return natural;
+    if (limit != cbui$listWidth - 50 || limit <= 0) return limit;
+    cbui$natural = natural;
+    return natural > limit && TabListModule.fitToScreen() ? natural : limit; // Auto scale off: the game's own column squeeze
   }
 
-  @org.spongepowered.asm.mixin.injection.Inject(method = "renderPlayerlist", at = @At("RETURN"), require = 0)
-  private void cbui$fitDone(int width, net.minecraft.scoreboard.Scoreboard scoreboard, net.minecraft.scoreboard.ScoreObjective objective,
-      org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
-    if (!cbui$fitPushed) return;
-    cbui$fitPushed = false;
-    net.minecraft.client.renderer.GlStateManager.popMatrix();
+  /**
+   * The scale goes around the whole method, not only its drawing calls: Argentum collects the list's text and boxes and
+   * draws them when the method ends. Outside it the width is only known from the last time, so a list that has just
+   * changed is drawn once more.
+   */
+  @org.spongepowered.asm.mixin.Unique
+  private void cbui$fitted(int width, Runnable list, Runnable clear) {
+    cbui$listWidth = width;
+    for (int attempt = 0; ; attempt++) {
+      int limit = width - 50, natural = cbui$scaledFor = cbui$natural;
+      boolean smaller = limit > 0 && natural > limit && TabListModule.fitToScreen();
+      if (smaller) {
+        float scale = limit / (float) natural;
+        net.minecraft.client.renderer.GlStateManager.pushMatrix();
+        net.minecraft.client.renderer.GlStateManager.translate(width / 2f, 10f, 0f);
+        net.minecraft.client.renderer.GlStateManager.scale(scale, scale, 1f);
+        net.minecraft.client.renderer.GlStateManager.translate(-width / 2f, -10f, 0f);
+      }
+      cbui$marks.clear();
+      try {
+        list.run();
+        // after the list: its boxes, drawn when the method ends, would darken them
+        for (float[] mark : cbui$marks) dev.cbui.social.RankIcon.blit(mark[0], mark[1], 8, (int) mark[2], 1f);
+      } finally {
+        if (smaller) net.minecraft.client.renderer.GlStateManager.popMatrix();
+      }
+      boolean wrong = cbui$natural != cbui$scaledFor && (cbui$natural > limit || cbui$scaledFor > limit);
+      if (!wrong || clear == null || attempt > 0) return;
+      clear.run();
+    }
+  }
+
+  /** Through the cached picture at the HUD refresh rate (TabCache), scaled to fit. */
+  @com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod(method = "renderPlayerlist", require = 0)
+  private void cbui$list(int width, net.minecraft.scoreboard.Scoreboard scoreboard, net.minecraft.scoreboard.ScoreObjective objective,
+      Operation<Void> original) {
+    final Runnable list = () -> original.call(width, scoreboard, objective);
+    if (dev.cbui.hud.TabCache.active()) dev.cbui.hud.TabCache.draw(() -> cbui$fitted(width, list, dev.cbui.hud.TabCache::clear));
+    else cbui$fitted(width, list, null);
   }
 
   @ModifyArg(
@@ -88,16 +111,6 @@ public abstract class TabListMixin {
   private int cbui$box(int left, int top, int right, int bottom, int color) {
     dev.cbui.hud.TabCache.mark(left, top, right, bottom);
     return TabListModule.box(color);
-  }
-
-  /** Through the cached picture at the HUD refresh rate (TabCache); the inner call while painting draws for real. */
-  @org.spongepowered.asm.mixin.injection.Inject(method = "renderPlayerlist", at = @At("HEAD"), cancellable = true, require = 0)
-  private void cbui$cached(int width, net.minecraft.scoreboard.Scoreboard scoreboard, net.minecraft.scoreboard.ScoreObjective objective,
-      org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
-    if (!dev.cbui.hud.TabCache.active()) return;
-    final GuiPlayerTabOverlay self = (GuiPlayerTabOverlay) (Object) this;
-    dev.cbui.hud.TabCache.draw(() -> self.renderPlayerlist(width, scoreboard, objective));
-    ci.cancel();
   }
 
   @ModifyArg(
@@ -147,11 +160,7 @@ public abstract class TabListMixin {
   private int cbui$shadow(FontRenderer font, String text, float x, float y, int color, Operation<Integer> original) {
     Integer logo = text == null ? null : CBUI_ICONS.get(text);
     if (logo != null) { // a luka player's name: the logo in the gap in front of it
-      try {
-        dev.cbui.social.RankIcon.blit(x + 1, y, 8, logo, 1f);
-      } catch (Throwable ignored) {
-        // the name still draws
-      }
+      cbui$marks.add(new float[] {x + 1, y, logo});
     }
     if (TabListModule.shadow()) return original.call(font, text, x, y, color);
     return font.drawString(text, x, y, color, false);

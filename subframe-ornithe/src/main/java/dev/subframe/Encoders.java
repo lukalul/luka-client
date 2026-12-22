@@ -182,7 +182,7 @@ final class Encoders {
             kind = "nvenc";
         } else if (WINDOWS && probe("-c:v h264_amf")) {
             kind = "amf";
-        } else if (!WINDOWS && vaapiDevice() != null && probe("-c:v h264_vaapi")) {
+        } else if (!WINDOWS && vaapiWorks()) {
             kind = "vaapi";
         } else if (probe("-c:v h264_qsv")) {
             kind = "qsv";
@@ -218,11 +218,40 @@ final class Encoders {
         return args.contains("_nvenc") || args.contains("_amf") || args.contains("_vaapi") || args.contains("_qsv");
     }
 
-    /** Linux VAAPI needs the GPU's render node; the first one present (vaapiDevice in subframe.properties overrides it). */
+    /** The render node that encoded the test clip. */
+    private static volatile String vaapiNode;
+
+    /** Tries every graphics card: with two of them the first may have no encoder. */
+    private static boolean vaapiWorks() {
+        String test = "-c:v h264_vaapi";
+        if (SubFrameMod.vaapiDevice != null && !SubFrameMod.vaapiDevice.isEmpty()) {
+            return probe(test);
+        }
+        for (int i = 128; i < 136; i++) {
+            java.io.File f = new java.io.File("/dev/dri/renderD" + i);
+            if (f.exists()) {
+                vaapiNode = f.getPath();
+                probes.remove(test);
+                if (probe(test)) {
+                    return true;
+                }
+            }
+        }
+        vaapiNode = null;
+        return false;
+    }
+
+    /**
+     * Linux VAAPI needs the GPU's render node: vaapiDevice in subframe.properties, else the one that passed the test,
+     * else the first present.
+     */
     static String vaapiDevice() {
         String set = SubFrameMod.vaapiDevice;
         if (set != null && !set.isEmpty()) {
             return set;
+        }
+        if (vaapiNode != null) {
+            return vaapiNode;
         }
         for (int i = 128; i < 136; i++) {
             java.io.File f = new java.io.File("/dev/dri/renderD" + i);
@@ -325,8 +354,14 @@ final class Encoders {
                 : !CPU_RAW.equals(SubFrameMod.rawEncoderArgs) && !OLD_CPU_RAW.equals(SubFrameMod.rawEncoderArgs);
     }
 
+    /** Output arguments a render job asks for ({@code encoder.args}: the editor's preview copies need many keyframes); null = the settings. */
+    static String jobArgs;
+
     /** The ffmpeg output arguments for this render. */
     static String args(boolean blended) {
+        if (jobArgs != null && probe(jobArgs)) {
+            return jobArgs;
+        }
         if (customised(blended)) {
             return blended ? SubFrameMod.encoderArgs : SubFrameMod.rawEncoderArgs;
         }

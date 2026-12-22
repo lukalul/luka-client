@@ -153,7 +153,7 @@ public final class OnyxFriends extends GuiScreen {
   }
 
   /** The skin face with its hat layer; dimmed for offline friends. */
-  private static void head(LukaNet.Person p, float x, float y, float s, boolean dim) {
+  static void head(LukaNet.Person p, float x, float y, float s, boolean dim) {
     ResourceLocation skin = skin(p.uuid, p.name);
     if (skin == null) return;
     Onyx.image(skin, x, y, s, s, 8 / 64f, 8 / SKIN_H, 16 / 64f, 16 / SKIN_H);

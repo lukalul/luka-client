@@ -80,6 +80,28 @@ final class CrosshairSet {
     return drawnPicture;
   }
 
+  private String shapeKey, shapeText;
+
+  /**
+   * What the canvas shows, as canvas text: the player's drawing, or the built-in shape the profile uses with its reach,
+   * width and gap. The first change made to it becomes the drawing.
+   */
+  String shown() {
+    int shape = shapeIndex();
+    if (shape >= CUSTOM_INDEX) return drawing.get();
+    int cells = canvasCells();
+    String key = shape + "/" + cells + "/" + reach.get() + "/" + lineWidth.get() + "/" + gap.get() + "/" + keepMiddle.get();
+    if (!key.equals(shapeKey)) {
+      CrosshairCanvas c = new CrosshairCanvas(cells);
+      int[] grid = CrosshairShapes.grid(shape, cells, Math.round(reach.get()), Math.round(lineWidth.get()),
+          Math.round(gap.get()), keepMiddle.get(), 0xFFFFFFFF);
+      for (int i = 0; i < grid.length; i++) c.cells[i] = grid[i] != 0;
+      shapeText = c.encode();
+      shapeKey = key;
+    }
+    return shapeText;
+  }
+
   int shapeIndex() {
     String s = shape.get();
     for (int i = 0; i < SHAPES.length; i++) if (SHAPES[i].equals(s)) return i;

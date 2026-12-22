@@ -43,7 +43,7 @@ public final class ServerGrid {
   }
 
   private static final int TILE_H = 36, MIN_W = 200, MAX_W = 305, LIST_W = 305;
-  private static final int ACCENT = 0xFF8942DA, MUTED = 0xFF9AA2AF;
+  private static final int ACCENT = 0xFFFFFFFF, MUTED = 0xFF9AA2AF;
   /** 1.7.10 draws no move arrows on the server icons (they came with 1.8): shift + arrow keys move instead. */
   private static final boolean MOVE_ARROWS = false;
   private static final int BTN_JOIN = 1, BTN_EDIT = 7, BTN_DELETE = 2;
@@ -259,14 +259,6 @@ public final class ServerGrid {
       layout();
       boolean blocked = menu != null || field != null;
 
-      // the list area: vanilla's darker band with soft edges
-      Draw.rect(0, top, width, bottom, 0x80000000);
-      for (int i = 0; i < 4; i++) {
-        int a = (0xB0 - i * 0x2C) << 24;
-        Draw.rect(0, top + i, width, top + i + 1, a);
-        Draw.rect(0, bottom - i - 1, width, bottom - i, a);
-      }
-
       boolean inList = !blocked && !dragging && !barDrag && mouseY >= top && mouseY < bottom;
       int emx = inList ? mouseX : -9999, emy = inList ? mouseY : -9999;
       int sel = selected();
@@ -278,11 +270,17 @@ public final class ServerGrid {
           if (y + TILE_H < top || y > bottom) continue;
           boolean hover = inList && mouseX >= t.x && mouseX < t.x + cellW && mouseY >= y && mouseY < y + TILE_H;
           boolean isSel = t.index == sel;
+          if (t.data != null && dev.cbui.gui.onyx.GameSkin.on()) {
+            if (!t.data.f_94322754) ping(t, y);
+            String tip = ServerTile.draw(t.data, t.x, y, cellW, TILE_H, isSel, hover, emx, emy);
+            if (tip != null) owner.m_64437595(tip);
+            continue;
+          }
           if (isSel) {
-            Draw.rounded(t.x, y, t.x + cellW, y + TILE_H, 3, 0x40362050);
-            UiWidgets.outline(t.x, y, t.x + cellW, y + TILE_H, 0xC08942DA);
+            Draw.rounded(t.x, y, t.x + cellW, y + TILE_H, 5, 0x2EFFFFFF);
+            UiWidgets.outline(t.x, y, t.x + cellW, y + TILE_H, 0xC8FFFFFF);
           } else {
-            Draw.rounded(t.x, y, t.x + cellW, y + TILE_H, 3, hover ? 0x26FFFFFF : cols > 1 ? 0x12FFFFFF : 0x00000000);
+            Draw.rounded(t.x, y, t.x + cellW, y + TILE_H, 5, hover ? 0x26FFFFFF : cols > 1 ? 0x12FFFFFF : 0x00000000);
           }
           GlStateManager.enableTexture2D();
           GlStateManager.color(1f, 1f, 1f, 1f);
@@ -291,7 +289,13 @@ public final class ServerGrid {
       } finally {
         ServerFriends.compact = false;
       }
-      if (scanY >= 0) {
+      if (ServerTile.iconChanged) {
+        ServerTile.iconChanged = false;
+        owner.getServerList().saveServerList();
+      }
+      if (scanY >= 0 && dev.cbui.gui.onyx.GameSkin.on()) {
+        Fonts.regular().drawString("Looking for games on your network...", left + 2, top + 8 + scanY - Math.round(scroll), 0xFFB4B9C4);
+      } else if (scanY >= 0) {
         int y = top + 4 + scanY - Math.round(scroll);
         net.minecraft.client.gui.GuiListExtended$IGuiListEntry scan = access().cbui$scan();
         if (scan != null && y + TILE_H >= top && y <= bottom) {
@@ -323,6 +327,21 @@ public final class ServerGrid {
     } catch (Throwable error) {
       Cbui.reportOnce("server list grid", error);
     }
+  }
+
+  /** The game's own row starts the ping when it is drawn the first time: drawn once where nothing is let through. */
+  private void ping(Tile t, int y) {
+    UiWidgets.endClip();
+    UiWidgets.beginClip(0, 0, 0, 0);
+    t.entry.drawEntry(t.index, t.x + 2, y + 2, cellW - 4, TILE_H, Tessellator.instance, -9999, -9999, false);
+    UiWidgets.endClip();
+    UiWidgets.beginClip(0, top, width, viewH());
+  }
+
+  /** A tab or small button of the header: flat, the open one lit. */
+  private static void tab(String label, float x, float y, float w, float h, boolean active, boolean hover) {
+    Draw.rounded(x, y, x + w, y + h, 1.6f, active ? 0xE6F4F5F8 : hover ? 0xE02B2D35 : 0xC40E0F14);
+    Fonts.regular().drawCentered(label, x + w / 2, y + (h - 9) / 2 + 0.5f, active ? 0xFF111216 : 0xFFF0F1F4);
   }
 
   private void drawBar(int mouseX, int mouseY) {
@@ -392,8 +411,8 @@ public final class ServerGrid {
         boolean hover = !blocked && Draw.inside(mouseX, mouseY, x, by, w, 14) && mouseX < room + 16;
         if (dragging && hover && name != null) dropOn = name;
         boolean target = dragging && name != null;
-        if (target) Draw.rounded(x - 1, by - 1, x + w + 1, by + 15, 8, hover ? 0xFF8942DA : 0x608942DA);
-        UiWidgets.pill(label, x, by, w, 14, active, hover && !dragging);
+        if (target) Draw.rounded(x - 1, by - 1, x + w + 1, by + 15, 8, hover ? 0x90FFFFFF : 0x40FFFFFF);
+        tab(label, x, by, w, 14, active, hover && !dragging);
         Runnable select = new Runnable() {
           @Override public void run() { openTab(name); }
         };
@@ -405,7 +424,7 @@ public final class ServerGrid {
       }
       revealTab = false;
       boolean hoverPlus = !blocked && !dragging && Draw.inside(mouseX, mouseY, x, by, plusW, 14);
-      UiWidgets.pill("+", x, by, plusW, 14, false, hoverPlus);
+      tab("+", x, by, plusW, 14, false, hoverPlus);
       if (hoverPlus) owner.m_64437595("New category");
       header.add(new Hit(x, by, plusW, 14, null, new Runnable() {
         @Override public void run() { openField(null, null, ""); }
@@ -416,15 +435,15 @@ public final class ServerGrid {
     if (dragging && pressed != null && pressed.data != null) {
       String label = pressed.data.serverName == null ? "" : pressed.data.serverName;
       float w = font.getStringWidth(label) + 12;
-      Draw.rounded(mouseX + 6, mouseY - 4, mouseX + 6 + w, mouseY + 9, 3, 0xE06C36A9);
+      Draw.rounded(mouseX + 6, mouseY - 4, mouseX + 6 + w, mouseY + 9, 3, 0xE8202024);
       font.drawString(label, mouseX + 12, mouseY - 2, 0xFFFFFFFF);
     }
   }
 
   private void viewButton(float x, float y, final boolean gridButton, boolean active, int mouseX, int mouseY, boolean blocked) {
     boolean hover = !blocked && !dragging && Draw.inside(mouseX, mouseY, x, y, 14, 14);
-    Draw.rounded(x, y, x + 14, y + 14, 3, active ? 0xB36C36A9 : hover ? 0x33FFFFFF : 0x1AFFFFFF);
-    int c = active || hover ? 0xFFFFFFFF : MUTED;
+    Draw.rounded(x, y, x + 14, y + 14, 1.6f, active ? 0xE6F4F5F8 : hover ? 0xE02B2D35 : 0xC40E0F14);
+    int c = active ? 0xFF111216 : 0xFFF0F1F4;
     if (gridButton) {
       // whole pixels: Draw.rect rounds, half-pixel gaps would close
       int ix = Math.round(x), iy = Math.round(y);
@@ -470,7 +489,7 @@ public final class ServerGrid {
   private void drawMenu(int mouseX, int mouseY) {
     LukaFontRenderer font = Fonts.regular();
     float h = menu.size() * ITEM_H + 4;
-    UiWidgets.glass(menuX, menuY, menuX + menuW, menuY + h, 3, 0xF0141018);
+    Draw.rounded(menuX, menuY, menuX + menuW, menuY + h, 1.6f, 0xFA15171D);
     float y = menuY + 2;
     for (Item item : menu) {
       boolean hover = !item.title && Draw.inside(mouseX, mouseY, menuX, y, menuW, ITEM_H);
@@ -589,7 +608,7 @@ public final class ServerGrid {
 
   private void drawField(int mouseX, int mouseY) {
     Draw.rect(0, 0, width, height, 0x80000000);
-    UiWidgets.glass(fx, fy, fx + FW, fy + FH, 4, 0xF0141018);
+    Draw.rounded(fx, fy, fx + FW, fy + FH, 2, 0xFA15171D);
     LukaFontRenderer font = Fonts.regular();
     font.drawString(renaming != null ? "Rename category" : "New category", fx + 10, fy + 8, 0xFFFFFFFF);
     GlStateManager.enableTexture2D();
@@ -828,6 +847,7 @@ public final class ServerGrid {
   }
 
   public void closed() {
+    ServerTile.clear();
     Keyboard.enableRepeatEvents(false);
   }
 

@@ -69,16 +69,13 @@ public final class Capes {
   }
 
   private static volatile Prepared pending;
-  private static CapeTexture texture;
-  private static ResourceLocation location;
-  private static int fh, frames, frameTime, shownFrame = -1;
-  private static int[] pixels;
-  private static int sheetWidth;
+  private static CapeFrames textures;
+  private static int frames, frameTime, shownFrame = -1;
   private static int textureSerial;
   private static boolean started;
   /** True draws the cape with a ModelRenderer (the game's way); false with plain quads, which other mods cannot capture or batch. */
   public static boolean useModel = false;
-  /** How many times a frame of the worn cape was uploaded (a test reads it to see the animation run). */
+  /** How many times the worn cape went to another frame (a test reads it to see the animation run). */
   public static int uploads;
 
   private Capes() {}
@@ -120,35 +117,27 @@ public final class Capes {
       if (!want.equals(wornId)) {
         wornId = want;
         pending = null;
-        pixels = null;
-        texture = null;
-        if (location != null) Minecraft.getMinecraft().getTextureManager().deleteTexture(location);
-        location = null;
+        if (textures != null) textures.delete();
+        textures = null;
         shownFrame = -1;
         loadSheet(want);
       }
       Prepared ready = pending;
       if (ready != null && ready.id.equals(wornId)) {
         pending = null;
-        pixels = ready.pixels;
-        sheetWidth = ready.width;
-        fh = ready.frameHeight;
         frames = ready.frames;
         frameTime = ready.frameTime;
-        if (location != null) Minecraft.getMinecraft().getTextureManager().deleteTexture(location);
-        texture = new CapeTexture(sheetWidth, fh);
-        location = new ResourceLocation("luka", "cape/worn_" + (++textureSerial));
-        Minecraft.getMinecraft().getTextureManager().loadTexture(location, texture);
+        if (textures != null) textures.delete();
+        textures = new CapeFrames("cape/worn_" + (++textureSerial), ready.pixels, ready.width, ready.frameHeight, Math.max(1, frames));
         shownFrame = -1;
       }
-      if (texture == null || pixels == null) return null;
-      int frame = frames <= 1 ? 0 : (int) ((System.currentTimeMillis() / (50L * frameTime)) % frames);
+      if (textures == null) return null;
+      int frame = frames <= 1 ? 0 : (int) (dev.cbui.render.ReplayClock.hudMillis() / (50L * frameTime) % frames);
       if (frame != shownFrame) {
         shownFrame = frame;
-        texture.upload(pixels, frame * fh * sheetWidth);
         uploads++;
       }
-      return location;
+      return textures.at(frame);
     } catch (Throwable error) {
       Cbui.reportOnce("cape", error);
       selected = "";

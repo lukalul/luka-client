@@ -17,6 +17,7 @@
     "RenderManagerMixin",
     "RenderGlobalCloudsMixin",
     "OslServerRaceMixin",
+    "OslDamagedConfigMixin",
     "OslIntegratedServerMixin",
     "TickCullWorldMixin",
     "TickCullDrawnMixin",
@@ -26,9 +27,11 @@
     "BlockChangeChunkMixin",
     "BlockChangeWorldClientMixin",
     "ParticleStateMixin",
-    "ParticleMoveMixin",
+    "ParticleMoveMixin", "ParticleFreeMoveMixin", "PlainNameMixin",
     "ItemModelEntryMixin",
-    "ItemModelMesherMixin"
+    "ItemModelMesherMixin",
+    "TextureDeleteMixin",
+    "ArgentumInstanceSortMixin"
   ],
   "injectors": {
     "defaultRequire": 0

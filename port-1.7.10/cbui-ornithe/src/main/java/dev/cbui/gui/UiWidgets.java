@@ -48,7 +48,7 @@ public final class UiWidgets {
   /** An outlined glass button: clear fill that lightens on hover; {@code active} adds luka's accent. */
   public static void glassButton(String label, float x, float y, float w, float h, boolean hover, boolean active, boolean bold) {
     boolean batch = Draw.beginBatch(); // one draw for the button's shapes instead of five (2026-12-02)
-    Draw.rounded(x, y, x + w, y + h, 2, active ? (hover ? 0x8C7A45B8 : 0x736C36A9) : hover ? 0x33FFFFFF : 0x14FFFFFF);
+    Draw.rounded(x, y, x + w, y + h, 2, active ? (hover ? 0x66FFFFFF : 0x4DFFFFFF) : hover ? 0x33FFFFFF : 0x14FFFFFF);
     outline(x, y, x + w, y + h, hover ? 0x80FFFFFF : 0x4DFFFFFF);
     Draw.endBatch(batch);
     if (label == null || label.isEmpty()) return;
@@ -72,7 +72,7 @@ public final class UiWidgets {
 
   public static void pill(
       String label, float x, float y, float w, float h, boolean active, boolean hover) {
-    Draw.rounded(x, y, x + w, y + h, h / 2, active ? 0xB36C36A9 : hover ? 0x33FFFFFF : 0x1AFFFFFF);
+    Draw.rounded(x, y, x + w, y + h, h / 2, active ? 0x59FFFFFF : hover ? 0x33FFFFFF : 0x1AFFFFFF);
     Fonts.regular().drawCentered(label, x + w / 2, y + 3, active || hover ? 0xFFFFFFFF : MUTED);
   }
 

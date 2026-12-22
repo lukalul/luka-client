@@ -241,6 +241,13 @@ public class LukaMainMenu extends GuiMainMenu {
         drawBackground(partialTicks);
     }
 
+    /** Only for its background, drawn behind the game's own menus. */
+    public static LukaMainMenu forBackdrop(net.minecraft.client.Minecraft game) {
+        LukaMainMenu menu = new LukaMainMenu();
+        menu.mc = game;
+        return menu;
+    }
+
     /** The backdrop turns on: one tick. */
     public void tickBackdrop() { panoramaTicks++; }
 
@@ -252,7 +259,85 @@ public class LukaMainMenu extends GuiMainMenu {
         panoramaImage = panoramaCopy = null;
     }
 
+    /** Backgrounds of six pictures each, taken in the game, and where each one starts (degrees). */
+    private static final String[] SCENES = {"valley", "night", "snow", "canyon"};
+    private static final float[] SCENE_YAW = {68f, 68f, 68f, 68f, 0f};
+    private static final ResourceLocation[][] SCENE = new ResourceLocation[SCENES.length + 1][6];
+    static {
+        for (int n = 0; n < SCENES.length; n++)
+            for (int i = 0; i < 6; i++) SCENE[n][i] = new ResourceLocation("cbui", "panorama/" + SCENES[n] + "_" + i + ".jpg");
+        for (int i = 0; i < 6; i++) SCENE[SCENES.length][i] = new ResourceLocation("textures/gui/title/background/panorama_" + i + ".png");
+    }
+    private static boolean valleyFailed;
+
+    private static String scene() {
+        return dev.cbui.gui.onyx.OnyxOptions.text("titleScene", "valley").toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** The chosen set of pictures (the last one is Minecraft's own or the resource pack's), or -1 for the violet background. */
+    private static int pictures() {
+        String scene = scene();
+        for (int n = 0; n < SCENES.length; n++) if (SCENES[n].equals(scene)) return valleyFailed ? -1 : n;
+        return "violet".equals(scene) || valleyFailed ? -1 : "minecraft".equals(scene) ? SCENES.length : 0;
+    }
+
+    /** The scene, sharp and turning slowly: one draw per side, no blur passes. */
+    private void drawScene(int scene, float partialTicks) {
+        Tessellator tessellator = Tessellator.getInstance();
+        WorldRenderer wr = tessellator.getWorldRenderer();
+        GlStateManager.matrixMode(5889);
+        GlStateManager.pushMatrix();
+        GlStateManager.loadIdentity();
+        Project.gluPerspective(72f, Math.max(1, mc.displayWidth) / (float) Math.max(1, mc.displayHeight), 0.05f, 10f);
+        GlStateManager.matrixMode(5888);
+        GlStateManager.pushMatrix();
+        GlStateManager.loadIdentity();
+        GlStateManager.color(1f, 1f, 1f, 1f);
+        GlStateManager.rotate(180f, 1f, 0f, 0f);
+        GlStateManager.disableBlend();
+        GlStateManager.disableAlpha();
+        GlStateManager.disableCull();
+        GlStateManager.disableDepth();
+        GlStateManager.depthMask(false);
+        // starts beside the sun and turns once in about ten minutes
+        GlStateManager.rotate(4f, 1f, 0f, 0f);
+        GlStateManager.rotate(SCENE_YAW[scene] - (panoramaTicks + partialTicks) * 0.03f, 0f, 1f, 0f);
+        try {
+            for (int face = 0; face < 6; face++) {
+                GlStateManager.pushMatrix();
+                if (face == 1) GlStateManager.rotate(90f, 0f, 1f, 0f);
+                if (face == 2) GlStateManager.rotate(180f, 0f, 1f, 0f);
+                if (face == 3) GlStateManager.rotate(-90f, 0f, 1f, 0f);
+                if (face == 4) GlStateManager.rotate(90f, 1f, 0f, 0f);
+                if (face == 5) GlStateManager.rotate(-90f, 1f, 0f, 0f);
+                mc.getTextureManager().bindTexture(SCENE[scene][face]);
+                wr.begin(7, DefaultVertexFormats.POSITION_TEX);
+                double e = 1.001, a = scene < SCENES.length ? 1 / 1024.0 : 1 / 256.0, b = 1 - a; // a pixel in: the game's clamping mixes black into the very edge
+                wr.pos(-e, -e, 1).tex(a, a).endVertex();
+                wr.pos(e, -e, 1).tex(b, a).endVertex();
+                wr.pos(e, e, 1).tex(b, b).endVertex();
+                wr.pos(-e, e, 1).tex(a, b).endVertex();
+                tessellator.draw();
+                GlStateManager.popMatrix();
+            }
+        } finally {
+            GlStateManager.matrixMode(5889);
+            GlStateManager.popMatrix();
+            GlStateManager.matrixMode(5888);
+            GlStateManager.popMatrix();
+            GlStateManager.depthMask(true);
+            GlStateManager.enableCull();
+            GlStateManager.enableBlend();
+            GlStateManager.enableDepth();
+        }
+    }
+
     protected void drawBackground(float partialTicks) {
+        int scene = pictures();
+        if (scene >= 0) {
+            try { drawScene(scene, partialTicks); return; }
+            catch (Throwable error) { valleyFailed = true; Cbui.reportOnce("menu valley", error); }
+        }
         if (!panoramaFailed) {
             try { renderSkybox(partialTicks); return; }
             catch (Throwable error) { panoramaFailed = true; Cbui.reportOnce("menu panorama", error); mc.getFramebuffer().bindFramebuffer(true); GlStateManager.viewport(0, 0, mc.displayWidth, mc.displayHeight); }

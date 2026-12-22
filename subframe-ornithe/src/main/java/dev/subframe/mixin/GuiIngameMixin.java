@@ -28,19 +28,19 @@ abstract class GuiIngameMixin {
         }
     }
 
-    @Inject(method = "renderGameOverlay", at = @At("RETURN"))
+    @Inject(method = "renderGameOverlay", at = @At("RETURN"), require = 0)
     private void subframe$indicator(float partialTick, CallbackInfo ci) {
         SubFrameMod.renderIndicator();
         SubFrameMod.drawRecordedContainer(partialTick);
         SubFrameMod.drawRecordedChat();
     }
 
-    @Inject(method = "showCrosshair", at = @At("RETURN"))
+    @Inject(method = "showCrosshair", at = @At("RETURN"), require = 0)
     private void subframe$crosshairProbe(CallbackInfoReturnable<Boolean> cir) {
         SubFrameMod.probeCrosshair(cir.getReturnValue());
     }
 
-    @Inject(method = "showCrosshair", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "showCrosshair", at = @At("HEAD"), cancellable = true, require = 0)
     private void subframe$crosshair(CallbackInfoReturnable<Boolean> cir) {
         if (SubFrameMod.shouldCancelCrosshair()) {
             cir.setReturnValue(false);

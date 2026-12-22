@@ -13,6 +13,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class AnimationsArgentumWeatherMixin {
   @Inject(method = "render", at = @At("HEAD"), cancellable = true, require = 0)
   private void cbui$weather(CallbackInfoReturnable<Boolean> cir) {
-    if (!GlobalOptions.animationEnabled("rain_snow")) cir.setReturnValue(Boolean.TRUE);
+    if (!GlobalOptions.animationEnabled("rain_snow") && !dev.cbui.feature.customweather.CustomWeatherModule.replayFalls()) cir.setReturnValue(Boolean.TRUE);
   }
 }

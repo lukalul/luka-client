@@ -545,6 +545,65 @@ final class SelfTest {
         SubFrameMod.LOG.info("[timing] fps " + net.minecraft.client.Minecraft.getDebugFPS() + " on " + net.minecraft.client.Minecraft.getMinecraft().currentScreen);
     }
 
+    /** Rig: "x,y[,button]" clicks there in the studio (window pixels from the top left). */
+    public static void rigClick(String where) throws Exception {
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getMinecraft();
+        String[] p = where.split(",");
+        if (mc.currentScreen instanceof StudioScreen) {
+            StudioScreen s = (StudioScreen) mc.currentScreen;
+            s.mouseClicked(Integer.parseInt(p[0].trim()) * s.width / mc.displayWidth, Integer.parseInt(p[1].trim()) * s.height / mc.displayHeight,
+                    p.length > 2 ? Integer.parseInt(p[2].trim()) : 0);
+        }
+    }
+
+    /** Rig: types a text in the studio ("<" deletes a letter). */
+    public static void rigType(String text) throws Exception {
+        net.minecraft.client.gui.GuiScreen g = net.minecraft.client.Minecraft.getMinecraft().currentScreen;
+        if (g instanceof StudioScreen) {
+            for (char c : text.toCharArray()) {
+                ((StudioScreen) g).keyTyped(c == '<' ? '\b' : c, c == '<' ? org.lwjgl.input.Keyboard.KEY_BACK : 0);
+            }
+        }
+    }
+
+    /** Rig: "degrees,entity" sets the free camera's zoom (0: none) and who it keeps looking at (-1: nobody). */
+    public static void rigCamera(String what) {
+        String[] p = what.split(",");
+        Freecam.setFov(Float.parseFloat(p[0].trim()));
+        Freecam.setAim(Integer.parseInt(p[1].trim()));
+    }
+
+    /** Rig: "name,degrees" puts the free camera four blocks from that player, looking at them. */
+    public static String rigLook(String what) {
+        String[] p = what.split(",");
+        for (Object o : net.minecraft.client.Minecraft.getMinecraft().theWorld.playerEntities) {
+            net.minecraft.entity.player.EntityPlayer e = (net.minecraft.entity.player.EntityPlayer) o;
+            if (e.getName().equals(p[0].trim())) {
+                double yaw = Math.toRadians(e.rotationYaw + 25);
+                Freecam.follow(e.posX - Math.sin(yaw) * 4, e.posY + 2, e.posZ + Math.cos(yaw) * 4, 0, 0);
+                Freecam.setFov(Float.parseFloat(p[1].trim()));
+                Freecam.setAim(e.getEntityId());
+                return e.posX + "," + e.posY + "," + e.posZ;
+            }
+        }
+        return "not here";
+    }
+
+    /** Rig: a camera keyframe here, or "clear", or "on" / "off" for following the path. */
+    public static void rigKey(String what) {
+        Replay r = Replay.active;
+        if (r == null) {
+            return;
+        }
+        if ("clear".equals(what)) {
+            r.clearPath();
+        } else if ("on".equals(what) || "off".equals(what)) {
+            r.setPathOn("on".equals(what));
+        } else {
+            r.addPathKey();
+        }
+    }
+
     /** Rig: adds a recording to the end of the studio timeline. */
     public static void rigAddClip(String path) {
         Studio.addCut(new java.io.File(path));

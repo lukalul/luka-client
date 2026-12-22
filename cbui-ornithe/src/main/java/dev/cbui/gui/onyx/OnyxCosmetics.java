@@ -26,7 +26,7 @@ import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
 /**
- * Capes and wings in the Onyx look: what the account owns first, then the rest (dimmed), a search field, an all / animated /
+ * Capes, wings and hats in the Onyx look: what the account owns first, then the rest (dimmed), a search field, an all / animated /
  * still filter and the player turning in the preview column (in a world; on the title screen the picture of the chosen item).
  * The Store tab lists what is for sale: a card tries the item on in the preview, "Buy" opens the checkout in the browser.
  * With a cape library in the game folder (luka-cosmetics) another tab lists that library.
@@ -62,7 +62,7 @@ public final class OnyxCosmetics extends GuiScreen {
   }
 
   private final GuiScreen parent;
-  /** 0 capes, 1 wings, 2 the cape library in the game folder, 3 the store. */
+  /** 0 capes, 1 wings, 2 the cape library in the game folder, 3 the store, 4 hats. */
   private int tab;
   /** 0 all, 1 animated, 2 still. */
   private int filter;
@@ -72,6 +72,9 @@ public final class OnyxCosmetics extends GuiScreen {
   private Object lastSource;
   private String lastKey = "";
   private final Map<String, ResourceLocation> thumbs = new HashMap<>();
+  private static final float[] WHOLE = {0, 0, 1, 1};
+  /** Animated items: {frames, milliseconds for each}. */
+  private final Map<String, int[]> frames = new java.util.concurrent.ConcurrentHashMap<>();
   private final Map<String, BufferedImage> decoded = new ConcurrentHashMap<>();
   private final Set<String> requested = new HashSet<>();
   private List<Hit> hits = new ArrayList<>();
@@ -119,6 +122,39 @@ public final class OnyxCosmetics extends GuiScreen {
     return tab == 1;
   }
 
+  private boolean hats() {
+    return tab == 4;
+  }
+
+  /** The kind this tab lists ("cape" for the library too). */
+  private String kind() {
+    return wings() ? "wings" : hats() ? "hat" : "cape";
+  }
+
+  private static String kindName(String kind) {
+    return "wings".equals(kind) ? "Wings" : "hat".equals(kind) ? "Hat" : "Cape";
+  }
+
+  /** Width of a picture of that kind for a height of 1. */
+  private static float shape(String kind) {
+    return "wings".equals(kind) ? 4 / 3f : "hat".equals(kind) ? 1 : 10 / 16f;
+  }
+
+  private float shape() {
+    return shape(kind());
+  }
+
+  /** A cape and wings are seen from behind, a hat from the front. */
+  private void face(String kind) {
+    spin = "hat".equals(kind) ? 15 : 180;
+  }
+
+  /** The service has hats (an older one does not): only then the tab shows. */
+  private static boolean hatsKnown() {
+    for (LukaNet.CapeEntry c : LukaNet.capes()) if (c.ref.hat != null) return true;
+    return false;
+  }
+
   private boolean store() {
     return tab == 3;
   }
@@ -139,6 +175,7 @@ public final class OnyxCosmetics extends GuiScreen {
   private void setTab(int t) {
     if (t == tab) return;
     tab = t;
+    face(kind());
     clearThumbs();
     lastKey = "";
     scroll = scrollTarget = 0;
@@ -150,6 +187,7 @@ public final class OnyxCosmetics extends GuiScreen {
   private String activeId() {
     if (store()) return chosen;
     if (wings()) return LukaNet.selectedWings();
+    if (hats()) return LukaNet.selectedHat();
     if (library()) return Capes.selected();
     return LukaNet.capesLoaded() ? LukaNet.selectedCape() : "";
   }
@@ -185,7 +223,7 @@ public final class OnyxCosmetics extends GuiScreen {
       if (peek != null) return "Trying on " + peek.name + ". Wings are coming soon.";
       if (id.isEmpty() || name.isEmpty()) return "Wings are coming soon. Pick one to try it on.";
     }
-    String worn = id.isEmpty() || name.isEmpty() ? (wings() ? "No wings on" : "No cape on") : "Wearing " + name;
+    String worn = id.isEmpty() || name.isEmpty() ? ("No " + (wings() ? "wings" : kind()) + " on") : "Wearing " + name;
     String action = library() ? "" : LukaNet.lastAction();
     return action.isEmpty() || "...".equals(action) ? worn : worn + "  ·  " + action;
   }
@@ -204,13 +242,13 @@ public final class OnyxCosmetics extends GuiScreen {
     } else if (store()) {
       for (LukaNet.StoreItem s : LukaNet.storeItems()) {
         if (!LukaNet.WINGS_WEARABLE && "wings".equals(s.kind)) continue;
-        Item e = new Item(s.ref.id, s.ref.name, "wings".equals(s.kind) ? "Wings" : "Cape", s.ref.frames > 1, s.owned, s.ref);
+        Item e = new Item(s.ref.id, s.ref.name, kindName(s.kind), s.ref.frames > 1, s.owned, s.ref);
         e.price = money(s.price, s.currency);
         all.add(e);
       }
     } else {
       for (LukaNet.CapeEntry c : LukaNet.capes()) {
-        if (wings() != (c.ref.model != null)) continue;
+        if (!c.ref.kind().equals(kind())) continue;
         boolean rank = "rank".equals(c.kind);
         String note = c.owned ? (rank ? "Comes with your rank" : "gift".equals(c.kind) ? "Gift" : "purchase".equals(c.kind) ? "Bought" : "Yours")
             : rank ? "Rank only" : "Not owned";
@@ -271,9 +309,9 @@ public final class OnyxCosmetics extends GuiScreen {
   private float pill(Onyx.Theme th, float x, float y, String label, boolean on, Runnable action) {
     float w = Onyx.width(label, 13, true) + 28, h = 32;
     boolean over = Onyx.inside(px, py, x, y, w, h);
-    Onyx.round(x, y, w, h, h / 2, on ? th.primary : over ? Onyx.alpha(th.text, 0x22) : th.button);
-    if (!on) Onyx.outline(x, y, w, h, h / 2, 1, th.line);
-    Onyx.label(label, x, y, w, h, 13, true, on ? th.primaryText : over ? th.text : th.muted);
+    Onyx.round(x, y, w, h, h / 2, on ? Onyx.alpha(th.accent, 0x3C) : over ? Onyx.alpha(th.text, 0x22) : th.button);
+    Onyx.outline(x, y, w, h, h / 2, 1, on ? Onyx.alpha(th.accent, 0xA0) : th.line);
+    Onyx.label(label, x, y, w, h, 13, true, on || over ? th.text : th.muted);
     hit(x, y, w, h, action);
     return w;
   }
@@ -321,10 +359,12 @@ public final class OnyxCosmetics extends GuiScreen {
     // Tabs at the left, the filter at the right.
     float ty = y + 74, tx = x + 24;
     boolean hasLibrary = Capes.library().isDirectory();
-    String[] tabs = hasLibrary ? new String[] {"Capes", "Wings", "Store", "Library"} : new String[] {"Capes", "Wings", "Store"};
-    int[] ids = {0, 1, 3, 2};
+    String[] tabs = {"Capes", "Wings", "Hats", "Store", "Library"};
+    int[] ids = {0, 1, 4, 3, 2};
+    boolean hasHats = hatsKnown() || hats();
     for (int i = 0; i < tabs.length; i++) {
       final int t = ids[i];
+      if (t == 2 && !hasLibrary || t == 4 && !hasHats) continue;
       tx += pill(th, tx, ty, tabs[i], tab == t, () -> setTab(t)) + 8;
     }
     String[] chips = {"All", "Animated", "Still"};
@@ -391,20 +431,22 @@ public final class OnyxCosmetics extends GuiScreen {
       // no player on the title screen: the chosen item's picture
       ResourceLocation pic = thumbs.get(worn);
       if (pic != null) {
-        float pw = vw - 40, ph = wings() ? pw * 0.75f : pw * 1.6f;
+        float pw = vw - 40, ph = pw / (store() && storeItem(worn) != null ? shape(storeItem(worn).ref.kind()) : shape());
         if (ph > vh - 120) { pw *= (vh - 120) / ph; ph = vh - 120; }
-        Onyx.image(pic, vx + (vw - pw) / 2, vy + 50, pw, ph, 0, 0, 1, 1);
+        float[] c = cell(worn);
+        Onyx.image(pic, vx + (vw - pw) / 2, vy + 50, pw, ph, c[0], c[1], c[2], c[3]);
       } else if (!store() || !worn.isEmpty()) {
-        Onyx.text(worn.isEmpty() ? (wings() ? "No wings on." : "No cape on.") : "Loading...", vx + 16, vy + 38, 12, false, th.muted);
+        Onyx.text(worn.isEmpty() ? ("No " + (wings() ? "wings" : kind()) + " on.") : "Loading...", vx + 16, vy + 38, 12, false, th.muted);
       }
     }
     if (store()) storeDetails(th, vx, vy, vw, vh);
     // the item under the pointer, small, at the foot of the column
     ResourceLocation under = store() || hoveredId.isEmpty() || hoveredId.equals(worn) ? null : thumbs.get(hoveredId);
     if (under != null) {
-      float uh = 64, uw = wings() ? uh * 4 / 3 : uh * 10 / 16;
+      float uh = 64, uw = uh * shape();
       Onyx.round(vx + 10, vy + vh - uh - 34, vw - 20, uh + 24, th.rs, Onyx.alpha(th.text, 0x10));
-      Onyx.image(under, vx + 22, vy + vh - uh - 22, uw, uh, 0, 0, 1, 1);
+      float[] c = cell(hoveredId);
+      Onyx.image(under, vx + 22, vy + vh - uh - 22, uw, uh, c[0], c[1], c[2], c[3]);
       Onyx.text("Under the pointer", vx + 32 + uw, vy + vh - uh / 2 - 30, 12, false, th.muted);
     }
     Onyx.end();
@@ -421,15 +463,16 @@ public final class OnyxCosmetics extends GuiScreen {
     Onyx.round(vx + 8, by - 58, vw - 16, 108, th.rs, Onyx.alpha(th.panel, 0xE0));
     Onyx.text(Onyx.fit(s.ref.name, 16, true, vw - 110), vx + 16, by - 46, 16, true, th.text);
     Onyx.right(money(s.price, s.currency), vx + vw - 16, by - 45, 16, true, th.text);
-    Onyx.text("wings".equals(s.kind) ? "Wings" : "Cape", vx + 16, by - 24, 12, false, th.muted);
+    Onyx.text(kindName(s.kind), vx + 16, by - 24, 12, false, th.muted);
     boolean over = Onyx.inside(px, py, vx + 16, by, vw - 32, 40);
     if (s.owned) {
       Onyx.button(th, vx + 16, by, vw - 32, 40, "Owned \u00b7 wear it", false, over);
-      final boolean wingItem = "wings".equals(s.kind);
+      final String kind = s.kind;
       final String id = s.ref.id;
       hit(vx + 16, by, vw - 32, 40, () -> {
-        setTab(wingItem ? 1 : 0);
-        if (wingItem) LukaNet.equipWings(id);
+        setTab("wings".equals(kind) ? 1 : "hat".equals(kind) ? 4 : 0);
+        if (wings()) LukaNet.equipWings(id);
+        else if (hats()) LukaNet.equipHat(id);
         else { Capes.select(""); LukaNet.equipCape(id); }
       });
     } else {
@@ -456,8 +499,9 @@ public final class OnyxCosmetics extends GuiScreen {
     thumb = thumbs.get(e.id);
     float ah = CARD_H - 50;
     if (thumb != null) {
-      float iw = wings() ? Math.min(w - 16, ah * 4 / 3) : ah * 0.9f * 10 / 16, ih = wings() ? iw * 3 / 4 : ah * 0.9f;
-      Onyx.image(thumb, x + (w - iw) / 2, y + 8 + (ah - ih) / 2, iw, ih, 0, 0, 1, 1, open ? 0xFFFFFFFF : 0xFF5A5A5A);
+      float shape = shape(e.ref == null ? "cape" : e.ref.kind()), iw = Math.min(w - 16, ah * (shape > 1 ? shape : 0.9f * shape)), ih = iw / shape;
+      float[] c = cell(e.id);
+      Onyx.image(thumb, x + (w - iw) / 2, y + 8 + (ah - ih) / 2, iw, ih, c[0], c[1], c[2], c[3], open ? 0xFFFFFFFF : 0xFF5A5A5A);
     }
     if (!open) lock(x + w - 24, y + 10, th.muted);
     else if (store() && !e.owned) Onyx.right(e.price, x + w - 10, y + CARD_H - 22, 13, true, th.text);
@@ -468,6 +512,12 @@ public final class OnyxCosmetics extends GuiScreen {
         on && !store() ? th.accent : th.muted);
     hit(x, y, w, CARD_H, () -> pick(e));
     return budget;
+  }
+
+  /** The part of an item's picture that shows now (animated capes hold all their frames in it). */
+  private float[] cell(String id) {
+    int[] f = frames.get(id);
+    return f == null ? WHOLE : CapeArt.cell(f[0], f[1]);
   }
 
   /** A small padlock, {@code x, y} its top left (14 x 16). */
@@ -491,12 +541,13 @@ public final class OnyxCosmetics extends GuiScreen {
     }
     if (!requested.add(e.id)) return budget;
     if (e.ref != null) {
-      CapeArt.load(e.ref, decoded);
+      if (e.ref.frames > 1 && e.ref.model == null && e.ref.hat == null) frames.put(e.id, new int[] {e.ref.frames, e.ref.frameMs});
+      CapeArt.load(e.ref, decoded, true);
     } else {
       final String id = e.id;
       LOADER.execute(() -> {
         try {
-          decoded.put(id, libraryFront(new File(new File(Capes.library(), "capes"), id)));
+          decoded.put(id, libraryFronts(new File(new File(Capes.library(), "capes"), id), id));
         } catch (Throwable ignored) {
           // no picture: the card stays without one
         }
@@ -505,16 +556,20 @@ public final class OnyxCosmetics extends GuiScreen {
     return budget;
   }
 
-  /** A library cape's front from the first frame of its cape.png (the sheet is the 22 x 17 cape area, frames stacked). */
-  private static BufferedImage libraryFront(File folder) throws java.io.IOException {
+  /** The fronts of a library cape from its cape.png (the sheet is the 22 x 17 cape area, frames stacked). */
+  private BufferedImage libraryFronts(File folder, String id) throws java.io.IOException {
     BufferedImage sheet = ImageIO.read(new File(folder, "cape.png"));
-    int w = sheet.getWidth(), fh = sheet.getHeight();
+    int w = sheet.getWidth(), fh = sheet.getHeight(), count = 1, ms = 50;
     try (java.io.Reader in = new java.io.InputStreamReader(new java.io.FileInputStream(new File(folder, "cape.json")), java.nio.charset.StandardCharsets.UTF_8)) {
-      fh = Math.min(fh, new com.google.gson.JsonParser().parse(in).getAsJsonObject().get("fh").getAsInt());
+      com.google.gson.JsonObject meta = new com.google.gson.JsonParser().parse(in).getAsJsonObject();
+      fh = Math.min(fh, meta.get("fh").getAsInt());
+      count = Math.max(1, Math.min(64, Math.min(sheet.getHeight() / fh, meta.get("frames").getAsInt())));
+      ms = 50 * Math.max(1, meta.get("frametime").getAsInt());
     } catch (Throwable ignored) {
       // no frame height: the whole sheet is one frame
     }
-    return CapeArt.front(sheet.getRGB(0, 0, w, fh, null, 0, w), w, fh);
+    if (count > 1) frames.put(id, new int[] {count, ms});
+    return CapeArt.fronts(sheet.getRGB(0, 0, w, fh * count, null, 0, w), w, fh, count);
   }
 
   private boolean forSale(Item e) {
@@ -525,6 +580,7 @@ public final class OnyxCosmetics extends GuiScreen {
 
   private void pick(Item e) {
     if (store()) {
+      if (!chosen.equals(e.id) && e.ref != null) face(e.ref.kind());
       chosen = e.id;
       return;
     }
@@ -535,11 +591,13 @@ public final class OnyxCosmetics extends GuiScreen {
     if (wings()) peek = null;
     if (forSale(e)) {
       setTab(3);
+      if (e.ref != null) face(e.ref.kind());
       chosen = e.id;
       return;
     }
     if (!e.owned || e.id.equals(activeId())) return;
     if (wings()) LukaNet.equipWings(e.id);
+    else if (hats()) LukaNet.equipHat(e.id);
     else if (library()) Capes.select(e.id);
     else {
       Capes.select(""); // the account cape shows instead of one from the library
@@ -551,6 +609,8 @@ public final class OnyxCosmetics extends GuiScreen {
     if (wings()) {
       peek = null;
       if (LukaNet.connected() && !LukaNet.selectedWings().isEmpty()) LukaNet.equipWings(null);
+    } else if (hats()) {
+      if (LukaNet.connected() && !LukaNet.selectedHat().isEmpty()) LukaNet.equipHat(null);
     } else {
       Capes.select("");
       if (!library() && LukaNet.connected() && !LukaNet.selectedCape().isEmpty()) LukaNet.equipCape(null);
@@ -572,13 +632,14 @@ public final class OnyxCosmetics extends GuiScreen {
     float toGui = Onyx.k() / new ScaledResolution(mc).getScaleFactor();
     dev.cbui.cosmetics.CapeLayer.still = true; // the span of tried-on wings counts too
     float span = dev.cbui.cosmetics.WingLayer.span(mc.thePlayer.getUniqueID());
+    float hat = dev.cbui.cosmetics.HatLayer.height(mc.thePlayer.getUniqueID());
     dev.cbui.cosmetics.CapeLayer.still = false;
     float fit = span > 0 ? (preview[2] - 30) / span : 1e9f;
     float size = Math.min(Math.min(fit, (preview[3] - 120) / 2.3f), 110);
     // the body (about 1.9 blocks with the head) in the middle of the box, below the title
     float bottom = store() ? preview[3] - 130 : preview[3];
-    size = Math.min(size, (bottom - 90) / 2.3f);
-    float feet = Math.min(preview[1] + bottom - 30, preview[1] + 30 + (bottom - 30) / 2 + size * 0.95f);
+    size = Math.min(size, (bottom - 90) / (2.3f + hat));
+    float feet = Math.min(preview[1] + bottom - 30, preview[1] + 30 + (bottom - 30) / 2 + size * (0.95f + hat / 2));
     Previews.player(mc, (preview[0] + preview[2] / 2) * toGui, feet * toGui, size * toGui, spin);
   }
 

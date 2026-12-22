@@ -158,6 +158,11 @@ public final class ToggleSprintModule extends LabelModule {
   }
 
   @Override
+  protected boolean nothingToShow() {
+    return idle || !showLabel.get();
+  }
+
+  @Override
   protected void draw(float partialTicks, boolean editor) {
     if (showLabel.get() && (editor || !idle)) super.draw(partialTicks, editor);
   }

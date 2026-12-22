@@ -10,12 +10,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(GuiMainMenu.class)
 abstract class GuiMainMenuMixin {
-    @Inject(method = "initGui", at = @At("RETURN"))
+    @Inject(method = "initGui", at = @At("RETURN"), require = 0)
     private void subframe$addButton(CallbackInfo ci) {
         MenuHook.addButton(((GuiScreenAccessor) this).subframe$getButtons());
     }
 
-    @Inject(method = "actionPerformed", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "actionPerformed", at = @At("HEAD"), cancellable = true, require = 0)
     private void subframe$action(GuiButton button, CallbackInfo ci) {
         if (MenuHook.handle(button)) {
             ci.cancel();

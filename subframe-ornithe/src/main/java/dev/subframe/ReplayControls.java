@@ -273,9 +273,10 @@ final class ReplayControls {
         say("Render from " + precise(r.inNs()) + " to " + precise(r.outNs()));
     }
 
-    private volatile boolean cutting;
-    private volatile java.io.File cutDone;
-    private volatile String cutFail;
+    // shared by all viewers: jumping back in a replay opens a new one while the clip is still being written
+    private static volatile boolean cutting;
+    private static volatile java.io.File cutDone;
+    private static volatile String cutFail;
 
     /** Saves the In..Out part as a recording of its own and puts it on the studio timeline. */
     void saveCut(final Replay r) {
@@ -1665,6 +1666,8 @@ final class ReplayControls {
                 {"F", "free camera (move keys, jump / sneak: up / down)"},
                 {"Tab", "free camera: mouse for the bar / steer"},
                 {"Right click", "free camera: see through a player's eyes"},
+                {"Middle click", "free camera: keep looking at that player"},
+                {"Ctrl + wheel", "free camera: zoom (a keyframe keeps both)"},
                 {"N", "camera path: keyframe here (free camera's place and look)"},
                 {"M / Shift+M", "remove the nearest keyframe / all of them"},
                 {"Right click mark", "remove that keyframe (yellow marks on the bar)"},

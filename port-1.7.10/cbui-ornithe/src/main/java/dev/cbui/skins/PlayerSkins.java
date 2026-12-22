@@ -16,6 +16,9 @@ public final class PlayerSkins {
   /** Written by the skin loader, read by the renderer; players without an entry use the classic model. */
   private static final Map<UUID, Boolean> SLIM = new ConcurrentHashMap<UUID, Boolean>();
 
+  /** Set while a replay gives players other skins: a UUID to slim or not, null for the recorded skin. */
+  public static volatile java.util.function.Function<Object, Object> replaySlim;
+
   private PlayerSkins() {
   }
 
@@ -33,6 +36,8 @@ public final class PlayerSkins {
   }
 
   public static boolean isSlim(UUID player) {
+    Object other = replaySlim == null ? null : replaySlim.apply(player);
+    if (other != null) return (Boolean) other;
     return player != null && Boolean.TRUE.equals(SLIM.get(player));
   }
 

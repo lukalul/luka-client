@@ -34,6 +34,7 @@ public final class BuildHeightModule extends AbstractHudModule {
   private boolean lineWarn;
   private int builtLeft = Integer.MIN_VALUE;
   private boolean builtPlain;
+  private int builtFont;
 
   public BuildHeightModule() {
     super("Build Height", true, Anchor.CENTER_LEFT, 5, 20, 80, 11);
@@ -107,7 +108,9 @@ public final class BuildHeightModule extends AbstractHudModule {
         HypixelNoticesModule.post("Build limit in " + Math.max(0, left) + (left == 1 ? " block" : " blocks"), 0xFFFFAA00);
       } else if (warned && left > range.get() + 2) warned = false;
     }
-    if (left == builtLeft && numberOnly.get() == builtPlain) return;
+    int font = textWidth("Build limit") * 31 + lineStep();
+    if (left == builtLeft && numberOnly.get() == builtPlain && font == builtFont) return;
+    builtFont = font;
     builtLeft = left;
     build(left == Integer.MAX_VALUE ? 4 : left);
   }

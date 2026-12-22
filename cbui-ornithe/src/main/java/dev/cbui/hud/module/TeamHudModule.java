@@ -104,12 +104,14 @@ public final class TeamHudModule extends AbstractHudModule {
       }
     }
     boolean teamOk = useTeam.get() && mc.thePlayer.getTeam() != null && teamSize(mc.thePlayer.getTeam()) <= MAX_TEAM_SIZE;
+    Set<UUID> sent = useApollo.get() ? apolloIds() : java.util.Collections.<UUID>emptySet();
     for (Object o : mc.theWorld.playerEntities) {
       if (!(o instanceof EntityPlayer)) continue;
       EntityPlayer p = (EntityPlayer) o;
       if (p == mc.thePlayer || p.isInvisible() && p.getTeam() == null) continue;
       String lower = p.getName().toLowerCase(Locale.ROOT);
       boolean mate = extra.contains(lower)
+          || sent.contains(p.getUniqueID())
           || friendNames.contains(lower)
           || friendIds.contains(p.getUniqueID().toString().replace("-", "").toLowerCase(Locale.ROOT))
           || teamOk && p.getTeam() != null && p.isOnSameTeam(mc.thePlayer);
@@ -185,7 +187,20 @@ public final class TeamHudModule extends AbstractHudModule {
 
   // ---- Apollo team view (envoy), optional -------------------------------------------------------------------------
 
-  private void addApollo(List<Row> out, Set<UUID> seen) {
+  /** The members the server names, near ones too (those come without a position). */
+  private static Set<UUID> apolloIds() {
+    Set<UUID> ids = new HashSet<UUID>();
+    if (!apolloReady()) return ids;
+    try {
+      List<?> members = (List<?>) apolloMembers.invoke(null);
+      for (int i = 0, n = members.size(); i < n; i++) ids.add((UUID) apolloUuid.get(members.get(i)));
+    } catch (Throwable t) {
+      apolloMembers = null;
+    }
+    return ids;
+  }
+
+  private static boolean apolloReady() {
     if (!apolloTried) {
       apolloTried = true;
       try {
@@ -200,13 +215,17 @@ public final class TeamHudModule extends AbstractHudModule {
         apolloMembers = null;
       }
     }
-    if (apolloMembers == null) return;
+    return apolloMembers != null;
+  }
+
+  private void addApollo(List<Row> out, Set<UUID> seen) {
+    if (!apolloReady()) return;
     try {
       List<?> members = (List<?>) apolloMembers.invoke(null);
       for (int i = 0, n = members.size(); i < n; i++) {
         Object m = members.get(i);
         UUID id = (UUID) apolloUuid.get(m);
-        if (id == null || id.equals(mc.thePlayer.getUniqueID()) || seen.contains(id)) continue;
+        if (id == null || id.equals(mc.thePlayer.getUniqueID()) || seen.contains(id) || Double.isNaN(apolloX.getDouble(m))) continue;
         double dx = apolloX.getDouble(m) - mc.thePlayer.posX, dy = apolloY.getDouble(m) - mc.thePlayer.posY, dz = apolloZ.getDouble(m) - mc.thePlayer.posZ;
         NetworkPlayerInfo info = mc.getNetHandler() == null ? null : mc.getNetHandler().getPlayerInfo(id);
         Row r = new Row();

@@ -4,18 +4,15 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.client.gui.GuiSlot;
 import net.minecraft.client.gui.GuiTextField;
 import org.lwjgl.input.Keyboard;
 
 import java.io.File;
 import java.io.IOException;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -30,17 +27,27 @@ final class ReplayManagerScreen extends GuiScreen {
 
     /** Duration and frame count are read from the file in the background the first time an entry is selected. */
     private static final Map<String, String> INFO = new HashMap<String, String>();
-    private static final Map<String, Long> INFO_STAMP = new HashMap<String, Long>();
+    private static final Map<String, Long> INFO_STAMP = new java.util.concurrent.ConcurrentHashMap<String, Long>();
+    /** One recording at a time: each is read whole (Watch then opens it at once), several at once filled the memory. */
+    private static final java.util.concurrent.ExecutorService INFO_WORKER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "SubFrame replay info");
+        t.setDaemon(true);
+        return t;
+    });
+    private static volatile String infoWanted;
 
     private final GuiScreen parent;
     private final List<File> files = new ArrayList<File>();
-    private ReplayList list;
+    private final ReplayGrid grid = new ReplayGrid();
+    private long clickedAt;
     private int selected = -1;
     /** Where the list was and which recording was picked, kept across the viewer, the delete question and reopening. */
     private static String lastName;
     private static int lastScroll;
     private GuiButton watchButton, renderButton, renameButton, deleteButton;
     private String status = "";
+    /** Something the player should know when the list opens again (a render that failed); shown once. */
+    static String notice;
 
     ReplayManagerScreen(GuiScreen parent) {
         this.parent = parent;
@@ -84,18 +91,18 @@ final class ReplayManagerScreen extends GuiScreen {
                 }
             }
         }
+        if (selected < 0 && keepName == null && !files.isEmpty()) {
+            selected = 0; // the newest
+        }
         if (selected >= 0) {
             loadInfo(files.get(selected));
         }
     }
 
-    /** Each row's second line, made once per reload: drawing it used to list the whole folder for every row, every frame. */
-    private final java.util.HashMap<String, String> rowLines = new java.util.HashMap<String, String>();
-    /** The selected recording's two detail lines, made when it is picked (they read the folder and the range file). */
-    private String detailFor, detail1, detail2;
+    /** The picked recording's line under the grid, made when it is picked (it reads the folder and the range file). */
+    private String detailFor, detail;
 
     private void rowInfo() {
-        rowLines.clear();
         detailFor = null;
         java.util.HashSet<String> rendered = new java.util.HashSet<String>();
         java.util.ArrayList<String> names = new java.util.ArrayList<String>();
@@ -120,11 +127,13 @@ final class ReplayManagerScreen extends GuiScreen {
                 }
             }
         }
-        SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT);
+        java.util.HashSet<String> videosOf = new java.util.HashSet<String>();
         for (File f : files) {
-            rowLines.put(f.getName(), fmt.format(new Date(f.lastModified())) + "   " + bytes(f.length())
-                    + (rendered.contains(baseName(f)) ? "   video rendered" : ""));
+            if (rendered.contains(baseName(f))) {
+                videosOf.add(f.getName());
+            }
         }
+        grid.files(files, videosOf);
     }
 
     private void detailLines(File f) {
@@ -137,11 +146,9 @@ final class ReplayManagerScreen extends GuiScreen {
         for (File v : vids) {
             vs += sizeOf(v);
         }
-        detail1 = "Recording " + bytes(f.length()) + ", " + vids.size() + " rendered video" + (vids.size() == 1 ? "" : "s")
-                + (vids.isEmpty() ? "" : " (" + bytes(vs) + ")");
         RenderRange rr = RenderRange.load(f);
-        detail2 = rr.isSet() ? "Render range " + RenderRange.format(rr.start) + " - " + RenderRange.format(rr.end)
-                + " (set in the viewer with I and O)" : "Renders the whole recording (choose a range in the viewer with I and O)";
+        detail = (vids.isEmpty() ? "" : ", " + vids.size() + " video" + (vids.size() == 1 ? "" : "s") + " (" + bytes(vs) + ")")
+                + (rr.isSet() ? ", renders " + RenderRange.format(rr.start) + " to " + RenderRange.format(rr.end) : "");
     }
 
     @Override
@@ -149,28 +156,27 @@ final class ReplayManagerScreen extends GuiScreen {
         Keyboard.enableRepeatEvents(false);
         String keep = selected >= 0 && selected < files.size() ? files.get(selected).getName() : lastName;
         reload(keep);
+        if (notice != null) {
+            status = notice;
+            notice = null;
+        }
         buttonList.clear();
-        int bw = Math.min(98, (width - 30) / 5);
-        int total = bw * 4 + 12;
-        int x = width / 2 - total / 2;
-        int y = height - 52;
+        int bw = Math.min(100, (width - 32) / 4), x = width / 2 - bw * 2 - 6, y = height - 50;
         watchButton = new GuiButton(WATCH, x, y, bw, 20, "Watch");
-        renderButton = new GuiButton(RENDER, x + bw + 4, y, bw, 20, "Render");
+        renderButton = new GuiButton(RENDER, x + (bw + 4), y, bw, 20, "Render");
         renameButton = new GuiButton(RENAME, x + 2 * (bw + 4), y, bw, 20, "Rename");
         deleteButton = new GuiButton(DELETE, x + 3 * (bw + 4), y, bw, 20, "Delete");
         buttonList.add(watchButton);
         buttonList.add(renderButton);
         buttonList.add(renameButton);
         buttonList.add(deleteButton);
-        buttonList.add(new GuiButton(FOLDER, width / 2 - 206, height - 28, 100, 20, "Open folder"));
-        buttonList.add(new GuiButton(STUDIO, width / 2 - 102, height - 28, 100, 20, "Studio..."));
-        buttonList.add(new GuiButton(SETTINGS, width / 2 + 2, height - 28, 100, 20, "Settings..."));
-        buttonList.add(new GuiButton(DONE, width / 2 + 106, height - 28, 100, 20, "Done"));
-        list = new ReplayList();
-        list.registerScrollButtons(7, 8);
-        if (lastScroll > 0) {
-            list.scrollBy(lastScroll);
-        }
+        buttonList.add(new GuiButton(FOLDER, x, height - 26, bw, 20, "Open folder"));
+        buttonList.add(new GuiButton(STUDIO, x + (bw + 4), height - 26, bw, 20, "Studio"));
+        buttonList.add(new GuiButton(SETTINGS, x + 2 * (bw + 4), height - 26, bw, 20, "Settings"));
+        buttonList.add(new GuiButton(DONE, x + 3 * (bw + 4), height - 26, bw, 20, "Done"));
+        grid.layout(width, 32, height - 68);
+        grid.scrollTo(lastScroll);
+        grid.show(selected);
         updateButtons();
     }
 
@@ -250,18 +256,24 @@ final class ReplayManagerScreen extends GuiScreen {
         }
         synchronized (INFO) {
             INFO_STAMP.put(key, f.lastModified());
-            INFO.put(key, "reading...");
+            INFO.put(key, "");
         }
         final long modified = f.lastModified();
-        Thread t = new Thread("SubFrame replay info") {
+        infoWanted = key;
+        INFO_WORKER.execute(new Runnable() {
             @Override
             public void run() {
+                if (!key.equals(infoWanted)) {
+                    synchronized (INFO) {
+                        INFO_STAMP.remove(key); // another row is picked by now: read when this one is picked again
+                    }
+                    return;
+                }
                 String text;
                 try {
                     Recording r = Recording.loadShared(f);
                     double secs = (r.endTime() - r.startTime()) / 1e9;
-                    text = String.format(Locale.ROOT, "%.1f s, %d frames recorded (%.0f per second), player %s",
-                            secs, r.liveFrameCount(), r.liveFrameCount() / Math.max(0.001, secs), r.playerName == null ? "?" : r.playerName);
+                    text = String.format(Locale.ROOT, "%s, %.0f FPS", r.playerName == null ? "?" : r.playerName, r.liveFrameCount() / Math.max(0.001, secs));
                 } catch (Throwable e) {
                     text = "could not read: " + e.getMessage();
                 }
@@ -271,9 +283,7 @@ final class ReplayManagerScreen extends GuiScreen {
                     }
                 }
             }
-        };
-        t.setDaemon(true);
-        t.start();
+        });
     }
 
     @Override
@@ -362,10 +372,12 @@ final class ReplayManagerScreen extends GuiScreen {
             mc.displayGuiScreen(new RenameScreen(this, current()));
             return;
         }
-        if (key == Keyboard.KEY_UP && selected > 0) {
-            select(selected - 1);
-        } else if (key == Keyboard.KEY_DOWN && selected < files.size() - 1) {
-            select(selected + 1);
+        int by = key == Keyboard.KEY_LEFT ? -1 : key == Keyboard.KEY_RIGHT ? 1 : key == Keyboard.KEY_UP ? -grid.columns() : key == Keyboard.KEY_DOWN ? grid.columns() : 0;
+        if (by != 0) {
+            if (selected + by >= 0 && selected + by < files.size()) {
+                select(selected + by);
+                grid.show(selected);
+            }
         } else if (key == Keyboard.KEY_RETURN && watchButton.enabled) {
             actionPerformed(watchButton);
         }
@@ -381,31 +393,58 @@ final class ReplayManagerScreen extends GuiScreen {
     }
 
     @Override
+    public void handleMouseInput() {
+        super.handleMouseInput();
+        int wheel = org.lwjgl.input.Mouse.getEventDWheel();
+        if (wheel != 0) {
+            grid.scrollBy(wheel > 0 ? -40 : 40);
+        }
+    }
+
+    @Override
+    protected void mouseClicked(int mouseX, int mouseY, int button) {
+        super.mouseClicked(mouseX, mouseY, button);
+        if (button != 0 || grid.press(mouseX, mouseY)) {
+            return;
+        }
+        int i = grid.at(mouseX, mouseY);
+        if (i < 0) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        boolean again = i == selected && now - clickedAt < 350;
+        clickedAt = now;
+        select(i);
+        if (again && watchButton.enabled) {
+            actionPerformed(watchButton);
+        }
+    }
+
+    @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         updateButtons();
-        list.drawScreen(mouseX, mouseY, partialTicks);
-        drawCenteredString(fontRendererObj, "SubFrame Replays", width / 2, 12, 0xFFFFFF);
-        String where = dir().getPath();
-        drawCenteredString(fontRendererObj, files.size() + " recording" + (files.size() == 1 ? "" : "s") + " in " + where, width / 2, 24, 0xA0A0A0);
+        drawDefaultBackground();
+        drawCenteredString(fontRendererObj, "Replays", width / 2, 12, 0xFFFFFF);
+        grid.draw(fontRendererObj, mouseX, mouseY, selected);
         if (files.isEmpty()) {
-            drawCenteredString(fontRendererObj, "No recordings yet. Press the start key in a world, then stop it to save one.", width / 2, height / 2 - 20, 0xC0C0C0);
+            String key = SubFrameMod.keyName(SubFrameMod.startKey);
+            drawCenteredString(fontRendererObj, "No replays yet.", width / 2, height / 2 - 30, 0xFFFFFF);
+            drawCenteredString(fontRendererObj, key == null ? "Set a key for \"Start recording\" in Controls, then press it in a world."
+                    : "Press " + key + " in a world to start recording.", width / 2, height / 2 - 16, 0xA0A0A0);
         }
         File f = current();
-        int y = height - 98;
-        if (f != null) {
+        int y = height - 62;
+        if (mc.theWorld != null) {
+            drawCenteredString(fontRendererObj, "Leave the world to watch or render a replay.", width / 2, y, 0xFFAA55);
+        } else if (!status.isEmpty()) {
+            drawCenteredString(fontRendererObj, status, width / 2, y, 0xFF7777);
+        } else if (f != null) {
             String info;
             synchronized (INFO) {
                 info = INFO.get(f.getName());
             }
             detailLines(f);
-            drawString(fontRendererObj, trim(baseName(f) + "  -  " + (info == null ? "" : info), width - 20), 10, y, 0xFFFFFF);
-            drawString(fontRendererObj, detail1, 10, y + 11, 0xA0A0A0);
-            drawString(fontRendererObj, detail2, 10, y + 22, 0xA0A0A0);
-        }
-        if (mc.theWorld != null) {
-            drawCenteredString(fontRendererObj, "Leave the world to watch or render a replay.", width / 2, height - 66, 0xFFAA55);
-        } else if (!status.isEmpty()) {
-            drawCenteredString(fontRendererObj, status, width / 2, height - 66, 0xFF7777);
+            drawCenteredString(fontRendererObj, trim(ReplayGrid.title(f) + (info == null || info.isEmpty() ? "" : ", " + info) + detail, width - 20), width / 2, y, 0xB8BCC6);
         }
         super.drawScreen(mouseX, mouseY, partialTicks);
     }
@@ -428,67 +467,8 @@ final class ReplayManagerScreen extends GuiScreen {
     @Override
     public void onGuiClosed() {
         super.onGuiClosed();
-        if (list != null) {
-            lastScroll = list.getAmountScrolled();
-        }
+        lastScroll = grid.scrolled();
         lastName = selected >= 0 && selected < files.size() ? files.get(selected).getName() : null;
-    }
-
-    // ---------------------------------------------------------------------------------------------------------
-
-    private final class ReplayList extends GuiSlot {
-        ReplayList() {
-            super(ReplayManagerScreen.this.mc, ReplayManagerScreen.this.width, ReplayManagerScreen.this.height, 38, ReplayManagerScreen.this.height - 104, 26);
-        }
-
-        @Override
-        protected int getSize() {
-            return files.size();
-        }
-
-        @Override
-        protected void elementClicked(int index, boolean doubleClick, int mouseX, int mouseY) {
-            // GuiSlot reports a click on every mouse event while the button is held; act on a change of selection
-            // or on the double-click flag it works out itself
-            boolean wasSelected = index == selected;
-            select(index);
-            if (doubleClick && wasSelected && watchButton.enabled) {
-                ReplayManagerScreen.this.actionPerformed(watchButton);
-            }
-        }
-
-        @Override
-        public int getListWidth() {
-            return Math.max(200, Math.min(ReplayManagerScreen.this.width - 60, 460));
-        }
-
-        @Override
-        protected int getScrollBarX() {
-            return ReplayManagerScreen.this.width / 2 + getListWidth() / 2 + 6;
-        }
-
-        @Override
-        protected boolean isSelected(int index) {
-            return index == selected;
-        }
-
-        @Override
-        protected void drawBackground() {
-            ReplayManagerScreen.this.drawDefaultBackground();
-        }
-
-        @Override
-        protected void drawSlot(int index, int x, int y, int h, net.minecraft.client.renderer.Tessellator tessellator, int mouseX, int mouseY) {
-            // the game's list calls this for every row, also the ones scrolled out of view: draw only the visible ones
-            if (index < 0 || index >= files.size() || y > bottom || y + h < top) {
-                return;
-            }
-            File f = files.get(index);
-            FontRenderer fr = ReplayManagerScreen.this.fontRendererObj;
-            String line = rowLines.get(f.getName());
-            ReplayManagerScreen.this.drawString(fr, trim(baseName(f), getListWidth() - 12), x + 2, y + 2, 0xFFFFFF);
-            ReplayManagerScreen.this.drawString(fr, line == null ? "" : line, x + 2, y + 13, 0x909090);
-        }
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -514,6 +494,7 @@ final class ReplayManagerScreen extends GuiScreen {
         }
         private GuiButton videosButton;
         /** Set by the folder picker thread, read on the game thread. */
+        private static final String NO_CHOOSER = "\0";
         private volatile String picked;
         private volatile boolean picking;
         private final GuiScreen back;
@@ -543,7 +524,7 @@ final class ReplayManagerScreen extends GuiScreen {
             findButton = new GuiButton(FIND, x + FIELD_W + 4, top + 144, 200 - FIELD_W - 4, 20, "Find ffmpeg");
             desktopButton = new GuiButton(DESKTOP_AUDIO, x, top + 96, 98, 20, "");
             micButton = new GuiButton(MIC, x + 102, top + 96, 98, 20, "");
-            desktopButton.enabled = micButton.enabled = AudioTracks.WINDOWS;
+            desktopButton.enabled = micButton.enabled = AudioTracks.SUPPORTED;
             if (!LUKA_CARD) {
                 buttonList.add(desktopButton);
                 buttonList.add(micButton);
@@ -743,6 +724,10 @@ final class ReplayManagerScreen extends GuiScreen {
                             out = desktop.isEmpty() ? null : desktop;
                             return;
                         }
+                        if (java.awt.GraphicsEnvironment.isHeadless()) {
+                            out = NO_CHOOSER;
+                            return;
+                        }
                         try {
                             javax.swing.UIManager.setLookAndFeel(javax.swing.UIManager.getSystemLookAndFeelClassName());
                         } catch (Throwable ignored) {
@@ -820,7 +805,10 @@ final class ReplayManagerScreen extends GuiScreen {
                 return;
             }
             picked = null;
-            if (p.isEmpty()) {
+            if (NO_CHOOSER.equals(p)) {
+                status = "No folder chooser here: install zenity or kdialog, then try again.";
+                statusColor = 0xFF7777;
+            } else if (p.isEmpty()) {
                 status = "The folder chooser could not open; see the game log.";
                 statusColor = 0xFF7777;
             } else {
@@ -846,9 +834,6 @@ final class ReplayManagerScreen extends GuiScreen {
                 drawCenteredString(fontRendererObj, "Desktop sound and mic: Instant Replay card", width / 2, top + 102, 0xA0A0A0);
             }
             pathField.drawTextBox();
-            if (!status.isEmpty()) {
-                drawCenteredString(fontRendererObj, trimTo(status, width - 20), width / 2, top + 170, statusColor);
-            }
             super.drawScreen(mouseX, mouseY, partialTicks);
             String hint = null;
             int x = width / 2 - 100;
@@ -861,14 +846,17 @@ final class ReplayManagerScreen extends GuiScreen {
             } else if (over(x, top + 72, 200, mouseX, mouseY)) {
                 hint = "Where rendered videos are saved. Reset: next to the replays";
             } else if (!LUKA_CARD && over(x, top + 96, 98, mouseX, mouseY)) {
-                hint = AudioTracks.WINDOWS ? "Record the sound of other programs (Discord, music) as its own track" : "Desktop audio is recorded on Windows only for now";
+                hint = AudioTracks.SUPPORTED ? "Record the sound of other programs (Discord, music) as its own track" : "Desktop audio is recorded on Windows and Linux only";
             } else if (!LUKA_CARD && over(x + 102, top + 96, 98, mouseX, mouseY)) {
-                hint = AudioTracks.WINDOWS ? "Record a microphone as its own track; click to pick: " + AudioTracks.micName(SubFrameMod.micDevice) : "The microphone is recorded on Windows only for now";
+                hint = AudioTracks.SUPPORTED ? "Record a microphone as its own track; click to pick: " + AudioTracks.micName(SubFrameMod.micDevice) : "The microphone is recorded on Windows and Linux only";
             } else if (over(x, top + 144, 200, mouseX, mouseY)) {
                 hint = "Path to ffmpeg, or just ffmpeg if it is on PATH. Find checks it (and can download it)";
             }
             if (hint != null) {
-                drawCenteredString(fontRendererObj, hint, width / 2, Math.min(height - 12, top + 224), 0xA0A0A0);
+                // in the status line's place: under the Done button there is no room on a small window
+                drawCenteredString(fontRendererObj, trimTo(hint, width - 20), width / 2, top + 170, 0xA0A0A0);
+            } else if (!status.isEmpty()) {
+                drawCenteredString(fontRendererObj, trimTo(status, width - 20), width / 2, top + 170, statusColor);
             }
         }
 
@@ -1000,6 +988,7 @@ final class ReplayManagerScreen extends GuiScreen {
                 error = "Could not rename the file (is it open somewhere?).";
                 return;
             }
+            Studio.moved(file, target);
             File live = LiveCapture.liveFile(file);
             if (live.exists()) {
                 live.renameTo(LiveCapture.liveFile(target));
@@ -1008,7 +997,12 @@ final class ReplayManagerScreen extends GuiScreen {
             if (rangeFile.exists()) {
                 rangeFile.renameTo(RenderRange.file(target));
             }
+            File pathFile = CameraPath.file(file);
+            if (pathFile.exists()) {
+                pathFile.renameTo(CameraPath.file(target));
+            }
             AudioTracks.rename(file, target);
+            ReplayCovers.renamed(file, target);
             java.util.LinkedHashSet<File> folders = new java.util.LinkedHashSet<File>();
             folders.add(dir);
             folders.add(SubFrameMod.videoDirFor(target));
@@ -1089,10 +1083,14 @@ final class ReplayManagerScreen extends GuiScreen {
                 mc.displayGuiScreen(back);
                 return;
             }
-            file.delete();
+            if (file.delete()) {
+                Studio.deleted(file);
+            }
             LiveCapture.liveFile(file).delete();
             RenderRange.file(file).delete();
+            CameraPath.file(file).delete();
             AudioTracks.deleteAll(file);
+            ReplayCovers.deleted(file);
             new File(new File(file.getParentFile(), "logs"), "record-" + baseName(file) + ".log").delete();
             new File(new File(file.getParentFile(), "logs"), "render-" + baseName(file) + ".log").delete();
             if (b.id == 1) {
@@ -1117,7 +1115,7 @@ final class ReplayManagerScreen extends GuiScreen {
         @Override
         public void drawScreen(int mouseX, int mouseY, float partialTicks) {
             drawDefaultBackground();
-            drawCenteredString(fontRendererObj, "Delete " + baseName(file) + "?", width / 2, height / 2 - 40, 0xFFFFFF);
+            drawCenteredString(fontRendererObj, "Delete " + ReplayGrid.title(file) + "?", width / 2, height / 2 - 40, 0xFFFFFF);
             long vs = 0;
             for (File v : videos) {
                 vs += sizeOf(v);

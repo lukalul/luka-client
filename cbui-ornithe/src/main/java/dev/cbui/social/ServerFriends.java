@@ -23,6 +23,26 @@ public final class ServerFriends {
   /** Set by the server grid while it draws its narrow tiles: the tag is then only the icon and the number. */
   public static boolean compact;
 
+  /** "Name" or "3 friends" when luka friends are on this server right now, else null. */
+  public static String here(ServerData server) {
+    try {
+      if (server == null || server.serverIP == null) return null;
+      LukaOnlineModule module = Features.get(LukaOnlineModule.class);
+      if (module == null || !module.enabled() || !LukaNet.connected()) return null;
+      String wanted = null, first = "";
+      int count = 0;
+      for (LukaNet.Person p : LukaNet.friends().friends) {
+        if (!p.online) continue;
+        if (wanted == null) wanted = normalize(server.serverIP);
+        if (normalize(p.server).equals(wanted) && count++ == 0) first = p.name;
+      }
+      return count == 0 ? null : count == 1 ? first : count + " friends";
+    } catch (Throwable error) {
+      Cbui.reportOnce("server list friends", error);
+      return null;
+    }
+  }
+
   /** Draws the tag after the server's name (the caller passes the entry's top-left corner). */
   public static void draw(ServerData server, int x, int y) {
     try {

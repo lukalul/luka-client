@@ -74,6 +74,21 @@ final class ArgentumExtrasBridge {
     }
   }
 
+  private static int densityBefore = -1;
+
+  /** While a replay clip asks for rain or snow, its weather is drawn in full even with the rain and snow row off. Not saved. */
+  static void showWeather(boolean show) {
+    if (show == densityBefore >= 0 || !ready()) return;
+    try {
+      Field f = config.getClass().getField("weatherDensity");
+      if (show) densityBefore = f.getInt(config);
+      f.setInt(config, show ? 100 : densityBefore);
+      if (!show) densityBefore = -1;
+    } catch (Throwable error) {
+      Cbui.reportOnce("Argentum Extras settings", error);
+    }
+  }
+
   static void save() {
     if (!dirty || !ready() || storage == null) return;
     dirty = false;

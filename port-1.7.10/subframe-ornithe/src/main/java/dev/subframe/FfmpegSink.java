@@ -30,6 +30,7 @@ final class FfmpegSink implements FrameSink {
     private final ArrayBlockingQueue<byte[]> full = new ArrayBlockingQueue<byte[]>(SLOTS + 1);
     private final Thread writer;
     private volatile IOException failure;
+    private volatile String broken, lastWords = "";
     private long lastHash;
     private int lastGlError;
     private long lastWaitNs;
@@ -97,6 +98,8 @@ final class FfmpegSink implements FrameSink {
                     }
                     if (sb.length() > 0) {
                         SubFrameMod.LOG.warn("ffmpeg: " + sb);
+                        String said = sb.toString().trim();
+                        lastWords = ": " + said.substring(said.lastIndexOf('\n') + 1).trim();
                     }
                 } catch (IOException ignored) {
                 }
@@ -231,6 +234,10 @@ final class FfmpegSink implements FrameSink {
         }
     }
 
+    public String failure() {
+        return broken != null ? broken : failure == null ? null : failure.getMessage() + lastWords;
+    }
+
     public long lastHash() {
         return lastHash;
     }
@@ -250,6 +257,9 @@ final class FfmpegSink implements FrameSink {
             writer.join(60000);
             out.close();
             int code = proc.waitFor();
+            if (code != 0) {
+                broken = "ffmpeg ended with code " + code + lastWords;
+            }
             if (slowFile != null) {
                 if (code == 0 && slowFile.length() > 0) {
                     retime();
@@ -259,6 +269,7 @@ final class FfmpegSink implements FrameSink {
             }
         } catch (Exception e) {
             SubFrameMod.LOG.error("Closing ffmpeg failed", e);
+            broken = "the video could not be finished (" + e.getMessage() + ")" + lastWords;
         }
     }
 
@@ -287,6 +298,7 @@ final class FfmpegSink implements FrameSink {
                 slowFile.deleteOnExit();
             }
         } else {
+            broken = "setting the frame rate failed with code " + code;
             SubFrameMod.LOG.error("Setting the frame rate failed (code " + code + "): " + log + "; the encoded file is kept at " + slowFile);
         }
     }

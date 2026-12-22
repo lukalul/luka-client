@@ -35,7 +35,7 @@ public final class Borderless {
 
   /** pylon's window, once it exists; null when the game does not run on pylon. */
   private static Object pylon() {
-    if (pylonDisplay != null) return pylonDisplay;
+    if (pylonDisplay != null || !Resolution.PYLON) return pylonDisplay;
     try {
       Class<?> c = Class.forName("pl.tomgirl.pylon.window.DisplaySdl");
       Object d = c.getMethod("instance").invoke(null);
@@ -294,6 +294,7 @@ public final class Borderless {
       Method attrib = glfw.getMethod("glfwSetWindowAttrib", long.class, int.class, int.class);
       Method setPos = glfw.getMethod("glfwSetWindowPos", long.class, int.class, int.class);
       Method setSize = glfw.getMethod("glfwSetWindowSize", long.class, int.class, int.class);
+      if (linux()) return cover(glfw, window, on);
       if (on) {
         long monitor = (Long) glfw.getMethod("glfwGetPrimaryMonitor").invoke(null);
         Object mode = glfw.getMethod("glfwGetVideoMode", long.class).invoke(null, monitor);
@@ -307,9 +308,7 @@ public final class Borderless {
           setPos.invoke(null, window, 0, -1);
           setSize.invoke(null, window, w, h + 1);
         } else {
-          // Linux has no exclusive fullscreen to avoid: cover the monitor exactly (on Wayland the position is
-          // left to the compositor and only the size applies)
-          // left to the compositor and only the size applies). The primary monitor need not start at 0,0.
+          // cover the monitor exactly; the primary one need not start at 0,0
           int[] mx = new int[1], my = new int[1];
           try {
             glfw.getMethod("glfwGetMonitorPos", long.class, int[].class, int[].class).invoke(null, monitor, mx, my);
@@ -331,6 +330,33 @@ public final class Borderless {
     } catch (Throwable ignored) {
       return false;
     }
+  }
+
+  private static boolean linux() {
+    return System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("linux");
+  }
+
+  /**
+   * Linux: the window becomes fullscreen at the desktop's own resolution and stays up when another window gets the focus.
+   * Wayland lets no program place its windows, so a frameless window there leaves the panels visible.
+   */
+  private static boolean cover(Class<?> glfw, long window, boolean on) throws ReflectiveOperationException {
+    Method setMonitor = glfw.getMethod("glfwSetWindowMonitor", long.class, long.class, int.class, int.class, int.class, int.class, int.class);
+    if (on) {
+      long monitor = (Long) glfw.getMethod("glfwGetPrimaryMonitor").invoke(null);
+      Object mode = glfw.getMethod("glfwGetVideoMode", long.class).invoke(null, monitor);
+      int w = (Integer) mode.getClass().getMethod("width").invoke(mode);
+      int h = (Integer) mode.getClass().getMethod("height").invoke(mode);
+      int rate = (Integer) mode.getClass().getMethod("refreshRate").invoke(mode);
+      if (saved == null) saved = windowRect(glfw, window);
+      glfw.getMethod("glfwSetWindowAttrib", long.class, int.class, int.class).invoke(null, window, 0x20006, 0); // GLFW_AUTO_ICONIFY
+      setMonitor.invoke(null, window, monitor, 0, 0, w, h, rate);
+    } else {
+      int[] r = saved != null ? saved : new int[] {100, 100, 1280, 720};
+      saved = null;
+      setMonitor.invoke(null, window, 0L, r[0], r[1], r[2], r[3], -1);
+    }
+    return true;
   }
 
   private static int[] windowRect(Class<?> glfw, long window) {

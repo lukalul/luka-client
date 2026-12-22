@@ -181,7 +181,7 @@ public final class CosmeticsScreen extends GuiScreen {
     List<Item> all = new ArrayList<>();
     if (account) {
       for (LukaNet.CapeEntry c : LukaNet.capes()) {
-        if (wings != (c.ref.model != null)) continue;
+        if (c.ref.hat != null || wings != (c.ref.model != null)) continue;
         boolean rank = "rank".equals(c.kind);
         all.add(new Item(c.id, c.name, c.owned ? (rank ? "rank cape" : "gift".equals(c.kind) ? "gift" : "owned") : (rank ? "rank only" : "locked"), c.animated, !c.owned, c.ref));
       }

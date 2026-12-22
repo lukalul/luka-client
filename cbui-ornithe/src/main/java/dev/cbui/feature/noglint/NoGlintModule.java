@@ -3,18 +3,17 @@ package dev.cbui.feature.noglint;
 import dev.cbui.feature.FeatureModule;
 import dev.cbui.feature.Features;
 import dev.cbui.hud.Setting;
+import dev.cbui.input.GameKey;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import net.minecraft.client.settings.KeyBinding;
 
 /**
  * Turns the enchantment shine off. Every enchanted item is otherwise drawn twice (the item, then the moving shine over it),
  * so in fights full of enchanted armour and swords this saves a lot of drawing. The hooks are the Glint distance ones
  * ({@link dev.cbui.render.GlintDistance#skip()}).
  *
- * <p>A key on the card switches it on and off (shine hidden / shown), also while the card is off. Like the Chat Macros keys it
- * is not listed in Controls; its code is kept in {@code config/cbui/glint-key.txt}.
+ * <p>A key on the card and in Controls switches it on and off (shine hidden / shown), also while the card is off.
  */
 public final class NoGlintModule extends FeatureModule implements Features.Synced {
   private static volatile NoGlintModule instance;
@@ -26,26 +25,12 @@ public final class NoGlintModule extends FeatureModule implements Features.Synce
   private final Setting.Key keyRow = grouped("Key", add(new Setting.Key("Glint toggle key", 0,
       "")));
 
-  private int code;
-  private KeyBinding key;
+  private final GameKey key = new GameKey("Toggle enchant glint", oldCode());
 
   public NoGlintModule() {
     super("No Glint", false);
     instance = this;
-    code = loadCode();
-    keyRow.bind(new Setting.Key.Binding() {
-      @Override public int get() { return code; }
-
-      @Override public void set(int value) {
-        if (code == value) return;
-        code = value;
-        if (key != null) {
-          key.setKeyCode(value);
-          KeyBinding.resetKeyBindingArrayAndHash();
-        }
-        saveCode();
-      }
-    });
+    keyRow.bind(key);
   }
 
   @Override public String category() { return "VISUALS"; }
@@ -59,14 +44,12 @@ public final class NoGlintModule extends FeatureModule implements Features.Synce
   /** Every client tick, also while the card is off: the toggle key. Key presses only count outside menus. */
   @Override
   public void sync() {
-    if (key == null) {
-      if (mc.gameSettings == null) return;
-      key = new KeyBinding("Toggle enchant glint", code, "luka");
-      KeyBinding.resetKeyBindingArrayAndHash();
+    try {
+      key.list();
+    } catch (java.io.IOException error) {
+      dev.cbui.Cbui.reportOnce("glint key", error);
     }
-    boolean pressed = false;
-    while (key.isPressed()) pressed = true;
-    if (!pressed || code == 0 || mc.thePlayer == null) return;
+    if (!key.pressed() || mc.thePlayer == null) return;
     enabled(!userEnabled());
     try {
       if (dev.cbui.Cbui.config() != null && dev.cbui.Cbui.hud() != null) dev.cbui.Cbui.config().save(dev.cbui.Cbui.hud());
@@ -78,25 +61,12 @@ public final class NoGlintModule extends FeatureModule implements Features.Synce
     } catch (Throwable ignored) { }
   }
 
-  private File codeFile() {
-    return new File(mc.mcDataDir, "config/cbui/glint-key.txt");
-  }
-
-  private int loadCode() {
+  /** The key as it was kept until 3.4, in a file of its own. */
+  private static int oldCode() {
     try {
-      File file = codeFile();
+      File file = new File(net.minecraft.client.Minecraft.getMinecraft().mcDataDir, "config/cbui/glint-key.txt");
       if (file.isFile()) return Integer.parseInt(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8).trim());
     } catch (Throwable ignored) { }
     return 0;
-  }
-
-  private void saveCode() {
-    try {
-      File file = codeFile();
-      if (!file.getParentFile().isDirectory()) file.getParentFile().mkdirs();
-      Files.write(file.toPath(), Integer.toString(code).getBytes(StandardCharsets.UTF_8));
-    } catch (Throwable error) {
-      dev.cbui.Cbui.reportOnce("glint key", error);
-    }
   }
 }

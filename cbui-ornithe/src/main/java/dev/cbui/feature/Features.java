@@ -10,6 +10,8 @@ import java.util.List;
 /** Every ported feature module, created once and registered with the HUD manager. Mixins look their module up here. */
 public final class Features {
   private static final List<AbstractHudModule> ALL = new ArrayList<>();
+  /** The box that can be used while the chat is open, null without Now Playing. */
+  public static ChatBox chatBox;
 
   /** A module that pushes its values somewhere else (another mod's settings) and needs to run every tick, even while switched off. */
   public interface Synced {
@@ -22,6 +24,7 @@ public final class Features {
   public static void syncAll() {
     // hcfopt and bakeplus follow Video Settings > Performance (not a module: works whether or not any card is on)
     try { dev.cbui.config.SiblingLimits.sync(); } catch (Throwable ignored) { /* reported inside */ }
+    dev.cbui.feature.buildguides.GuidePass.tick();
     ToggleKey.tickAll(); // the Chat / Scoreboard hide keys, also while those cards are off
     for (int i = 0, n = ALL.size(); i < n; i++) {
       AbstractHudModule m = ALL.get(i);
@@ -36,6 +39,7 @@ public final class Features {
     if (!ALL.isEmpty()) return ALL;
     add(new dev.cbui.feature.saturation.SaturationModule());
     add(new LookAroundModule());
+    add(new dev.cbui.feature.emotes.EmotesModule());
     add(new ViewAngleModule());
     add(new dev.cbui.feature.hotbarwheel.HotbarWheelModule());
     // one Camera card: Shake Tweaks' module shows BetterHurtCam's rows; BetterHurtCam has no card of its own (2026-12-02)
@@ -53,14 +57,17 @@ public final class Features {
     add(new dev.cbui.feature.leveldigits.LevelDigitsModule());
     add(new dev.cbui.feature.blockoverlay.BlockOverlayModule());
     add(new dev.cbui.feature.breakprogress.BreakProgressModule());
+    add(new dev.cbui.feature.buildguides.BuildGuidesModule());
     add(new dev.cbui.feature.skyclock.SkyClockModule());
     add(new dev.cbui.feature.customweather.CustomWeatherModule());
     add(new dev.cbui.feature.fogcontrol.FogControlModule());
     add(new dev.cbui.feature.soundmixer.SoundMixerModule());
+    add(new dev.cbui.feature.soundmixer.SoundsModule());
     add(new dev.cbui.feature.fusetimer.FuseTimerModule());
     add(new dev.cbui.feature.labels.LabelsModule());
     add(new dev.cbui.feature.hitboxes.HitboxesModule());
     add(new dev.cbui.feature.crosshair.CrosshairModule());
+    add(new dev.cbui.feature.packmaker.PackMakerModule());
     add(new dev.cbui.feature.oldanimations.OldAnimationsModule());
     add(new dev.cbui.feature.noglint.NoGlintModule());
     add(new dev.cbui.feature.rawinput.RawInputModule());
@@ -96,7 +103,16 @@ public final class Features {
       add(new dev.cbui.feature.hypixel.SessionStatsModule());
       add(new dev.cbui.feature.hypixel.HypixelNoticesModule());
     } catch (Throwable error) { dev.cbui.Cbui.reportOnce("hypixel modules", error); }
-    add(new dev.cbui.feature.nowplaying.NowPlayingModule());
+    try { // a jar of its own, which players can leave out
+      AbstractHudModule box = (AbstractHudModule) Class.forName("dev.cbui.feature.nowplaying.NowPlayingModule").getConstructor().newInstance();
+      add(box);
+      chatBox = (ChatBox) box;
+    } catch (ClassNotFoundException leftOut) {
+      // no Now Playing
+    } catch (Throwable error) { dev.cbui.Cbui.reportOnce("now playing", error); }
+    add(new dev.cbui.feature.kills.SessionModule());
+    add(new dev.cbui.feature.kills.KillEffectsModule());
+    add(new dev.cbui.hud.module.TechniquesModule());
     // Render Tweaks' rows sit on the Overlay Tweaks card (2026-12-09)
     try {
       dev.cbui.feature.worldfx.WorldEffectsModule guest = get(dev.cbui.feature.worldfx.WorldEffectsModule.class);

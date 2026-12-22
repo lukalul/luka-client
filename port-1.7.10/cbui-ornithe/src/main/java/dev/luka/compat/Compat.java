@@ -64,6 +64,10 @@ public final class Compat {
   }
 
   /** The frame rate from the debug text ("123 fps, 45 chunk updates"); 1.7.10 keeps the number itself private. */
+  public static void renderItemCount(Minecraft mc, ItemStack stack, int x, int y) {
+    ITEMS.renderItemOverlayIntoGUI(mc.fontRendererObj, mc.getTextureManager(), stack, x, y);
+  }
+
   public static int fps(Minecraft mc) {
     String debug = mc.debug;
     if (debug == null) return 0;

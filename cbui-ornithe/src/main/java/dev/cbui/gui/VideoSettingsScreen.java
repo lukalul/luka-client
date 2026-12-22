@@ -400,7 +400,7 @@ public final class VideoSettingsScreen extends GuiScreen {
       int textWidth = fontRendererObj.getStringWidth(displayString);
       int textLeft = xPosition + width / 2 - textWidth / 2 - 1, textTop = yPosition + (height - 8) / 2 - 1;
       int left = Math.max(knob, textLeft), right = Math.min(knob + 8, textLeft + textWidth + 2);
-      if (left < right) Gui.drawRect(left, textTop, right, textTop + 10, 0xA0000000);
+      if (left < right && !dev.cbui.gui.onyx.GameSkin.on()) Gui.drawRect(left, textTop, right, textTop + 10, 0xA0000000);
     }
 
     @Override public boolean mousePressed(Minecraft minecraft, int mouseX, int mouseY) {

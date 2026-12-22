@@ -94,6 +94,15 @@ public final class TabCache {
     }
   }
 
+  /** While painting: start over with an empty picture. */
+  public static void clear() {
+    if (!painting || fbo == null) return;
+    fbo.framebufferClear();
+    fbo.bindFramebuffer(true);
+    paintLeft = paintTop = Float.MAX_VALUE;
+    paintRight = paintBottom = -Float.MAX_VALUE;
+  }
+
   private static void paste(Minecraft mc) {
     if (left > right || top > bottom) return;
     ScaledResolution r = new ScaledResolution(mc);

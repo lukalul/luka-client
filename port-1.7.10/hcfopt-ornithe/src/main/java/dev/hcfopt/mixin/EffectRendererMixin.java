@@ -14,6 +14,7 @@ import java.util.List;
 @Mixin(EffectRenderer.class)
 abstract class EffectRendererMixin {
     @Shadow private List[] fxLayers;
+    @Shadow protected net.minecraft.world.World worldObj;
 
     @Inject(method = "addEffect", at = @At("HEAD"), cancellable = true, require = 0)
     private void hcfopt$particleAdmission(EntityFX particle, CallbackInfo ci) {
@@ -25,12 +26,14 @@ abstract class EffectRendererMixin {
     @Inject(method = "updateEffects", at = @At("HEAD"), require = 0)
     private void hcfopt$updateStart(CallbackInfo ci) {
         hcfopt$updateStart = System.nanoTime();
+        dev.hcfopt.ParticleFreeMove.begin(worldObj);
     }
 
     @Inject(method = "updateEffects", at = @At("RETURN"), require = 0)
     private void hcfopt$updateEnd(CallbackInfo ci) {
         dev.hcfopt.ParticleBench.updateNanos += System.nanoTime() - hcfopt$updateStart;
         dev.hcfopt.ParticleBench.updates++;
+        dev.hcfopt.ParticleFreeMove.end();
     }
 
     /** Particles outside the view: the light lookup and the quad are both skipped (see ParticleFrustum). */

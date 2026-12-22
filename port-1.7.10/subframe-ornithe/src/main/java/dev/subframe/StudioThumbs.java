@@ -149,7 +149,20 @@ final class StudioThumbs {
             return null;
         }
         int n = Math.max(1, Math.min(s.count, (int) Math.floor(second) + 1));
-        String path = new File(s.frames, String.format(java.util.Locale.ROOT, "%06d.", n) + s.ext).getPath();
+        return picture(new File(s.frames, String.format(java.util.Locale.ROOT, "%06d.", n) + s.ext).getPath());
+    }
+
+    /** The recording's strip when all its pictures are made already, else null; never starts the background game. */
+    static Strip finished(File rec) {
+        if (!new File(dir(), key(rec) + "-frames/done").isFile()) {
+            return null;
+        }
+        Strip s = strip(rec);
+        return s.count > 0 ? s : null;
+    }
+
+    /** A picture file as a texture, or null while it is not loaded yet. */
+    static ResourceLocation picture(String path) {
         ResourceLocation loc = textures.get(path);
         if (loc != null) {
             return loc;

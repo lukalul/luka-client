@@ -8,7 +8,7 @@ import dev.cbui.hud.Anchor;
  * on/off switch and its own settings, which are saved with the rest of luka's config. Subclasses add settings with {@code add(...)}
  * (or {@code grouped("Heading", add(...))}) and read them from mixins through {@link Features#get(Class)}.
  */
-public abstract class FeatureModule extends AbstractHudModule {
+public abstract class FeatureModule extends AbstractHudModule implements dev.cbui.hud.SearchWords {
   protected FeatureModule(String name, boolean enabledByDefault) {
     super(name, enabledByDefault, Anchor.TOP_LEFT, 0, 0, 0, 0);
   }

@@ -42,6 +42,7 @@ public final class SessionStatsModule extends AbstractHudModule {
     int flags = 0;
     for (int i = 0; i < rows.length; i++) if (rows[i].get()) flags |= 1 << i;
     long minute = HypixelState.sessionStart == 0L ? -1 : (System.currentTimeMillis() - HypixelState.sessionStart) / 60000L;
+    flags |= (textWidth("Final kills 0") * 31 + lineStep()) << 10; // another font, another size of the box
     if (builtVersion == HypixelState.version && builtFlags == flags && builtMinute == minute) return;
     builtVersion = HypixelState.version;
     builtFlags = flags;

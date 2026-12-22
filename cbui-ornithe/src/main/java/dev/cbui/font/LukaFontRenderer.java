@@ -137,7 +137,7 @@ public final class LukaFontRenderer {
                 String key=(m==built?"":"x"+m+"/")+(shadow?"s"+Float.floatToIntBits(shadowOffset())+"/"+shadowAlpha:"n")+baseColor+'|'+text;ListEntry e=lists.get(key);
                 if(e==null){e=compile(use,text,baseColor,shadow);lists.put(key,e);}
                 GlStateManager.pushMatrix();GlStateManager.translate(x,y,0);GL11.glCallList(e.id);GlStateManager.popMatrix();
-                GlStateManager.color(1,1,1,1);return startX+e.width;
+                white();return startX+e.width;
             }catch(Throwable error){listsOk=false;Cbui.reportOnce("font display lists (switched to immediate drawing)",error);}
         }
         return drawImmediate(use,text,x,y,baseColor,shadow)-(x-startX);
@@ -161,8 +161,13 @@ public final class LukaFontRenderer {
         // shadow and text share one batch (one draw call): the shadow pass is emitted first so the text lands on top
         if(shadow)emit(use,wr,text,x+shadowOffset(),y+shadowOffset(),shadowColor(baseColor),true);
         float end=emit(use,wr,text,x,y,baseColor,false);
-        Tessellator.getInstance().draw();GlStateManager.color(1,1,1,1);return end;
+        Tessellator.getInstance().draw();white();return end;
     }
+    /**
+     * The last letter leaves its colour set in OpenGL, which GlStateManager does not know: its color(1,1,1,1) alone was
+     * skipped, and after a text that ends in grey everything drawn next without a colour of its own came out grey.
+     */
+    private static void white(){GL11.glColor4f(1,1,1,1);GlStateManager.color(1,1,1,1);}
     /**
      * The smooth font's shadow (on the FPS box text it looked like a background): Minecraft's shadow is
      * one GUI pixel down-right at a quarter of the colour, which suits its blocky letters but drew a second, offset copy
@@ -200,7 +205,7 @@ public final class LukaFontRenderer {
     private float emit(Glyph[] glyphs,WorldRenderer wr,String text,float x,float y,int baseColor,boolean flat){
         float cursor=x;int color=baseColor;int a=color>>>24&255;if(a==0)a=255;int r=color>>>16&255,gr=color>>>8&255,b=color&255;
         for(int i=0,n=text.length();i<n;i++){
-            char c=text.charAt(i);if(c=='§'&&i+1<n){i++;if(!flat){color=formatColor(text.charAt(i),baseColor);a=color>>>24&255;if(a==0)a=255;r=color>>>16&255;gr=color>>>8&255;b=color&255;}continue;}if(c>=COUNT)c='?';Glyph q=glyphs[c];if(q==null)continue;
+            char c=text.charAt(i);if(c=='§'&&i+1<n){i++;if(!flat&&"klmnoKLMNO".indexOf(text.charAt(i))<0){color=formatColor(text.charAt(i),baseColor);a=color>>>24&255;if(a==0)a=255;r=color>>>16&255;gr=color>>>8&255;b=color&255;}continue;}if(c>=COUNT)c='?';Glyph q=glyphs[c];if(q==null)continue;
             float x2=cursor+q.w2,y2=y+q.h2;
             wr.pos(cursor,y,0).tex(q.u,q.v).color(r,gr,b,a).endVertex();wr.pos(cursor,y2,0).tex(q.u,q.v2).color(r,gr,b,a).endVertex();wr.pos(x2,y2,0).tex(q.u2,q.v2).color(r,gr,b,a).endVertex();wr.pos(x2,y,0).tex(q.u2,q.v).color(r,gr,b,a).endVertex();cursor+=q.adv2;
         }

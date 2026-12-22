@@ -1,5 +1,6 @@
 package dev.cbui.feature.soundmixer;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -12,7 +13,7 @@ public final class RuleLines {
 
   /** The text written when the rules file is missing. */
   public static final String EXPLANATION =
-      "# luka Sound Tweaks - volume rules for single sounds\n"
+      "# luka Sounds - volume rules for single sounds (Mods > Sounds writes them here too)\n"
           + "#\n"
           + "# Write one rule per line, as  sound.name=percent  (0 is silent, 100 unchanged, 200 the loudest).\n"
           + "# A name that ends in * covers every sound whose name begins with the text before it.\n"
@@ -48,6 +49,26 @@ public final class RuleLines {
       }
     }
     return table;
+  }
+
+  /**
+   * The same lines with this one sound set to {@code percent}, or without a rule of its own when that is null.
+   * Everything else in the file (comments, * rules, order) stays as it was.
+   */
+  public static List<String> with(List<String> lines, String sound, Float percent) {
+    List<String> out = new ArrayList<String>();
+    String key = NameTable.normal(sound), rule = percent == null ? null : key + "=" + Math.round(percent);
+    for (String line : lines) {
+      int eq = line.trim().startsWith("#") ? -1 : line.indexOf('=');
+      if (eq <= 0 || !NameTable.normal(line.substring(0, eq)).equals(key)) {
+        out.add(line);
+      } else if (rule != null) {
+        out.add(rule);
+        rule = null; // a second line for the same sound goes
+      }
+    }
+    if (rule != null) out.add(rule);
+    return out;
   }
 
   /** The number in "75", "75%" or " 75 % ", held to 0..200; null when it is not a number. */

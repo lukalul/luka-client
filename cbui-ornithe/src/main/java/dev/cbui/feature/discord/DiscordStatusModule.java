@@ -74,7 +74,7 @@ public final class DiscordStatusModule extends FeatureModule implements Features
     } else {
       net.minecraft.client.multiplayer.ServerData data = mc.getCurrentServerData();
       String address = data == null || data.serverIP == null ? "" : data.serverIP.trim().toLowerCase();
-      boolean hide = !server.get() || dev.cbui.feature.online.LukaOnlineModule.streamerMode() || address.isEmpty();
+      boolean hide = !server.get() || dev.cbui.feature.online.LukaOnlineModule.streamerMode() || shorten(address).isEmpty();
       where = "mp:" + address;
       details = hide ? "Playing multiplayer" : "Playing on " + shorten(address);
     }
@@ -144,8 +144,14 @@ public final class DiscordStatusModule extends FeatureModule implements Features
     return path == null || path.trim().isEmpty() ? null : new java.io.File(path.trim());
   }
 
-  private static String shorten(String address) {
+  /** The address as shown to others; "" for one that says where someone lives or is their own network (numbers, a name without a dot). */
+  static String shorten(String address) {
     String s = address.endsWith(":25565") ? address.substring(0, address.length() - 6) : address;
+    int colon = s.lastIndexOf(':');
+    String host = colon > 0 && s.indexOf(':') == colon ? s.substring(0, colon) : s;
+    while (host.endsWith(".")) host = host.substring(0, host.length() - 1);
+    if (host.indexOf(':') >= 0 || host.indexOf('.') < 0 || host.matches("[0-9.]+")
+        || host.matches(".*\\.(local|lan|home|internal|localhost|localdomain|arpa)")) return "";
     return s.length() > 60 ? s.substring(0, 60) : s;
   }
 

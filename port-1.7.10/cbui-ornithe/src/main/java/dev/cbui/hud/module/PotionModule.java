@@ -97,7 +97,7 @@ public final class PotionModule extends AbstractHudModule {
 
   @Override protected void draw(float partialTicks, boolean editor) {
     if (entries.isEmpty()) {
-      if (editor) drawEntry(1, SAMPLE_NAME, SAMPLE_TIME, 0, false); // speed
+      if (editor) drawEntry(0, SAMPLE_NAME, SAMPLE_TIME, 0, false); // the icon of speed
       return;
     }
     // ends soon: half of every 500 ms the effect is drawn faded

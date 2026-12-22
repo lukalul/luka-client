@@ -38,8 +38,14 @@ public final class CameraPath {
     static final class Key {
         final double t, x, y, z;
         final float yaw, pitch;
+        /** The view angle in degrees; 0: the one from the game's options. */
+        final float fov;
+        /** The recorded entity (its number) the camera keeps looking at; -1: none. */
+        final int aim;
 
-        Key(double t, double x, double y, double z, float yaw, float pitch) {
+        Key(double t, double x, double y, double z, float yaw, float pitch, float fov, int aim) {
+            this.fov = fov;
+            this.aim = aim;
             this.t = t;
             this.x = x;
             this.y = y;
@@ -117,7 +123,14 @@ public final class CameraPath {
                 return null;
             }
         }
-        return new Key(v[0], v[1], v[2], v[3], (float) v[4], (float) v[5]);
+        double fov = optional(o, "fov", 0), aim = optional(o, "aim", -1);
+        return new Key(v[0], v[1], v[2], v[3], (float) v[4], (float) v[5],
+                fov >= 5 && fov <= 130 ? (float) fov : 0, aim >= 0 && aim <= Integer.MAX_VALUE ? (int) aim : -1);
+    }
+
+    private static double optional(JsonObject o, String name, double other) {
+        JsonElement f = o.get(name);
+        return f != null && f.isJsonPrimitive() && f.getAsJsonPrimitive().isNumber() ? f.getAsDouble() : other;
     }
 
     /** Writes the path beside the recording; an empty path removes the file. */
@@ -142,7 +155,14 @@ public final class CameraPath {
             b.append("      \"y\": ").append(number(k.y)).append(",\n");
             b.append("      \"z\": ").append(number(k.z)).append(",\n");
             b.append("      \"yaw\": ").append(number(k.yaw)).append(",\n");
-            b.append("      \"pitch\": ").append(number(k.pitch)).append("\n");
+            b.append("      \"pitch\": ").append(number(k.pitch));
+            if (k.fov > 0) {
+                b.append(",\n      \"fov\": ").append(number(k.fov));
+            }
+            if (k.aim >= 0) {
+                b.append(",\n      \"aim\": ").append(k.aim);
+            }
+            b.append("\n");
             b.append("    }");
         }
         b.append("\n  ]\n}");
@@ -206,7 +226,7 @@ public final class CameraPath {
     }
 
     /**
-     * The camera at {@code t} ticks: {x, y, z, yaw, pitch}, held at the first and last keyframes outside them. Null
+     * The camera at {@code t} ticks: {x, y, z, yaw, pitch, view angle (0: the game's)}, held at the first and last keyframes outside them. Null
      * with fewer than two keyframes.
      */
     double[] at(double t) {
@@ -216,10 +236,10 @@ public final class CameraPath {
         }
         Key first = keys.get(0), last = keys.get(n - 1);
         if (t <= first.t) {
-            return new double[] {first.x, first.y, first.z, first.yaw, first.pitch};
+            return new double[] {first.x, first.y, first.z, first.yaw, first.pitch, first.fov};
         }
         if (t >= last.t) {
-            return new double[] {last.x, last.y, last.z, last.yaw, last.pitch};
+            return new double[] {last.x, last.y, last.z, last.yaw, last.pitch, last.fov};
         }
         int i = -1;
         for (int j = 0; j + 1 < n; j++) {
@@ -251,7 +271,51 @@ public final class CameraPath {
                 catmull(ka.y, kb.y, kc.y, kd.y, s),
                 catmull(ka.z, kb.z, kc.z, kd.z, s),
                 catmull(yaws[a], yaws[b], yaws[c], yaws[d], s),
-                Math.max(-90.0, Math.min(90.0, pitch))};
+                Math.max(-90.0, Math.min(90.0, pitch)),
+                angle(kb, kc, s)};
+    }
+
+    /** The view angle between two keyframes, easing in and out; one without its own counts as the game's. */
+    private static double angle(Key a, Key b, double s) {
+        if (a.fov <= 0 && b.fov <= 0) {
+            return 0;
+        }
+        double game = Minecraft.getMinecraft().gameSettings.fovSetting;
+        double from = a.fov > 0 ? a.fov : game, to = b.fov > 0 ? b.fov : game;
+        return from + (to - from) * s * s * (3 - 2 * s);
+    }
+
+    /**
+     * {@link #at} with the look turned to the entity a keyframe keeps in view: fully between two keyframes that name
+     * the same one, else turning from the one's look to the other's.
+     */
+    double[] view(double t, float partial) {
+        double[] c = at(t);
+        if (c == null) {
+            return null;
+        }
+        int i = 0;
+        while (i + 1 < keys.size() && t >= keys.get(i + 1).t) {
+            i++;
+        }
+        Key a = keys.get(i), b = t < a.t || i + 1 >= keys.size() ? a : keys.get(i + 1);
+        if (a.aim < 0 && b.aim < 0) {
+            return c;
+        }
+        double[] from = Freecam.lookAt(a.aim, c[0], c[1], c[2], partial);
+        double[] to = a.aim == b.aim ? from : Freecam.lookAt(b.aim, c[0], c[1], c[2], partial);
+        if (from == null) {
+            from = new double[] {c[3], c[4]};
+        }
+        if (to == null) {
+            to = new double[] {c[3], c[4]};
+        }
+        double s = a == b ? 0 : Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t)));
+        s = s * s * (3 - 2 * s);
+        double turn = ((to[0] - from[0]) % 360.0 + 540.0) % 360.0 - 180.0;
+        c[3] = from[0] + turn * s;
+        c[4] = from[1] + (to[1] - from[1]) * s;
+        return c;
     }
 
     // ---- drawn in the world ----

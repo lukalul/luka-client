@@ -6,6 +6,7 @@
     "MinecraftMixin",
     "ServerAddressSrvMixin",
     "TcpNoDelayMixin",
+    "EarlyPacketMixin",
     "EntityItemMixin",
     "EntityXPOrbMixin",
     "EntityLivingBaseMixin",
@@ -21,6 +22,7 @@
     "WorldLightMixin",
     "RenderGlobalMixin",
     "OslServerRaceMixin",
+    "OslDamagedConfigMixin",
     "OslIntegratedServerMixin",
     "TickCullWorldMixin",
     "TickCullDrawnMixin",
@@ -30,8 +32,9 @@
     "BlockChangeChunkMixin",
     "BlockChangeWorldClientMixin",
     "ParticleStateMixin",
-    "ParticleMoveMixin",
-    "ClippingHelperAccessor"
+    "ParticleMoveMixin", "ParticleFreeMoveMixin", "PlainNameMixin",
+    "ClippingHelperAccessor",
+    "TextureDeleteMixin", "ItemShapesMixin", "ItemShapesAtlasMixin", "ArmorNameMixin", "EntityFlagsMixin", "BodyPartMixin", "BodyFaceMixin"
   ],
   "injectors": {
     "defaultRequire": 0

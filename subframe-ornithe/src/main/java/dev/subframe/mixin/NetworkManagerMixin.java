@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(NetworkManager.class)
 abstract class NetworkManagerMixin {
-    @Inject(method = "channelInactive", at = @At("HEAD"))
+    @Inject(method = "channelInactive", at = @At("HEAD"), require = 0)
     private void subframe$disconnected(ChannelHandlerContext context, CallbackInfo ci) {
         SubFrameMod.onDisconnect((NetworkManager) (Object) this);
     }

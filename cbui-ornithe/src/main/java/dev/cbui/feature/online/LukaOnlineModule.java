@@ -19,12 +19,21 @@ import net.minecraft.client.settings.KeyBinding;
 public final class LukaOnlineModule extends FeatureModule implements dev.cbui.feature.Features.Synced {
   public final Setting.Toggle icons = add(new Setting.Toggle("Show luka icon on nametags", true, "A small luka mark by other luka players' names, in their rank colour."));
   public final Setting.Toggle wings = addIf(dev.cbui.Release.COSMETICS, new Setting.Toggle("Show luka wings", true, "Show equipped wings."));
-  public final Setting.Toggle capes = addIf(dev.cbui.Release.COSMETICS, new Setting.Toggle("Show luka capes", true, "Rank and gift capes of luka players. Minecraft and OptiFine capes win."));
-  public final Setting.Toggle alerts = add(new Setting.Toggle("Friend alerts in chat", true, "A chat line when a friend comes online or sends you a friend request."));
+  public final Setting.Toggle hats = addIf(dev.cbui.Release.COSMETICS, new Setting.Toggle("Show luka hats", true, "Show equipped hats."));
+  public final Setting.Toggle emotes = add(new Setting.Toggle("Show luka emotes", true, "Show emotes other luka players play near you."));
+  public final Setting.Toggle capes = addIf(dev.cbui.Release.COSMETICS, new Setting.Toggle("Show luka capes", true, "Rank and gift capes of luka players, in place of their Minecraft or OptiFine cape"));
+  private final Setting.Choice capeMovement = addIf(dev.cbui.Release.COSMETICS, Setting.tip(new Setting.Choice("Cape movement", "Classic", "Classic", "Flowing"),
+      "Flowing: soft cloth, Minecraft capes too. Classic: the stiff cape."));
+  public final Setting.Toggle alerts = add(new Setting.Toggle("Friend alerts in chat", true, "A chat line when a friend comes online or sends you a friend request. Messages have their own row below."));
+  private final Setting.Choice messages = addIf(dev.cbui.Release.MESSAGES, Setting.tip(new Setting.Choice("Friend messages", "Pop-up", "Pop-up", "Chat line", "Off"),
+      "How a new message from a friend shows while you play."));
+  private final Setting.Toggle messageSound = addIf(dev.cbui.Release.MESSAGES, new Setting.Toggle("Message sound", true, "A soft pop, at most every 10 seconds."));
+  private final Setting.Slider messagesPerMinute = addIf(dev.cbui.Release.MESSAGES, new Setting.Slider("Most message alerts a minute", 5, 1, 20, 1,
+      "At most 3 of them from one friend. The rest are counted and shown as one number."));
   public final Setting.Toggle share = add(new Setting.Toggle("Show friends my server", true, "Off: friends only see that you are online."));
 
   public final Setting.Toggle pings = addIf(dev.cbui.Release.PINGS, new Setting.Toggle("Show friend pings", true, "Places friends mark with the Ping key show as a waypoint for a few minutes."));
-  public final Setting.Toggle streamer = add(new Setting.Toggle("Streamer mode", false, "Hides your server from friends, friend alerts and the server address box."));
+  public final Setting.Toggle streamer = add(new Setting.Toggle("Streamer mode", false, "Hides your server from friends, friend alerts, friend messages and the server address box."));
 
   private KeyBinding friendsKey, pingKey;
   private boolean keyInstalled;
@@ -38,7 +47,12 @@ public final class LukaOnlineModule extends FeatureModule implements dev.cbui.fe
 
   public boolean showIcons() { return icons.get(); }
   public boolean showCapes() { return capes.get(); }
+  public boolean flowingCapes() { return "Flowing".equals(capeMovement.get()); }
   public boolean friendAlerts() { return alerts.get() && !streamer.get(); }
+  public boolean messagesShown() { return !"Off".equals(messages.get()) && !streamer.get(); }
+  public boolean messagesInChat() { return "Chat line".equals(messages.get()); }
+  public boolean messageSound() { return messageSound.get(); }
+  public int messagesPerMinute() { return Math.round(messagesPerMinute.get()); }
   public boolean shareServer() { return share.get() && !streamer.get(); }
   public boolean streaming() { return streamer.get(); }
   public boolean showPings() { return pings.get(); }
@@ -58,6 +72,7 @@ public final class LukaOnlineModule extends FeatureModule implements dev.cbui.fe
         mc.displayGuiScreen(new FriendsScreen(null));
       if (pingKey != null && pingKey.getKeyCode() != 0 && pingKey.isPressed() && mc.currentScreen == null && mc.theWorld != null && enabled()) ping();
       if (dev.cbui.Release.SOCIAL && enabled()) LukaNet.tick(this);
+      dev.cbui.gui.onyx.MessagePopups.tick();
     } catch (Throwable error) { Cbui.reportOnce("luka online sync", error); }
   }
 

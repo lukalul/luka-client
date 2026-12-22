@@ -202,7 +202,7 @@ public final class WingLayer {
       Pose pose = poses[e.getEntityId() & 1023];
       pose.update(e,partial,mesh);
       WingModel m = mesh.model;
-      int frame = m.frames==1 || CapeLayer.still ? 0 : (int)(System.currentTimeMillis()/m.frameMs % m.frames);
+      int frame = m.frames==1 || CapeLayer.still ? 0 : (int)(dev.cbui.render.ReplayClock.hudMillis()/m.frameMs % m.frames);
       mc.getTextureManager().bindTexture(mesh.texture);
       // full block light, or full sky light in daylight: the lightmap is already at its brightest there
       fullLight = !CapeLayer.still && (lightX >= 240 || lightY >= 240 && mc.theWorld != null && mc.theWorld.getSunBrightness(partial) >= .95f);
@@ -211,6 +211,7 @@ public final class WingLayer {
       float z = (Math.min(m.back, WingMesh.BACK) + (cape ? 1 : 0))/16;
       // in the body's frame, like the game's own body: when sneaking it leans forward (ModelBiped), and the wings with it
       GlStateManager.pushMatrix();
+      dev.cbui.feature.emotes.Emotes.attach(e);
       try {
         if (!CapeLayer.still && e.isSneaking()) {
           GlStateManager.rotate(0.5f * (float) (180 / Math.PI), 1, 0, 0);

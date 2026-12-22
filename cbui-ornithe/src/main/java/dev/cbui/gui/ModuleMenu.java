@@ -1,6 +1,7 @@
 package dev.cbui.gui;
 
 import com.google.gson.JsonObject;
+import dev.cbui.gui.onyx.Onyx;
 import dev.cbui.Cbui;
 import dev.cbui.config.ProfileFiles;
 import dev.cbui.font.Fonts;
@@ -190,6 +191,15 @@ public class ModuleMenu extends GuiScreen {
   public ModuleMenu inHud() {
     startInHud = true;
     return this;
+  }
+
+  /** The HUD editor as the menu key opens it: Mods, Cosmetics and Settings in the middle, the editor's tools under them. */
+  private boolean home;
+
+  /** The menu key's screen: the HUD, free to move at once, with the way to the mods, cosmetics and settings over it. */
+  public ModuleMenu inHome() {
+    home = true;
+    return inHud();
   }
 
   public ModuleMenu(GuiScreen parent, boolean modsOnly) {
@@ -2129,14 +2139,14 @@ public class ModuleMenu extends GuiScreen {
     boolean peek = Mouse.isButtonDown(1); // hold right click to see the real HUD without guides or buttons
     drawGradientRect(0, 0, width, height, peek ? 0x18000000 : 0x38000000, peek ? 0x28000000 : 0x58000000);
     int thirdW = width / 3, thirdH = height / 3;
-    if (!peek) {
-      Draw.rect(thirdW, 0, thirdW + 1, height, 0x3FFFFFFF);
-      Draw.rect(thirdW * 2, 0, thirdW * 2 + 1, height, 0x3FFFFFFF);
-      Draw.rect(0, thirdH, width, thirdH + 1, 0x3FFFFFFF);
-      Draw.rect(0, thirdH * 2, width, thirdH * 2 + 1, 0x3FFFFFFF);
+    if (!peek && (!home || dragging != null)) { // the thirds: help while a box moves, noise on the menu key's screen
+      Draw.rect(thirdW, 0, thirdW + 1, height, 0x22FFFFFF);
+      Draw.rect(thirdW * 2, 0, thirdW * 2 + 1, height, 0x22FFFFFF);
+      Draw.rect(0, thirdH, width, thirdH + 1, 0x22FFFFFF);
+      Draw.rect(0, thirdH * 2, width, thirdH * 2 + 1, 0x22FFFFFF);
     }
     List<HudElement> elements = Cbui.hud().editorElements();
-    HudElement hover = dragging != null ? dragging : hoveredElement(elements, mx, my);
+    HudElement hover = dragging != null ? dragging : overHudControls(mx, my) ? null : hoveredElement(elements, mx, my);
     int wheel = takeWheel();
     if (wheel != 0 && hover != null && dragging == null) {
       history.push(Cbui.hud().modules());
@@ -2159,94 +2169,224 @@ public class ModuleMenu extends GuiScreen {
     }
     GlStateManager.popMatrix();
     if (peek) return;
-    int line = sf >= 3 ? 2 : 1;
-    for (HudElement e : elements) {
-      if (e.width() <= 0 || e.height() <= 0) continue;
-      float x = e.x() * sf, y = e.y() * sf, w = e.width() * sf, h = e.height() * sf;
-      boolean visible = e.hudVisible(), hot = e == hover;
-      if (!visible) Draw.rect(x, y, x + w, y + h, 0xA0080709);
-      if (hot) Draw.rect(x, y, x + w, y + h, 0x308942DA);
-      int c = e.locked() ? 0xFF8A93A3 : visible ? RED : 0xFF5C6370;
-      Draw.rect(x, y, x + w, y + line, c);
-      Draw.rect(x, y + h - line, x + w, y + h, c);
-      Draw.rect(x, y, x + line, y + h, c);
-      Draw.rect(x + w - line, y, x + w, y + h, c);
-      if (e == hudSelected && e.module() != null) {
-        Draw.rect(x - 1, y - 1, x + w + 1, y, 0xFFFFFFFF);
-        Draw.rect(x - 1, y + h, x + w + 1, y + h + 1, 0xFFFFFFFF);
-        Draw.rect(x - 1, y, x, y + h, 0xFFFFFFFF);
-        Draw.rect(x + w, y, x + w + 1, y + h, 0xFFFFFFFF);
-        for (int corner = 0; corner < 4; corner++) {
-          float[] r = cornerRect(e, corner);
-          Draw.rect(r[0], r[1], r[0] + r[2], r[1] + r[3], 0xFFFFFFFF);
-          Draw.rect(r[0] + 1, r[1] + 1, r[0] + r[2] - 1, r[1] + r[3] - 1, RED);
-        }
-      }
-      String action = e == stripOwner ? drawBoxButtons(e, mx, my) : null;
-      if (hot) {
-        String tag = action != null ? e.name() + action : e.name() + (visible ? "" : "  (HIDDEN)") + String.format(Locale.ROOT, "  %.2fx", e.scale());
-        int tw = Fonts.regular().getStringWidth(tag);
-        float ty = y >= 30 * ui() ? y - 30 * ui() : y + h + 17 * ui();
-        Draw.rounded(x, ty, x + tw + 8, ty + 12, 2, 0xE00E0C10);
-        Fonts.regular().drawString(tag, x + 4, ty + 1, 0xFFFFFFFF);
-      }
-    }
     if (dragging != null) drawSnapGuides(dragging, elements);
-    String hint =
-        "DRAG TO MOVE  -  CORNERS RESIZE  -  ARROWS NUDGE  -  CTRL+Z UNDO  -  EYE HIDES  -  RED X TURNS OFF  -  HOLD RIGHT CLICK TO PEEK";
-    // everything below is drawn in "ui space" (scaled with the window) so the bar stays readable on big screens
-    float u = ui();
-    int umx = (int) (mx / u), umy = (int) (my / u);
-    float uw = width / u;
     GlStateManager.pushMatrix();
-    GlStateManager.scale(u, u, 1f);
-    // UI review 2026-12-03: RESET/ADD sat on the default FPS box and DONE on CPS. The buttons are one bar under the screen
-    // centre, where no HUD box sits by default; the library and the RESET tip open under it
-    float uh = height / u;
-    float[] bar = hudBar();
-    float bx = bar[0], by = bar[1];
-    Draw.rounded(bx - 4, by - 4, bx + HUD_BAR_W + 4, by + 24, 4, 0xC00E0C10);
-    boolean onReset = Draw.inside(umx, umy, bx, by, 50, 20), sure = isArmed("hudreset");
-    if (sure) dangerButton("SURE?", bx, by, 50, 20, onReset);
-    else UiWidgets.cbButton("RESET", bx, by, 50, 20, onReset, false);
-    UiWidgets.cbButton(libraryOpen ? "CLOSE" : "ADD", bx + 54, by, 50, 20, Draw.inside(umx, umy, bx + 54, by, 50, 20), libraryOpen);
-    UiWidgets.cbButton("DONE", bx + 108, by, 48, 20, Draw.inside(umx, umy, bx + 108, by, 48, 20), false);
-    boolean onHelp = Draw.inside(umx, umy, bx + 160, by, 20, 20);
-    UiWidgets.cbButton("?", bx + 160, by, 20, 20, onHelp, false);
-    // the help plate (bottom left, like other clients) shows by itself until the player has used the editor once; then
-    // only while the mouse is on "?"
-    if (!dev.cbui.config.GlobalOptions.hudHelpSeen || onHelp) {
-      List<String> hintRows = hintLines(hint, Math.min(uw - 24, 230));
-      float hintW = Fonts.bold().getStringWidth("HUD LAYOUT");
-      for (String row : hintRows) hintW = Math.max(hintW, Fonts.regular().getStringWidth(row));
-      float plateTop = uh - 6 - (21 + 11 * hintRows.size());
-      Draw.rounded(6, plateTop, 6 + hintW + 20, uh - 6, 3, 0xEE0E0C10);
-      Fonts.bold().drawString("HUD LAYOUT", 16, plateTop + 6, 0xFFFFFFFF);
-      float rowY = plateTop + 19;
-      for (String row : hintRows) {
-        Fonts.regular().drawString(row, 16, rowY, 0xFFB2BAC7);
-        rowY += 11;
-      }
+    GlStateManager.scale(sf, sf, 1f);
+    Onyx.begin();
+    try {
+      drawHudControls(elements, hover, mx, my);
+    } finally {
+      Onyx.end();
+      GlStateManager.popMatrix();
     }
-    if (libraryOpen) drawLibrary(umx, umy);
-    else if (onReset || sure) {
-      // what RESET does, and that Ctrl+Z brings the layout back
-      String tip = sure ? "CLICK AGAIN TO PUT EVERY BOX BACK  -  CTRL+Z UNDOES IT" : "EVERY BOX BACK TO ITS DEFAULT PLACE  -  CTRL+Z UNDOES IT";
-      int tw = Fonts.regular().getStringWidth(tip);
-      float tx = Math.max(6, bx + HUD_BAR_W / 2f - (tw + 10) / 2f);
-      Draw.rounded(tx, by + 26, tx + tw + 10, by + 40, 3, sure ? 0xEE5A1414 : 0xEE0E0C10);
-      Fonts.regular().drawString(tip, tx + 5, by + 29, 0xFFFFFFFF);
-    }
-    GlStateManager.popMatrix();
   }
 
-  /** Width of the HUD editor's button bar: RESET, ADD, DONE, "?" (ui space). */
-  private static final int HUD_BAR_W = 50 + 4 + 50 + 4 + 48 + 4 + 20;
+  /** The editor's own controls in units: the boxes' frames, the strip, the button bar, the library and the help card. */
+  private void drawHudControls(List<HudElement> elements, HudElement hover, int pmx, int pmy) {
+    Onyx.Theme th = Onyx.theme();
+    float u = ui(), mx = pmx / u, my = pmy / u, sw = Onyx.width(), sh = Onyx.height();
+    int plate = hudPlate(th);
+    drawHudBoxes(th, plate, elements, hover, pmx, pmy);
+    if (home && (dragging != null || resizing != null)) return; // nothing in the way of a box on the move
+    float[] bar = hudBar();
+    float bx = bar[0], by = bar[1], barW = hudBarW();
+    if (home) {
+      if (!libraryOpen) drawHome(th, plate, mx, my);
+      Onyx.round(bx - 8, by - 2, barW + 16, HUD_BAR_H + 4, Math.min(th.rs, 4), plate);
+    } else {
+      Onyx.panel(th, bx - 10, by - 10, barW + 20, HUD_BAR_H + 20, 14);
+      Onyx.round(bx - 10, by - 10, barW + 20, HUD_BAR_H + 20, 14, plate);
+    }
+    boolean sure = isArmed("hudreset"), onHelp = false, onReset = false;
+    for (int i = 0; i < hudBarButtons(); i++) {
+      float x = bx + HUD_BAR[i][0], w = HUD_BAR[i][1];
+      boolean over = Onyx.inside(mx, my, x, by, w, HUD_BAR_H);
+      if (i == BAR_RESET) onReset = over;
+      if (i == BAR_HELP) onHelp = over;
+      String label = i == BAR_UNDO ? "Undo" : i == BAR_RESET ? sure ? "Sure?" : "Reset" : i == BAR_ADD ? libraryOpen ? "Close" : "Add a mod" : i == BAR_HELP ? "?" : "Done";
+      if (home) { // quiet: the three buttons above are what this screen is for
+        if (over) Onyx.round(x, by + 2, w, HUD_BAR_H - 4, Math.min(th.rs, 4), th.selected);
+        Onyx.label(label, x, by, w, HUD_BAR_H, 14, false, over ? th.text : th.muted);
+      } else Onyx.button(th, x, by, w, HUD_BAR_H, label, i == BAR_DONE, over);
+      if (i == BAR_RESET && sure) Onyx.outline(x, by, w, HUD_BAR_H, th.rs, 1.5f, REMOVE_RED);
+      if (i == BAR_ADD && libraryOpen) Onyx.outline(x, by, w, HUD_BAR_H, th.rs, 1.5f, th.text);
+    }
+    if (libraryOpen) drawLibrary(th, plate, mx, my);
+    else if (onReset || sure) {
+      String tip = sure ? "Click again to put every box back. Ctrl+Z undoes it." : "Puts every box back to its first place. Ctrl+Z undoes it.";
+      float tw = Onyx.width(tip, 13, false) + 24;
+      float ty = by + HUD_BAR_H + (home ? 12 : 18);
+      Onyx.round(bx + barW / 2f - tw / 2, ty, tw, 28, 9, plate);
+      Onyx.centred(tip, bx + barW / 2f, ty + 6.5f, 13, false, th.text);
+    }
+    // the help card (bottom left) shows by itself until the player has used the editor once; then only while the mouse is
+    // on "?"
+    if (!home && !dev.cbui.config.GlobalOptions.hudHelpSeen || onHelp) drawHudHelp(th, plate, sh);
+  }
 
-  /** Top left of the HUD editor's button bar in ui space: centred, a little under the screen centre (the crosshair). */
+  private static int hudPlate(Onyx.Theme th) {
+    return th.light ? 0xF0000000 | th.panel & 0xFFFFFF : 0xE60B0B0D;
+  }
+
+  /** The frames of the HUD boxes, the button strip of the one under the mouse and its name (inside {@link Onyx#begin()}). */
+  private void drawHudBoxes(Onyx.Theme th, int plate, List<HudElement> elements, HudElement hover, int pmx, int pmy) {
+    float u = ui(), sw = Onyx.width(), sh = Onyx.height();
+    for (HudElement e : elements) {
+      if (e.width() <= 0 || e.height() <= 0) continue;
+      float x = e.x() * sf / u, y = e.y() * sf / u, w = e.width() * sf / u, h = e.height() * sf / u;
+      boolean visible = e.hudVisible(), hot = e == hover, chosen = e == hudSelected && e.module() != null;
+      if (!visible) Onyx.round(x, y, w, h, 4, 0xA0080709);
+      if (hot && !chosen) Onyx.round(x, y, w, h, 4, 0x1CFFFFFF);
+      Onyx.outline(x, y, w, h, 4, chosen ? 2 : 1, chosen ? 0xFFFFFFFF : hot ? 0xD0FFFFFF : e.locked() ? 0x408A93A3 : home ? 0x30FFFFFF : visible ? 0x70FFFFFF : 0x38FFFFFF);
+      if (chosen && !e.locked()) {
+        for (int corner = 0; corner < 4; corner++) {
+          float cx = (corner & 1) == 0 ? x : x + w, cy = corner < 2 ? y : y + h;
+          Onyx.circle(cx, cy, 6, 0xFF0B0B0D);
+          Onyx.circle(cx, cy, 4.5f, 0xFFFFFFFF);
+        }
+      }
+    }
+    // the strip and the name go over every frame, so a neighbour's line never runs through them
+    for (HudElement e : elements) {
+      if (e.width() <= 0 || e.height() <= 0) continue;
+      String action = e == stripOwner ? drawBoxButtons(th, plate, e, pmx, pmy) : null;
+      if (e != hover) continue;
+      float x = e.x() * sf / u, y = e.y() * sf / u, h = e.height() * sf / u;
+      String tag = e.name(), more = action != null ? action : e.locked() ? "Locked" : e.hudVisible() ? Math.round(e.scale() * 100) + "%" : "Hidden";
+      float nameW = Onyx.width(tag, 13, true), tw = nameW + 8 + Onyx.width(more, 13, false) + 20;
+      boolean stripAbove = hudButton(e, 0)[1] / u < y;
+      float ty = y + h + (stripAbove ? 8 : 36);
+      if (ty + 26 > sh) ty = y - (stripAbove ? 58 : 30);
+      float tx = Math.max(4, Math.min(sw - tw - 4, x));
+      Onyx.round(tx, ty, tw, 24, 8, plate);
+      Onyx.text(tag, tx + 10, ty + 4.5f, 13, true, th.text);
+      Onyx.text(more, tx + 18 + nameW, ty + 4.5f, 13, false, th.muted);
+    }
+  }
+
+  private static final String[][] HUD_HELP = {
+    {"Drag", "Move a box"}, {"Corners, wheel", "Make it bigger or smaller"}, {"Arrow keys", "Nudge it (Shift: 5 at a time)"},
+    {"Ctrl + Z", "Undo"}, {"Delete", "Turn it off"}, {"Hold right click", "See the HUD without all this"},
+  };
+
+  private static void drawHudHelp(Onyx.Theme th, int plate, float sh) {
+    float keys = 0, rows = 0;
+    for (String[] row : HUD_HELP) {
+      keys = Math.max(keys, Onyx.width(row[0], 12, true) + 16);
+      rows = Math.max(rows, Onyx.width(row[1], 13, false));
+    }
+    float w = 16 + keys + 12 + rows + 18, h = 46 + HUD_HELP.length * 28 + 6, x = 16, y = sh - 16 - h;
+    Onyx.round(x, y, w, h, th.r, plate);
+    Onyx.outline(x, y, w, h, th.r, 1, th.line);
+    Onyx.text("HUD layout", x + 16, y + 14, 16, true, th.text);
+    for (int i = 0; i < HUD_HELP.length; i++) {
+      float ry = y + 44 + i * 28;
+      Onyx.round(x + 16, ry, Onyx.width(HUD_HELP[i][0], 12, true) + 16, 22, 6, th.selected);
+      Onyx.text(HUD_HELP[i][0], x + 24, ry + 4, 12, true, th.text);
+      Onyx.text(HUD_HELP[i][1], x + 16 + keys + 12, ry + 3.5f, 13, false, th.muted);
+    }
+  }
+
+  /** The HUD editor's button bar: {left, width} of Undo, Reset, Add, "?" and Done, in units from the bar's left. */
+  private static final int[][] HUD_BAR = {{0, 78}, {86, 78}, {172, 116}, {296, 40}, {344, 96}};
+  private static final int BAR_UNDO = 0, BAR_RESET = 1, BAR_ADD = 2, BAR_HELP = 3, BAR_DONE = 4;
+  private static final int HUD_BAR_W = 440, HUD_BAR_H = 40;
+
+  /** Top left of the button bar in units: centred, a little under the screen centre (the crosshair), where no box sits. */
   private float[] hudBar() {
     float u = ui();
-    return new float[] {Math.round(width / u / 2f - HUD_BAR_W / 2f), Math.round(height / u / 2f + 22)};
+    if (home) {
+      float[] at = homeAt();
+      return new float[] {Math.round(at[0] + (HOME_W - hudBarW()) / 2f), at[1] + HOME_BAR_Y};
+    }
+    return new float[] {Math.round(width / u / 2f - HUD_BAR_W / 2f), Math.round(height / u / 2f + 34)};
+  }
+
+  /** The buttons of the bar: without Done where Mods, Cosmetics and Settings are (Escape or the menu key closes there). */
+  private int hudBarButtons() {
+    return home ? BAR_DONE : HUD_BAR.length;
+  }
+
+  private float hudBarW() {
+    int[] last = HUD_BAR[hudBarButtons() - 1];
+    return last[0] + last[1];
+  }
+
+  // ---- the menu key's screen ----
+
+  private static final int HOME_MODS = 0, HOME_COSMETICS = 1, HOME_SETTINGS = 2;
+  private static final String[] HOME_NAMES = {"Mods", "Cosmetics", "Settings"};
+  private static final int HOME_W = 352, HOME_H = 222, HOME_BAR_Y = 180, HOME_ROW_Y = 74, HOME_ROW_H = 40, HOME_GAP = 6;
+
+  /** Top left of the logo, the buttons and the tools in units: in the middle of the screen. */
+  private float[] homeAt() {
+    float u = ui();
+    return new float[] {Math.round(width / u / 2f - HOME_W / 2f), Math.round(height / u / 2f - HOME_H / 2f)};
+  }
+
+  /** {x, y, w, h} of one of the three buttons, null for Cosmetics where there are none. */
+  private float[] homeButton(int which) {
+    boolean cosmetics = dev.cbui.gui.onyx.OnyxModMenu.cosmeticsShown();
+    if (which == HOME_COSMETICS && !cosmetics) return null;
+    float[] at = homeAt();
+    float x = at[0], y = at[1] + HOME_ROW_Y, half = (HOME_W - HOME_GAP) / 2f, below = y + HOME_ROW_H + HOME_GAP;
+    if (which == HOME_COSMETICS) return new float[] {x, below, half, HOME_ROW_H};
+    if (which == HOME_SETTINGS) return cosmetics ? new float[] {x + half + HOME_GAP, below, half, HOME_ROW_H} : new float[] {x, below, HOME_W, HOME_ROW_H};
+    return new float[] {x, y, HOME_W, HOME_ROW_H};
+  }
+
+  /** The button at a unit position, -1 for none (also while the library lies over them). */
+  private int homeButtonAt(float mx, float my) {
+    for (int i = HOME_MODS; home && !libraryOpen && i <= HOME_SETTINGS; i++) {
+      float[] b = homeButton(i);
+      if (b != null && Onyx.inside(mx, my, b[0], b[1], b[2], b[3])) return i;
+    }
+    return -1;
+  }
+
+  private void drawHome(Onyx.Theme th, int plate, float mx, float my) {
+    float[] at = homeAt();
+    float cx = at[0] + HOME_W / 2f, mark = 44, size = 40, name = Onyx.width("luka", size, true), left = cx - (mark + 12 + name) / 2;
+    Onyx.image(new net.minecraft.util.ResourceLocation("cbui", "logo_mark.png"), left, at[1], mark, mark, 0, 0, 1, 1);
+    Onyx.text("luka", left + mark + 12, at[1] + (mark - size * 1.15f) / 2 - size * 0.09f, size, true, 0xFFFFFFFF);
+    int over = homeButtonAt(mx, my);
+    for (int i = HOME_MODS; i <= HOME_SETTINGS; i++) {
+      float[] b = homeButton(i);
+      if (b == null) continue;
+      boolean hot = i == over;
+      Onyx.round(b[0], b[1], b[2], b[3], Math.min(th.rs, 4), hot ? Onyx.mix(plate, 0xFF000000 | th.text, 0.2f) : plate);
+      Onyx.label(HOME_NAMES[i], b[0], b[1], b[2], b[3], 15, true, th.text);
+    }
+  }
+
+  /** A click on one of the three buttons; false when it was elsewhere. */
+  private boolean homeClick(float mx, float my, int button) {
+    int on = homeButtonAt(mx, my);
+    if (on < 0) return false;
+    if (button != 0) return true;
+    saveCurrent();
+    mc.getSoundHandler().playSound(net.minecraft.client.audio.PositionedSoundRecord.create(
+        new net.minecraft.util.ResourceLocation("gui.button.press"), 1.0f));
+    if (on == HOME_COSMETICS) mc.displayGuiScreen(new dev.cbui.gui.CosmeticsScreen(this));
+    else mc.displayGuiScreen(dev.cbui.gui.onyx.OnyxModMenu.fromHome(this, on == HOME_SETTINGS));
+    return true;
+  }
+
+  /** The bar's button at a unit position, -1 for its plate, -2 outside. */
+  private int hudBarAt(float mx, float my) {
+    float[] bar = hudBar();
+    for (int i = 0; i < hudBarButtons(); i++) if (Onyx.inside(mx, my, bar[0] + HUD_BAR[i][0], bar[1], HUD_BAR[i][1], HUD_BAR_H)) return i;
+    return Onyx.inside(mx, my, bar[0] - 10, bar[1] - 10, hudBarW() + 20, HUD_BAR_H + 20) ? -1 : -2;
+  }
+
+  /** Whether the mouse (framebuffer pixels) is on the bar or the open library, so nothing under them lights up. */
+  private boolean overHudControls(int mx, int my) {
+    float x = mx / ui(), y = my / ui();
+    if (hudBarAt(x, y) != -2) return true;
+    if (homeButtonAt(x, y) >= 0) return true;
+    if (!libraryOpen) return false;
+    float[] at = libraryAt(libraryModules().size());
+    return Onyx.inside(x, y, at[0], at[1], at[2], at[3]);
   }
 
   /** A hint made of "  -  " separated parts, split into lines no wider than maxWidth (at least one part per line). */
@@ -2273,7 +2413,7 @@ public class ModuleMenu extends GuiScreen {
   private float[] cornerRect(HudElement e, int corner) {
     float x = e.x() * sf, y = e.y() * sf, w = e.width() * sf, h = e.height() * sf;
     float cx = (corner & 1) == 0 ? x : x + w, cy = corner < 2 ? y : y + h, u = ui();
-    return new float[] {cx - 4 * u, cy - 4 * u, 8 * u, 8 * u};
+    return new float[] {cx - 7 * u, cy - 7 * u, 14 * u, 14 * u};
   }
 
   private int cornerAt(HudElement e, int mx, int my) {
@@ -2309,44 +2449,54 @@ public class ModuleMenu extends GuiScreen {
     return out;
   }
 
-  /** Top left of the HUD library panel (ui space): under the button bar, centred on it. */
-  private float[] libraryAt() {
+  private static final int LIBRARY_CELL_W = 172, LIBRARY_CELL_H = 36;
+
+  /** The HUD library in units {x, y, w, h, columns}: above the button bar, centred on it, wider when it would not fit. */
+  private float[] libraryAt(int count) {
     float[] bar = hudBar();
-    return new float[] {bar[0] + HUD_BAR_W / 2f - 75, bar[1] + 26};
+    float room = bar[1] - 18, sw = width / ui();
+    int columns = 3;
+    while (columns < 6 && 54 + rowsOf(count, columns) * LIBRARY_CELL_H + 10 > room && (columns + 1) * LIBRARY_CELL_W + 24 < sw - 16) columns++;
+    float w = columns * LIBRARY_CELL_W + 24, h = 54 + rowsOf(count, columns) * LIBRARY_CELL_H + 10;
+    return new float[] {bar[0] + hudBarW() / 2f - w / 2, Math.max(6, bar[1] - 22 - h), w, h, columns};
   }
 
-  private void drawLibrary(int mx, int my) {
+  private static int rowsOf(int count, int columns) {
+    return Math.max(1, (count + columns - 1) / columns);
+  }
+
+  private void drawLibrary(Onyx.Theme th, int plate, float mx, float my) {
     List<AbstractHudModule> mods = libraryModules();
-    int rows = Math.max(1, mods.size());
-    float[] at = libraryAt();
-    float px = at[0], py = at[1], pw = 150, ph = 24 + rows * 14;
-    Draw.rounded(px, py, px + pw, py + ph, 3, 0xEE0E0C10);
-    Fonts.bold().drawString("HUD LIBRARY", px + 6, py + 6, 0xFFFFFFFF);
+    float[] at = libraryAt(mods.size());
+    Onyx.panel(th, at[0], at[1], at[2], at[3], th.r);
+    Onyx.round(at[0], at[1], at[2], at[3], th.r, 0xF0000000 | plate & 0xFFFFFF);
+    Onyx.text("Add to your HUD", at[0] + 18, at[1] + 16, 16, true, th.text);
     if (mods.isEmpty()) {
-      Fonts.regular().drawString("ALL MODULES ARE ON", px + 6, py + 22, MUTED);
+      Onyx.text("Every HUD mod is already on.", at[0] + 18, at[1] + 56, 13, false, th.muted);
       return;
     }
+    int columns = (int) at[4];
     for (int i = 0; i < mods.size(); i++) {
-      float ry = py + 20 + i * 14;
-      boolean hover = Draw.inside(mx, my, px + 2, ry, pw - 4, 14);
-      if (hover) Draw.rect(px + 2, ry, px + pw - 2, ry + 14, 0xFF322343);
-      Fonts.bold().drawString("+", px + 6, ry + 3, RED);
-      Fonts.regular().drawString(mods.get(i).name(), px + 18, ry + 3, 0xFFDCE1E9);
+      float x = at[0] + 12 + i % columns * LIBRARY_CELL_W, y = at[1] + 48 + i / columns * LIBRARY_CELL_H;
+      boolean over = Onyx.inside(mx, my, x, y, LIBRARY_CELL_W, LIBRARY_CELL_H);
+      if (over) Onyx.round(x, y + 1, LIBRARY_CELL_W, LIBRARY_CELL_H - 2, 8, th.selected);
+      int ink = over ? th.text : th.muted;
+      Onyx.rect(x + 13, y + 17.2f, 10, 1.6f, ink);
+      Onyx.rect(x + 17.2f, y + 13, 1.6f, 10, ink);
+      Onyx.text(Onyx.fit(mods.get(i).name(), 13.5f, true, LIBRARY_CELL_W - 42), x + 32, y + 10, 13.5f, true, th.text);
     }
   }
 
-  /** Click inside the library panel: turns a module on and puts it back on the HUD. Returns true when the click was in the panel. */
+  /** Click inside the library: turns a module on and puts it back on the HUD. Returns true when the click was in it. */
   private boolean libraryClick(int mx, int my) {
     if (!libraryOpen) return false;
-    mx = (int) (mx / ui());
-    my = (int) (my / ui());
+    float x = mx / ui(), y = my / ui();
     List<AbstractHudModule> mods = libraryModules();
-    int rows = Math.max(1, mods.size());
-    float[] at = libraryAt();
-    float px = at[0], py = at[1], pw = 150, ph = 24 + rows * 14;
-    if (!Draw.inside(mx, my, px, py, pw, ph)) return false;
+    float[] at = libraryAt(mods.size());
+    if (!Onyx.inside(x, y, at[0], at[1], at[2], at[3])) return false;
+    int columns = (int) at[4];
     for (int i = 0; i < mods.size(); i++) {
-      if (Draw.inside(mx, my, px + 2, py + 20 + i * 14, pw - 4, 14)) {
+      if (Onyx.inside(x, y, at[0] + 12 + i % columns * LIBRARY_CELL_W, at[1] + 48 + i / columns * LIBRARY_CELL_H, LIBRARY_CELL_W, LIBRARY_CELL_H)) {
         history.push(Cbui.hud().modules());
         mods.get(i).enabled(true);
         mods.get(i).hudVisible(true);
@@ -2357,17 +2507,20 @@ public class ModuleMenu extends GuiScreen {
     return true;
   }
 
+  private void undoHud(boolean redo) {
+    List<AbstractHudModule> modules = Cbui.hud().modules();
+    if (!(redo ? history.redo(modules) : history.undo(modules))) return;
+    if (hudSelected != null && !hudSelected.enabled()) hudSelected = null;
+    saveCurrent();
+  }
+
   /** Keyboard shortcuts of the HUD editor; true when the key was used. */
   private boolean handleHudKey(int key) {
     boolean ctrl = Keyboard.isKeyDown(Keyboard.KEY_LCONTROL) || Keyboard.isKeyDown(Keyboard.KEY_RCONTROL);
     boolean shift = Keyboard.isKeyDown(Keyboard.KEY_LSHIFT) || Keyboard.isKeyDown(Keyboard.KEY_RSHIFT);
     List<AbstractHudModule> modules = Cbui.hud().modules();
     if (ctrl && (key == Keyboard.KEY_Z || key == Keyboard.KEY_Y)) {
-      boolean did = (key == Keyboard.KEY_Y || shift) ? history.redo(modules) : history.undo(modules);
-      if (did) {
-        if (hudSelected != null && !hudSelected.enabled()) hudSelected = null;
-        saveCurrent();
-      }
+      undoHud(key == Keyboard.KEY_Y || shift);
       return true;
     }
     HudElement e = hudSelected;
@@ -2396,30 +2549,29 @@ public class ModuleMenu extends GuiScreen {
   private float[] hudButton(HudElement e, int index) {
     float u = ui();
     float x = e.x() * sf, y = e.y() * sf, w = e.width() * sf, h = e.height() * sf;
-    float bx = x + w - 43 * u + index * 15 * u, by = y >= 15 * u ? y - 15 * u : y + h + 3 * u;
-    return new float[] {bx, by, 13 * u, 12 * u};
+    float bx = Math.max(4 * u, x + w - 80 * u) + index * 28 * u, by = y >= 30 * u ? y - 28 * u : y + h + 4 * u;
+    return new float[] {bx, by, 24 * u, 24 * u};
   }
 
-  /** Draws a box's settings, hide and disable buttons; returns what the one under the mouse does, or null. Takes framebuffer pixels. */
-  private String drawBoxButtons(HudElement e, int mx, int my) {
-    float[] cog = hudButton(e, 0), i = hudButton(e, 1), xb = hudButton(e, 2);
+  /** Draws a box's settings, hide and turn-off buttons; returns what the one under the mouse does, or null. */
+  private String drawBoxButtons(Onyx.Theme th, int plate, HudElement e, int mx, int my) {
     boolean visible = e.hudVisible();
-    boolean hoverC = e.module() != null && Draw.inside(mx, my, cog[0], cog[1], cog[2], cog[3]);
-    boolean hoverI = Draw.inside(mx, my, i[0], i[1], i[2], i[3]), hoverX = Draw.inside(mx, my, xb[0], xb[1], xb[2], xb[3]);
-    if (e.module() != null) {
-      Draw.rounded(cog[0], cog[1], cog[0] + cog[2], cog[1] + cog[3], 2, hoverC ? RED : 0xF00E0C10);
-      Draw.texture(COG_ICON, cog[0] + 2 * ui(), cog[1] + ui(), 9 * ui(), 9 * ui(), 1f);
+    String action = null;
+    float u = ui();
+    for (int b = e.module() == null ? 1 : 0; b < 3; b++) {
+      float[] r = hudButton(e, b);
+      boolean over = Draw.inside(mx, my, r[0], r[1], r[2], r[3]);
+      float x = r[0] / u, y = r[1] / u;
+      Onyx.round(x, y, 24, 24, 7, over ? b == 2 ? 0xFFC42B2B : th.primary : plate);
+      int ink = over ? b == 2 ? 0xFFFFFFFF : th.primaryText : b == 2 ? REMOVE_RED : th.text;
+      if (b == 2) {
+        Onyx.line(x + 8, y + 8, x + 16, y + 16, 1.8f, ink);
+        Onyx.line(x + 16, y + 8, x + 8, y + 16, 1.8f, ink);
+      } else Onyx.image(b == 0 ? COG_ICON : visible ? EYE_ICON : EYE_OFF_ICON, x + 5, y + 5, 14, 14, 0, 0, 1, 1, ink);
+      if (over) action = b == 0 ? "Settings" : b == 1 ? visible ? "Hide from the HUD" : "Show on the HUD"
+          : "Scoreboard".equals(e.name()) ? "Turn off (hides the scoreboard)" : "Turn off";
     }
-    // hide/show on the HUD: an eye while shown, a crossed eye while hidden
-    Draw.rounded(i[0], i[1], i[0] + i[2], i[1] + i[3], 2, hoverI ? RED : 0xF00E0C10);
-    Draw.texture(visible ? EYE_ICON : EYE_OFF_ICON, i[0] + 2 * ui(), i[1] + 1.5f * ui(), 9 * ui(), 9 * ui(), visible ? 1f : .7f);
-    // turn the module off: always a red X (white on red while hovered)
-    Draw.rounded(xb[0], xb[1], xb[0] + xb[2], xb[1] + xb[3], 2, hoverX ? 0xFFC42B2B : 0xF00E0C10);
-    drawHudX(xb, hoverX ? 0xFFFFFFFF : REMOVE_RED);
-    if (hoverC) return "  -  SETTINGS";
-    if (hoverX) return "Scoreboard".equals(e.name()) ? "  -  TURN OFF (HIDES THE SCOREBOARD)" : "  -  TURN OFF";
-    if (hoverI) return visible ? "  -  HIDE FROM HUD" : "  -  SHOW ON HUD";
-    return null;
+    return action;
   }
 
   /** Runs the box button under the mouse, if there is one. Takes framebuffer pixels. */
@@ -2442,23 +2594,9 @@ public class ModuleMenu extends GuiScreen {
     return true;
   }
 
-  /** Size of the editor's own controls (buttons, handles, top bar): grows with the window so they stay readable. */
+  /** Framebuffer pixels a unit of the menus (Onyx): the editor's own controls grow with the window like every other menu. */
   private float ui() {
-    return Math.max(1f, Math.min(2f, baseH / 600f));
-  }
-
-  private boolean inUi(int mx, int my, float x, float y, float w, float h) {
-    float u = ui();
-    return Draw.inside((int) (mx / u), (int) (my / u), x, y, w, h);
-  }
-
-  /** A bold X centred in a HUD box button, in the given colour. */
-  private void drawHudX(float[] r, int color) {
-    float u = ui();
-    GlStateManager.pushMatrix();
-    GlStateManager.scale(u, u, 1f);
-    Fonts.bold().drawCentered("X", (r[0] + r[2] / 2f) / u, r[1] / u + 2, color);
-    GlStateManager.popMatrix();
+    return Onyx.scaleFor(Math.max(1, baseW), Math.max(1, baseH));
   }
 
   /** Opens the settings page of the module behind a HUD box; Back returns to the editor. */
@@ -2466,6 +2604,10 @@ public class ModuleMenu extends GuiScreen {
     AbstractHudModule module = element.module();
     if (module == null) return;
     saveCurrent();
+    if (Onyx.on()) {
+      mc.displayGuiScreen(dev.cbui.gui.onyx.OnyxModMenu.cardOf(this, module));
+      return;
+    }
     for (Card card : allCards) {
       if (card.nativeModule != module) continue;
       navigate(View.SETTINGS, card); // Back returns to the editor (or the hub) it was opened from
@@ -3250,31 +3392,15 @@ public class ModuleMenu extends GuiScreen {
       }
     }
     GlStateManager.popMatrix();
-    int line = sf >= 3 ? 2 : 1;
-    for (HudElement e : elements) {
-      if (e.width() <= 0 || e.height() <= 0) continue;
-      float x = e.x() * sf, y = e.y() * sf, w = e.width() * sf, h = e.height() * sf;
-      boolean hot = e == hover || e == dragging;
-      if (!e.hudVisible()) Draw.rect(x, y, x + w, y + h, 0x90080709);
-      if (hot) Draw.rect(x, y, x + w, y + h, 0x308942DA);
-      int c = hot ? RED : e.locked() ? 0x708A93A3 : 0x55FFFFFF;
-      Draw.rect(x, y, x + w, y + line, c);
-      Draw.rect(x, y + h - line, x + w, y + h, c);
-      Draw.rect(x, y, x + line, y + h, c);
-      Draw.rect(x + w - line, y, x + w, y + h, c);
-      String action = e == stripOwner ? drawBoxButtons(e, overPanel(mx, my) ? -1 : rx, overPanel(mx, my) ? -1 : ry) : null;
-      if (hot || action != null) {
-        String tag = action != null ? e.name() + action : e.name() + String.format(Locale.ROOT, "  %.2fx", e.scale()) + (e == dragging ? "" : "  -  drag to move, wheel to resize");
-        float u = Math.max(1f, Math.min(2f, baseH / 600f));
-        GlStateManager.pushMatrix();
-        GlStateManager.scale(u, u, 1f);
-        int tw = Fonts.regular().getStringWidth(tag);
-        // above the box's button strip (or under it when the box is at the top edge), as in the HUD editor
-        float tx = x / u, ty = y >= 30 * u ? y / u - 30 : (y + h) / u + 17;
-        Draw.rounded(tx, ty, tx + tw + 8, ty + 12, 2, 0xE00E0C10);
-        Fonts.regular().drawString(tag, tx + 4, ty + 1, 0xFFFFFFFF);
-        GlStateManager.popMatrix();
-      }
+    GlStateManager.pushMatrix();
+    GlStateManager.scale(sf, sf, 1f);
+    Onyx.begin();
+    try {
+      boolean panel = overPanel(mx, my);
+      drawHudBoxes(Onyx.theme(), hudPlate(Onyx.theme()), elements, hover, panel ? -1 : rx, panel ? -1 : ry);
+    } finally {
+      Onyx.end();
+      GlStateManager.popMatrix();
     }
     if (dragging != null) drawSnapGuides(dragging, elements);
     GlStateManager.popMatrix();
@@ -3299,28 +3425,26 @@ public class ModuleMenu extends GuiScreen {
   }
 
   private void hudClick(int mx, int my, int button) {
-    float[] bar = hudBar();
-    if (button == 0 && inUi(mx, my, bar[0] + 108, bar[1], 48, 20)) {
-      // DONE: back to where the editor was opened from (the card list, or close when the menu opened straight into it)
-      saveCurrent();
-      back();
-      return;
-    }
     List<HudElement> elements = Cbui.hud().editorElements();
-    if (button == 0 && inUi(mx, my, bar[0], bar[1], 50, 20)) {
-      if (!confirm("hudreset")) return; // first click: "SURE?"
-      history.push(Cbui.hud().modules());
-      for (HudElement e : elements) e.resetLayout();
-      saveCurrent();
+    int on = hudBarAt(mx / ui(), my / ui());
+    if (on != -2) {
+      if (button != 0) return;
+      if (on == BAR_DONE) {
+        // back to where the editor was opened from (the card list, or close when the menu opened straight into it)
+        saveCurrent();
+        back();
+      } else if (on == BAR_RESET) {
+        if (!confirm("hudreset")) return; // first click: "Sure?"
+        history.push(Cbui.hud().modules());
+        for (HudElement e : elements) e.resetLayout();
+        saveCurrent();
+      } else if (on == BAR_ADD) libraryOpen = !libraryOpen;
+      else if (on == BAR_UNDO) undoHud(false);
       return;
     }
-    if (button == 0 && inUi(mx, my, bar[0] + 54, bar[1], 50, 20)) {
-      libraryOpen = !libraryOpen;
-      return;
-    }
-    if (inUi(mx, my, bar[0] - 4, bar[1] - 4, HUD_BAR_W + 8, 28)) return; // the bar's own plate ("?" only shows help)
+    if (button == 0 && libraryClick(mx, my)) return;
+    if (homeClick(mx / ui(), my / ui(), button)) return;
     if (button != 0) return;
-    if (libraryClick(mx, my)) return;
     if (boxButtonClick(elements, mx, my)) return;
     // a corner handle of the selected box starts a resize (the opposite corner stays where it is)
     if (hudSelected != null && hudSelected.module() != null) {

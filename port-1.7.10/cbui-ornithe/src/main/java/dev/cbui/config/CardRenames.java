@@ -56,6 +56,15 @@ public final class CardRenames {
       if (byCard.has(rename[0]) && !byCard.has(rename[1])) byCard.add(rename[1], byCard.remove(rename[0]));
   }
 
+  /** Two switches of a card shared one saved name: the second one gets its own, starting from what was saved. */
+  static void splitSetting(JsonObject byCard, String card, String shared, String own) {
+    if (!byCard.has(card) || !byCard.get(card).isJsonObject()) return;
+    JsonObject data = byCard.getAsJsonObject(card);
+    if (!data.has("settings") || !data.get("settings").isJsonObject()) return;
+    JsonObject settings = data.getAsJsonObject("settings");
+    if (settings.has(shared) && !settings.has(own)) settings.add(own, settings.get(shared));
+  }
+
   /** The same for a plain map keyed by card name (hold keys). */
   public static <V> void moveCards(Map<String, V> byCard) {
     if (byCard == null) return;

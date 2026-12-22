@@ -20,6 +20,7 @@ public final class AutoReconnectModule extends FeatureModule implements Features
   private ServerData last;
   private int ticksLeft = -1;
   private int tries;
+  private int inWorld;
   private boolean cancelled;
 
   public AutoReconnectModule() { super("Auto Reconnect", true); }
@@ -37,13 +38,22 @@ public final class AutoReconnectModule extends FeatureModule implements Features
     if (mc.theWorld != null && mc.thePlayer != null) {
       ServerData data = mc.getCurrentServerData();
       if (data != null) last = data;
-      tries = 0;
+      if (++inWorld > 200) tries = 0; // a server that lets you in and kicks you at once still counts as a failed try
       cancelled = false;
       ticksLeft = -1;
       return;
     }
-    if (!enabled() || last == null || cancelled || !(mc.currentScreen instanceof GuiDisconnected)) {
-      if (!(mc.currentScreen instanceof GuiDisconnected)) ticksLeft = -1;
+    inWorld = 0;
+    boolean connecting = mc.currentScreen instanceof GuiConnecting, lost = mc.currentScreen instanceof GuiDisconnected;
+    if (connecting || lost) { // a server that was never joined (full, whitelist, down) counts too, not the one before it
+      ServerData data = mc.getCurrentServerData();
+      if (data != null) last = data;
+    } else { // back in a menu: the next connection starts counting again
+      tries = 0;
+      cancelled = false;
+    }
+    if (!enabled() || last == null || cancelled || !lost) {
+      if (!lost) ticksLeft = -1;
       return;
     }
     if (tries >= maxTries()) return;

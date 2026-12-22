@@ -8,6 +8,11 @@ interface FrameSink {
 
     void close();
 
+    /** Why the output is not complete, or null. Final after {@link #close}. */
+    default String failure() {
+        return null;
+    }
+
     /** Fingerprint of the frame that was just written, to spot a frozen picture. */
     default long lastHash() {
         return 0;

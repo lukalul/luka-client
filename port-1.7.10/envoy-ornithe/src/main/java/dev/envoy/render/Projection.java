@@ -3,8 +3,8 @@ package dev.envoy.render;
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 import net.minecraft.client.gui.ScaledResolution;
+import dev.envoy.mixins.ActiveRenderInfoAccessor;
 import org.lwjgl.BufferUtils;
-import org.lwjgl.opengl.GL11;
 import org.lwjgl.util.glu.GLU;
 
 public final class Projection {
@@ -17,11 +17,12 @@ public final class Projection {
     private Projection() { }
     public static void newFrame() { current = false; }
 
+    /** The camera the game noted for this frame: asking the driver again would make the game wait for it. */
     public static void ensure() {
         if (current) return;
-        captureFloat(GL11.GL_MODELVIEW_MATRIX, MODELVIEW);
-        captureFloat(GL11.GL_PROJECTION_MATRIX, PROJECTION);
-        VIEWPORT.clear(); GL11.glGetInteger(GL11.GL_VIEWPORT, VIEWPORT); VIEWPORT.rewind();
+        copy(ActiveRenderInfoAccessor.envoy$modelview(), MODELVIEW);
+        copy(ActiveRenderInfoAccessor.envoy$projection(), PROJECTION);
+        for (int i = 0; i < 4; i++) VIEWPORT.put(i, ActiveRenderInfoAccessor.envoy$viewport().get(i));
         current = true;
     }
 
@@ -40,7 +41,7 @@ public final class Projection {
         return new double[] { horizontal, resolution.getScaledHeight() - vertical };
     }
 
-    private static void captureFloat(int property, FloatBuffer destination) {
-        destination.clear(); GL11.glGetFloat(property, destination); destination.rewind();
+    private static void copy(FloatBuffer from, FloatBuffer to) {
+        for (int i = 0; i < 16; i++) to.put(i, from.get(i));
     }
 }

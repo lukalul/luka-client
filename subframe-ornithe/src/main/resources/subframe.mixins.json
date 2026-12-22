@@ -4,6 +4,10 @@
   "compatibilityLevel": "JAVA_8",
   "client": [
     "RenderItemGlintMixin",
+    "CastTextMixin",
+    "CastHideMixin",
+    "CastSkinMixin",
+    "CastTabMixin",
     "MinecraftMixin",
     "MouseHelperMixin",
     "LoadingScreenMixin",
@@ -26,6 +30,7 @@
     "WorldUnloadAccessor",
     "DataWatcherAccessor",
     "GuiIngameMixin",
+    "GuiIngameCounterAccessor",
     "WorldMixin",
     "EntityRendererHandMixin",
     "RenderPlayerFreecamMixin",

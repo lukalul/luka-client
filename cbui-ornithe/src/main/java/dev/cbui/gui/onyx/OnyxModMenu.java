@@ -24,10 +24,10 @@ import org.lwjgl.input.Mouse;
  */
 public final class OnyxModMenu extends GuiScreen {
   private static final net.minecraft.util.ResourceLocation LOGO = new net.minecraft.util.ResourceLocation("cbui", "logo_mark.png");
-  private enum View { MODS, CARD, SETTINGS, PROFILES }
+  private enum View { MODS, CARD, SETTINGS, PROFILES, CHANGED }
 
   /** Kinds of list entries that are not settings. */
-  private static final int PRESET = 1, PROFILE = 2, LUNAR = 3;
+  private static final int PRESET = 1, PROFILE = 2, LUNAR = 3, SERVERS = 4;
 
   /** Modules kept on the General tab instead of having a card (name, heading). */
   private static final String[][] SETTINGS_HOME = {
@@ -43,16 +43,11 @@ public final class OnyxModMenu extends GuiScreen {
       {"Luka Online", "Luka Online"},
   };
 
-  /** Most useful first: timers and status, then movement, then readouts, then looks. */
-  private static final String[] USEFULNESS = {
-      "Instant Replay", "Cooldowns", "Potion status", "Armour status", "Alerts", "Team HUD", "Potion counter", "Scoreboard", "Coordinates",
-      "Toggle sprint", "Keystrokes", "CPS", "Combo", "Reach", "FPS", "Ping", "Menu Blur"
-  };
-
   private static final String[] CATEGORIES = {"HUD", "UTILITY", "VISUALS", "MODS"};
   private static final String[] TABS = {"Style", "Appearance", "General"};
   /** The Appearance tab's names for {@link Onyx#THEMES} and for the background blur strengths. */
-  private static final String[] THEME_NAMES = {"Onyx", "Midnight", "Ocean", "Rose", "Forest", "Sunset", "Paper"};
+  private static final String[] KEY_OPENS = {"HUD and buttons", "Mod list"};
+  private static final String[] THEME_NAMES = {"luka", "Onyx", "Midnight", "Ocean", "Rose", "Forest", "Sunset", "Paper"};
   private static final String[] BLUR_NAMES = {"Off", "Light", "Medium", "Strong"};
 
   /** A line of a page: a setting with the heading it is shown under. */
@@ -90,6 +85,8 @@ public final class OnyxModMenu extends GuiScreen {
   private static final class Hit {
     final float x, y, w, h;
     final Runnable action;
+    /** The mod whose card this is, or null. */
+    AbstractHudModule mod;
     Hit(float x, float y, float w, float h, Runnable action) { this.x = x; this.y = y; this.w = w; this.h = h; this.action = action; }
   }
 
@@ -148,12 +145,13 @@ public final class OnyxModMenu extends GuiScreen {
 
   /** The Style tab's rows that are not module copies. */
   private static final class Style {
-    Setting.Toggle shadow, animations;
+    Setting.Toggle shadow, animations, expert;
     Setting.Choice font, look;
     Setting.Toggle achievements, shiftTab;
     List<Setting<?>> copies = Collections.emptyList();
     /** The Appearance tab (saved in config/cbui/onyx.json, see {@link Onyx#theme()}). */
-    Setting.Choice theme, blur;
+    Setting.Choice theme, blur, gameMenus, key, titleButtons, titleScene;
+    Setting.Toggle titleServers, cosmetics;
     Setting.Toggle ownAccent;
     Setting.Color accent;
     Setting.Slider opacity, radius, size;
@@ -182,6 +180,29 @@ public final class OnyxModMenu extends GuiScreen {
     return "settings tab " + TABS[n];
   }
 
+  /** Opened from the menu key's screen: closing goes to the game, "HUD editor" back to that screen. */
+  private boolean toGame;
+  /** The page the menu was opened on; Escape there closes it. */
+  private View first = View.MODS;
+
+  /** The mods or the settings, from the menu key's screen. */
+  public static OnyxModMenu fromHome(GuiScreen home, boolean settings) {
+    OnyxModMenu menu = new OnyxModMenu(home);
+    menu.toGame = true;
+    if (settings) menu.first = View.SETTINGS;
+    return menu;
+  }
+
+  /** A mod's own page, from its box in the HUD editor; Escape goes back there. */
+  public static GuiScreen cardOf(GuiScreen editor, AbstractHudModule m) {
+    OnyxModMenu menu = new OnyxModMenu(editor);
+    menu.openFirst = m;
+    menu.first = View.CARD;
+    return menu;
+  }
+
+  private AbstractHudModule openFirst;
+
   /** Opens the menu on a card's page by the card's name. Test aid: {@code callstatic dev.cbui.gui.onyx.OnyxModMenu openCard Jump_Reset} (underscores stand for spaces). */
   public static String openCard(String name) {
     for (AbstractHudModule m : modules()) {
@@ -189,8 +210,7 @@ public final class OnyxModMenu extends GuiScreen {
       net.minecraft.client.Minecraft game = net.minecraft.client.Minecraft.getMinecraft();
       OnyxModMenu menu = new OnyxModMenu(game.currentScreen);
       game.displayGuiScreen(menu);
-      menu.card = m;
-      menu.go(View.CARD);
+      menu.openMod(m);
       return "card " + m.name();
     }
     return "no card " + name;
@@ -207,11 +227,6 @@ public final class OnyxModMenu extends GuiScreen {
     return false;
   }
 
-  private static int usefulness(String name) {
-    for (int i = 0; i < USEFULNESS.length; i++) if (USEFULNESS[i].equalsIgnoreCase(name)) return i;
-    return USEFULNESS.length;
-  }
-
   private static String categoryOf(AbstractHudModule m) {
     if (m instanceof dev.cbui.feature.FeatureModule) return ((dev.cbui.feature.FeatureModule) m).category();
     if (m.name().equals("Toggle sprint")) return "UTILITY";
@@ -221,6 +236,7 @@ public final class OnyxModMenu extends GuiScreen {
 
   private static String title(String s) {
     if (s.equals("HUD")) return s;
+    if (s.equals("MODS")) return "Server"; // what the servers themselves switch (waypoints, cooldowns, team marks)
     String lower = s.toLowerCase(Locale.ROOT);
     return lower.isEmpty() ? lower : Character.toUpperCase(lower.charAt(0)) + lower.substring(1);
   }
@@ -261,7 +277,8 @@ public final class OnyxModMenu extends GuiScreen {
   private List<AbstractHudModule> allCards() {
     List<AbstractHudModule> out = new ArrayList<>();
     for (AbstractHudModule m : modules()) if (m.visible() && !livesInSettings(m)) out.add(m);
-    Collections.sort(out, (a, b) -> Integer.compare(usefulness(a.name()), usefulness(b.name())));
+    // by name: a card is where the eye expects it, and it never moves when it is switched
+    Collections.sort(out, (a, b) -> a.name().compareToIgnoreCase(b.name()));
     return out;
   }
 
@@ -289,7 +306,7 @@ public final class OnyxModMenu extends GuiScreen {
 
   private static boolean matches(AbstractHudModule m, String q) {
     if (m.name().toLowerCase(Locale.ROOT).contains(q)) return true;
-    if (m instanceof dev.cbui.feature.FeatureModule && ((dev.cbui.feature.FeatureModule) m).searchWords().toLowerCase(Locale.ROOT).contains(q)) return true;
+    if (m instanceof dev.cbui.hud.SearchWords && ((dev.cbui.hud.SearchWords) m).searchWords().toLowerCase(Locale.ROOT).contains(q)) return true;
     for (Setting<?> s : m.settings()) if (s.name().toLowerCase(Locale.ROOT).contains(q)) return true;
     return false;
   }
@@ -318,8 +335,7 @@ public final class OnyxModMenu extends GuiScreen {
       style.shadow = new Setting.Toggle("Text shadow", true, "Shadow on all text: chat, hotbar, tooltips and every HUD module");
       style.shadow.set(dev.cbui.config.GlobalOptions.textShadow);
       out.add(new Row(style.shadow, "Text", false, null));
-      style.font = Setting.tip(new Setting.Choice("Font", dev.cbui.config.GlobalOptions.uiFont == 0 ? "luka" : "Minecraft", "luka", "Minecraft"),
-          "Menus and HUD. A module's own Minecraft font switch still wins");
+      style.font = fontChoice();
       out.add(new Row(style.font, "Text", false, null));
     } else if (tab == 1) {
       appearanceRows(out);
@@ -371,19 +387,48 @@ public final class OnyxModMenu extends GuiScreen {
     return row;
   }
 
+  private static final String[] SCENES = {"Valley", "Night", "Snow", "Canyon", "Minecraft", "Violet"};
+
   /** Settings > Appearance, the rows of idek's tab (plus the menu animations): every Onyx screen follows them. */
   private void appearanceRows(List<Row> out) {
+    out.add(new Row(style.font = fontChoice(), "Menu", false, null));
     style.look = Setting.tip(new Setting.Choice("Menu look", Onyx.glass() ? "Glass" : "Solid", "Glass", "Solid"),
         "Glass lets the game show through the menus; Solid is a plain dark panel");
     style.look.set(Onyx.glass() ? "Glass" : "Solid");
     out.add(new Row(style.look, "Menu", false, null));
-    style.theme = Setting.tip(new Setting.Choice("Theme", THEME_NAMES[0], THEME_NAMES), "The menus' colours. Onyx is black and white; Paper is light");
-    String chosen = OnyxOptions.text("menuTheme", "onyx");
+    style.theme = Setting.tip(new Setting.Choice("Theme", THEME_NAMES[0], THEME_NAMES), "The menus' colours. luka is violet, Onyx black and white, Paper light");
+    String chosen = OnyxOptions.text("menuTheme", "luka");
     for (int i = 0; i < Onyx.THEMES.length; i++) if (Onyx.THEMES[i].equalsIgnoreCase(chosen)) style.theme.set(THEME_NAMES[i]);
     out.add(new Row(style.theme, "Menu", false, null));
+    style.gameMenus = Setting.tip(new Setting.Choice("Game menus", "luka", "luka", "Minecraft"),
+        "Pause, options and the other menus of the game: luka's buttons, or the resource pack's");
+    style.gameMenus.set(OnyxOptions.flag("gameMenus", true) ? "luka" : "Minecraft");
+    out.add(new Row(style.gameMenus, "Menu", false, null));
+    style.key = Setting.tip(new Setting.Choice("Menu key opens", KEY_OPENS[0], KEY_OPENS),
+        "What Right Shift (or your own key) shows in a world: your HUD to move around with Mods, Cosmetics and Settings on it, or the list of mods");
+    style.key.set(KEY_OPENS[OnyxOptions.flag("menuHome", true) ? 0 : 1]);
+    out.add(new Row(style.key, "Menu", false, null));
+    if (dev.cbui.Release.COSMETICS) {
+      style.cosmetics = new Setting.Toggle("Cosmetics button", true, "On the menu key's screen and in this menu. Hidden, the cosmetics you wear stay on");
+      style.cosmetics.set(cosmeticsShown());
+      out.add(new Row(style.cosmetics, "Menu", false, null));
+    }
     style.animations = new Setting.Toggle("Menu animations", true, "Fades and the opening animation of this menu");
     style.animations.set(dev.cbui.config.GlobalOptions.menuAnimations);
     out.add(new Row(style.animations, "Menu", false, null));
+    style.expert = new Setting.Toggle("Expert mode", false, "Opens every hidden setting, adds a page with everything you changed, and shows what each HUD box costs");
+    style.expert.set(expert());
+    out.add(new Row(style.expert, "Menu", false, null));
+
+    style.titleButtons = new Setting.Choice("Buttons", "Centre", "Centre", "Left");
+    style.titleButtons.set("left".equalsIgnoreCase(OnyxOptions.text("titleButtons", "centre")) ? "Left" : "Centre");
+    out.add(new Row(style.titleButtons, "Title screen", false, null));
+    style.titleServers = new Setting.Toggle("Servers", true, "The first three of your server list under the buttons");
+    style.titleServers.set(OnyxOptions.flag("titleServers", true));
+    out.add(new Row(style.titleServers, "Title screen", false, null));
+    style.titleScene = Setting.tip(new Setting.Choice("Background", SCENES[0], SCENES), "Also behind the game's menus while you are in no world. Minecraft shows the game's own, or your resource pack's");
+    for (String scene : SCENES) if (scene.equalsIgnoreCase(OnyxOptions.text("titleScene", SCENES[0]))) style.titleScene.set(scene);
+    out.add(new Row(style.titleScene, "Title screen", false, null));
 
     style.ownAccent = new Setting.Toggle("Own accent colour", false, "Use the colour below for buttons, switches and highlights instead of the theme's");
     style.ownAccent.set(OnyxOptions.flag("menuOwnAccent", false));
@@ -419,7 +464,14 @@ public final class OnyxModMenu extends GuiScreen {
     else if (s == style.accent) put("menuAccent", String.format("#%08X", style.accent.get()), live);
     else if (live) return false;
     else if (s == style.look) OnyxOptions.set("menuLook", style.look.get().toLowerCase(Locale.ROOT));
+    else if (s == style.gameMenus) OnyxOptions.set("gameMenus", String.valueOf("luka".equals(style.gameMenus.get())));
+    else if (s == style.key) OnyxOptions.set("menuHome", String.valueOf(KEY_OPENS[0].equals(style.key.get())));
     else if (s == style.theme) OnyxOptions.set("menuTheme", Onyx.THEMES[Math.max(0, java.util.Arrays.asList(THEME_NAMES).indexOf(style.theme.get()))]);
+    else if (s == style.cosmetics) OnyxOptions.set("cosmeticsButton", String.valueOf(style.cosmetics.get()));
+    else if (s == style.titleButtons) OnyxOptions.set("titleButtons", style.titleButtons.get().toLowerCase(Locale.ROOT));
+    else if (s == style.titleServers) OnyxOptions.set("titleServers", String.valueOf(style.titleServers.get()));
+    else if (s == style.titleScene) OnyxOptions.set("titleScene", style.titleScene.get().toLowerCase(Locale.ROOT));
+    else if (s == style.expert) OnyxOptions.set("expert", String.valueOf(style.expert.get()));
     else if (s == style.animations) dev.cbui.config.GlobalOptions.menuAnimations = style.animations.get();
     else if (s == style.ownAccent) OnyxOptions.set("menuOwnAccent", String.valueOf(style.ownAccent.get()));
     else if (s == style.size) OnyxOptions.set("menuScale", String.valueOf(Math.round(style.size.get())));
@@ -431,6 +483,11 @@ public final class OnyxModMenu extends GuiScreen {
       dev.cbui.render.GuiBlur.restart();
     } else return false;
     return true;
+  }
+
+  private static Setting.Choice fontChoice() {
+    return Setting.tip(new Setting.Choice("Font", dev.cbui.config.GlobalOptions.uiFont == 0 ? "luka" : "Minecraft", "luka", "Minecraft"),
+        "Menus and HUD. A module's own Minecraft font switch still wins");
   }
 
   private static void put(String key, String value, boolean live) {
@@ -460,9 +517,37 @@ public final class OnyxModMenu extends GuiScreen {
     return out;
   }
 
+  /** Expert mode: every hidden row open, the Changed page, what each HUD box costs. */
+  private static boolean expert() {
+    return OnyxOptions.flag("expert", false);
+  }
+
+  /** The Changed page: every setting that differs from luka's own value, under its mod. */
+  private List<Row> changedRows() {
+    List<Row> out = new ArrayList<>();
+    for (AbstractHudModule m : modules())
+      for (Setting<?> s : m.settings())
+        if (s.widget() == null && s.get() != null && !s.get().equals(s.defaultValue())) out.add(new Row(s, m.name(), false, null));
+    return out;
+  }
+
+  /** The Changed page as text, for a message or a note. */
+  private void copyChanged() {
+    StringBuilder out = new StringBuilder("luka " + OnyxMainMenu.version() + ", profile " + activeProfile());
+    String group = null;
+    for (Row r : changedRows()) {
+      if (!r.group.equals(group)) out.append("\n\n").append(group = r.group);
+      Object v = r.s.get();
+      out.append("\n  ").append(r.s.name()).append(": ").append(r.s instanceof Setting.Slider ? numberText((Setting.Slider) r.s, (Float) v)
+          : r.s instanceof Setting.Color ? String.format("#%08X", (Integer) v) : r.s instanceof Setting.Key ? keyText(((Setting.Key) r.s).code()) : String.valueOf(v));
+    }
+    GuiScreen.setClipboardString(out.toString());
+    status = "Copied";
+  }
+
   /** The current page's rows again (after a preset, profile or list change), keeping the scroll. */
   private void reload() {
-    rows = view == View.CARD && card != null ? cardRows(card) : view == View.SETTINGS ? tabRows(tab) : view == View.PROFILES ? profileRows() : new ArrayList<Row>();
+    rows = view == View.CARD && card != null ? cardRows(card) : view == View.SETTINGS ? tabRows(tab) : view == View.PROFILES ? profileRows() : view == View.CHANGED ? changedRows() : new ArrayList<Row>();
     drag = listening = typing = palette = -1;
   }
 
@@ -472,6 +557,10 @@ public final class OnyxModMenu extends GuiScreen {
     naming = kind;
     renaming = name;
     nameText = name == null ? "" : name;
+    if (kind == SERVERS) {
+      nameText = dev.cbui.config.ServerProfiles.of(name);
+      if (nameText.isEmpty()) nameText = dev.cbui.config.ServerProfiles.here();
+    }
     nameError = "";
     searching = false;
   }
@@ -479,7 +568,9 @@ public final class OnyxModMenu extends GuiScreen {
   private void commitName() {
     String name = nameText.trim();
     try {
-      if (naming == PRESET) {
+      if (naming == SERVERS) {
+        dev.cbui.config.ServerProfiles.set(renaming, name);
+      } else if (naming == PRESET) {
         dev.cbui.config.ProfileFiles.ensureName(name, "Preset");
         if (renaming != null) dev.cbui.config.StylePresets.rename(renaming, name);
         else dev.cbui.config.StylePresets.create(name, modules());
@@ -487,6 +578,7 @@ public final class OnyxModMenu extends GuiScreen {
         dev.cbui.config.ProfileFiles.ensureName(name);
         if (renaming != null) {
           profiles().rename(renaming, name);
+          dev.cbui.config.ServerProfiles.renamed(renaming, name);
           if (renaming.equals(activeProfile())) setActive(name);
         } else {
           save();
@@ -532,10 +624,8 @@ public final class OnyxModMenu extends GuiScreen {
   private void switchProfile(String name) {
     if (name.equals(activeProfile()) || Cbui.config() == null || Cbui.hud() == null) return;
     try {
-      save();
-      if (name.equals("Default")) Cbui.config().load(Cbui.hud());
-      else Cbui.config().apply(Cbui.hud(), profiles().load(name));
-      setActive(name);
+      dev.cbui.config.ServerProfiles.switchTo(name);
+      dev.cbui.config.ServerProfiles.chosen();
       status = "Switched to " + name;
     } catch (Exception error) {
       status = "Could not load " + name;
@@ -546,6 +636,7 @@ public final class OnyxModMenu extends GuiScreen {
   private void deleteProfile(String name) {
     try {
       profiles().delete(name);
+      dev.cbui.config.ServerProfiles.deleted(name);
       if (name.equals(activeProfile())) {
         setActive("Default");
         Cbui.config().load(Cbui.hud());
@@ -658,7 +749,10 @@ public final class OnyxModMenu extends GuiScreen {
 
   @Override public void initGui() {
     Keyboard.enableRepeatEvents(true);
-    if (opened == 0) opened = System.currentTimeMillis();
+    if (opened != 0) return;
+    opened = System.currentTimeMillis();
+    if (openFirst != null) openMod(openFirst);
+    else if (first != View.MODS) go(first);
   }
 
   @Override public void onGuiClosed() {
@@ -730,7 +824,7 @@ public final class OnyxModMenu extends GuiScreen {
     Onyx.begin();
     Onyx.Theme th = Onyx.theme();
     float sw = Onyx.width(), sh = Onyx.height();
-    float pw = Math.max(520, Math.min(980, sw - 60)), ph = Math.max(320, Math.min(580, sh - 60));
+    float pw = Math.max(520, Math.min(1040, sw - 60)), ph = Math.max(320, Math.min(608, sh - 60));
     // a moved panel stays reachable: at least 160 wide and its top 60 on the screen
     offX = Math.max(-(sw + pw) / 2 + 160, Math.min((sw + pw) / 2 - 160, offX));
     offY = Math.max(-(sh - ph) / 2, Math.min((sh + ph) / 2 - 60, offY));
@@ -754,11 +848,19 @@ public final class OnyxModMenu extends GuiScreen {
   }
 
   private void item(Onyx.Theme th, float nx, float ny, String label, boolean on, Runnable action, float indent) {
+    item(th, nx, ny, label, "", on, action, indent);
+  }
+
+  /** A row of the sidebar; the chosen one is lit in the accent colour. {@code count}: a small number at its right. */
+  private void item(Onyx.Theme th, float nx, float ny, String label, String count, boolean on, Runnable action, float indent) {
     float w = 186;
     boolean hover = over(nx, ny, w, 34);
-    if (on) Onyx.round(nx, ny, w, 34, th.rs, th.selected);
-    else if (hover) Onyx.round(nx, ny, w, 34, th.rs, Onyx.fade(th.selected, 0.6f));
-    Onyx.text(Onyx.fit(label, 14, false, w - 36 - indent), nx + 12 + indent, ny + 9, 14, false, on || hover ? th.text : th.muted);
+    if (on) {
+      Onyx.round(nx, ny, w, 32, th.rs, Onyx.alpha(th.accent, 0x2E));
+      Onyx.round(nx, ny + 8, 3, 16, 1.5f, th.accent);
+    } else if (hover) Onyx.round(nx, ny, w, 32, th.rs, Onyx.fade(th.selected, 0.7f));
+    Onyx.text(Onyx.fit(label, 14, on, w - 48 - indent), nx + 12 + indent, ny + 8, 14, on, on || hover ? th.text : th.muted);
+    if (!count.isEmpty()) Onyx.right(count, nx + w - 12, ny + 9, 12, false, on ? th.text : th.muted);
     hit(nx, ny, w, 34, action);
   }
 
@@ -770,23 +872,30 @@ public final class OnyxModMenu extends GuiScreen {
     item(th, nx, ny, "Mods", false, () -> {
       if (view != View.MODS) { go(View.MODS); modsOpen = true; } else modsOpen = !modsOpen;
     }, 0);
-    if (inMods) {
-      Onyx.text("Mods", nx + 12, ny + 9, 14, false, th.text);
-      Onyx.round(nx + 2, ny + 10, 3, 14, 1.5f, th.accent);
-    }
+    if (inMods) Onyx.text("Mods", nx + 12, ny + 8, 14, false, th.text);
     Onyx.chevron(nx + w - 16, ny + 17, fold, th.muted);
     ny += 36;
-    List<String> names = new ArrayList<>();
+    List<String> names = new ArrayList<>(), counts = new ArrayList<>();
+    List<AbstractHudModule> cards = allCards();
+    int enabled = 0;
+    for (AbstractHudModule m : cards) if (m.userEnabled()) enabled++;
     names.add("All");
+    counts.add(String.valueOf(cards.size()));
     names.add("Enabled");
-    for (String c : categories()) names.add(title(c));
+    counts.add(String.valueOf(enabled));
+    for (String c : categories()) {
+      int n = 0;
+      for (AbstractHudModule m : cards) if (categoryOf(m).equals(c)) n++;
+      names.add(title(c));
+      counts.add(String.valueOf(n));
+    }
     float full = names.size() * 34, shown = full * ease(fold);
     if (shown > 0.5f) {
       Onyx.clip(nx, ny, w, shown);
       for (int i = 0; i < names.size(); i++) {
         final int n = i;
         float iy = ny + i * 34 - (full - shown) * 0.25f;
-        item(th, nx, iy, names.get(i), inMods && category == i, () -> { category = n; go(View.MODS); }, 14);
+        item(th, nx, iy, names.get(i), counts.get(i), inMods && category == i, () -> { category = n; go(View.MODS); }, 14);
       }
       Onyx.unclip();
     }
@@ -799,12 +908,21 @@ public final class OnyxModMenu extends GuiScreen {
     ny += 36;
     item(th, nx, ny, "Profiles", view == View.PROFILES, () -> go(View.PROFILES), 0);
     ny += 36;
+    if (expert()) {
+      item(th, nx, ny, "Changed", view == View.CHANGED, () -> go(View.CHANGED), 0);
+      ny += 36;
+    }
     if (OnyxMainMenu.replaysInstalled()) {
       item(th, nx, ny, "Replays", false, () -> OnyxMainMenu.open("dev.subframe.ReplayManagerScreen", this), 0);
       ny += 36;
     }
-    if (dev.cbui.Release.COSMETICS) cosmeticsButton(th, nx, Math.max(ny + 4, y + h - 92), w);
+    if (cosmeticsShown()) cosmeticsButton(th, nx, Math.max(ny + 4, y + h - 92), w);
     Onyx.text("luka " + OnyxMainMenu.version(), nx + 12, y + h - 34, 12.5f, false, th.muted);
+  }
+
+  /** Whether the menus show their Cosmetics buttons (Settings > Appearance). */
+  public static boolean cosmeticsShown() {
+    return dev.cbui.Release.COSMETICS && OnyxOptions.flag("cosmeticsButton", true);
   }
 
   /** The Cosmetics button at the foot of the sidebar: a shirt and the word, opening the cosmetics screen. */
@@ -825,6 +943,10 @@ public final class OnyxModMenu extends GuiScreen {
   }
 
   private void openHudEditor() {
+    if (toGame) {
+      mc.displayGuiScreen(parent);
+      return;
+    }
     mc.displayGuiScreen(new dev.cbui.gui.ModuleMenu(this).inHud());
   }
 
@@ -834,12 +956,12 @@ public final class OnyxModMenu extends GuiScreen {
     if (search.isEmpty() || !searching) searchAll = false;
     Onyx.field(th, x, y, fw, 42, search, "Search " + count + " mods and their settings", searching, blink, searchAll);
     hit(x, y, fw, 42, () -> { searching = true; searchAll = false; });
-    Onyx.button(th, x + fw + 12, y, bw, 42, "Edit HUD layout", true, over(x + fw + 12, y, bw, 42));
+    Onyx.button(th, x + fw + 12, y, bw, 42, "Edit HUD layout", false, over(x + fw + 12, y, bw, 42));
     hit(x + fw + 12, y, bw, 42, this::openHudEditor);
     float top = y + 60;
     room = h - 60;
     int cols = w >= 640 ? 4 : 3;
-    float gap = 12, cw = (w - gap * (cols - 1)) / cols, ch = 112;
+    float gap = 12, cw = (w - gap * (cols - 1)) / cols, ch = 104;
     List<AbstractHudModule> cards = cards();
     int rowsN = (cards.size() + cols - 1) / cols;
     listH = rowsN * (ch + gap) - gap;
@@ -853,29 +975,53 @@ public final class OnyxModMenu extends GuiScreen {
       boolean on = m.userEnabled();
       Float t = switches.get(m.name());
       boolean hover = over(cx, cy, cw, ch) && py >= top && py <= top + room;
-      float alpha = on ? 1 : 0.75f;
-      Onyx.round(cx, cy, cw, ch, th.rs + 2, hover ? Onyx.mix(th.card, th.text, 0.05f) : th.card);
-      Onyx.outline(cx, cy, cw, ch, th.rs + 2, 1, on ? th.cardOn : th.line);
+      float lit = t == null ? (on ? 1 : 0) : t;
+      // a mod that is on is lit in the accent colour, one that is off is a plain dark tile without an outline
+      int fill = th.glass ? Onyx.mix(th.card, Onyx.alpha(th.accent, 0x34), lit) : Onyx.mix(th.card, th.accent, 0.17f * lit);
+      Onyx.round(cx, cy, cw, ch, th.rs + 2, hover ? Onyx.mix(fill, th.text, 0.06f) : fill);
+      if (hover) Onyx.outline(cx, cy, cw, ch, th.rs + 2, 1, Onyx.mix(th.line, on ? th.accent : th.text, 0.25f));
+      if (lit > 0.02f) corner(cx + 7, cy + 7, Onyx.fade(th.accent, lit));
       net.minecraft.util.ResourceLocation pic = designedIcon(m.name());
       if (pic != null) {
-        Onyx.round(cx + 14, cy + 14, 34, 34, th.rs, Onyx.alpha(th.text, on ? 0x24 : 0x14));
         smooth(pic);
-        Onyx.image(pic, cx + 21, cy + 21, 20, 20, 0, 0, 1, 1, on ? th.ink() : Onyx.alpha(th.ink(), 0x80));
+        Onyx.image(pic, cx + 17, cy + 17, 25, 25, 0, 0, 1, 1, Onyx.mix(th.muted, iconOn(th), lit));
       } else {
-        Onyx.icon(th, cx + 14, cy + 14, 34, initials(m.name()), on);
+        Onyx.icon(th, cx + 14, cy + 14, 30, initials(m.name()), on);
       }
-      hit(cx, cy, cw, ch, () -> { card = m; go(View.CARD); });
-      hit(cx + cw - 58, cy + 12, 50, 38, () -> toggle(m));
-      Onyx.toggle(th, cx + cw - 52, cy + 20, t == null ? (on ? 1 : 0) : t);
-      Onyx.text(Onyx.fit(m.name(), 14.5f, true, cw - 28), cx + 14, cy + 60, 14.5f, true, Onyx.fade(th.text, alpha));
+      hit(cx, cy, cw, ch, () -> openMod(m));
+      hits.get(hits.size() - 1).mod = m;
+      hit(cx + cw - 60, cy + 8, 56, 40, () -> toggle(m));
+      hits.get(hits.size() - 1).mod = m;
+      Onyx.toggle(th, cx + cw - 52, cy + 17, lit);
+      Onyx.text(Onyx.fit(m.name(), 14.5f, true, cw - 28), cx + 16, cy + 55, 14.5f, true, th.text);
       String sub = m.serverBlocked() ? "Off on this server" : title(categoryOf(m));
-      Onyx.text(Onyx.fit(sub, 12, false, cw - 46), cx + 14, cy + 82, 12, false, m.serverBlocked() ? 0xFFFFB347 : Onyx.fade(th.muted, alpha));
-      Onyx.gear(cx + cw - 22, cy + 89, Onyx.fade(hover ? th.text : th.muted, alpha));
+      Onyx.text(Onyx.fit(sub, 12, false, cw - 46), cx + 16, cy + 76, 12, false, m.serverBlocked() ? 0xFFFFB347 : th.muted);
+      if (hover) Onyx.gear(cx + cw - 22, cy + 83, th.text);
     }
     if (cards.isEmpty()) Onyx.centred(search.isEmpty() ? "Nothing here yet." : "No mod matches the search.", x + w / 2, top + 40, 14, false, th.muted);
     Onyx.unclip();
     hitBottom = -1;
     scrollbar(th, x + w + 10, top, room);
+  }
+
+  private void openMod(AbstractHudModule m) {
+    if (m instanceof dev.cbui.feature.ScreenCard) {
+      GuiScreen own = ((dev.cbui.feature.ScreenCard) m).open(this);
+      if (own != null) mc.displayGuiScreen(own);
+      return;
+    }
+    card = m;
+    go(View.CARD);
+  }
+
+  /** The lit corner of a mod that is on. */
+  private static void corner(float x, float y, int argb) {
+    Onyx.round(x, y, 12, 2.5f, 1.25f, argb);
+    Onyx.round(x, y, 2.5f, 18, 1.25f, argb);
+  }
+
+  private static int iconOn(Onyx.Theme th) {
+    return Onyx.mix(th.accent, th.light ? 0xFF000000 : 0xFFFFFFFF, 0.45f);
   }
 
   private static void toggle(AbstractHudModule m) {
@@ -888,7 +1034,7 @@ public final class OnyxModMenu extends GuiScreen {
     if (listH <= room + 1) return;
     float h = Math.max(30, room * room / listH), t = scroll / (listH - room), by = y + (room - h) * t;
     boolean hover = barGrab >= 0 || over(x - 6, y, 15, room);
-    Onyx.round(hover ? x - 1 : x, by, hover ? 5 : 3, h, hover ? 2.5f : 1.5f, Onyx.fade(hover ? th.text : th.muted, hover ? 0.7f : 0.6f));
+    Onyx.round(hover ? x - 1 : x, by, hover ? 6 : 4, h, hover ? 3 : 2, Onyx.fade(hover ? th.text : th.muted, hover ? 0.7f : 0.6f));
     barY = y;
     barRoom = room;
     barH = h;
@@ -910,6 +1056,8 @@ public final class OnyxModMenu extends GuiScreen {
   /** A card's page or a Settings tab: a header, then the rows (scrolled). */
   private void rowsView(Onyx.Theme th, float x, float y, float w, float h, boolean blink) {
     float top;
+    side = (view == View.CARD && card != null || view == View.SETTINGS) && w >= 700 && !hasWidget();
+    final float full = w;
     if (view == View.CARD && card != null) {
       boolean hover = over(x - 4, y - 2, 80, 24);
       Onyx.backArrow(x + 4, y + 9, hover ? th.text : th.muted);
@@ -922,6 +1070,8 @@ public final class OnyxModMenu extends GuiScreen {
       hit(x + w - 46, y + 28, 54, 38, () -> toggle(m));
       float sy = y + 66;
       String about = card.serverBlocked() ? "This server has switched it off; your own switch is kept." : title(categoryOf(card)) + (card.hasHud() ? " · shown on the HUD" : "");
+      String cost = card.serverBlocked() ? "" : dev.cbui.hud.HudCosts.text(card);
+      if (!cost.isEmpty()) about += " · " + cost;
       Onyx.text(Onyx.fit(about, 13, false, w), x, sy, 13, false, card.serverBlocked() ? 0xFFFFB347 : th.muted);
       top = sy + 28;
     } else if (view == View.PROFILES) {
@@ -936,13 +1086,22 @@ public final class OnyxModMenu extends GuiScreen {
         }
       }
       Onyx.text("Profiles", x, y + 2, 24, true, th.text);
-      Onyx.text(Onyx.fit("Each profile keeps its own HUD layout and mod settings.", 13, false, w), x, y + 38, 13, false, th.muted);
+      Onyx.text(Onyx.fit("Each keeps its own HUD and settings. With servers, it switches by itself when you join.", 13, false, w), x, y + 38, 13, false, th.muted);
       float nw = Onyx.width("New profile", 13.5f, true) + 32, fw = Onyx.width("Open folder", 13.5f, false) + 32;
       Onyx.button(th, x + w - nw, y, nw, 34, "New profile", true, over(x + w - nw, y, nw, 34));
       hit(x + w - nw, y, nw, 34, () -> startNaming(PROFILE, null));
       boolean onFolder = over(x + w - nw - 8 - fw, y, fw, 34);
       Onyx.button(th, x + w - nw - 8 - fw, y, fw, 34, "Open folder", false, onFolder);
       hit(x + w - nw - 8 - fw, y, fw, 34, this::openProfilesFolder);
+      top = y + 80;
+    } else if (view == View.CHANGED) {
+      Onyx.text("Changed", x, y + 2, 24, true, th.text);
+      String about = rows.size() == 1 ? "1 setting differs" : rows.size() + " settings differ";
+      Onyx.text(Onyx.fit(about + " from luka's own. The dot after a name sets it back.", 13, false, w), x, y + 38, 13, false, th.muted);
+      String label = status.isEmpty() ? "Copy as text" : status;
+      float bw = Onyx.width("Copy as text", 13.5f, false) + 32;
+      Onyx.button(th, x + w - bw, y, bw, 34, label, false, over(x + w - bw, y, bw, 34));
+      hit(x + w - bw, y, bw, 34, this::copyChanged);
       top = y + 80;
     } else {
       Onyx.text("Settings", x, y + 2, 24, true, th.text);
@@ -951,15 +1110,16 @@ public final class OnyxModMenu extends GuiScreen {
         final int n = i;
         float tw = Onyx.width(TABS[i], 13.5f, false) + 28;
         boolean on = i == tab, hover = over(tx, ty, tw, 30);
-        Onyx.round(tx, ty, tw, 30, 15, on ? th.primary : hover ? th.selected : th.button);
-        if (!on) Onyx.outline(tx, ty, tw, 30, 15, 1, th.line);
-        Onyx.centred(TABS[i], tx + tw / 2, ty + 7, 13.5f, false, on ? th.primaryText : th.text);
+        Onyx.round(tx, ty, tw, 30, 15, on ? Onyx.alpha(th.accent, 0x3C) : hover ? th.selected : th.button);
+        Onyx.outline(tx, ty, tw, 30, 15, 1, on ? Onyx.alpha(th.accent, 0xA0) : th.line);
+        Onyx.centred(TABS[i], tx + tw / 2, ty + 7, 13.5f, false, th.text);
         hit(tx, ty, tw, 30, () -> { tab = n; go(View.SETTINGS); });
         tx += tw + 8;
       }
       top = ty + 46;
     }
-    room = y + h - top - (view == View.CARD ? 52 : view == View.PROFILES && !status.isEmpty() ? 28 : 0);
+    if (side) w -= SIDE_W + 34;
+    room = y + h - top - (view == View.CARD && !side ? 52 : view == View.PROFILES && !status.isEmpty() ? 28 : 0);
     Onyx.clip(x - 6, top, w + 12, room);
     hitTop = top;
     hitBottom = top + room;
@@ -969,11 +1129,13 @@ public final class OnyxModMenu extends GuiScreen {
     // groups in order: heading, open rows, "+ N more" / the folded rows and "Show less"
     List<String> order = new ArrayList<>();
     for (Row r : rows) if (r.s.shown() && !order.contains(r.group)) order.add(r.group);
-    boolean first = true;
+    boolean first = true, all = expert();
+    groupAt.clear();
     for (String g : order) {
+      groupAt.put(g, ry + scroll - top);
       List<Integer> basic = new ArrayList<>(), folded = new ArrayList<>();
       for (int i = 0; i < rows.size(); i++) if (rows.get(i).group.equals(g) && rows.get(i).s.shown()) (rows.get(i).folded ? folded : basic).add(i);
-      boolean opened = openGroups.contains(g);
+      boolean opened = all || openGroups.contains(g);
       if (basic.isEmpty() && !folded.isEmpty() && !g.isEmpty() && !opened) {
         ry += first ? 2 : 10;
         foldLine(th, x, ry, w, g, folded.size(), true);
@@ -983,12 +1145,17 @@ public final class OnyxModMenu extends GuiScreen {
       }
       if (!g.isEmpty()) {
         ry += first ? 2 : 14;
-        Onyx.text(g.toUpperCase(Locale.ROOT), x, ry, 11.5f, true, th.muted);
+        Onyx.text(g.toUpperCase(Locale.ROOT), x, ry, 12, true, th.muted);
         ry += 24;
-      }
+      } else if (first) ry += 4;
       first = false;
       List<Integer> shown = new ArrayList<>(basic);
       if (opened) shown.addAll(folded);
+      // the group's rows sit on one block
+      float block = 0;
+      for (int i : shown) block += (rows.get(i).s.widget() != null ? rows.get(i).s.widget().height() * guiScale() / Onyx.k() + 8 : 40) + 2;
+      if (!folded.isEmpty() && !all) block += opened ? 32 : 36;
+      if (ry + block >= top && ry <= top + room) Onyx.round(x - 6, ry - 3, w + 12, block + 4, th.rs, th.card);
       for (int i : shown) {
         Row row = rows.get(i);
         Setting.Widget widget = row.s.widget();
@@ -1004,7 +1171,7 @@ public final class OnyxModMenu extends GuiScreen {
         }
         ry += rh + 2;
       }
-      if (!folded.isEmpty()) {
+      if (!folded.isEmpty() && !all) {
         if (opened) {
           boolean hover = over(x - 6, ry, w + 12, 30);
           Onyx.text("Show less", x + 6, ry + 7, 13, false, hover ? th.text : th.muted);
@@ -1012,24 +1179,27 @@ public final class OnyxModMenu extends GuiScreen {
           hit(x - 6, ry, w + 12, 30, () -> openGroups.remove(g));
           ry += 32;
         } else {
-          foldLine(th, x, ry, w, g, folded.size(), false);
+          StringBuilder inside = new StringBuilder();
+          for (int i : folded) inside.append(inside.length() == 0 ? "" : ", ").append(label(rows.get(i)));
+          foldLine(th, x, ry, w, g, folded.size(), false, inside.toString());
           ry += 36;
         }
       }
     }
-    if (rows.isEmpty()) Onyx.text("Nothing to set here.", x, top + 8, 13.5f, false, th.muted);
+    if (rows.isEmpty()) Onyx.text(view == View.CHANGED ? "Everything is as luka sets it." : "Nothing to set here.", x, top + 8, 13.5f, false, th.muted);
     listH = ry + scroll - top;
     Onyx.unclip();
     hitBottom = -1;
     scrollbar(th, x + w + 10, top, room);
     if (view == View.PROFILES && !status.isEmpty()) Onyx.text(Onyx.fit(status, 13, false, w), x, y + h - 18, 13, false, th.muted);
+    if (side) sideColumn(th, x + full - SIDE_W, top, SIDE_W, y + h - top, order);
     if (view == View.CARD && card != null) {
       boolean armed = System.currentTimeMillis() - resetArmed < 3000;
       String label = armed ? "Sure? Press again to reset" : "Reset mod";
-      float bw = Onyx.width(label, 14, true) + 36, by = y + h - 40;
-      Onyx.button(th, x, by, bw, 38, label, false, over(x, by, bw, 38));
+      final float bw = side ? SIDE_W : Onyx.width(label, 14, true) + 36, by = y + h - 40, bx = side ? x + full - SIDE_W : x;
+      Onyx.button(th, bx, by, bw, 38, label, false, over(bx, by, bw, 38));
       final AbstractHudModule m = card;
-      hit(x, by, bw, 38, () -> {
+      hit(bx, by, bw, 38, () -> {
         if (System.currentTimeMillis() - resetArmed < 3000) {
           m.resetSettings();
           save();
@@ -1041,12 +1211,99 @@ public final class OnyxModMenu extends GuiScreen {
     if (hint != null && palette < 0 && System.currentTimeMillis() - restSince > 450) tooltip(th, hint, px, hintY);
   }
 
+  private static final float SIDE_W = 250, STAGE_H = 164;
+  /** Whether the page has its right column (a live picture and the list of sections). */
+  private boolean side;
+  /** Where each group starts in the list. */
+  private final Map<String, Float> groupAt = new HashMap<>();
+  /** What is behind the live picture: dark, sky, grass or snow. */
+  private static int stage;
+  private static final int[] STAGES = {0xFF191B23, 0xFF7FA6DC, 0xFF56803A, 0xFFE9EEF2};
+
+  /** A row the mod draws itself (the crosshair canvas) needs the whole width. */
+  private boolean hasWidget() {
+    for (Row r : rows) if (r.s.widget() != null && r.s.shown()) return true;
+    return false;
+  }
+
+  /** Right of a page's rows: the HUD box as it looks now, then the page's sections (a press scrolls there). */
+  private void sideColumn(Onyx.Theme th, float x, float y, float w, float h, List<String> order) {
+    float sy = y;
+    if (view == View.CARD && card.hasHud()) {
+      Onyx.round(x, sy, w, STAGE_H, th.rs, STAGES[stage]);
+      preview(card, x, sy, w, STAGE_H - 26);
+      for (int i = 0; i < STAGES.length; i++) {
+        final int n = i;
+        float cx = x + w - 16 - (STAGES.length - 1 - i) * 20, cy = sy + STAGE_H - 15;
+        Onyx.circle(cx, cy, 7, i == stage ? th.accent : 0x60000000);
+        Onyx.circle(cx, cy, 5, STAGES[i]);
+        hit(cx - 10, cy - 10, 20, 20, () -> stage = n);
+      }
+      Onyx.outline(x, sy, w, STAGE_H, th.rs, 1, th.line);
+      sy += STAGE_H + 10;
+      boolean hover = over(x, sy, w, 34);
+      Onyx.button(th, x, sy, w, 34, "Move it on the HUD", false, hover);
+      hit(x, sy, w, 34, this::openHudEditor);
+      sy += 52;
+    }
+    List<String> named = new ArrayList<>();
+    for (String g : order) if (!g.isEmpty()) named.add(g);
+    if (named.size() < 2) return;
+    float bottom = y + h - (view == View.CARD ? 52 : 0);
+    Onyx.text("ON THIS PAGE", x + 10, sy, 11.5f, true, th.muted);
+    sy += 22;
+    String now = "";
+    for (String g : named) if (now.isEmpty() || groupAt.get(g) <= scroll + 30) now = g;
+    if (scroll > 0 && scroll >= listH - room - 1) now = named.get(named.size() - 1);
+    for (final String g : named) {
+      if (sy + 28 > bottom) break;
+      boolean here = g.equals(now) && listH > room + 1, hover = over(x, sy, w, 28);
+      if (hover) Onyx.round(x, sy, w, 28, th.rs, Onyx.fade(th.selected, 0.7f));
+      if (here) Onyx.round(x, sy + 7, 3, 14, 1.5f, th.accent);
+      Onyx.text(Onyx.fit(g, 13.5f, false, w - 20), x + 10, sy + 6, 13.5f, false, here || hover ? th.text : th.muted);
+      hit(x, sy, w, 28, () -> { openGroups.add(g); scrollTo = groupAt.get(g); });
+      sy += 30;
+    }
+  }
+
+  /** The mod's own box with its colours and font, as large as fits. */
+  private void preview(AbstractHudModule m, float x, float y, float w, float h) {
+    float f = Onyx.k() / guiScale(), gw = w * f, gh = h * f;
+    if (m.width() <= 0 || m.height() <= 0) {
+      Onyx.centred("Nothing to show right now", x + w / 2, y + h / 2 - 8, 13, false, stage == 3 ? 0xFF404040 : 0xFFD0D0D0);
+      try { m.renderAt(-4000, -4000, 1, 1, true); } catch (Throwable error) { Cbui.reportOnce("preview: " + m.name(), error); }
+      return;
+    }
+    float scale = Math.min(2, Math.min(gw * 0.86f / m.width(), gh * 0.84f / m.height()));
+    Onyx.clip(x, y, w, h);
+    net.minecraft.client.renderer.GlStateManager.pushMatrix();
+    net.minecraft.client.renderer.GlStateManager.scale(1 / f, 1 / f, 1);
+    boolean was = dev.cbui.font.LukaFontRenderer.menuText;
+    dev.cbui.font.LukaFontRenderer.menuText = false;
+    try {
+      m.renderAt(x * f + (gw - m.width() * scale) / 2, y * f + (gh - m.height() * scale) / 2, scale, 1, true);
+    } catch (Throwable error) {
+      Cbui.reportOnce("preview: " + m.name(), error);
+    } finally {
+      dev.cbui.font.LukaFontRenderer.menuText = was;
+      net.minecraft.client.renderer.GlStateManager.popMatrix();
+      net.minecraft.client.renderer.GlStateManager.disableDepth();
+      net.minecraft.client.renderer.GlStateManager.enableBlend();
+      Onyx.unclip();
+    }
+  }
+
   private void foldLine(Onyx.Theme th, float x, float ry, float w, String g, int count, boolean whole) {
+    foldLine(th, x, ry, w, g, count, whole, "");
+  }
+
+  /** A closed group (or the rest of one): {@code inside} names what it holds. */
+  private void foldLine(Onyx.Theme th, float x, float ry, float w, String g, int count, boolean whole, String inside) {
     float rh = 34;
     boolean hover = over(x - 6, ry, w + 12, rh);
     if (hover || whole) Onyx.round(x - 6, ry, w + 12, rh, th.rs, Onyx.fade(th.selected, hover ? 0.9f : 0.45f));
     float countW = whole ? Onyx.width(count + " settings", 12.5f, false) + 40 : 30;
-    Onyx.text(Onyx.fit(whole ? g : "+ " + count + " more", whole ? 14 : 13, whole, w - 6 - countW), x + 6, ry + 9, whole ? 14 : 13, whole, hover || whole ? th.text : th.muted);
+    Onyx.text(Onyx.fit(whole ? g : "Show " + count + " more: " + inside, whole ? 14 : 13, whole, w - 6 - countW), x + 6, ry + 9, whole ? 14 : 13, whole, hover || whole ? th.text : th.muted);
     if (whole) Onyx.right(count + " settings", x + w - 26, ry + 10, 12.5f, false, th.muted);
     Onyx.chevron(x + w - 10, ry + rh / 2, 0, th.muted);
     hit(x - 6, ry, w + 12, rh, () -> openGroups.add(g));
@@ -1118,6 +1375,14 @@ public final class OnyxModMenu extends GuiScreen {
     return t;
   }
 
+  /** A row's name without the heading it stands under ("Default - shape" under Default is "Shape"). */
+  private static String label(Row row) {
+    String name = row.s.name(), start = row.group + " - ";
+    if (row.group.isEmpty() || !name.startsWith(start) || name.length() == start.length()) return name;
+    String rest = name.substring(start.length());
+    return rest.equals("on") ? "Enabled" : Character.toUpperCase(rest.charAt(0)) + rest.substring(1);
+  }
+
   @SuppressWarnings("unchecked")
   private void row(Onyx.Theme th, int i, Row row, float x, float y, float w, boolean blink) {
     if (row.kind != 0) {
@@ -1146,8 +1411,14 @@ public final class OnyxModMenu extends GuiScreen {
       float tw = Math.max(120, Math.min(220, w * 0.32f)), vw = 56, tx = right - vw - tw;
       boolean dragging = drag == i;
       Onyx.slider(th, tx, cy - 11, tw, f, dragging || over(tx - 8, y, tw + 16, 40));
-      Onyx.right(numberText(sl, v), right, y + 11, 13.5f, false, th.text);
+      String number = numberText(sl, v);
+      if (typing == i) Onyx.field(th, right - vw + 9, y + 6, vw - 3, 28, typed, number, true, blink);
+      else {
+        if (over(right - vw + 10, y, vw - 4, 40)) Onyx.outline(right - vw + 10, y + 7, vw - 4, 26, 6, 1, th.line);
+        Onyx.right(number, right, y + 11, 13.5f, false, th.text);
+      }
       hit(tx - 8, y, tw + 16, 40, () -> { drag = i; dragX = tx; dragW = tw; slide(); });
+      hit(right - vw + 10, y, vw - 4, 40, () -> { typing = i; typed = ""; });
       if (dragging) { dragX = tx; dragW = tw; }
       controlW = tw + vw + 8;
     } else if (s instanceof Setting.Choice) {
@@ -1191,7 +1462,7 @@ public final class OnyxModMenu extends GuiScreen {
       controlW = 0;
     }
     float lw = Math.max(60, w - controlW - 40), lx = x + 6;
-    float labelW = Onyx.text(Onyx.fit(s.name(), 14, false, lw), lx, y + 11, 14, false, th.text);
+    float labelW = Onyx.text(Onyx.fit(label(row), 14, false, lw), lx, y + 11, 14, false, th.text);
     // a dot after the label when the row differs from its default (a press resets it)
     if (row.button == null && row.switches == null && s.get() != null && !s.get().equals(s.defaultValue())) {
       float rx = lx + labelW + 12;
@@ -1208,7 +1479,10 @@ public final class OnyxModMenu extends GuiScreen {
     List<String> buttons = new ArrayList<>();
     if (row.kind == LUNAR) buttons.add("Copy");
     else {
-      if (row.kind == PROFILE && !name.equals("Default")) buttons.add("Share");
+      if (row.kind == PROFILE && !name.equals("Default")) {
+        buttons.add("Servers");
+        buttons.add("Share");
+      }
       if (!name.equals("Default")) {
         buttons.add("Rename");
         buttons.add(isArmed(row.kind + ":" + name) ? "Sure? Delete" : "Delete");
@@ -1233,6 +1507,7 @@ public final class OnyxModMenu extends GuiScreen {
       hit(bx, y + 6, bw, 28, () -> {
         if (label.equals("Copy")) importLunar(row.lunar);
         else if (label.equals("Share")) shareProfile(name);
+        else if (label.equals("Servers")) startNaming(SERVERS, name);
         else if (label.equals("Rename")) startNaming(row.kind, name);
         else if (sure(row.kind + ":" + name)) {
           if (row.kind == PRESET) deletePreset(name);
@@ -1247,6 +1522,12 @@ public final class OnyxModMenu extends GuiScreen {
       float pw = Onyx.width("Active", 11.5f, true) + 16, ax = x + 6 + nw + 10;
       Onyx.round(ax, y + 10, pw, 20, 10, th.primary);
       Onyx.centred("Active", ax + pw / 2, y + 13.5f, 11.5f, true, th.primaryText);
+      nw += pw + 10;
+    }
+    if (row.kind == PROFILE) {
+      String on = dev.cbui.config.ServerProfiles.of(name);
+      float sx = x + 6 + nw + 12;
+      if (!on.isEmpty() && bx - sx > 40) Onyx.text(Onyx.fit(on, 12.5f, false, bx - sx), sx, y + 12.5f, 12.5f, false, th.muted);
     }
   }
 
@@ -1259,8 +1540,8 @@ public final class OnyxModMenu extends GuiScreen {
     Onyx.panel(th, bx, by, bw, bh, th.r);
     hit(bx, by, bw, bh, () -> { });
     String what = naming == PRESET ? "style preset" : "profile";
-    Onyx.text(Onyx.fit(renaming != null ? "Rename " + what : naming == PRESET ? "Save style preset" : "New profile", 17, true, bw - 40), bx + 20, by + 18, 17, true, th.text);
-    Onyx.field(th, bx + 20, by + 52, bw - 40, 38, nameText, "Name", true, blink);
+    Onyx.text(Onyx.fit(naming == SERVERS ? "Servers for " + renaming : renaming != null ? "Rename " + what : naming == PRESET ? "Save style preset" : "New profile", 17, true, bw - 40), bx + 20, by + 18, 17, true, th.text);
+    Onyx.field(th, bx + 20, by + 52, bw - 40, 38, nameText, naming == SERVERS ? "hypixel.net, minemen.club" : "Name", true, blink);
     float ey = by + 98;
     if (!nameError.isEmpty()) {
       Onyx.text(Onyx.fit(nameError, 12.5f, false, bw - 40), bx + 20, ey, 12.5f, false, 0xFFFF8A8A);
@@ -1355,6 +1636,10 @@ public final class OnyxModMenu extends GuiScreen {
     Hit h = at(px, py);
     if (typing >= 0) commitText();
     searching = false;
+    if (button == 1 && view == View.MODS && h != null) {
+      // the right button switches a mod anywhere on its card
+      for (AbstractHudModule m : modules()) if (h.mod == m) { toggle(m); return; }
+    }
     if (button != 0) return;
     if (h == null) { close(); return; }
     if (h == panelHit && h.action == null) {
@@ -1407,7 +1692,8 @@ public final class OnyxModMenu extends GuiScreen {
       else if (key == Keyboard.KEY_BACK) { if (!nameText.isEmpty()) nameText = nameText.substring(0, nameText.length() - 1); }
       else if (key == Keyboard.KEY_V && GuiScreen.isCtrlKeyDown()) nameText += GuiScreen.getClipboardString();
       else if (c >= 32 && c != 127) nameText += c;
-      if (nameText.length() > 40) nameText = nameText.substring(0, 40);
+      int most = naming == SERVERS ? 400 : 40;
+      if (nameText.length() > most) nameText = nameText.substring(0, most);
       return;
     }
     if (listening >= 0) {
@@ -1425,13 +1711,19 @@ public final class OnyxModMenu extends GuiScreen {
       else if (c >= 32 && c != 127) typed += c;
       return;
     }
+    // the key that opens the menu closes it again, from any page; not while a search is typed, where Shift is just Shift
+    if (key != 0 && key == menuKey() && (search.isEmpty() || !searching) && !Keyboard.isRepeatEvent()
+        && System.currentTimeMillis() - opened > 300) {
+      mc.displayGuiScreen(mc.theWorld != null ? null : parent);
+      return;
+    }
     // page keys scroll the list (Home and End to its ends)
     if (key == Keyboard.KEY_NEXT || key == Keyboard.KEY_PRIOR) { scrollTo += (key == Keyboard.KEY_NEXT ? 1 : -1) * room * 0.8f; return; }
     if (key == Keyboard.KEY_HOME || key == Keyboard.KEY_END) { scrollTo = key == Keyboard.KEY_HOME ? 0 : listH; return; }
     if (key == Keyboard.KEY_ESCAPE) {
       if (palette >= 0) palette = -1;
       else if (searching && !search.isEmpty()) search = "";
-      else if (view != View.MODS) go(View.MODS);
+      else if (view != View.MODS && view != first) go(View.MODS);
       else close();
       return;
     }
@@ -1452,6 +1744,14 @@ public final class OnyxModMenu extends GuiScreen {
   }
 
   private void commitText() {
+    if (typing >= 0 && typing < rows.size() && rows.get(typing).s instanceof Setting.Slider) {
+      try {
+        ((Setting.Slider) rows.get(typing).s).set(Float.parseFloat(typed.trim().replace(',', '.').replace("%", "")));
+        changed(rows.get(typing));
+      } catch (NumberFormatException notNumber) {
+        // nothing typed, or not a number: the value stays
+      }
+    }
     if (typing >= 0 && typing < rows.size() && rows.get(typing).s instanceof Setting.Text) {
       ((Setting.Text) rows.get(typing).s).set(typed);
       changed(rows.get(typing));
@@ -1459,7 +1759,13 @@ public final class OnyxModMenu extends GuiScreen {
     typing = -1;
   }
 
+  private int menuKey() {
+    for (net.minecraft.client.settings.KeyBinding b : mc.gameSettings.keyBindings)
+      if ("Open luka module menu".equals(b.getKeyDescription())) return b.getKeyCode();
+    return 0;
+  }
+
   private void close() {
-    mc.displayGuiScreen(parent);
+    mc.displayGuiScreen(toGame ? null : parent);
   }
 }

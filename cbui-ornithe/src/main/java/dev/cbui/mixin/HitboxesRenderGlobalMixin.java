@@ -15,5 +15,6 @@ public abstract class HitboxesRenderGlobalMixin {
   @Inject(method = "renderEntities", at = @At("TAIL"), require = 0)
   private void cbui$hitboxPass(Entity viewer, ICamera camera, float partialTicks, CallbackInfo ci) {
     HitboxPass.run(camera, partialTicks);
+    dev.cbui.feature.buildguides.GuidePass.run(partialTicks);
   }
 }

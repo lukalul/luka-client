@@ -15,8 +15,8 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Desktop sound and the microphone while connected (settings: Desktop audio, Microphone; Windows). The helper
- * (luka-audio.exe) writes each track as raw 10-second pieces in {@code subframe/.audio-<time>/}, sample-exact on the
+ * Desktop sound and the microphone while connected (settings: Desktop audio, Microphone). The helper
+ * (luka-audio, for Windows and Linux) writes each track as raw 10-second pieces in {@code subframe/.audio-<time>/}, sample-exact on the
  * same clock as {@link System#nanoTime()}: frame f of a track is at T0 + f / 48000 s. Pieces older than what a take or
  * an instant replay clip can still need are deleted. Saving a recording cuts its time span out of the pieces and
  * encodes each track to Opus beside it (see {@link AudioTracks}); a track that stayed silent is not kept.
@@ -40,11 +40,11 @@ final class AudioCapture {
         if (mic) tracks.add(AudioTracks.MIC);
     }
 
-    /** Starts the helper when a track is switched on (Windows only); null otherwise. recT0: the recorder's clock zero. */
+    /** Starts the helper when a track is switched on; null otherwise. recT0: the recorder's clock zero. */
     static AudioCapture start(File subframeDir, long recT0) {
         boolean desktop = SubFrameMod.recordDesktop;
         String mic = SubFrameMod.micDevice == null ? "" : SubFrameMod.micDevice.trim();
-        if (!AudioTracks.WINDOWS || !desktop && mic.isEmpty()) {
+        if (!AudioTracks.SUPPORTED || !desktop && mic.isEmpty()) {
             return null;
         }
         try {
@@ -70,8 +70,15 @@ final class AudioCapture {
             return c;
         } catch (Exception e) {
             SubFrameMod.LOG.error("[audio] could not start the audio helper", e);
+            Recorder.chat("Desktop sound and microphone are not recorded: the sound helper did not start (see the game log).");
             return null;
         }
+    }
+
+    /** What went wrong, from the helper's "ERR track reason" line. */
+    private static String reason(String line) {
+        String[] p = line.split(" ", 3);
+        return p.length < 3 || p[2].isEmpty() ? "the sound system refused" : p[2];
     }
 
     /** This game's process id (Java 8 has no ProcessHandle): "pid@host". */
@@ -102,7 +109,9 @@ final class AudioCapture {
                 } else if (line.startsWith("ERR ")) {
                     SubFrameMod.LOG.warn("[audio] " + line.substring(4));
                     if (line.startsWith("ERR mic")) {
-                        Recorder.chat("Could not open the microphone for the recording (" + AudioTracks.micName(SubFrameMod.micDevice) + ").");
+                        Recorder.chat("Could not open the microphone for the recording (" + AudioTracks.micName(SubFrameMod.micDevice) + "): " + reason(line));
+                    } else if (line.startsWith("ERR desktop")) {
+                        Recorder.chat("Could not record the desktop sound: " + reason(line));
                     }
                 } else if (line.startsWith("OK ")) {
                     SubFrameMod.LOG.info("[audio] recording " + line.substring(3));

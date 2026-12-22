@@ -485,6 +485,27 @@ final class SelfTest {
         }
     }
 
+    /** Rig: "x,y,z,yaw,pitch" (one word for the test bot) puts the free camera's eye there with that look (turned on, pointer left free). */
+    public static void rigFreecam(String where) {
+        String[] p = where.trim().split("[\\s,]+");
+        Freecam.follow(Double.parseDouble(p[0]), Double.parseDouble(p[1]), Double.parseDouble(p[2]),
+                Float.parseFloat(p[3]), Float.parseFloat(p[4]));
+    }
+
+    /** Rig: the camera path's state and the camera's eye and look now. */
+    public static String rigPath() {
+        Replay r = Replay.active;
+        if (r == null) {
+            return "no replay";
+        }
+        double[] v = Freecam.view();
+        String cam = v == null ? "none" : String.format(java.util.Locale.ROOT, "%.2f,%.2f,%.2f yaw %.1f pitch %.1f", v[0], v[1], v[2], v[3], v[4]);
+        String line = String.format(java.util.Locale.ROOT, "keys=%d on=%s follows=%s ticks=%.2f pos=%.2fs cam=%s",
+                r.cameraPath().size(), r.pathOn(), r.followsPath(), r.ticksNow(), r.posNs() / 1e9, cam);
+        SubFrameMod.LOG.info("[rig] path " + line);
+        return line;
+    }
+
     /** Rig: opens the replay list. */
     public static void rigList() {
         net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getMinecraft();
@@ -494,6 +515,65 @@ final class SelfTest {
     /** Rig: logs the frame rate the game counted over the last second. */
     public static void rigFps() {
         SubFrameMod.LOG.info("[timing] fps " + net.minecraft.client.Minecraft.getMinecraft().debug + " on " + net.minecraft.client.Minecraft.getMinecraft().currentScreen);
+    }
+
+    /** Rig: "x,y[,button]" clicks there in the studio (window pixels from the top left). */
+    public static void rigClick(String where) throws Exception {
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getMinecraft();
+        String[] p = where.split(",");
+        if (mc.currentScreen instanceof StudioScreen) {
+            StudioScreen s = (StudioScreen) mc.currentScreen;
+            s.mouseClicked(Integer.parseInt(p[0].trim()) * s.width / mc.displayWidth, Integer.parseInt(p[1].trim()) * s.height / mc.displayHeight,
+                    p.length > 2 ? Integer.parseInt(p[2].trim()) : 0);
+        }
+    }
+
+    /** Rig: types a text in the studio ("<" deletes a letter). */
+    public static void rigType(String text) throws Exception {
+        net.minecraft.client.gui.GuiScreen g = net.minecraft.client.Minecraft.getMinecraft().currentScreen;
+        if (g instanceof StudioScreen) {
+            for (char c : text.toCharArray()) {
+                ((StudioScreen) g).keyTyped(c == '<' ? '\b' : c, c == '<' ? org.lwjgl.input.Keyboard.KEY_BACK : 0);
+            }
+        }
+    }
+
+    /** Rig: "degrees,entity" sets the free camera's zoom (0: none) and who it keeps looking at (-1: nobody). */
+    public static void rigCamera(String what) {
+        String[] p = what.split(",");
+        Freecam.setFov(Float.parseFloat(p[0].trim()));
+        Freecam.setAim(Integer.parseInt(p[1].trim()));
+    }
+
+    /** Rig: "name,degrees" puts the free camera four blocks from that player, looking at them. */
+    public static String rigLook(String what) {
+        String[] p = what.split(",");
+        for (Object o : net.minecraft.client.Minecraft.getMinecraft().theWorld.playerEntities) {
+            net.minecraft.entity.player.EntityPlayer e = (net.minecraft.entity.player.EntityPlayer) o;
+            if (e.getCommandSenderName().equals(p[0].trim())) {
+                double yaw = Math.toRadians(e.rotationYaw + 25);
+                Freecam.follow(e.posX - Math.sin(yaw) * 4, e.posY + 2, e.posZ + Math.cos(yaw) * 4, 0, 0);
+                Freecam.setFov(Float.parseFloat(p[1].trim()));
+                Freecam.setAim(e.getEntityId());
+                return e.posX + "," + e.posY + "," + e.posZ;
+            }
+        }
+        return "not here";
+    }
+
+    /** Rig: a camera keyframe here, or "clear", or "on" / "off" for following the path. */
+    public static void rigKey(String what) {
+        Replay r = Replay.active;
+        if (r == null) {
+            return;
+        }
+        if ("clear".equals(what)) {
+            r.clearPath();
+        } else if ("on".equals(what) || "off".equals(what)) {
+            r.setPathOn("on".equals(what));
+        } else {
+            r.addPathKey();
+        }
     }
 
     /** Rig: adds a recording to the end of the studio timeline. */

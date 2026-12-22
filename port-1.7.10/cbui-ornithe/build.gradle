@@ -64,3 +64,37 @@ java {
     withSourcesJar()
 }
 
+// Now Playing is a mod of its own that can be taken out: its classes leave luka's jar for nowplaying-ornithe-<version>.jar.
+remapJar {
+    def side = layout.buildDirectory.file("libs/nowplaying-ornithe-${version}.jar")
+    def game = project.minecraft_version, own = version.toString()
+    outputs.file(side)
+    doLast {
+        def whole = archiveFile.get().asFile, rest = new File(temporaryDir, 'rest.jar')
+        def moved = 'dev/cbui/feature/nowplaying/'
+        def info = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson([
+                schemaVersion: 1, id: 'luka-nowplaying', version: own, name: 'Now Playing',
+                description: "luka's box and panel for the song or video playing on the PC.",
+                authors: ['luka client'], environment: 'client', license: 'GPL-3.0-or-later',
+                depends: [fabricloader: '>=0.20.1', minecraft: game, cbui: '*']]))
+        new java.util.zip.ZipFile(whole).withCloseable { zip ->
+            new java.util.zip.ZipOutputStream(rest.newOutputStream()).withCloseable { a ->
+                new java.util.zip.ZipOutputStream(side.get().asFile.newOutputStream()).withCloseable { b ->
+                    def put = { out, name, bytes ->
+                        def entry = new java.util.zip.ZipEntry(name)
+                        entry.time = 315619200000L
+                        out.putNextEntry(entry)
+                        out.write(bytes)
+                        out.closeEntry()
+                    }
+                    put(b, 'fabric.mod.json', info.getBytes('UTF-8'))
+                    zip.entries().each { e ->
+                        if (!e.directory) put(e.name.startsWith(moved) ? b : a, e.name, zip.getInputStream(e).bytes)
+                        if (e.name.startsWith('META-INF/MANIFEST') || e.name.startsWith('LICENSE')) put(b, e.name, zip.getInputStream(e).bytes)
+                    }
+                }
+            }
+        }
+        java.nio.file.Files.move(rest.toPath(), whole.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    }
+}

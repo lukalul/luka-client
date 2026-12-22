@@ -335,7 +335,7 @@ public final class FriendsScreen extends GuiScreen {
     float trackH = bottom - top;
     float thumbH = Math.max(12, trackH * fit / total);
     float thumbY = top + (trackH - thumbH) * firstRow / Math.max(1, total - fit);
-    Draw.rounded(px + pw - 4, thumbY, px + pw - 2, thumbY + thumbH, 1, 0xFF8942DA);
+    Draw.rounded(px + pw - 4, thumbY, px + pw - 2, thumbY + thumbH, 1, 0xC0FFFFFF);
   }
 
   private void join(String server) {

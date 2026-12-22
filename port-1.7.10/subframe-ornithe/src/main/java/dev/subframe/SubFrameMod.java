@@ -55,6 +55,8 @@ public final class SubFrameMod implements ClientModInitializer {
     static boolean exportVideo = true;
     static boolean blend = true;
     static boolean outputPng;
+    /** Upright videos keep the in-game overlay out of the parts phone apps cover with their buttons (PhoneFrame). */
+    static boolean phoneSafeArea = true;
     static int maxSeconds;
     static String rawEncoderArgs = Encoders.CPU_RAW;
     static boolean useRecordedSettings;
@@ -126,7 +128,9 @@ public final class SubFrameMod implements ClientModInitializer {
         try {
             loadTestSettings();
             loadConfig();
-            deleteStaleTemps();
+            if (!RenderJob.active()) {
+                TakeRescue.atStart(new File(Minecraft.getMinecraft().mcDataDir, "subframe"));
+            }
             if (SelfTest.enabled()) {
                 selfTest = new SelfTest();
             }
@@ -179,9 +183,9 @@ public final class SubFrameMod implements ClientModInitializer {
         return Recorder.instantRunning();
     }
 
-    /** Whether the desktop sound and a microphone can be recorded here (Windows so far). */
+    /** Whether the desktop sound and a microphone can be recorded here (Windows and 64-bit Linux). */
     public static boolean audioSupported() {
-        return AudioTracks.WINDOWS;
+        return AudioTracks.SUPPORTED;
     }
 
     /** Desktop sound recorded beside recordings and instant replay clips (luka's Instant Replay card sets it). */
@@ -379,6 +383,8 @@ public final class SubFrameMod implements ClientModInitializer {
             }
             if (!renderGame()) {
                 AudioPlayer.frame();
+            } else {
+                BackgroundRender.hideOwnWindow();
             }
         } catch (Throwable t) {
             problem("onRenderStart", t);
@@ -396,6 +402,7 @@ public final class SubFrameMod implements ClientModInitializer {
             if (replay != null) {
                 replay.onRenderEnd();
             }
+            ReplayCovers.frame();
         } catch (Throwable t) {
             problem("onRenderEnd", t);
         }
@@ -569,17 +576,6 @@ public final class SubFrameMod implements ClientModInitializer {
         keysRegistered = true;
     }
 
-    private static void deleteStaleTemps() {
-        File[] files = new File(Minecraft.getMinecraft().mcDataDir, "subframe").listFiles();
-        if (files != null) {
-            for (File file : files) {
-                if (file.getName().startsWith(".") && file.getName().endsWith(".tmp") && !file.delete()) {
-                    file.deleteOnExit();
-                }
-            }
-        }
-    }
-
     static SelfTest selfTest;
     private static boolean managerWasDown;
 
@@ -669,6 +665,7 @@ public final class SubFrameMod implements ClientModInitializer {
         }
         encoderMode = p.getProperty("encoder", encoderMode);
         vaapiDevice = p.getProperty("vaapiDevice", vaapiDevice);
+        phoneSafeArea = !"false".equalsIgnoreCase(p.getProperty("phoneSafeArea", "true").trim());
         renderScale = integer(p, "renderScale", 1, 1, 4);
         renderWidth = integer(p, "renderWidth", 0, 0, 7680) / 2 * 2;
         renderHeight = integer(p, "renderHeight", 0, 0, 4320) / 2 * 2;
@@ -748,6 +745,7 @@ public final class SubFrameMod implements ClientModInitializer {
         p.setProperty("videoDir", videoDir == null ? "" : videoDir);
         p.setProperty("encoder", encoderMode);
         p.setProperty("vaapiDevice", vaapiDevice);
+        p.setProperty("phoneSafeArea", Boolean.toString(phoneSafeArea));
         p.setProperty("renderScale", Integer.toString(renderScale));
         p.setProperty("renderWidth", Integer.toString(renderWidth));
         p.setProperty("renderHeight", Integer.toString(renderHeight));

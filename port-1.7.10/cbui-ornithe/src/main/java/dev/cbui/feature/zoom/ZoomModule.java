@@ -198,8 +198,31 @@ public final class ZoomModule extends FeatureModule implements Features.Synced {
     clampSteps();
   }
 
+  /**
+   * Replays: the recorded zoom of this tick, {magnification at its start, at its end, flags}, or null when the recording
+   * player was not zoomed. Set by the replay each tick; the view then zooms as it did.
+   */
+  public static volatile float[] replayZoom;
+  private static final int REPLAY_HAND = 1, REPLAY_NO_HUD = 2, REPLAY_STEADY = 4;
+
+  /** Recording: {@link #replayZoom} for this tick, or null while there is no zoom. */
+  public static float[] replayCapture() {
+    ZoomModule zoom = instance();
+    if (zoom == null) return null;
+    float start = zoom.magnification(0f), end = zoom.magnification(1f);
+    boolean noHud = zoom.hidesHud();
+    if (start <= 1.0001f && end <= 1.0001f && !noHud) return null;
+    return new float[] {start, end, (zoom.bigHand.get() ? REPLAY_HAND : 0) | (noHud ? REPLAY_NO_HUD : 0) | (zoom.calmBob.get() ? REPLAY_STEADY : 0)};
+  }
+
+  private boolean choice(float[] recorded, int flag, Setting.Toggle own) {
+    return recorded == null ? own.get() : ((int) recorded[2] & flag) != 0;
+  }
+
   /** Total world magnification for this frame (1 = none). Pure: reads state only. */
   public float magnification(float partialTicks) {
+    float[] recorded = replayZoom;
+    if (recorded != null) return Math.max(1f, Math.min(MOST, recorded[0] + (recorded[1] - recorded[0]) * partialTicks));
     float stepped = stepBefore + (stepNow - stepBefore) * partialTicks;
     float mainFull = Math.max(1f, power.get() * stepped);
     float main = 1f + (mainFull - 1f) * mainRamp.at(ticks, partialTicks);
@@ -210,7 +233,7 @@ public final class ZoomModule extends FeatureModule implements Features.Synced {
 
   /** The FOV after zoom; {@code worldPass} false is the hand pass. */
   public float zoomedFov(float fov, float partialTicks, boolean worldPass) {
-    if (!worldPass && !bigHand.get()) return fov;
+    if (!worldPass && !choice(replayZoom, REPLAY_HAND, bigHand)) return fov;
     float total = magnification(partialTicks);
     return total <= 1f ? fov : fov / total;
   }
@@ -246,6 +269,8 @@ public final class ZoomModule extends FeatureModule implements Features.Synced {
 
   /** True while the cinematic zoom wants the HUD gone. */
   public boolean hidesHud() {
+    float[] recorded = replayZoom;
+    if (recorded != null) return ((int) recorded[2] & REPLAY_NO_HUD) != 0;
     return cineOn && cineHideHud.get();
   }
 
@@ -259,9 +284,10 @@ public final class ZoomModule extends FeatureModule implements Features.Synced {
 
   /** Scale for the walking bob currently being drawn. */
   public float bobScale() {
-    if (bobPass == 0 || !calmBob.get()) return 1f;
+    float[] recorded = replayZoom;
+    if (bobPass == 0 || !choice(recorded, REPLAY_STEADY, calmBob)) return 1f;
     float total = lastTotal;
-    if (bobPass == 2 && !bigHand.get()) return 1f;
+    if (bobPass == 2 && !choice(recorded, REPLAY_HAND, bigHand)) return 1f;
     return total <= 1.0001f ? 1f : (float) Math.pow(total, -0.75);
   }
 

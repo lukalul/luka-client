@@ -26,8 +26,15 @@ final class KillMarks {
         }
     }
 
-    private static final String VERBS = "slain|shot|killed|blown up|fireballed|pummeled|squashed|impaled|speared|stung|doomed|"
-            + "finished off|knocked|burned|burnt|struck|obliterated|cooked|hit|slaughtered|eliminated|murdered|destroyed|executed";
+    // the same rules as the client's kill counter (cbui KillLines) and the replay editor (sfr.rs)
+    private static final String COUNT = "(?:\\s?[\\[(]\\d+[\\])])?", NAME = "(\\w{3,16})" + COUNT;
+    private static final String START = "^\\W*(?:\\[[^\\]]*\\]\\s*)*";
+    private static final String NO_DEATH = "(?!(?:invited|kicked|banned|muted|promoted|demoted|added|removed|healed|revived|accepted|warned|given|"
+            + "summoned|teleported|tagged|selected|challenged|saved|reported|unmuted|unbanned|granted|awarded|joined|left)\\b)";
+    private static final String KILLED = "(?:slain|shot|killed|blown up|fireballed|pummeled|squashed|impaled|speared|stung|doomed|"
+            + "finished off|finished|knocked|burned|burnt|struck|obliterated|cooked|slaughtered|eliminated|murdered|destroyed|executed|"
+            + "slew|slayed|took down|ended)";
+    private static final String NO_NAME = "(?!(?:the|your|all|and|you)\\b)";
 
     private KillMarks() {}
 
@@ -37,9 +44,10 @@ final class KillMarks {
         if (me == null || me.isEmpty()) {
             return out;
         }
-        Pattern passive = Pattern.compile("^\\W*(?:\\[[^\\]]*\\]\\s*)*(\\w{3,16}) (?:was|were|got) (?:" + VERBS + ")(?: \\w+)? by " + Pattern.quote(me) + "\\b.*",
+        Pattern passive = Pattern.compile(START + NAME + " (?:was|were|got) " + NO_DEATH + "[^:]{2,60}? by (?:" + Pattern.quote(me) + "|you)\\b.*",
                 Pattern.CASE_INSENSITIVE);
-        Pattern active = Pattern.compile("^\\W*(?:\\[[^\\]]*\\]\\s*)*" + Pattern.quote(me) + " (?:" + VERBS + "|slew|slayed|took down|ended) (\\w{3,16})\\b.*",
+        Pattern active = Pattern.compile(START + "(?:" + Pattern.quote(me) + COUNT + " " + KILLED
+                + "|you (?:have )?(?:killed|slain|slew|eliminated|murdered|slaughtered|finished)) " + NO_NAME + NAME + "\\b.*",
                 Pattern.CASE_INSENSITIVE);
         Integer chatId = PacketIds.idOf(S02PacketChat.class);
         if (chatId == null) {

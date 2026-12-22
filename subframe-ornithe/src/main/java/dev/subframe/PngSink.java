@@ -24,6 +24,7 @@ final class PngSink implements FrameSink {
     private long lastHash;
     private int lastGlError;
     private final boolean jpg;
+    private volatile IOException failure;
 
     PngSink(File dir, int w, int h, int fps, boolean jpg) throws IOException {
         this.dir = dir;
@@ -63,15 +64,23 @@ final class PngSink implements FrameSink {
                         if (px == END) {
                             break;
                         }
+                        if (failure != null) {
+                            continue; // keep taking pictures, or the game would wait for room in the queue for ever
+                        }
                         File f = new File(PngSink.this.dir, String.format("%06d." + (jpg ? "jpg" : "png"), ++n));
-                        if (jpg) {
-                            writeJpeg(toImage(px), f);
-                        } else {
-                            ImageIO.write(toImage(px), "png", f);
+                        try {
+                            if (jpg) {
+                                writeJpeg(toImage(px), f);
+                            } else {
+                                ImageIO.write(toImage(px), "png", f);
+                            }
+                        } catch (Throwable e) {
+                            failure = e instanceof IOException ? (IOException) e : new IOException(e);
+                            SubFrameMod.LOG.error("Could not write " + f, e);
                         }
                     }
-                } catch (Exception e) {
-                    SubFrameMod.LOG.error("PNG writer failed", e);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
                 }
             }
         }, "SubFrame-PNG");
@@ -115,6 +124,9 @@ final class PngSink implements FrameSink {
     }
 
     public void writeFrame() throws IOException {
+        if (failure != null) {
+            throw failure;
+        }
         byte[] px = LiveCapture.readFramebuffer(w, h);
         lastGlError = org.lwjgl.opengl.GL11.glGetError();
         lastHash = RenderDiag.hash(px);
@@ -125,6 +137,10 @@ final class PngSink implements FrameSink {
             throw new IOException(e);
         }
         index++;
+    }
+
+    public String failure() {
+        return failure == null ? null : String.valueOf(failure.getMessage());
     }
 
     public long lastHash() {

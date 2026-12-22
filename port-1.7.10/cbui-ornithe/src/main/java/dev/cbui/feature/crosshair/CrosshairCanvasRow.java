@@ -1,8 +1,8 @@
 package dev.cbui.feature.crosshair;
 
 import dev.cbui.Cbui;
-import dev.cbui.font.Fonts;
 import dev.cbui.gui.UiWidgets;
+import dev.cbui.gui.onyx.Onyx;
 import dev.cbui.hud.Setting;
 import dev.cbui.render.Draw;
 import java.util.ArrayDeque;
@@ -12,7 +12,8 @@ import org.lwjgl.input.Mouse;
 
 /**
  * The drawing canvas right on the Crosshair card (2026-12-09): left button draws, right button erases, buttons beside
- * it clear, mirror, change the size, undo and open the full-screen editor. Drawing switches the profile to its drawing.
+ * it clear, mirror, change the size, undo and open the full-screen editor. While the profile uses a built-in shape, the
+ * canvas shows that shape and the first change turns it into the profile's drawing.
  */
 final class CrosshairCanvasRow implements Setting.Widget {
   private static final int HEIGHT = 158;
@@ -46,7 +47,7 @@ final class CrosshairCanvasRow implements Setting.Widget {
 
   /** The canvas the setting holds now (decoded again when something else changed the text, e.g. Reset). */
   private CrosshairCanvas canvas() {
-    String text = profile.drawing.get();
+    String text = profile.shown();
     if (canvas == null || !text.equals(canvasText)) {
       canvas = CrosshairCanvas.decode(text);
       canvasText = text;
@@ -61,7 +62,7 @@ final class CrosshairCanvasRow implements Setting.Widget {
   }
 
   private void remember() {
-    undo.push(profile.drawing.get());
+    undo.push(profile.shape.get() + '|' + profile.drawing.get());
     while (undo.size() > 40) undo.removeLast();
   }
 
@@ -72,7 +73,7 @@ final class CrosshairCanvasRow implements Setting.Widget {
   private void layout(int x, int y) {
     CrosshairCanvas c = canvas();
     cellPx = Math.max(2, GRID / c.size);
-    gridX = x;
+    gridX = x + 3;
     gridY = y + TOP;
   }
 
@@ -101,11 +102,15 @@ final class CrosshairCanvasRow implements Setting.Widget {
     try {
       layout(x, y);
       continueStroke(mx, my);
-      Fonts.regular().drawString("Draw your crosshair", x, y + 3, 0xFFFFFFFF);
-      String hint = "Left draws, right erases";
-      Fonts.regular().drawString(hint, x + w - Fonts.regular().getStringWidth(hint), y + 3, 0xFF6C7380);
+      float u = Onyx.unitsPerGui();
+      Onyx.Theme th = Onyx.theme();
+      dev.luka.compat.GlStateManager.pushMatrix();
+      dev.luka.compat.GlStateManager.scale(1 / u, 1 / u, 1);
+      Onyx.text(profile.shapeIndex() < CrosshairSet.CUSTOM_INDEX ? "Draw to edit: " + profile.shape.get() : "Draw your crosshair", x * u + 6, y * u + 4, 14, false, th.text);
+      Onyx.right("Left button draws, right button erases", (x + w) * u - 4, y * u + 5, 12.5f, false, th.muted);
+      drawButtons(th, u, mx, my);
+      dev.luka.compat.GlStateManager.popMatrix();
       drawGrid(mx, my);
-      drawButtons(mx, my);
       drawPreview(x + w);
     } catch (Throwable error) {
       Cbui.reportOnce("crosshair canvas row", error);
@@ -139,15 +144,16 @@ final class CrosshairCanvasRow implements Setting.Widget {
     Draw.endBatch(batch);
   }
 
-  private void drawButtons(int mx, int my) {
+  private void drawButtons(Onyx.Theme th, float u, int mx, int my) {
     int bx = buttonX();
     for (int i = 0; i < LABELS.length; i++) {
       int by = buttonY(i);
       boolean hover = Draw.inside(mx, my, bx, by, BUTTON_W, BUTTON_H);
       boolean off = i == 4 && undo.isEmpty();
-      Draw.rounded(bx, by, bx + BUTTON_W, by + BUTTON_H, 3, hover && !off ? 0xFF2E2738 : 0xFF1B1721);
-      String label = i == 3 ? "Size: " + canvas.size : LABELS[i];
-      Fonts.regular().drawCentered(label, bx + BUTTON_W / 2f, by + 4, off ? 0xFF5A6070 : 0xFFE6E1EE);
+      float ux = bx * u, uy = by * u, uw = BUTTON_W * u, uh = BUTTON_H * u;
+      Onyx.round(ux, uy, uw, uh, Math.min(th.rs, uh / 2), hover && !off ? Onyx.mix(th.button, th.text, 0.1f) : th.button);
+      Onyx.outline(ux, uy, uw, uh, Math.min(th.rs, uh / 2), 1, th.line);
+      Onyx.label(i == 3 ? "Size: " + canvas.size : LABELS[i], ux, uy, uw, uh, 13, false, off ? Onyx.fade(th.muted, 0.6f) : th.text);
     }
   }
 
@@ -200,8 +206,10 @@ final class CrosshairCanvasRow implements Setting.Widget {
     }
     if (i == 4) {
       if (undo.isEmpty()) return;
-      profile.drawing.set(undo.pop());
-      onEdit.run();
+      String before = undo.pop();
+      int bar = before.indexOf('|');
+      profile.shape.set(before.substring(0, bar));
+      profile.drawing.set(before.substring(bar + 1));
       save();
       return;
     }
@@ -212,7 +220,7 @@ final class CrosshairCanvasRow implements Setting.Widget {
     else if (i == 3) {
       int[] sizes = CrosshairCanvas.SIZES;
       int next = sizes[0];
-      for (int k = 0; k < sizes.length; k++) if (sizes[k] == canvas.size) next = sizes[(k + 1) % sizes.length];
+      for (int k = sizes.length - 1; k >= 0; k--) if (sizes[k] > canvas.size) next = sizes[k];
       canvas = canvas.resized(next);
     }
     store();

@@ -14,7 +14,7 @@ import java.util.UUID;
  * one {@link String#indexOf} when the name is not in the text. Only a text that holds the name is rebuilt, once, and kept
  * in a small cache, so the same chat line or nametag is not rebuilt every frame.
  */
-public final class NickHiderModule extends FeatureModule {
+public final class NickHiderModule extends FeatureModule implements dev.cbui.feature.Features.Synced {
   private static final char SECTION = '§';
   private static final int CACHE_LIMIT = 512;
   private static volatile NickHiderModule instance;
@@ -40,6 +40,25 @@ public final class NickHiderModule extends FeatureModule {
   }
 
   @Override public String category() { return "UTILITY"; }
+
+  /** The name shown at the last tick (null: the own one), and the login it stands for. */
+  private String shownFor;
+  private Object login;
+
+  /** Every tick, on or off: the Vulkan renderer keeps finished texts, which have to go when the name shown changes. */
+  @Override public void sync() {
+    Object now = mc.getSession();
+    if (now != login) {
+      login = now;
+      ownName = null; // the account was switched
+      cache.clear();
+    }
+    String name = enabled() && hideName.get() ? fakeName.get() : null;
+    if (name == null ? shownFor == null : name.equals(shownFor)) return;
+    shownFor = name;
+    // sets what is set already: to the renderer it means "forget the texts"
+    if (mc.fontRendererObj != null) mc.fontRendererObj.setUnicodeFlag(mc.fontRendererObj.getUnicodeFlag());
+  }
 
   /** The text with the player's own name swapped for the fake name; the same object when there is nothing to swap. */
   public static String replace(String text) {

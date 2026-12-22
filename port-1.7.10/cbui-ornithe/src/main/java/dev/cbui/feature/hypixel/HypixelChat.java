@@ -6,9 +6,14 @@ import net.minecraft.util.IChatComponent;
 public final class HypixelChat {
   private HypixelChat() {}
 
-  /** True when the message should be hidden. Does nothing away from Hypixel. */
+  /** True when the message should be hidden, which happens only on Hypixel. */
   public static boolean onMessage(IChatComponent message) {
     if (message == null) return false;
+    try {
+      dev.cbui.feature.kills.Kills.onChat(HypixelText.strip(message.getUnformattedText()));
+    } catch (Throwable error) {
+      dev.cbui.Cbui.reportOnce("kills in chat", error);
+    }
     try {
       HypixelState.tick();
       if (!HypixelState.onHypixel) return false;

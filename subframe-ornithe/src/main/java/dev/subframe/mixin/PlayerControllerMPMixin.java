@@ -26,7 +26,7 @@ abstract class PlayerControllerMPMixin {
     @Unique private IBlockState subframe$breaking;
 
     /** A right click on a block: the block may change there (snow, tall grass) or on the clicked face's side. */
-    @Inject(method = "onPlayerRightClick", at = @At("RETURN"))
+    @Inject(method = "onPlayerRightClick", at = @At("RETURN"), require = 0)
     private void subframe$placed(EntityPlayerSP player, WorldClient world, ItemStack stack, BlockPos pos, EnumFacing side, Vec3 hit,
                                  CallbackInfoReturnable<Boolean> cir) {
         if (!cir.getReturnValueZ() || pos == null) return;
@@ -45,13 +45,13 @@ abstract class PlayerControllerMPMixin {
         }
     }
 
-    @Inject(method = "onPlayerDestroyBlock", at = @At("HEAD"))
+    @Inject(method = "onPlayerDestroyBlock", at = @At("HEAD"), require = 0)
     private void subframe$breakStart(BlockPos pos, EnumFacing side, CallbackInfoReturnable<Boolean> cir) {
         WorldClient world = Minecraft.getMinecraft().theWorld;
         subframe$breaking = world == null || pos == null ? null : world.getBlockState(pos);
     }
 
-    @Inject(method = "onPlayerDestroyBlock", at = @At("RETURN"))
+    @Inject(method = "onPlayerDestroyBlock", at = @At("RETURN"), require = 0)
     private void subframe$broken(BlockPos pos, EnumFacing side, CallbackInfoReturnable<Boolean> cir) {
         IBlockState was = subframe$breaking;
         subframe$breaking = null;

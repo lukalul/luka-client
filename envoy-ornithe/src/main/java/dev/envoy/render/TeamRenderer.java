@@ -43,6 +43,7 @@ public final class TeamRenderer {
         for (TeamState.Member member : TeamState.members()) {
             if (self.equals(member.uuid)) continue;
             EntityPlayer player = player(game, member.uuid);
+            if (player == null && !member.hasPosition()) continue;
             double x = player == null ? member.x : interpolate(player.lastTickPosX, player.posX, delta);
             double y = player == null ? member.y : interpolate(player.lastTickPosY, player.posY, delta);
             double z = player == null ? member.z : interpolate(player.lastTickPosZ, player.posZ, delta);

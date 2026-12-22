@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
-import dev.cbui.cosmetics.CapeTexture;
+import dev.cbui.cosmetics.CapeFrames;
 import net.minecraft.util.ResourceLocation;
 
 /**
@@ -22,15 +22,16 @@ public final class RemoteCapes {
     volatile int[] pixels;
     volatile int width, frameHeight, frames, frameMs;
     volatile boolean failed, loading;
-    volatile long failedAt;
+    volatile long failedAt, used;
     volatile int tries;
-    CapeTexture texture;
-    ResourceLocation location;
-    int shown = -1;
+    CapeFrames textures;
   }
 
   private static final long RETRY_MS = 120_000L;
   private static final int MAX_TRIES = 3;
+  /** Capes kept on the GPU at once. One that was not drawn for a while makes room for a new one. */
+  private static final int MOST = 40;
+  private static final long UNSEEN_MS = 5_000L;
   private static final Map<String, Sheet> sheets = new ConcurrentHashMap<String, Sheet>();
 
   private RemoteCapes() {}
@@ -50,16 +51,33 @@ public final class RemoteCapes {
     }
   }
 
+  /** Drops the cape that has not been drawn for the longest time; false when all of them are in view. */
+  private static boolean makeRoom() {
+    String oldest = null;
+    long at = System.currentTimeMillis() - UNSEEN_MS;
+    for (Map.Entry<String, Sheet> e : sheets.entrySet()) {
+      if (e.getValue().used < at && !e.getValue().loading) {
+        at = e.getValue().used;
+        oldest = e.getKey();
+      }
+    }
+    if (oldest == null) return false;
+    Sheet gone = sheets.remove(oldest);
+    if (gone.textures != null) gone.textures.delete();
+    return true;
+  }
+
   public static ResourceLocation texture(LukaNet.CapeRef cape) {
     try {
       if (cape == null) return null;
       Sheet sheet = sheets.get(cape.art);
       if (sheet == null) {
-        if (sheets.size() > 40) return null;
+        if (sheets.size() >= MOST && !makeRoom()) return null;
         sheet = new Sheet();
         sheets.put(cape.art, sheet);
       }
-      if (sheet.pixels == null) {
+      sheet.used = System.currentTimeMillis();
+      if (sheet.textures == null && sheet.pixels == null) {
         // a download that failed is tried again a little later, a few times at most (no request storm when the service is down)
         if (!sheet.loading && (sheet.tries == 0 || sheet.failed && sheet.tries < MAX_TRIES && System.currentTimeMillis() - sheet.failedAt > RETRY_MS)) {
           sheet.loading = true;
@@ -68,17 +86,12 @@ public final class RemoteCapes {
         }
         return null;
       }
-      if (sheet.texture == null) {
-        sheet.texture = new CapeTexture(sheet.width, sheet.frameHeight);
-        sheet.location = new ResourceLocation("luka", "cape/remote_" + cape.art.substring(0, 12).toLowerCase(java.util.Locale.ROOT));
-        Minecraft.getMinecraft().getTextureManager().loadTexture(sheet.location, sheet.texture);
+      if (sheet.textures == null) {
+        sheet.textures = new CapeFrames("cape/remote_" + cape.art.substring(0, 12).toLowerCase(java.util.Locale.ROOT),
+            sheet.pixels, sheet.width, sheet.frameHeight, Math.max(1, sheet.frames));
+        sheet.pixels = null; // the textures keep it until every frame is uploaded
       }
-      int frame = sheet.frames <= 1 ? 0 : (int) ((System.currentTimeMillis() / sheet.frameMs) % sheet.frames);
-      if (frame != sheet.shown) {
-        sheet.shown = frame;
-        sheet.texture.upload(sheet.pixels, frame * sheet.frameHeight * sheet.width);
-      }
-      return sheet.location;
+      return sheet.textures.at(sheet.frames <= 1 ? 0 : (int) (dev.cbui.render.ReplayClock.hudMillis() / sheet.frameMs % sheet.frames));
     } catch (Throwable error) {
       Cbui.reportOnce("remote cape", error);
       return null;

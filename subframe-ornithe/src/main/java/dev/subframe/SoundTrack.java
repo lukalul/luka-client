@@ -298,8 +298,84 @@ final class SoundTrack {
         }
     }
 
-    /** An .ogg (or any file ffmpeg reads) as 48 kHz mono floats; empty when it cannot be decoded. */
+    /** A sound file as 48 kHz mono floats; empty when it cannot be decoded. */
     private static float[] decode(String ffmpeg, byte[] file) throws IOException, InterruptedException {
+        try {
+            float[] own = decodeOgg(file);
+            if (own != null) return own;
+        } catch (Throwable t) {
+            SubFrameMod.LOG.warn("[sound] the game's decoder could not read a sound, trying ffmpeg: " + t);
+        }
+        return decodeWithFfmpeg(ffmpeg, file);
+    }
+
+    /** With the game's own decoder: a program start for every sound file took far longer than the render itself. */
+    private static float[] decodeOgg(byte[] file) throws IOException {
+        if (file.length < 4 || file[0] != 'O' || file[1] != 'g' || file[2] != 'g' || file[3] != 'S') return null;
+        java.net.URL url = new java.net.URL(null, "subframe:sound.ogg", new java.net.URLStreamHandler() {
+            @Override
+            protected java.net.URLConnection openConnection(java.net.URL u) {
+                return new java.net.URLConnection(u) {
+                    @Override
+                    public void connect() {
+                    }
+
+                    @Override
+                    public InputStream getInputStream() {
+                        return new java.io.ByteArrayInputStream(file);
+                    }
+                };
+            }
+        });
+        paulscode.sound.codecs.CodecJOrbis codec = new paulscode.sound.codecs.CodecJOrbis();
+        if (!codec.initialize(url)) return null;
+        paulscode.sound.SoundBuffer all = codec.readAll();
+        codec.cleanup();
+        if (all == null || all.audioData == null || all.audioFormat == null || all.audioFormat.getSampleSizeInBits() != 16) return null;
+        ByteOrder order = all.audioFormat.isBigEndian() ? ByteOrder.BIG_ENDIAN : ByteOrder.LITTLE_ENDIAN;
+        java.nio.ShortBuffer pcm = ByteBuffer.wrap(all.audioData).order(order).asShortBuffer();
+        int channels = Math.max(1, all.audioFormat.getChannels());
+        float[] mono = new float[pcm.remaining() / channels];
+        for (int i = 0, at = 0; i < mono.length; i++) {
+            float sum = 0;
+            for (int c = 0; c < channels; c++) sum += pcm.get(at++);
+            mono[i] = sum / (32768f * channels);
+        }
+        return resample(mono, all.audioFormat.getSampleRate());
+    }
+
+    /** To 48 kHz with a 16-point windowed sinc, so high tones stay clean. */
+    static float[] resample(float[] in, float rate) {
+        if (rate == RATE || in.length == 0 || rate <= 0) return in;
+        double step = rate / RATE, cut = Math.min(1, 1 / step);
+        final int half = 8, phases = 512;
+        float[] table = new float[(phases + 1) * half * 2];
+        for (int p = 0; p <= phases; p++) {
+            double sum = 0;
+            for (int k = 0; k < half * 2; k++) {
+                double x = k - half + 1 - p / (double) phases;
+                double sinc = x == 0 ? cut : Math.sin(Math.PI * x * cut) / (Math.PI * x);
+                double w = Math.abs(x) >= half ? 0 : 0.42 + 0.5 * Math.cos(Math.PI * x / half) + 0.08 * Math.cos(2 * Math.PI * x / half);
+                table[p * half * 2 + k] = (float) (sinc * w);
+                sum += sinc * w;
+            }
+            for (int k = 0; k < half * 2; k++) table[p * half * 2 + k] /= (float) sum;
+        }
+        float[] out = new float[(int) Math.floor(in.length / step)];
+        for (int i = 0; i < out.length; i++) {
+            double at = i * step;
+            int a = (int) at, row = (int) Math.round((at - a) * phases) * half * 2;
+            float v = 0;
+            for (int k = 0; k < half * 2; k++) {
+                int s = a + k - half + 1;
+                if (s >= 0 && s < in.length) v += in[s] * table[row + k];
+            }
+            out[i] = v;
+        }
+        return out;
+    }
+
+    private static float[] decodeWithFfmpeg(String ffmpeg, byte[] file) throws IOException, InterruptedException {
         List<String> cmd = Arrays.asList(ffmpeg, "-v", "error", "-i", "pipe:0", "-f", "f32le", "-ac", "1", "-ar",
                 String.valueOf(RATE), "pipe:1");
         ByteArrayOutputStream out = new ByteArrayOutputStream();

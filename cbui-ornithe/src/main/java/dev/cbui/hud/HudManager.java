@@ -24,6 +24,7 @@ public final class HudManager {
     // Direction, Resource packs, Memory, Clock and Server address boxes were removed 2026-12-09 (Coordinates shows the facing)
     modules.add(new KeystrokesModule()); modules.add(new MouseMovementModule()); modules.add(new CpsModule()); modules.add(new FpsModule()); modules.add(new CoordinatesModule());
     modules.add(new ArmourModule()); modules.add(new PotionModule()); modules.add(new ToggleSprintModule()); modules.add(new PotionCounterModule()); modules.add(new ItemCounterModule()); modules.add(new PingModule()); modules.add(new ComboModule()); modules.add(new ReachModule()); modules.add(new JumpResetModule()); modules.add(new ScoreboardModule()); modules.add(new BossBarModule()); modules.add(new GuiBlurModule()); modules.add(new TeamHudModule()); modules.add(new AlertsModule());
+    modules.add(new PaperDollModule()); modules.add(new SpeedModule()); modules.add(new StopwatchModule()); modules.add(new InventoryModule());
     try { modules.addAll(dev.cbui.feature.Features.create()); } catch (Throwable error) { Cbui.reportOnce("feature modules", error); }
     // the block being broken, for Block Break Progress and replays (InputTrack)
     dev.cbui.input.InputTrack.setBreakSource(out -> {
@@ -45,13 +46,35 @@ public final class HudManager {
     dev.cbui.input.InputTrack.click(false);
   }
 
+  private static final int MAX_ERRORS = 5;
+  private static final long REST_MS = 10_000L;
+  /** Cards that threw: {errors, when}. One rests ten seconds after an error and until the next start after five; its
+   *  switch stays as the player set it (it used to be switched off, and saved that way, after one error). */
+  private java.util.Map<AbstractHudModule, long[]> errors;
+
+  private void failed(AbstractHudModule module) {
+    if (errors == null) errors = new java.util.IdentityHashMap<>();
+    long[] e = errors.computeIfAbsent(module, m -> new long[2]);
+    e[0]++;
+    e[1] = System.currentTimeMillis();
+  }
+
+  private boolean resting(AbstractHudModule module) {
+    if (errors == null) return false;
+    long[] e = errors.get(module);
+    return e != null && (e[0] >= MAX_ERRORS || System.currentTimeMillis() - e[1] < REST_MS);
+  }
+
   public void tick() {
     for (int i = 0, n = modules.size(); i < n; i++) {
       AbstractHudModule module = modules.get(i);
-      if (module.enabled())
+      if (module.enabled() && !resting(module))
         try { module.tick(); }
-        catch (Throwable error) { module.enabled(false); Cbui.reportOnce("module tick: " + module.name(), error); }
+        catch (Throwable error) { failed(module); Cbui.reportOnce("module tick: " + module.name(), error); }
     }
+    dev.cbui.gui.onyx.PausePanel.tick();
+    try { dev.cbui.config.ServerProfiles.tick(); }
+    catch (Throwable error) { Cbui.reportOnce("server profiles", error); }
     try { dev.cbui.hud.module.SprintKey.endTick(net.minecraft.client.Minecraft.getMinecraft()); }
     catch (Throwable error) { Cbui.reportOnce("sprint key", error); }
   }
@@ -70,6 +93,7 @@ public final class HudManager {
     // the HUD editor draws its own preview of every box: the live HUD underneath would ghost through it
     if (editorOpen && !editor) return;
     if (mc.gameSettings.showDebugInfo && !editor) return;
+    if (!editor && dev.cbui.gui.onyx.GameSkin.hidesHud(mc.currentScreen)) return;
     if (!editor && HudCache.active()) {
       HudCache.draw(new Runnable() {
         @Override public void run() { paintModules(HudManager.partialTicks, false); }
@@ -82,17 +106,20 @@ public final class HudManager {
   private void paintModules(float partialTicks, boolean editor) {
     long started = profile ? System.nanoTime() : 0L;
     int drawn = 0;
+    boolean costs = !editor && HudCosts.begin();
     ScaledResolution resolution = null;
     for (int i = 0, n = modules.size(); i < n; i++) {
       AbstractHudModule module = modules.get(i);
-      if ((editor || module.enabled()) && module.hasHud())
+      if ((editor || module.enabled()) && module.hasHud() && !resting(module))
         try {
           if (resolution == null) resolution = new ScaledResolution(mc);
+          long from = costs ? System.nanoTime() : 0;
           module.render(resolution, partialTicks, editor);
+          if (costs) HudCosts.add(module, System.nanoTime() - from);
           if (!editor) HudCache.mark(module.bounds(resolution), resolution);
           drawn++;
         }
-        catch (Throwable error) { module.enabled(false); Cbui.reportOnce("module render: " + module.name(), error); }
+        catch (Throwable error) { failed(module); Cbui.reportOnce("module render: " + module.name(), error); }
     }
     if (profile && !editor) {
       profileNanos += System.nanoTime() - started;

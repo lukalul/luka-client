@@ -30,6 +30,7 @@ public final class BedWarsHudModule extends AbstractHudModule {
     int flags = (resources.get() ? 1 : 0) | (generators.get() ? 2 : 0) | (game.get() ? 8 : 0) | (teamHeader.get() ? 16 : 0);
     boolean sample = !HypixelState.onHypixel || !HypixelState.bedWars;
     if (sample) flags |= 32;
+    flags |= (textWidth("Final kills 0") * 31 + lineStep()) << 10; // another font, another size of the box
     if (builtVersion == HypixelState.version && builtLeft == left && builtFlags == flags) return;
     builtVersion = HypixelState.version;
     builtLeft = left;

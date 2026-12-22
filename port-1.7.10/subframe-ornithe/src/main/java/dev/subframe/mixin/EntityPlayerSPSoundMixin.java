@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(EntityPlayerSP.class)
 abstract class EntityPlayerSPSoundMixin {
-    @Inject(method = "playSound(Ljava/lang/String;FF)V", at = @At("HEAD"))
+    @Inject(method = "playSound(Ljava/lang/String;FF)V", at = @At("HEAD"), require = 0)
     private void subframe$ownSound(String name, float volume, float pitch, CallbackInfo ci) {
         EntityPlayerSP self = (EntityPlayerSP) (Object) this;
         SubFrameMod.onOwnSound(name, self.posX, self.posY - self.yOffset, self.posZ, volume, pitch);

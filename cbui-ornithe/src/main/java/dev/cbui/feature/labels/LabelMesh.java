@@ -5,7 +5,9 @@ import dev.cbui.feature.nickhider.NickHiderModule;
 import dev.cbui.social.RankIcon;
 import java.util.ArrayList;
 import net.minecraft.client.Minecraft;
+import dev.cbui.mixin.WorldRendererAccessor;
 import net.minecraft.client.gui.FontRenderer;
+import net.minecraft.client.renderer.ActiveRenderInfo;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.WorldRenderer;
@@ -21,14 +23,22 @@ import net.minecraft.util.ResourceLocation;
  * the way the vanilla font draws them (renderDefaultChar corners and texture coordinates, colour codes, bold, italic,
  * shadow colours), and each pass of all tags goes into one buffer, with the tag's light in every corner:
  * boxes, see-through text and icons (through walls or not), then the solid bars, text and icons, then LabelBatch's depth
- * marks. Tags this cannot draw exactly as the font would (unicode font, right-to-left, characters outside the plain font,
+ * marks. One pass for all tags would put a far tag's letters over a nearer tag's box, so tags that cover each other on the
+ * screen go into different layers (see layers), each with its own passes; the picture is the same as one by one.
+ * Tags this cannot draw exactly as the font would (unicode font, right-to-left, characters outside the plain font,
  * random / underlined / struck-through text, a width the font measures differently, such as with the nick hider
- * swapping a name of another length) go to LabelPainter as before. Off by default (see ENABLED).
+ * swapping a name of another length) go to LabelPainter as before.
  */
 final class LabelMesh {
-  // off by default since the rig's in-game A/B (2026-12-02, 60 tags, text cache on): +0.5 % / -1.1 %, i.e. nothing; with the
-  // text cache the old path's letters are already cached meshes. -Dcbui.labelMesh=true turns it on. Not final: the rig flips it.
-  static boolean ENABLED = "true".equals(System.getProperty("cbui.labelMesh"));
+  /** Set while a replay shows other names: takes and gives a text. */
+  public static volatile java.util.function.Function<Object, Object> names;
+
+  // On since 2026-12-22: 40 tags one by one are 120 changes of state for the Vulkan renderer's own thread, which is what
+  // holds the frame in a crowd (+13 % FPS). On 2026-12-02 other work held it and this changed nothing.
+  // -Dcbui.labelMesh=false draws one by one. Not final: the rig flips it.
+  static boolean ENABLED = !"false".equals(System.getProperty("cbui.labelMesh"));
+  /** So many of the nearest tags are put in order; farther ones (a few pixels high) share the first layer. */
+  private static final int ORDERED = 192;
   private static final ResourceLocation FONT = new ResourceLocation("textures/font/ascii.png");
   private static final ResourceLocation ICON = new ResourceLocation("cbui", "logo_white_40.png");
   private static final float BASE_SCALE = 1.6f / 60f;
@@ -51,12 +61,72 @@ final class LabelMesh {
 
   private LabelMesh() {}
 
-  /** Draws what it can of {@code entries} (far to near) and puts the rest, for LabelPainter, into {@code rest}. */
+  /** Draws {@code entries} (far to near), those it cannot draw itself through LabelPainter; {@code rest} is scratch. */
   static void draw(ArrayList<LabelBatch.Entry> entries, ArrayList<LabelBatch.Entry> rest) {
-    for (int p = 0; p < PASSES; p++) counts[p] = 0;
     Minecraft mc = Minecraft.getMinecraft();
+    int last = layers(entries);
+    for (int layer = 0; layer <= last; layer++) {
+      drawLayer(mc, entries, layer, rest);
+      if (!rest.isEmpty()) LabelBatch.paintEach(rest);
+    }
+    rest.clear();
+  }
+
+  /**
+   * Gives every tag a layer: one above the highest layer of the farther tags it touches on the screen, 0 when it touches
+   * none. Tags of one layer do not touch, so the order among them cannot be seen. Returns the highest layer.
+   *
+   * <p>All tags face the same way, so their corners are compared after dividing by the distance along that direction from
+   * the camera itself (which third person, view bobbing and replays move away from the point positions are relative to).
+   */
+  private static int layers(ArrayList<LabelBatch.Entry> entries) {
+    int n = entries.size(), first = Math.max(0, n - ORDERED), last = 0;
+    LabelBatch.Entry front = entries.get(n - 1);
+    for (int i = 0; i < n; i++) {
+      LabelBatch.Entry e = entries.get(i);
+      e.layer = i < first || first == 0 ? 0 : 1;
+      if (i < first) continue;
+      place(e, front);
+      for (int j = first; j < i; j++) {
+        LabelBatch.Entry far = entries.get(j);
+        if (far.layer >= e.layer && e.left < far.right && far.left < e.right && e.top < far.bottom && far.top < e.bottom) e.layer = far.layer + 1;
+      }
+      last = Math.max(last, e.layer);
+    }
+    return last;
+  }
+
+  /** Works out where the tag is on the screen, a little too large rather than too small. */
+  private static void place(LabelBatch.Entry e, LabelBatch.Entry front) {
+    e.left = e.top = Float.NEGATIVE_INFINITY;
+    e.right = e.bottom = Float.POSITIVE_INFINITY;
+    if (e.pitch != front.pitch || e.yaw != front.yaw) return; // not in one plane with the others: covers everything
+    boolean box = e.card.box.get();
+    float half = (Integer) LabelPainter.prepared(e.font, e.text, e.card.forceColour.get())[1] * 0.5f;
+    float padX = box ? e.card.padSides.get() : 0f, padY = box ? e.card.padEnds.get() : 0f;
+    float textY = "deadmau5".equals(e.text) ? -10f : 0f;
+    double py = Math.toRadians(e.pitch), yw = Math.toRadians(-e.yaw);
+    double cp = Math.cos(py), sp = Math.sin(py), cy = Math.cos(yw), sy = Math.sin(yw);
+    net.minecraft.util.Vec3 eye = ActiveRenderInfo.getPosition();
+    double x = e.x - eye.xCoord, y = e.y + e.owner.height + 0.5 - eye.yCoord, z = e.z - eye.zCoord;
+    // the tag's own directions, one block long: right (-cy, 0, sy), down (-sp sy, -cp, -sp cy), and away from the camera
+    double across = -x * cy + z * sy, down = -x * sp * sy - y * cp - z * sp * cy;
+    double away = Math.abs(x * cp * sy - y * sp + z * cp * cy);
+    if (!(away > 0.3)) return;
+    double shift = (e.owner.isSneaking() ? SNEAK_DROP : 0f) - e.card.shift.get();
+    double spare = 0.08; // blocks: the camera position is a point on the near plane, and rounding
+    e.left = (float) ((across - BASE_SCALE * (half + padX + 14) - spare) / away);
+    e.right = (float) ((across + BASE_SCALE * (half + padX + 4) + spare) / away);
+    e.top = (float) ((down + BASE_SCALE * (textY - padY - 3 + shift) - spare) / away);
+    e.bottom = (float) ((down + BASE_SCALE * (textY + padY + 11 + shift) + spare) / away);
+  }
+
+  private static void drawLayer(Minecraft mc, ArrayList<LabelBatch.Entry> entries, int layer, ArrayList<LabelBatch.Entry> rest) {
+    for (int p = 0; p < PASSES; p++) counts[p] = 0;
+    rest.clear();
     for (int i = 0, n = entries.size(); i < n; i++) {
       LabelBatch.Entry e = entries.get(i);
+      if (e.layer != layer) continue;
       boolean drawn = false;
       try {
         drawn = e.font == mc.fontRendererObj && !e.font.getUnicodeFlag() && !e.font.getBidiFlag()
@@ -73,7 +143,7 @@ final class LabelMesh {
       double x, double y, double z) {
     Object[] prepared = LabelPainter.prepared(font, raw, card.forceColour.get());
     String text = (String) prepared[0];
-    String drawn = NickHiderModule.replace(text);
+    String drawn = NickHiderModule.replace(names == null ? text : (String) names.apply(text));
     int width = (Integer) prepared[1];
     // the letters first, into a scratch pass, so a tag that cannot be drawn here leaves nothing behind
     int mark0 = counts[FAINT_THROUGH], mark1 = counts[FAINT], mark2 = counts[SOLID];
@@ -286,7 +356,7 @@ final class LabelMesh {
     b[at + 2] = Float.floatToRawIntBits((float) (baseZ + lx * axZ + fy * byZ));
     b[at + 3] = Float.floatToRawIntBits(u);
     b[at + 4] = Float.floatToRawIntBits(v);
-    b[at + 5] = argb;
+    b[at + 5] = argb & 0xFF00FF00 | argb >> 16 & 255 | (argb & 255) << 16; // red in the lowest byte
     b[at + 6] = light;
     counts[pass]++;
   }
@@ -313,15 +383,16 @@ final class LabelMesh {
       Tessellator tessellator = Tessellator.getInstance();
       WorldRenderer buffer = tessellator.getWorldRenderer();
       buffer.begin(7, DefaultVertexFormats.PARTICLE_POSITION_TEX_COLOR_LMAP);
-      int[] b = buffers[p];
-      for (int i = 0, n = counts[p]; i < n; i++) {
-        int at = i * STRIDE;
-        int argb = b[at + 5], packed = b[at + 6];
-        buffer.pos(Float.intBitsToFloat(b[at]), Float.intBitsToFloat(b[at + 1]), Float.intBitsToFloat(b[at + 2]))
-            .tex(Float.intBitsToFloat(b[at + 3]), Float.intBitsToFloat(b[at + 4]))
-            .color(argb >> 16 & 255, argb >> 8 & 255, argb & 255, argb >>> 24)
-            .lightmap(packed >> 16 & 65535, packed & 65535).endVertex();
-      }
+      // the vertices already lie the way this format does (position, texture, colour bytes, light), so they go in as one
+      // block; value by value this was a sixth of the game thread in a crowd
+      WorldRendererAccessor inside = (WorldRendererAccessor) buffer;
+      int ints = counts[p] * STRIDE;
+      inside.cbui$ints().position(0);
+      inside.cbui$grow(ints);
+      java.nio.IntBuffer raw = inside.cbui$ints();
+      raw.position(0);
+      raw.put(buffers[p], 0, ints);
+      inside.cbui$setVertexCount(counts[p]);
       tessellator.draw();
     }
     GlStateManager.enableTexture2D();

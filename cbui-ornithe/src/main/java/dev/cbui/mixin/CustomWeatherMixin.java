@@ -23,6 +23,12 @@ public abstract class CustomWeatherMixin {
   }
 
   @ModifyExpressionValue(method = "renderRainSnow", at = @At(value = "INVOKE",
+      target = "Lnet/minecraft/world/biome/BiomeGenBase;canRain()Z"), require = 0)
+  private boolean cbui$biome(boolean real) {
+    return CustomWeatherModule.biomeFalls(real);
+  }
+
+  @ModifyExpressionValue(method = "renderRainSnow", at = @At(value = "INVOKE",
       target = "Lnet/minecraft/world/biome/WorldChunkManager;getTemperatureAtHeight(FI)F"), require = 0)
   private float cbui$temperature(float real) {
     return CustomWeatherModule.columnTemperature(real);

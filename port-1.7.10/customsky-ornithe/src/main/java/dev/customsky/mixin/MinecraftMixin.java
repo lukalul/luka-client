@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Minecraft.class)
 public abstract class MinecraftMixin {
-    @Inject(method = "startGame", at = @At("RETURN"))
+    @Inject(method = "startGame", at = @At("RETURN"), require = 0)
     private void customsky$register(CallbackInfo ci) {
         CustomSky.register();
     }

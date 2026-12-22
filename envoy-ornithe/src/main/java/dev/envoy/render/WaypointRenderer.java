@@ -19,6 +19,7 @@ import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.WorldRenderer;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.entity.Entity;
+import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.Vec3;
 import dev.envoy.platform.RenderWorldLastEvent;
 
@@ -36,9 +37,27 @@ public final class WaypointRenderer {
     private static final float TEXT_SCALE = 0.75F;
     private static final float DIST_SCALE = 0.8F;
     private static final double PAD = 2.0D;
+    private static final ResourceLocation FONT = new ResourceLocation("textures/font/ascii.png");
+    /** Letter widths: the game searches a list for each letter it is asked about. One is asked again per frame, so a new font is noticed. */
+    private static final int[] WIDTHS = new int[127];
+    private static int nextWidth = -1;
+    /** The letters' corners, given to the game in one piece: corner by corner took most of the time a label needs. */
+    private static int[] corners = new int[4096];
+    private static int filled;
+
+    private static void widths(FontRenderer font) {
+        if (nextWidth < 0) {
+            for (char c = ' '; c < 127; c++) {
+                WIDTHS[c] = font.getCharWidth(c);
+            }
+            nextWidth = ' ';
+        }
+        WIDTHS[nextWidth] = font.getCharWidth((char) nextWidth);
+        nextWidth = nextWidth == 126 ? ' ' : nextWidth + 1;
+    }
 
     public void onRenderWorld(RenderWorldLastEvent event) {
-        if (WaypointState.all().isEmpty() && LocalWaypoints.current().isEmpty()) {
+        if (WaypointState.all().isEmpty() && LocalWaypoints.shown().isEmpty()) {
             return;
         }
 
@@ -61,10 +80,7 @@ public final class WaypointRenderer {
         MatrixSnapshot matrices = MatrixSnapshot.capture();
         List<ScreenTag> labels = new ArrayList<ScreenTag>();
         List<WaypointState.Waypoint> displayed = new ArrayList<WaypointState.Waypoint>(EnvoySettings.waypointShowServer ? WaypointState.all() : java.util.Collections.<WaypointState.Waypoint>emptyList());
-        for (LocalWaypoints.Waypoint local : LocalWaypoints.current()) {
-            if (local.visible) displayed.add(new WaypointState.Waypoint(local.name, local.x, local.y, local.z,
-                local.colorArgb, true, false, 2.0F, true, true, false, false));
-        }
+        displayed.addAll(LocalWaypoints.shown());
         for (WaypointState.Waypoint waypoint : displayed) {
             if (waypoint.hidden || !WaypointState.inCurrentWorld(waypoint)) {
                 continue;
@@ -79,9 +95,10 @@ public final class WaypointRenderer {
             if (EnvoySettings.waypointMaxDistance > 0 && exactDistance > EnvoySettings.waypointMaxDistance) continue;
 
             if (EnvoySettings.waypointBeam && waypoint.showBeam) {
-                renderBeam(cx, cy, cz, waypoint.colorArgb, exactDistance);
+                addBeam(matrices, cx, cy, cz, waypoint.colorArgb, exactDistance);
             }
             if (waypoint.highlightBlock) {
+                endBeams();
                 renderBlockHighlight(waypoint.x - camera.xCoord, waypoint.y - camera.yCoord,
                     waypoint.z - camera.zCoord, waypoint.colorArgb, waypoint.lineWidth);
             }
@@ -100,6 +117,7 @@ public final class WaypointRenderer {
             }
         }
 
+        endBeams();
         if (labels.isEmpty()) {
             return;
         }
@@ -137,9 +155,7 @@ public final class WaypointRenderer {
                 if (!moved) break;
             }
         }
-        for (ScreenTag label : labels) {
-            label.paint(font, scale);
-        }
+        drawLabels(labels, font, scale);
         cleanupOverlay();
     }
 
@@ -154,6 +170,8 @@ public final class WaypointRenderer {
         final boolean drawDistance;
         float nameWidth;
         float distWidth;
+        int nameSize;
+        int distSize;
         double width;
         double height;
         String distText;
@@ -170,36 +188,112 @@ public final class WaypointRenderer {
         }
 
         void measure(FontRenderer font, float scale) {
-            distText = distance >= 1000 ? String.format("%.1fkm", distance / 1000.0D) : distance + "m";
-            nameWidth = drawName ? font.getStringWidth(waypoint.name) * scale : 0.0F;
-            distWidth = drawDistance ? font.getStringWidth(distText) * scale * DIST_SCALE : 0.0F;
+            distText = distance >= 1000 ? (distance + 50) / 1000 + "." + (distance + 50) / 100 % 10 + "km" : distance + "m";
+            nameSize = drawName ? font.getStringWidth(waypoint.name) : 0;
+            distSize = drawDistance ? font.getStringWidth(distText) : 0;
+            nameWidth = nameSize * scale;
+            distWidth = distSize * scale * DIST_SCALE;
             width = Math.max(nameWidth, distWidth) + PAD * 2.0D;
             height = (drawName ? 9.0D * scale : 0.0D) + (drawDistance ? 9.0D * scale * DIST_SCALE : 0.0D) + PAD * 2.0D;
         }
 
-        void paint(FontRenderer font, float scale) {
+        /** Only letters of the game's first font page: those of all labels go out in one draw. */
+        boolean plain() {
+            return (!drawName || plain(waypoint.name, nameSize)) && (!drawDistance || plain(distText, distSize));
+        }
+
+        /** A width other than the sum of its letters: another font or colour codes, which the game's own drawing knows. */
+        private static boolean plain(String text, int size) {
+            int sum = 0;
+            for (int i = 0; i < text.length(); i++) {
+                char c = text.charAt(i);
+                if (c > 126 || c < ' ') {
+                    return false;
+                }
+                sum += WIDTHS[c];
+            }
+            return sum == size;
+        }
+
+        void shapes(WorldRenderer t) {
             int rgb = waypoint.colorArgb & 0xFFFFFF;
             double left = x - width / 2.0D;
             double top = y - height - 4.0D;
             if (EnvoySettings.waypointLabelBackground) {
-                fillRect(left, top, left + width, top + height, ((int) (EnvoySettings.waypointLabelBackgroundOpacity * 255.0F) & 0xFF) << 24);
+                fillRect(t, left, top, left + width, top + height, ((int) (EnvoySettings.waypointLabelBackgroundOpacity * 255.0F) & 0xFF) << 24);
             }
-            fillRect(left, top + height - 1.0D, left + width, top + height, 0xFF000000 | rgb);
-            double ty = top + PAD;
-            if (drawName) {
-                text(font, waypoint.name, x - nameWidth / 2.0D, ty, scale, 0xFF000000 | rgb);
-                ty += 9.0D * scale;
-            }
-            if (drawDistance) {
-                text(font, distText, x - distWidth / 2.0D, ty, scale * DIST_SCALE, 0xFFE0E0E0);
-            }
+            fillRect(t, left, top + height - 1.0D, left + width, top + height, 0xFF000000 | rgb);
             if (EnvoySettings.waypointMarker) {
                 if (!offScreen) {
-                    diamond(x, y, 3.0D, 0xFF000000 | rgb);
+                    diamond(t, x, y, 3.0D, 0xFF000000 | rgb);
                 } else {
-                    diamond(x, y + 4.0D, 2.5D, 0xFF000000 | rgb);
+                    diamond(t, x, y + 4.0D, 2.5D, 0xFF000000 | rgb);
                 }
             }
+        }
+
+        void letters(float scale) {
+            double top = y - height - 4.0D + PAD;
+            for (int pass = EnvoySettings.waypointTextShadow ? 1 : 0; pass >= 0; pass--) {
+                double at = top;
+                if (drawName) {
+                    letters(waypoint.name, x - nameWidth / 2.0D, at, scale, waypoint.colorArgb & 0xFFFFFF, pass);
+                    at += 9.0D * scale;
+                }
+                if (drawDistance) {
+                    letters(distText, x - distWidth / 2.0D, at, scale * DIST_SCALE, 0xE0E0E0, pass);
+                }
+            }
+        }
+
+        /** Through the game's own text drawing: other font pages, colour codes, icons. */
+        void text(FontRenderer font, float scale) {
+            double top = y - height - 4.0D + PAD;
+            if (drawName) {
+                text(font, waypoint.name, x - nameWidth / 2.0D, top, scale, 0xFF000000 | waypoint.colorArgb & 0xFFFFFF);
+                top += 9.0D * scale;
+            }
+            if (drawDistance) {
+                text(font, distText, x - distWidth / 2.0D, top, scale * DIST_SCALE, 0xFFE0E0E0);
+            }
+        }
+
+        /** The game's own letters (a 16x16 grid in the font picture) into the running batch. */
+        private static void letters(String text, double x, double y, float scale, int rgb, int shadow) {
+            int argb = shadow == 0 ? rgb : (rgb & 0xFCFCFC) >> 2;
+            // the vertex format keeps red in the lowest byte
+            int color = 0xFF000000 | (argb & 255) << 16 | argb & 0xFF00 | argb >> 16 & 255;
+            float left = (float) x + shadow * scale;
+            float top = (float) y + shadow * scale;
+            float bottom = top + 7.99F * scale;
+            for (int i = 0; i < text.length(); i++) {
+                char c = text.charAt(i);
+                int advance = WIDTHS[c];
+                if (c != ' ') {
+                    float wide = advance - 1.01F;
+                    float u = c % 16 / 16.0F;
+                    float v = c / 16 / 16.0F;
+                    float right = left + wide * scale;
+                    corner(left, top, u, v, color);
+                    corner(left, bottom, u, v + 7.99F / 128.0F, color);
+                    corner(right, bottom, u + wide / 128.0F, v + 7.99F / 128.0F, color);
+                    corner(right, top, u + wide / 128.0F, v, color);
+                }
+                left += advance * scale;
+            }
+        }
+
+        private static void corner(float x, float y, float u, float v, int color) {
+            if (filled + 6 > corners.length) {
+                corners = java.util.Arrays.copyOf(corners, corners.length * 2);
+            }
+            corners[filled] = Float.floatToRawIntBits(x);
+            corners[filled + 1] = Float.floatToRawIntBits(y);
+            corners[filled + 2] = 0;
+            corners[filled + 3] = Float.floatToRawIntBits(u);
+            corners[filled + 4] = Float.floatToRawIntBits(v);
+            corners[filled + 5] = color;
+            filled += 6;
         }
 
         private static void text(FontRenderer font, String text, double tx, double ty, float scale, int color) {
@@ -211,32 +305,64 @@ public final class WaypointRenderer {
         }
     }
 
-    private static void fillRect(double x1, double y1, double x2, double y2, int argb) {
-        quad(x1, y1, x2, y1, x2, y2, x1, y2, argb);
+    private static void fillRect(WorldRenderer t, double x1, double y1, double x2, double y2, int argb) {
+        quad(t, x1, y1, x2, y1, x2, y2, x1, y2, argb);
     }
 
-    private static void diamond(double cx, double cy, double r, int argb) {
-        quad(cx, cy - r, cx + r, cy, cx, cy + r, cx - r, cy, argb);
+    private static void diamond(WorldRenderer t, double cx, double cy, double r, int argb) {
+        quad(t, cx, cy - r, cx + r, cy, cx, cy + r, cx - r, cy, argb);
     }
 
-    private static void quad(double x1, double y1, double x2, double y2, double x3, double y3, double x4, double y4, int argb) {
-        float a = ((argb >> 24) & 0xFF) / 255.0F;
-        float r = ((argb >> 16) & 0xFF) / 255.0F;
-        float g = ((argb >> 8) & 0xFF) / 255.0F;
-        float b = (argb & 0xFF) / 255.0F;
+    private static void quad(WorldRenderer t, double x1, double y1, double x2, double y2, double x3, double y3, double x4, double y4, int argb) {
+        t.pos(x1, y1, 0.0D).color(argb >> 16 & 255, argb >> 8 & 255, argb & 255, argb >>> 24).endVertex();
+        t.pos(x4, y4, 0.0D).color(argb >> 16 & 255, argb >> 8 & 255, argb & 255, argb >>> 24).endVertex();
+        t.pos(x3, y3, 0.0D).color(argb >> 16 & 255, argb >> 8 & 255, argb & 255, argb >>> 24).endVertex();
+        t.pos(x2, y2, 0.0D).color(argb >> 16 & 255, argb >> 8 & 255, argb & 255, argb >>> 24).endVertex();
+    }
+
+    /**
+     * All labels in two draws, their boxes and then their letters: they never overlap. The game draws a text letter by
+     * letter, and three labels in view took a fifth of the frame rate.
+     */
+    private static void drawLabels(List<ScreenTag> labels, FontRenderer font, float scale) {
+        if (labels.isEmpty()) {
+            return;
+        }
+        boolean unicode = font.getUnicodeFlag(), letters = false;
+        widths(font);
         GlStateManager.disableTexture2D();
         GlStateManager.enableBlend();
         GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ZERO);
-        Tessellator tessellator = Tessellator.getInstance();
-        WorldRenderer wr = tessellator.getWorldRenderer();
-        wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
-        wr.pos(x1, y1, 0.0D).color(r, g, b, a).endVertex();
-        wr.pos(x4, y4, 0.0D).color(r, g, b, a).endVertex();
-        wr.pos(x3, y3, 0.0D).color(r, g, b, a).endVertex();
-        wr.pos(x2, y2, 0.0D).color(r, g, b, a).endVertex();
-        tessellator.draw();
-        GlStateManager.disableBlend();
+        WorldRenderer t = Tessellator.getInstance().getWorldRenderer();
+        t.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+        for (ScreenTag label : labels) {
+            label.shapes(t);
+            letters |= !unicode && label.plain();
+        }
+        Tessellator.getInstance().draw();
         GlStateManager.enableTexture2D();
+        if (letters) {
+            GlStateManager.enableAlpha();
+            Minecraft.getMinecraft().getTextureManager().bindTexture(FONT);
+            filled = 0;
+            for (ScreenTag label : labels) {
+                if (label.plain()) {
+                    label.letters(scale);
+                }
+            }
+            t.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
+            t.addVertexData(java.util.Arrays.copyOf(corners, filled));
+            Tessellator.getInstance().draw();
+        }
+        // the batches change the colour without the game's own record of it knowing
+        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+        GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+        for (ScreenTag label : labels) {
+            if (unicode || !label.plain()) {
+                label.text(font, scale);
+            }
+        }
+        GlStateManager.disableBlend();
         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
     }
 
@@ -245,7 +371,10 @@ public final class WaypointRenderer {
         GL11.glVertex3d(x, y, z);
     }
 
-    private static void renderBeam(double rx, double ry, double rz, int argb, double distance) {
+    /** Inside glBegin: beams follow each other in one batch, with one change of the drawing state for all of them. */
+    private static boolean beams;
+
+    private static void addBeam(MatrixSnapshot matrices, double rx, double ry, double rz, int argb, double distance) {
         float r = ((argb >> 16) & 0xFF) / 255.0F;
         float g = ((argb >> 8) & 0xFF) / 255.0F;
         float b = (argb & 0xFF) / 255.0F;
@@ -257,27 +386,38 @@ public final class WaypointRenderer {
         }
         float half = (float) Math.min(1.2D, Math.max(BEAM_HALF_WIDTH, distance * 0.002D)) * EnvoySettings.waypointBeamWidth;
 
-        GlStateManager.pushMatrix();
-        GlStateManager.translate(rx, ry, rz);
-        GlStateManager.disableTexture2D();
-        GlStateManager.disableLighting();
-        GlStateManager.disableCull();
-        GlStateManager.enableBlend();
-        GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0); // additive turned every beam white against a bright sky
-        GlStateManager.depthMask(false);
-        GlStateManager.disableDepth();
+        if (!matrices.sees(rx, ry, rz, half)) {
+            return;
+        }
+        if (!beams) {
+            beams = true;
+            GlStateManager.disableTexture2D();
+            GlStateManager.disableLighting();
+            GlStateManager.disableCull();
+            GlStateManager.enableBlend();
+            GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0); // additive turned every beam white against a bright sky
+            GlStateManager.depthMask(false);
+            GlStateManager.disableDepth();
+            // plain GL immediate mode: one beam is 8 vertices, no buffer round trip
+            GlStateManager.shadeModel(GL11.GL_SMOOTH); // a flat shade model left by another pass turns the fade into one colour (the last vertex: fully transparent)
+            GL11.glBegin(GL11.GL_QUADS);
+        }
+        double top = ry + BEAM_HEIGHT;
+        beamVertex(rx - half, ry, rz, r, g, b, alpha);
+        beamVertex(rx + half, ry, rz, r, g, b, alpha);
+        beamVertex(rx + half, top, rz, r, g, b, 0.0F);
+        beamVertex(rx - half, top, rz, r, g, b, 0.0F);
+        beamVertex(rx, ry, rz - half, r, g, b, alpha);
+        beamVertex(rx, ry, rz + half, r, g, b, alpha);
+        beamVertex(rx, top, rz + half, r, g, b, 0.0F);
+        beamVertex(rx, top, rz - half, r, g, b, 0.0F);
+    }
 
-        // plain GL immediate mode: one beam is 8 vertices, no buffer round trip
-        GlStateManager.shadeModel(GL11.GL_SMOOTH); // a flat shade model left by another pass turns the fade into one colour (the last vertex: fully transparent)
-        GL11.glBegin(GL11.GL_QUADS);
-        beamVertex(-half, 0.0D, 0.0D, r, g, b, alpha);
-        beamVertex(half, 0.0D, 0.0D, r, g, b, alpha);
-        beamVertex(half, BEAM_HEIGHT, 0.0D, r, g, b, 0.0F);
-        beamVertex(-half, BEAM_HEIGHT, 0.0D, r, g, b, 0.0F);
-        beamVertex(0.0D, 0.0D, -half, r, g, b, alpha);
-        beamVertex(0.0D, 0.0D, half, r, g, b, alpha);
-        beamVertex(0.0D, BEAM_HEIGHT, half, r, g, b, 0.0F);
-        beamVertex(0.0D, BEAM_HEIGHT, -half, r, g, b, 0.0F);
+    private static void endBeams() {
+        if (!beams) {
+            return;
+        }
+        beams = false;
         GL11.glEnd();
         // the last vertex left the current colour fully transparent, and GlStateManager's cache still says white, so its color(1,1,1,1) below would do nothing
         GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
@@ -289,7 +429,6 @@ public final class WaypointRenderer {
         GlStateManager.disableBlend();
         GlStateManager.enableTexture2D();
         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-        GlStateManager.popMatrix();
     }
 
     private static void renderBlockHighlight(double rx, double ry, double rz, int argb, float lineWidth) {
@@ -357,6 +496,25 @@ public final class WaypointRenderer {
                 result.projection[i] = Projection.PROJECTION.get(i);
             }
             return result;
+        }
+
+        /** Any of a beam (this wide, from here up) inside the view: false when all its corners lie beyond one edge of the picture. */
+        boolean sees(double x, double y, double z, double half) {
+            int all = 31;
+            for (int corner = 0; corner < 8 && all != 0; corner++) {
+                float px = (float) (x + ((corner & 1) == 0 ? -half : half));
+                float pz = (float) (z + ((corner & 2) == 0 ? -half : half));
+                float py = (float) (y + ((corner & 4) == 0 ? 0 : BEAM_HEIGHT));
+                float ex = model[0] * px + model[4] * py + model[8] * pz + model[12];
+                float ey = model[1] * px + model[5] * py + model[9] * pz + model[13];
+                float ez = model[2] * px + model[6] * py + model[10] * pz + model[14];
+                float ew = model[3] * px + model[7] * py + model[11] * pz + model[15];
+                float cx = projection[0] * ex + projection[4] * ey + projection[8] * ez + projection[12] * ew;
+                float cy = projection[1] * ex + projection[5] * ey + projection[9] * ez + projection[13] * ew;
+                float cw = projection[3] * ex + projection[7] * ey + projection[11] * ez + projection[15] * ew;
+                all &= (cx < -cw ? 1 : 0) | (cx > cw ? 2 : 0) | (cy < -cw ? 4 : 0) | (cy > cw ? 8 : 0) | (cw <= 0.0F ? 16 : 0);
+            }
+            return all == 0;
         }
 
         ProjectedPoint toScreen(double x, double y, double z, ScaledResolution resolution) {

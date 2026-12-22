@@ -133,7 +133,7 @@ public final class MessageScreen extends GuiScreen {
           float track = bottom - top - 8;
           float thumb = Math.max(10, track * fit / lines.size());
           float ty = top + 4 + (track - thumb) * (maxScroll - scroll) / maxScroll;
-          Draw.rounded(px + pw - 9, ty, px + pw - 7, ty + thumb, 1, 0xFF8942DA);
+          Draw.rounded(px + pw - 9, ty, px + pw - 7, ty + thumb, 1, 0xC0FFFFFF);
         }
       }
 

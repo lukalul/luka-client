@@ -1,6 +1,71 @@
 # luka changelog
 
-The launcher shows the notes below on its What's New page. Add a new `## version` heading at the top for each release.
+The launcher shows the notes below on its News page, and https://client.luka.wtf/changelog/ shows all of them. Add a new `## version`
+heading at the top for each release. A picture line right above a note belongs to that note.
+
+## 4.0.0
+**Highlights**
+![Pack Maker with sword looks from many packs](https://client.luka.wtf/changelog/4.0.0/pack-maker.jpg)
+- Pack Maker: build your own texture pack from the packs you have. The sword from one, the hearts from another, wool from a third. The same look in several packs shows only once.
+![The texture painter with a sword in new colours](https://client.luka.wtf/changelog/4.0.0/painter.jpg)
+- Draw your own textures: open any texture in the game, paint it pixel by pixel or give all of it a new colour, and see it in your hand right away.
+![luka players with hats and animated capes](https://client.luka.wtf/changelog/4.0.0/cosmetics.jpg)
+- Hats and moving capes: cosmetics can now be hats and long animated capes. Capes can also flow like cloth (Mods > Luka Online > Cape movement).
+![Average FPS with 40 armed players, before and now](https://client.luka.wtf/changelog/4.0.0/fps.jpg)
+- More FPS in big fights: with 40 armed players around, 1.7.10 has almost 8 times the FPS on Vulkan and almost 3 times on Normal. 1.8.9 has about 15 % more.
+![The first page of the new launcher](https://client.luka.wtf/changelog/4.0.0/launcher.jpg)
+- New launcher: your character, your servers on the first page (one click starts the game and joins), all your replays, and a news page with pictures.
+![The video editor in the launcher](https://client.luka.wtf/changelog/4.0.0/editor.jpg)
+- Video editor in the launcher: cut, crossfade, speed, text, music and effects on a timeline, and hits that land on the beat of the song. Open it from Replays.
+![The replay studio with a clip on the timeline](https://client.luka.wtf/changelog/4.0.0/replay-studio.jpg)
+- Replay studio: change names, skins, time of day and weather for each clip, hide players, and zoom or aim the camera.
+![A firework where a player was killed](https://client.luka.wtf/changelog/4.0.0/kill-effects.jpg)
+- Kill Effects: fireworks, lightning, flames and more, with a sound, where a player you killed stood. Replays show them too.
+![A speed bridge counted by Techniques](https://client.luka.wtf/changelog/4.0.0/techniques.jpg)
+- Techniques: counts your speed bridges, towers, block-ins, block clutches, tellies and combos, keeps your bests and can save a clip.
+![The Right Shift screen on top of the game](https://client.luka.wtf/changelog/4.0.0/hud-editor.jpg)
+- Right Shift: move your HUD right where you see it. Mods, Cosmetics and Settings are one click away.
+![The new title screen](https://client.luka.wtf/changelog/4.0.0/title-screen.jpg)
+- New menus: title screen with backgrounds to choose from, pause menu, server list, options, resource packs and replays. The old look: Settings > Appearance > Game menus.
+
+**New**
+- Crosshair: draw your own on a grid, starting from any shape.
+- Sounds: turn single sounds down or off, like the ding on a kill.
+- Now Playing: previous, play and next in the chat, a panel with the cover and a bar to jump in the song, and keys. It can be removed in the launcher, like replays.
+- Build Guides: chunk borders, and light levels where mobs can spawn.
+- New HUD boxes: Session (time, kills, deaths, K/D, streak), Inventory, Paper Doll, Speed and Stopwatch.
+- Bring settings over: the launcher copies controls, servers and resource packs from Minecraft, Lunar, Badlion, Feather, OneClient, AxolotlClient, Prism, CurseForge and Modrinth.
+- Server list and replays show as a grid with pictures.
+- Replays become video without a game window. Render scale 1x to 4x for smoother edges.
+- A message from a friend shows as a small pop-up, with a limit so nobody can spam you.
+- Profiles can follow the server you join.
+- Expert mode (Settings > Appearance): see what differs from the defaults, what each HUD part costs, and type exact values.
+- Linux: recordings with microphone and desktop sound, and faster video export on AMD and Intel cards.
+
+**More FPS**
+- Vulkan: about 8 to 15 % more FPS at larger render distances.
+- Normal (1.8.9): about 13 % more FPS with many players around.
+- Particles: over 30 % more FPS on Vulkan and over 20 % on Normal in scenes with thousands of them (1.8.9).
+- Fewer short stutters in fights and while flying over new land. Animated capes run without stutters.
+- Waypoints cost far less when you have many of them.
+
+**Fixed**
+- Singleplayer (1.8.9): closing the game inside a world no longer loses what you built since the last autosave, and leaving a world can no longer freeze the game.
+- A damaged settings file no longer stops the game from starting: it is set aside and that part starts with its defaults.
+- 1.7.10: joining a very fast server no longer ends in a lost connection.
+- Team View and Team HUD: the marker of a team mate no longer disappears when they come close.
+- Capes and wings of some players no longer stay invisible in long sessions.
+- Luka Online follows when you switch accounts, and Nick Hider shows at once on Vulkan.
+- Stretched resolutions work on Normal too, in a window, fullscreen and borderless.
+- 1.7.10: no more big blue blocks in front of you with a potion effect. Connected textures also on glass panes, iron bars, ladders, rails and vines (Vulkan).
+- Shader packs: the hotbar and hearts no longer turn dark when a name tag is on the screen.
+- Replays show your zoom, find more kills, keep their cuts when you rename them, and videos no longer start with far blocks missing. 1.7.10 has the camera path and upright 9:16 videos.
+- The HUD no longer turns grey with luka's own font.
+- Resource packs: random mob skins show on 1.8.9 Normal, and skies without fade times show.
+- Long names stay on the player list.
+- The launcher no longer switches you to Normal after a crash that had nothing to do with Vulkan.
+- Linux with a very old Intel chip (4th generation and older): luka uses the Normal renderer instead of drawing green blocks.
+- Many fixes to recordings, settings, joining servers and the Vulkan renderer.
 
 ## 3.4.2
 **Fixed**

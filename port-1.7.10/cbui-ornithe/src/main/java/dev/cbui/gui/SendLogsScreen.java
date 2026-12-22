@@ -77,11 +77,11 @@ public final class SendLogsScreen extends GuiScreen {
 
   @Override public void drawScreen(int mouseX, int mouseY, float partialTicks) {
     try {
-      if (mc.theWorld == null) drawGradientRect(0, 0, width, height, 0xFF100C13, 0xFF1A1522);
+      if (mc.theWorld == null) drawGradientRect(0, 0, width, height, 0xFF0B0B0D, 0xFF141416);
       else drawGradientRect(0, 0, width, height, 0x90000000, 0xC0000000);
-      Draw.rounded(px, py, px + pw, py + ph, 6, 0xF0080709);
+      Draw.rounded(px, py, px + pw, py + ph, 8, 0xF00B0B0D);
       LukaFontRenderer font = Fonts.regular();
-      Fonts.bold(14).drawStringWithShadow("Send logs to luka", px + 12, py + 9, 0xFFE9DDFB);
+      Fonts.bold(14).drawStringWithShadow("Send logs to luka", px + 12, py + 9, 0xFFF5F5F5);
       font.drawStringWithShadow("Untick what you do not want to send.", px + 12, py + 24, MUTED);
       font.drawStringWithShadow("Never sent: account details, passwords, game chat.", px + 12, py + 33, MUTED);
       float y = rowsTop();
@@ -89,14 +89,14 @@ public final class SendLogsScreen extends GuiScreen {
         boolean on = picked.contains(part);
         boolean over = Draw.inside(mouseX, mouseY, px + 10, y - 2, pw - 20, ROW - 1);
         if (over) Draw.rounded(px + 8, y - 3, px + pw - 8, y + ROW - 4, 3, 0x40FFFFFF);
-        Draw.rounded(px + 14, y, px + 23, y + 9, 2, on ? 0xFF8942DA : 0xFF2A2233);
-        if (on) Draw.rounded(px + 16.5f, y + 2.5f, px + 20.5f, y + 6.5f, 1, 0xFFFFFFFF);
+        Draw.rounded(px + 14, y, px + 23, y + 9, 2, on ? 0xFFF2F2F2 : 0xFF26262A);
+        if (on) Draw.rounded(px + 16.5f, y + 2.5f, px + 20.5f, y + 6.5f, 1, 0xFF0B0B0D);
         font.drawStringWithShadow(part.label, px + 30, y + 1, on ? 0xFFFFFFFF : 0xFF7C8492);
         y += ROW;
       }
       float ny = noteY();
       font.drawStringWithShadow("What went wrong? (optional)", px + 12, ny - 11, MUTED);
-      Draw.rounded(px + 10, ny, px + pw - 10, ny + 18, 3, 0xFF1A151F);
+      Draw.rounded(px + 10, ny, px + pw - 10, ny + 18, 3, 0xFF1C1C1E);
       dev.luka.compat.Compat.setPosition(note, (int) px + 16, (int) ny + 5);
       note.drawTextBox();
       float by = buttonsY();

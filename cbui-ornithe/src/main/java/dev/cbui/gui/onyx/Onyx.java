@@ -55,17 +55,18 @@ public final class Onyx {
 
   public static final Theme SOLID = new Theme(false, 0x99000000, 0xFF0B0B0B, 0xFF262626, 0xFFF5F5F5, 0xFF8A8A8A, 0xFFFFFFFF,
       0xFF121212, 0xFFFFFFFF, 0xFF000000, 0xFF1C1C1C, 0xFF2A2A2A, 0xFF0F0F0F, 0xFF0F0F0F, 0xFF5A5A5A, 14, 10);
-  public static final Theme GLASS = new Theme(true, 0x40000000, 0xA0080808, 0x26FFFFFF, 0xFFF5F5F5, 0xFFA0A0A0, 0xFFFFFFFF,
+  public static final Theme GLASS = new Theme(true, 0x40000000, 0xC4080808, 0x26FFFFFF, 0xFFF5F5F5, 0xFFA0A0A0, 0xFFFFFFFF,
       0x14FFFFFF, 0xF2FFFFFF, 0xFF000000, 0x22FFFFFF, 0x38FFFFFF, 0x14FFFFFF, 0x10FFFFFF, 0x80FFFFFF, 14, 10);
 
-  /** The colour themes of Settings > Appearance (idek's {@code THEMES}); "onyx" is the looks' own black and white. */
-  public static final String[] THEMES = {"onyx", "midnight", "ocean", "rose", "forest", "sunset", "paper"};
+  /** The colour themes of Settings > Appearance (idek's {@code THEMES}); "luka" is the violet one, "onyx" the looks' own black and white. */
+  public static final String[] THEMES = {"luka", "onyx", "midnight", "ocean", "rose", "forest", "sunset", "paper"};
   /** The accent colour offered when the own accent is first switched on (idek's default). */
   public static final int DEFAULT_ACCENT = 0xFF6EA8FF;
 
-  /** A theme's base colours (RGB): panels, text, the quieter text, the accent; null for Onyx. */
+  /** A theme's base colours (RGB): panels, text, the quieter text, the accent, then 1 for a light theme or 2 for white main buttons; null for Onyx. */
   private static int[] palette(String name) {
     switch (name) {
+      case "luka": return new int[] {0x0E0F14, 0xF4F5F8, 0xADB3C3, 0x9B6CFF, 2};
       case "midnight": return new int[] {0x0B1020, 0xF5F5F5, 0x8A93AD, 0x6EA8FF, 0};
       case "ocean": return new int[] {0x071A1C, 0xF5F5F5, 0x86A9A8, 0x3FD0C9, 0};
       case "rose": return new int[] {0x1A0B12, 0xF5F5F5, 0xAD8A99, 0xFF7AA8, 0};
@@ -84,16 +85,18 @@ public final class Onyx {
 
   /** A theme's colours in one of the two looks (idek's {@code Theme::from_palette}). */
   private static Theme fromPalette(int[] p, boolean glass) {
-    boolean light = p[4] != 0;
+    boolean light = p[4] == 1, white = p[4] == 2;
     int panel = 0xFF000000 | p[0], text = 0xFF000000 | p[1], muted = 0xFF000000 | p[2], accent = 0xFF000000 | p[3];
+    // the main button of a screen: white where the accent means "on" and nothing else
+    int primary = white ? text : accent;
     if (glass) {
-      return new Theme(true, light, light ? 0x30FFFFFF : 0x40000000, alpha(panel, light ? 0xB8 : 0xA0), alpha(text, 0x26), text, muted,
-          accent, alpha(text, 0x14), alpha(accent, 0xF2), on(accent), alpha(text, 0x22), alpha(text, 0x38), alpha(text, 0x14),
+      return new Theme(true, light, light ? 0x30FFFFFF : 0x40000000, alpha(panel, light ? 0xD0 : 0xC4), alpha(text, 0x26), text, muted,
+          accent, alpha(text, 0x14), alpha(primary, 0xF2), on(primary), alpha(text, 0x22), alpha(text, 0x38), alpha(text, 0x14),
           alpha(text, 0x10), alpha(accent, 0x80), 14, 10);
     }
     return new Theme(false, light, light ? 0x66FFFFFF : 0x99000000, panel, mix(panel, text, 0.13f), text, muted, accent,
-        mix(panel, text, 0.04f), accent, on(accent), mix(panel, text, 0.08f), mix(panel, text, 0.15f), mix(panel, text, 0.02f),
-        mix(panel, text, 0.02f), mix(panel, accent, 0.4f), 14, 10);
+        mix(panel, text, 0.07f), primary, on(primary), mix(panel, text, 0.10f), mix(panel, text, 0.19f), mix(panel, text, 0.045f),
+        mix(panel, text, 0.045f), mix(panel, accent, 0.4f), 14, 10);
   }
 
   /** The theme last built and the option state it was built for. */
@@ -112,7 +115,7 @@ public final class Onyx {
 
   /** Whether the Glass look is chosen (else Solid). */
   public static boolean glass() {
-    return !"solid".equalsIgnoreCase(OnyxOptions.text("menuLook", "glass"));
+    return "glass".equalsIgnoreCase(OnyxOptions.text("menuLook", "solid"));
   }
 
   /** The look in use, with the Appearance changes (rebuilt when an option changes, at most a few times a second). */
@@ -129,12 +132,13 @@ public final class Onyx {
 
   private static Theme build() {
     boolean glass = glass();
-    int[] p = palette(OnyxOptions.text("menuTheme", "onyx").toLowerCase(java.util.Locale.ROOT));
+    int[] p = palette(OnyxOptions.text("menuTheme", "luka").toLowerCase(java.util.Locale.ROOT));
     Theme t = p != null ? fromPalette(p, glass) : glass ? GLASS : SOLID;
     boolean own = OnyxOptions.flag("menuOwnAccent", false);
     float opacity = Math.max(0.2f, Math.min(1, OnyxOptions.number("menuOpacity", 100) / 100f));
     float r = Math.max(0, Math.min(24, OnyxOptions.number("menuRadius", 14)));
-    if (!own && opacity >= 1 && r == t.r) return t;
+    boolean clear = t.glass && !blurred();
+    if (!own && opacity >= 1 && r == t.r && !clear) return t;
     int accent = t.accent, primary = t.primary, primaryText = t.primaryText, cardOn = t.cardOn, panel = t.panel;
     if (own) {
       accent = 0xFF000000 | OnyxOptions.colour("menuAccent", DEFAULT_ACCENT);
@@ -142,9 +146,16 @@ public final class Onyx {
       primaryText = on(accent);
       cardOn = t.glass ? alpha(accent, 0x80) : mix(t.panel, accent, 0.4f);
     }
+    if (clear) panel = alpha(panel, 0xE4); // without the blur the game behind made the text hard to read
     if (opacity < 1) panel = alpha(panel, Math.round((panel >>> 24) * opacity));
     return new Theme(t.glass, t.light, t.dim, panel, t.line, t.text, t.muted, accent, t.button, primary, primaryText, t.selected,
         t.off, t.field, t.card, cardOn, r, r * 10 / 14);
+  }
+
+  /** Whether the Menu Blur mod softens what is behind the menus. */
+  private static boolean blurred() {
+    dev.cbui.hud.AbstractHudModule blur = dev.cbui.Cbui.hud() == null ? null : dev.cbui.Cbui.hud().find("Menu Blur");
+    return blur != null && blur.userEnabled();
   }
 
   /** The menus' size from Settings > Appearance (1 is the normal size). */
@@ -161,7 +172,11 @@ public final class Onyx {
         // luka's menu on its cards (not the HUD editor, not the mods-only list) becomes the Onyx one
         if (!"CARDS".equals(String.valueOf(field(screen, "view"))) || Boolean.TRUE.equals(field(screen, "modsOnly"))
             || Boolean.TRUE.equals(field(screen, "startInHud"))) return screen;
-        return new OnyxModMenu((GuiScreen) field(screen, "parent"));
+        GuiScreen parent = (GuiScreen) field(screen, "parent");
+        // the menu key in a world: the HUD itself, with Mods, Cosmetics and Settings over it
+        if (parent == null && net.minecraft.client.Minecraft.getMinecraft().theWorld != null && OnyxOptions.flag("menuHome", true))
+          return ((dev.cbui.gui.ModuleMenu) screen).inHome();
+        return new OnyxModMenu(parent);
       }
       if (screen.getClass() == dev.cbui.gui.CosmeticsScreen.class) return new OnyxCosmetics((GuiScreen) field(screen, "parent"));
       // the friends screen becomes the friends panel at the right (Shift+Tab, the Open friends key, the menus' friends buttons)
@@ -213,6 +228,8 @@ public final class Onyx {
   }
 
   public static float k() { return k; }
+  /** Units a GUI unit, between {@link #begin()} and {@link #end()}. */
+  public static float unitsPerGui() { return 1 / s; }
   public static float width() { return dw / k; }
   public static float height() { return dh / k; }
   public static float mouseX() { return Mouse.getX() / k; }
@@ -378,7 +395,7 @@ public final class Onyx {
   /** An on/off switch (38 x 22), {@code t} 0 (off) to 1 (on) as it moves. */
   public static void toggle(Theme th, float x, float y, float t) {
     round(x, y, 38, 22, 11, mix(th.off, th.accent, t));
-    circle(x + 11 + 16 * t, y + 11, 8, mix(0xFFFFFFFF, th.primaryText, t));
+    circle(x + 11 + 16 * t, y + 11, 8, mix(0xFFFFFFFF, on(th.accent), t));
   }
 
   public static void button(Theme th, float x, float y, float w, float h, String label, boolean primary, boolean hover) {
@@ -525,12 +542,13 @@ public final class Onyx {
     return LukaFontRenderer.minecraft && !LukaFontRenderer.moduleRoboto && Minecraft.getMinecraft().fontRendererObj != null;
   }
 
-  /** Units per pixel of Minecraft's font at {@code size}: the nearest whole screen pixels, never more than 15 % too big. */
+  /** Units per pixel of Minecraft's font at {@code size}: the nearest whole screen pixels. Never more than 15 %
+   * too big, but 35 % for the smallest texts: one pixel instead of two would leave them a third too small to read. */
   private static float mcUnit(float size) {
     float want = size * CAP / MC_CAP * k;
     if (want < 0.75f) return want / k;
     float n = Math.round(want);
-    if (n > 1 && n > want * 1.15f) n -= 1;
+    if (n > 1 && n > want * (n == 2 ? 1.35f : 1.15f)) n -= 1;
     return Math.max(1, n) / k;
   }
 

@@ -177,17 +177,21 @@ final class StudioScreen extends ReplayScreen {
     }
 
     /** "Label   < value >": a press on the left half steps back, on the right half forward. */
+    /** The distance between two rows of choices, smaller in a low window. */
+    private float row = 30;
+
     private void choice(String label, String value, float x, float y, float w, final Action back, final Action forward) {
-        text(label, x, y + 7, 13, TEXT);
+        float high = Math.min(26, row - 2), in = (high - 12) / 2;
+        text(label, x, y + in, 13, TEXT);
         float bw = Math.max(80, width(value, 13) + 40), bx = x + w - bw;
-        boolean hover = over(bx, y, bw, 26);
-        round(bx, y, bw, 26, 13, hover ? HOVER : BUTTON);
-        outline(bx, y, bw, 26, LINE);
-        centred(value, bx + bw / 2, y + 7, 13, TEXT);
-        text("<", bx + 9, y + 7, 13, MUTED);
-        text(">", bx + bw - 16, y + 7, 13, MUTED);
-        hit(bx, y, bw / 2, 26, back);
-        hit(bx + bw / 2, y, bw / 2, 26, forward);
+        boolean hover = over(bx, y, bw, high);
+        round(bx, y, bw, high, high / 2, hover ? HOVER : BUTTON);
+        outline(bx, y, bw, high, LINE);
+        centred(value, bx + bw / 2, y + in, 13, TEXT);
+        text("<", bx + 9, y + in, 13, MUTED);
+        text(">", bx + bw - 16, y + in, 13, MUTED);
+        hit(bx, y, bw / 2, high, back);
+        hit(bx + bw / 2, y, bw / 2, high, forward);
     }
 
     private static String time(double s) {
@@ -219,6 +223,9 @@ final class StudioScreen extends ReplayScreen {
         mx = unitsX(mouseX);
         my = unitsY(mouseY);
         hits = new ArrayList<>();
+        CastSource.poll();
+        // the studio itself names people as recorded
+        Cast.plainText = true;
         // the game's picture of this frame (the world and its HUD), taken before the studio covers the window
         boolean live = !hidden && mc.theWorld != null && Studio.top(Studio.playhead) != null && copyFrame();
         GL11.glPushMatrix();
@@ -247,7 +254,11 @@ final class StudioScreen extends ReplayScreen {
             if (soundPanel) {
                 soundPopup();
             }
+            if (people != null) {
+                peoplePopup();
+            }
         } finally {
+            Cast.plainText = false;
             GL11.glEnable(GL11.GL_DEPTH_TEST);
             GL11.glPopMatrix();
         }
@@ -378,6 +389,8 @@ final class StudioScreen extends ReplayScreen {
         rect(x, y, 1 / k, h, LINE);
         float px = x + 18, pw = w - 36, py = y + 14;
         final Studio.Clip c = Studio.selectedClip();
+        // every row fits, also in a low window
+        row = Math.max(20, Math.min(30, c == null ? (h - 166) / 7 : (h - 176) / 11));
         text("CLIP", px, py, 11, MUTED);
         py += 18;
         if (c == null) {
@@ -389,33 +402,41 @@ final class StudioScreen extends ReplayScreen {
             text(time(c.in) + " to " + time(c.out) + " of " + time(Studio.fileLength(c)), px, py, 12, MUTED);
             py += 20;
             choice("Speed", speedText(c.speed), px, py, pw, () -> stepSpeed(c, -1), () -> stepSpeed(c, 1));
-            py += 32;
+            py += row;
+            int n = c.cast.changed();
+            choice("Players", n > 0 ? n + " changed" : c.cast.isEmpty() ? "As recorded" : "Some hidden", px, py, pw, () -> openPeople(c), () -> openPeople(c));
+            py += row;
+            choice("Time of day", TIMES[timeStep(c)], px, py, pw, () -> stepTime(c, -1), () -> stepTime(c, 1));
+            py += row;
+            choice("Weather", new String[] {"As recorded", "Clear", "Rain", "Snow"}[c.weather + 1], px, py, pw, () -> stepWeather(c, -1), () -> stepWeather(c, 1));
+            py += row + 2;
         }
         text("CAMERA", px, py + 2, 11, MUTED);
         py += 18;
         choice("Free camera (F)", Freecam.on() ? "On" : "Off", px, py, pw, Freecam::toggle, Freecam::toggle);
-        py += 30;
+        py += row;
         String[] views = {"As recorded", "First person", "Behind", "Front"};
         final int view = Math.max(0, Math.min(3, Replay.viewerView + 1));
         choice("View", views[view], px, py, pw, () -> setView(view + 3), () -> setView(view + 1));
-        py += 32;
+        py += row + 2;
         text("RENDER", px, py, 11, MUTED);
         py += 18;
         choice("Size", Studio.SIZES[Studio.size], px, py, pw, () -> Studio.size = step(Studio.size, -1, Studio.SIZES.length),
                 () -> Studio.size = step(Studio.size, 1, Studio.SIZES.length));
-        py += 30;
+        py += row;
         choice("Frame rate", Studio.FPS[Studio.fps] + " fps", px, py, pw, () -> Studio.fps = step(Studio.fps, -1, Studio.FPS.length),
                 () -> Studio.fps = step(Studio.fps, 1, Studio.FPS.length));
-        py += 30;
+        py += row;
         choice("Motion blur", Studio.BLUR[Studio.blur] == 1 ? "Off" : Studio.BLUR[Studio.blur] + " frames", px, py, pw,
                 () -> Studio.blur = step(Studio.blur, -1, Studio.BLUR.length), () -> Studio.blur = step(Studio.blur, 1, Studio.BLUR.length));
-        py += 30;
+        py += row;
         choice("HUD", Studio.HUD[Studio.hud], px, py, pw, () -> Studio.hud = step(Studio.hud, -1, Studio.HUD.length),
                 () -> Studio.hud = step(Studio.hud, 1, Studio.HUD.length));
-        py += 30;
+        py += row;
         choice("Sound", soundSummary(), px, py, pw, () -> soundPanel = true, () -> soundPanel = true);
-        py += 34;
-        float by = Math.min(py, y + h - 74);
+        py += row + 4;
+        row = 30;
+        float by = Math.min(py, y + h - 40);
         if (Studio.rendering()) {
             String state = Studio.renderState;
             String label = state.equals("starting") ? "Starting the render game..." : state.equals("queued") ? "Waiting for the render game..."
@@ -423,18 +444,41 @@ final class StudioScreen extends ReplayScreen {
             text(label, px, by, 13, TEXT);
             round(px, by + 20, pw, 8, 4, BUTTON);
             round(px, by + 20, Math.max(8, pw * (float) Studio.renderProgress), 8, 4, PRIMARY);
-            text("Runs in a hidden copy of the game: keep playing.", px, by + 36, 11, MUTED);
+            if (by + 50 < y + h) text("Runs in a hidden copy of the game: keep playing.", px, by + 36, 11, MUTED);
         } else {
             float bw = button("Render video", px, by, 34, true, Studio::render);
             if ("done".equals(Studio.renderState) && Studio.renderOut != null) {
                 button("Show", px + bw + 8, by, 34, false, () -> showInFolder(Studio.renderOut));
             }
-            text("Renders in the background: keep playing.", px, by + 44, 11, MUTED);
+            if (by + 58 < y + h) text("Renders in the background: keep playing.", px, by + 44, 11, MUTED);
         }
     }
 
     private static String speedText(double s) {
         return (s == Math.rint(s) ? String.valueOf((int) s) : String.valueOf(s)) + "x";
+    }
+
+    private static final String[] TIMES = {"As recorded", "Morning", "Noon", "Sunset", "Night"};
+    private static final int[] TIME_AT = {-1, 1000, 6000, 12500, 18000};
+
+    private static int timeStep(Studio.Clip c) {
+        int best = 0;
+        for (int i = 1; i < TIME_AT.length && c.time >= 0; i++) {
+            if (best == 0 || Math.abs(TIME_AT[i] - c.time) < Math.abs(TIME_AT[best] - c.time)) {
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    private static void stepTime(Studio.Clip c, int by) {
+        Studio.remember();
+        c.time = TIME_AT[step(timeStep(c), by, TIMES.length)];
+    }
+
+    private static void stepWeather(Studio.Clip c, int by) {
+        Studio.remember();
+        c.weather = step(c.weather + 1, by, 4) - 1;
     }
 
     private void stepSpeed(Studio.Clip c, int by) {
@@ -872,6 +916,241 @@ final class StudioScreen extends ReplayScreen {
         });
     }
 
+    // ---- the people of a clip ----
+
+    /** The clip whose people window is open, null when it is closed. */
+    private Studio.Clip people;
+    /** The person picked in the list, and which text field takes the keys. */
+    private String person;
+    private enum Field { SEARCH, NAME, SKIN }
+    private Field field = Field.SEARCH;
+    private String search = "", skinOf = "";
+    private float peopleScroll;
+
+    private void openPeople(Studio.Clip c) {
+        Studio.remember();
+        people = c;
+        person = null;
+        field = Field.SEARCH;
+        search = skinOf = "";
+        peopleScroll = 0;
+    }
+
+    private void closePeople() {
+        people = null;
+        Studio.save();
+    }
+
+    /** The change of the picked person, made when there is none yet. */
+    private Cast.Change change() {
+        Cast.Change c = people.cast.people.get(person);
+        if (c == null) {
+            people.cast.people.put(person, c = new Cast.Change());
+        }
+        return c;
+    }
+
+    /** After every change: the picture follows at once (the changes are looked at again). */
+    private void peopleChanged() {
+        if (person != null && change().isEmpty() && change().slim == null) {
+            people.cast.people.remove(person);
+        }
+        Cast.use(people.cast);
+    }
+
+    private void textField(String value, String hint, Field f, float x, float y, float w) {
+        boolean on = field == f;
+        round(x, y, w, 28, 8, on ? HOVER : BUTTON);
+        outline(x, y, w, 28, on ? PRIMARY : LINE);
+        String shown = value;
+        while (width(shown, 13) > w - 24) {
+            shown = shown.substring(1);
+        }
+        boolean caret = on && System.currentTimeMillis() / 500 % 2 == 0;
+        if (shown.isEmpty() && !on) {
+            text(hint, x + 10, y + 8, 13, MUTED);
+        } else {
+            float end = text(shown, x + 10, y + 8, 13, TEXT);
+            if (caret) {
+                rect(x + 11 + end, y + 7, 1, 14, TEXT);
+            }
+        }
+        hit(x, y, w, 28, () -> field = f);
+    }
+
+    private void typePeople(char c, int key) {
+        if (key == Keyboard.KEY_ESCAPE) {
+            closePeople();
+            return;
+        }
+        if (field != Field.SEARCH && person == null) {
+            field = Field.SEARCH;
+        }
+        String now = field == Field.SEARCH ? search : field == Field.SKIN ? skinOf : change().name;
+        if (key == Keyboard.KEY_BACK) {
+            now = isCtrlKeyDown() || now.isEmpty() ? "" : now.substring(0, now.length() - 1);
+        } else if (key == Keyboard.KEY_RETURN) {
+            if (field == Field.SKIN) {
+                skinOfPlayer();
+            }
+            return;
+        } else if (isCtrlKeyDown() && key == Keyboard.KEY_V) {
+            for (char p : getClipboardString().toCharArray()) {
+                now = typed(now, p);
+            }
+        } else {
+            now = typed(now, c);
+        }
+        if (field == Field.SEARCH) {
+            search = now;
+            peopleScroll = 0;
+        } else if (field == Field.SKIN) {
+            skinOf = now;
+        } else {
+            change().name = now;
+            peopleChanged();
+        }
+    }
+
+    private String typed(String now, char c) {
+        boolean name = c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_';
+        // a shown name may be anything the game can draw, with & colours
+        boolean ok = field == Field.NAME ? c >= ' ' && c != 127 && c != '\u00a7' : name;
+        return ok && now.length() < (field == Field.NAME ? 40 : 16) ? now + c : now;
+    }
+
+    private void skinOfPlayer() {
+        final Studio.Clip c = people;
+        final String who = person;
+        CastSource.ofPlayer(skinOf, (file, slim) -> setSkin(c, who, file, slim));
+    }
+
+    private void setSkin(Studio.Clip c, String who, File file, Boolean slim) {
+        Cast.Change ch = c.cast.people.get(who);
+        if (ch == null) {
+            c.cast.people.put(who, ch = new Cast.Change());
+        }
+        ch.skin = file;
+        ch.slim = slim;
+        Studio.save();
+    }
+
+    private void peoplePopup() {
+        rect(0, 0, W, H, 0x80000000);
+        hit(0, 0, W, H, this::closePeople);
+        // to the left, so the picture's middle stays in view where there is room
+        float pw = 660, ph = Math.min(470, H - 40), px = (W - pw) / 2, py = (H - ph) / 2;
+        round(px, py, pw, ph, 14, 0xF40B0B0B);
+        outline(px, py, pw, ph, LINE);
+        hit(px, py, pw, ph, () -> { });
+        text("Players in this clip", px + 20, py + 18, 16, TEXT);
+        text("Only the video changes. Nobody's account does.", px + 20, py + 40, 12, MUTED);
+        float lx = px + 20, lw = 230, top = py + 66;
+        textField(search, "Search", Field.SEARCH, lx, top, lw);
+        List<String> found = CastSource.people(people.file);
+        List<String> rows = new ArrayList<>();
+        // the changed ones first
+        for (java.util.Map.Entry<String, Cast.Change> e : people.cast.people.entrySet()) {
+            if (!e.getValue().isEmpty()) {
+                rows.add(e.getKey());
+            }
+        }
+        if (found != null) {
+            // then who is around at this moment
+            for (Object o : mc.theWorld == null ? java.util.Collections.emptyList() : mc.theWorld.playerEntities) {
+                String n = ((net.minecraft.entity.player.EntityPlayer) o).getCommandSenderName();
+                if (found.contains(n) && !rows.contains(n)) {
+                    rows.add(n);
+                }
+            }
+            for (String n : found) {
+                if (!rows.contains(n)) {
+                    rows.add(n);
+                }
+            }
+        }
+        final String q = search.toLowerCase(Locale.ROOT);
+        rows.removeIf(n -> !n.toLowerCase(Locale.ROOT).contains(q));
+        float ly = top + 36, room = ph - (ly - py) - 66, rowH = 28;
+        peopleScroll = Math.max(0, Math.min(peopleScroll, Math.max(0, rows.size() * rowH - room)));
+        if (rows.isEmpty()) {
+            text(found == null ? "Reading the recording..." : "Nobody found", lx + 4, ly + 8, 12, MUTED);
+        }
+        for (int i = (int) Math.ceil(peopleScroll / rowH); i < rows.size(); i++) {
+            float ry = ly + i * rowH - peopleScroll;
+            if (ry + rowH > ly + room) {
+                break;
+            }
+            final String n = rows.get(i);
+            Cast.Change ch = people.cast.people.get(n);
+            boolean hover = over(lx, ry, lw, rowH - 2);
+            if (hover || n.equals(person)) {
+                round(lx, ry, lw, rowH - 2, 6, n.equals(person) ? BUTTON : HOVER);
+            }
+            String mark = ch == null || ch.isEmpty() ? "" : ch.hide ? "hidden" : "changed";
+            text(fit(n, 13, lw - 70), lx + 8, ry + 7, 13, TEXT);
+            text(mark, lx + lw - 8 - width(mark, 11), ry + 8, 11, MUTED);
+            hit(lx, ry, lw, rowH - 2, () -> {
+                person = n;
+                field = Field.NAME;
+                skinOf = "";
+            });
+        }
+        float rx = lx + lw + 24, rw = pw - 40 - lw - 24, ry = top;
+        if (person == null) {
+            text("Pick a player to change the name or skin", rx, ry + 8, 12, MUTED);
+            ry += 40;
+        } else {
+            final Studio.Clip clip = people;
+            final String who = person;
+            final Cast.Change ch = people.cast.people.containsKey(person) ? people.cast.people.get(person) : new Cast.Change();
+            text("Name to show", rx, ry, 11, MUTED);
+            textField(ch.name, person, Field.NAME, rx, ry + 15, rw);
+            ry += 54;
+            text("Skin: " + (ch.skin == null ? "as recorded" : fit(ch.skin.getName().replaceAll("-[0-9a-f]{8}\\.png$", ""), 11, rw - 40)), rx, ry, 11, MUTED);
+            float bw = button("Get", rx + rw - width("Get", 13) - 26, ry + 15, 28, false, this::skinOfPlayer);
+            textField(skinOf, "Skin of this player name", Field.SKIN, rx, ry + 15, rw - bw - 8);
+            float bx = rx + button("Choose a picture", rx, ry + 50, 28, false, () -> CastSource.pick((file, slim) -> setSkin(clip, who, file, slim))) + 8;
+            if (ch.skin != null) {
+                button("As recorded", bx, ry + 50, 28, false, () -> {
+                    change().skin = null;
+                    change().slim = null;
+                    peopleChanged();
+                });
+                choice("Arms", ch.slim == null ? "Automatic" : ch.slim ? "Slim" : "Wide", rx, ry + 86, rw, () -> stepArms(-1), () -> stepArms(1));
+            }
+            ry += 120;
+            Runnable flip = () -> {
+                change().hide = !change().hide;
+                peopleChanged();
+            };
+            choice("Show this player", ch.hide ? "No" : "Yes", rx, ry, rw, flip::run, flip::run);
+            ry += 42;
+        }
+        final Cast cast = people.cast;
+        text("EVERYONE", rx, ry, 11, MUTED);
+        ry += 16;
+        Action a = () -> cast.hidePlayers = !cast.hidePlayers, b = () -> cast.hideMobs = !cast.hideMobs, d = () -> cast.hideItems = !cast.hideItems;
+        choice("Other players", cast.hidePlayers ? "Hidden" : "Shown", rx, ry, rw, a, a);
+        choice("Mobs", cast.hideMobs ? "Hidden" : "Shown", rx, ry + 30, rw, b, b);
+        choice("Items on the ground", cast.hideItems ? "Hidden" : "Shown", rx, ry + 60, rw, d, d);
+        float by = py + ph - 48;
+        float x = px + 20;
+        x += button("Reset all", x, by, 30, false, () -> {
+            people.cast = new Cast();
+        }) + 8;
+        button("Use for all clips of this recording", x, by, 30, false, () -> Studio.castForAll(people));
+        String m = Studio.message();
+        button("Done", px + pw - 20 - width("Done", 13) - 26, by, 30, true, this::closePeople);
+        text(fit(m, 11, rw), rx, by - 16, 11, MUTED);
+    }
+
+    private void stepArms(int by) {
+        Boolean s = change().slim;
+        int at = step((s == null ? 0 : s ? 1 : 2) + by, 0, 3);
+        change().slim = at == 0 ? null : (Boolean) (at == 1);
+    }
+
     private void pickerPopup() {
         rect(0, 0, W, H, 0x80000000);
         hit(0, 0, W, H, () -> picker = false);
@@ -915,7 +1194,8 @@ final class StudioScreen extends ReplayScreen {
             if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) {
                 new ProcessBuilder("explorer.exe", "/select,", f.getAbsolutePath()).start();
             } else {
-                java.awt.Desktop.getDesktop().open(f.getParentFile());
+                boolean mac = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac");
+                new ProcessBuilder(mac ? "open" : "xdg-open", f.getParentFile().getAbsolutePath()).start();
             }
         } catch (Throwable t) {
             Studio.say("The video is in " + f.getParentFile().getAbsolutePath());
@@ -936,6 +1216,8 @@ final class StudioScreen extends ReplayScreen {
         if (lookingAround() || hidden) {
             if (button == 1 && lookingAround()) {
                 Freecam.rightClick();
+            } else if (button == 2 && lookingAround()) {
+                Freecam.middleClick();
             }
             return;
         }
@@ -981,6 +1263,10 @@ final class StudioScreen extends ReplayScreen {
         if (wheel == 0 || lookingAround()) {
             return;
         }
+        if (people != null) {
+            peopleScroll -= Math.signum(wheel) * 56;
+            return;
+        }
         if (picker) {
             pickerScroll -= Math.signum(wheel) * 80;
             return;
@@ -997,6 +1283,10 @@ final class StudioScreen extends ReplayScreen {
     @Override
     protected void keyTyped(char c, int key) {
         boolean ctrl = isCtrlKeyDown(), shift = isShiftKeyDown();
+        if (people != null) {
+            typePeople(c, key);
+            return;
+        }
         if (key == Keyboard.KEY_ESCAPE && soundPanel) {
             soundPanel = false;
             Studio.save();

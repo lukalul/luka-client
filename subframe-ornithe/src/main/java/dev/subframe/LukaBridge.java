@@ -23,7 +23,7 @@ final class LukaBridge {
             try {
                 Class<?> c = Class.forName("dev.cbui.social.LukaNet");
                 capture = c.getMethod("replayCapture");
-                apply = c.getMethod("replayApply", String.class);
+                apply = c.getMethod("replayApplyAt", String.class, long.class);
                 end = c.getMethod("replayEnd");
             } catch (Throwable notThere) {
                 missing = true;
@@ -60,7 +60,7 @@ final class LukaBridge {
         }
         applied = i;
         try {
-            apply.invoke(null, rec.lukaData[i]);
+            apply.invoke(null, rec.lukaData[i], (t - rec.lukaT[i]) / 1_000_000L);
         } catch (Throwable error) {
             missing = true;
             SubFrameMod.LOG.warn("luka user playback stopped: " + error);

@@ -1,6 +1,7 @@
 package dev.cbui.mixin;
 
 import dev.cbui.feature.particles.ParticleGlow;
+import dev.cbui.feature.particles.ParticleQuad;
 import dev.cbui.feature.particles.ParticlesModule;
 import net.minecraft.client.particle.EntityBreakingFX;
 import net.minecraft.client.particle.EntityDiggingFX;
@@ -38,5 +39,18 @@ public abstract class ParticlesPackColourMixin {
       target = "Lnet/minecraft/client/renderer/WorldRenderer;lightmap(II)Lnet/minecraft/client/renderer/WorldRenderer;"))
   private WorldRenderer cbui$glowLight(WorldRenderer buffer, int sky, int block) {
     return ParticleGlow.light(buffer, sky, block);
+  }
+
+  /** The corner's place and its end: written straight into the buffer (ParticleQuad), like the three values above. */
+  @Redirect(method = "renderParticle", require = 0, at = @At(value = "INVOKE",
+      target = "Lnet/minecraft/client/renderer/WorldRenderer;pos(DDD)Lnet/minecraft/client/renderer/WorldRenderer;"))
+  private WorldRenderer cbui$quadPos(WorldRenderer buffer, double x, double y, double z) {
+    return ParticleQuad.pos(buffer, x, y, z);
+  }
+
+  @Redirect(method = "renderParticle", require = 0, at = @At(value = "INVOKE",
+      target = "Lnet/minecraft/client/renderer/WorldRenderer;endVertex()V"))
+  private void cbui$quadEnd(WorldRenderer buffer) {
+    ParticleQuad.end(buffer);
   }
 }

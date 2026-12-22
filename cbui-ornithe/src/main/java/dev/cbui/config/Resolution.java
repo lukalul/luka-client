@@ -4,11 +4,15 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.OpenGlHelper;
 import org.lwjgl.opengl.Display;
 import org.lwjgl.opengl.DisplayMode;
+import org.lwjgl.opengl.GL11;
 
 /**
- * The Resolution row in Video Settings, on the Vulkan renderer's window (pylon).
+ * The Resolution row in Video Settings, on the Vulkan renderer's window (pylon). The normal renderer's window (LWJGL) has
+ * the stretched sizes only: the window reports the chosen size to everything outside the library ({@code LwjglDisplayMixin}),
+ * the mouse is converted where it is read ({@code LwjglMouseMixin}).
  * <ul>
  *   <li>Exclusive fullscreen (Borderless off): the monitor switches to that mode, as Argentum and OptiFine do it.</li>
  *   <li>Borderless: the monitor keeps its own mode. The window reports the chosen size to the game instead
@@ -42,17 +46,39 @@ public final class Resolution {
 
   private Resolution() {}
 
-  /** True when the game runs on pylon's window (the Vulkan renderer), where this setting works. */
+  /** On pylon's window (the Vulkan renderer) every choice works; on LWJGL's the stretched ones, drawn from the game's framebuffer. */
   public static boolean supported() {
-    return pylon() != null || isPylonLoaded();
+    return window() == WINDOW_PYLON || window == WINDOW_LWJGL && !Minecraft.isRunningOnMac && OpenGlHelper.isFramebufferEnabled();
   }
+
+  private static final int WINDOW_PYLON = 1, WINDOW_LWJGL = 2;
+  private static int window;
+
+  /** Whose window the game runs in, 0 before there is one. pylon can be among the mods without its window being used. */
+  private static int window() {
+    if (window == 0) window = pylon() != null ? WINDOW_PYLON : Display.isCreated() ? WINDOW_LWJGL : 0;
+    return window;
+  }
+
+  /** LWJGL's window reports the chosen size now. Read by LwjglDisplayMixin and LwjglMouseMixin; always off on pylon. */
+  public static volatile boolean lwjgl;
+
+  /** A mouse position in the real window as one in the size the game is drawn at. */
+  public static int toGameX(int x) { return lwjgl && realWidth > 0 ? (int) ((x + 0.5f) * borderlessWidth / realWidth) : x; }
+  public static int toGameY(int y) { return lwjgl && realHeight > 0 ? (int) ((y + 0.5f) * borderlessHeight / realHeight) : y; }
+  /** The way back, for code that puts the pointer somewhere. */
+  public static int toWindowX(int x) { return lwjgl && borderlessWidth > 0 ? Math.round((x + 0.5f) * realWidth / borderlessWidth - 0.5f) : x; }
+  public static int toWindowY(int y) { return lwjgl && borderlessHeight > 0 ? Math.round((y + 0.5f) * realHeight / borderlessHeight - 0.5f) : y; }
+
+  /** Whether pylon is among the mods, asked once: without it, looking for its class went through every jar in every frame. */
+  static final boolean PYLON = isPylonLoaded();
 
   private static boolean isPylonLoaded() {
     try { return net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("pylon"); } catch (Throwable t) { return false; }
   }
 
   private static Object pylon() {
-    if (pylon != null) return pylon;
+    if (pylon != null || !PYLON) return pylon;
     try {
       Class<?> c = Class.forName("pl.tomgirl.pylon.window.DisplaySdl");
       Object d = c.getMethod("instance").invoke(null);
@@ -85,7 +111,7 @@ public final class Resolution {
     } catch (Throwable ignored) {
       // no desktop mode: no stretched sizes
     }
-    try {
+    if (window() == WINDOW_PYLON) try {
       DisplayMode[] modes = Display.getAvailableDisplayModes();
       List<int[]> sizes = new ArrayList<>();
       for (DisplayMode m : modes) {
@@ -158,6 +184,10 @@ public final class Resolution {
   public static void frame() {
     try {
       Minecraft mc = Minecraft.getMinecraft();
+      if (window() == WINDOW_LWJGL) {
+        lwjglFrame(mc);
+        return;
+      }
       Object display = pylon();
       if (mc == null || display == null) return;
       Class<?> c = display.getClass();
@@ -204,6 +234,24 @@ public final class Resolution {
     } catch (Throwable ignored) {
       // window not ready: next frame
     }
+  }
+
+  /** {@link #frame} on LWJGL's window. */
+  private static void lwjglFrame(Minecraft mc) {
+    if (mc == null) return;
+    boolean stretch = isStretched(GlobalOptions.resolution) && supported() && System.getProperty("luka.rendering") == null;
+    if (!stretch && !lwjgl) return;
+    int[] size = stretch ? parse(GlobalOptions.resolution) : null;
+    borderlessWidth = size == null ? 0 : size[0];
+    borderlessHeight = size == null ? 0 : size[1];
+    stretched = lwjgl = stretch;
+    int w = Display.getWidth(), h = Display.getHeight();
+    if (System.getProperty("luka.rendering") == null && w > 0 && h > 0 && (w != mc.displayWidth || h != mc.displayHeight))
+      ((dev.cbui.mixin.MinecraftResizeInvoker) mc).cbui$resize(w, h);
+    // the picture is scaled to the window: smooth instead of uneven pixels (a new framebuffer starts with nearest)
+    net.minecraft.client.shader.Framebuffer fb = mc.getFramebuffer();
+    int filter = stretch && (realWidth != borderlessWidth || realHeight != borderlessHeight) ? GL11.GL_LINEAR : GL11.GL_NEAREST;
+    if (fb != null && fb.framebufferTexture >= 0 && fb.framebufferFilter != filter) fb.setFramebufferFilter(filter);
   }
 
   private static int vulkan = -1;

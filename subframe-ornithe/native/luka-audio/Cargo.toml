@@ -5,7 +5,7 @@ edition = "2021"
 description = "Records desktop sound (all programs except one process tree) and a microphone for SubFrame recordings"
 license = "AGPL-3.0-only"
 
-[dependencies]
+[target.'cfg(windows)'.dependencies]
 wasapi = "=0.28.0"
 
 [profile.release]

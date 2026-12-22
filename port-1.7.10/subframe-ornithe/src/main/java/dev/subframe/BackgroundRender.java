@@ -340,14 +340,48 @@ final class BackgroundRender {
         }
     }
 
-    /** In the render game: below normal priority, so the player's own game keeps the CPU first. */
-    static void lowerOwnPriority() {
-        if (!windows()) {
+    private static boolean hidden;
+
+    /**
+     * In the render game, on its first frame: takes its window off the screen where nothing else does (Windows gives it a
+     * desktop of its own, the Vulkan renderer runs without a window). GLFW (1.8.9 Normal) hides it; LWJGL 2 (1.7.10
+     * Normal) can only move it out of view.
+     */
+    static void hideOwnWindow() {
+        if (hidden || windows()) {
+            return;
+        }
+        hidden = true;
+        if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("astatine")) {
             return;
         }
         try {
+            Class<?> display = Class.forName("org.lwjgl.opengl.Display");
+            try {
+                long window = (Long) display.getMethod("getHandle").invoke(null);
+                Class<?> glfw = Class.forName("org.lwjgl.glfw.GLFW");
+                // a window nobody sees may never get its turn to be shown: do not wait for the screen
+                glfw.getMethod("glfwSwapInterval", int.class).invoke(null, 0);
+                glfw.getMethod("glfwHideWindow", long.class).invoke(null, window);
+            } catch (ReflectiveOperationException oldLibrary) {
+                display.getMethod("setVSyncEnabled", boolean.class).invoke(null, false);
+                display.getMethod("setLocation", int.class, int.class).invoke(null, -20000, -20000);
+            }
+        } catch (Throwable t) {
+            SubFrameMod.LOG.warn("[server] could not hide the render game's window: " + t);
+        }
+    }
+
+    /** In the render game: below normal priority, so the player's own game keeps the CPU first. */
+    static void lowerOwnPriority() {
+        try {
             String name = ManagementFactory.getRuntimeMXBean().getName();
             String pid = name.substring(0, name.indexOf('@'));
+            if (!windows()) {
+                new ProcessBuilder("renice", "-n", "10", "-p", String.valueOf(Integer.parseInt(pid)))
+                        .redirectOutput(AudioTracks.NULL_FILE).redirectError(AudioTracks.NULL_FILE).start();
+                return;
+            }
             new ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-Command",
                     "(Get-Process -Id " + Integer.parseInt(pid) + ").PriorityClass='BelowNormal'").start();
         } catch (Throwable t) {

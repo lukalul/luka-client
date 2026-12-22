@@ -11,7 +11,7 @@ import net.minecraft.util.MathHelper;
  * own weather is never changed: sky colour, light and thunder keep following the server. Only the drawing of the falling
  * columns is steered ({@code CustomWeatherMixin}): Clear draws none and also stops the ground splashes and the rain sound;
  * Rain and Snow draw with the Opacity row as strength and pick rain or snow whatever the biome's temperature says; the
- * Intensity row leaves out a fixed share of the falling columns. Biomes without any precipitation (deserts) stay dry.
+ * Intensity row leaves out a fixed share of the falling columns. Deserts get it too.
  * Splashes and the rain sound in Rain mode still come from the server's real rain, their number scaled by Intensity.
  */
 public final class CustomWeatherModule extends FeatureModule implements Features.Synced {
@@ -48,14 +48,44 @@ public final class CustomWeatherModule extends FeatureModule implements Features
    * Card off: the world's own values. Nothing happens without the renderer.
    */
   @Override public void sync() {
+    push();
+  }
+
+  /** The weather a replay clip asks for (0 clear, 1 rain, 2 snow), -1 for none: it goes before the card. */
+  private static int replay = -1;
+
+  /** From the replay mod, by name: the weather of the clip on screen. */
+  public static void replay(int weather) {
+    replay = weather;
+    push();
+  }
+
+  /** Whether something steers the weather: a replay clip or the card. */
+  public static boolean steered() { return replay >= 0 || active() != null; }
+
+  /** A replay clip wants rain or snow, whatever the rain and snow switch says. */
+  public static boolean replayFalls() { return replay > 0; }
+
+  /** Clear, Rain or Snow, null for the world's own. */
+  private static String mode() {
+    if (replay >= 0) return replay == 0 ? CLEAR : replay == 1 ? RAIN : SNOW;
     CustomWeatherModule module = active();
+    return module == null ? null : module.weather.get();
+  }
+
+  private static float solidity() {
+    CustomWeatherModule module = replay >= 0 ? null : active();
+    return module == null ? 1F : fraction(module.opacity);
+  }
+
+  private static void push() {
     float rain = -1F;
     int precipitation = -1;
-    if (module != null) {
-      String mode = module.weather.get();
+    String mode = mode();
+    if (mode != null) {
       if (CLEAR.equals(mode)) rain = 0F;
       else {
-        rain = fraction(module.opacity);
+        rain = solidity();
         precipitation = RAIN.equals(mode) ? 1 : 2;
       }
     }
@@ -94,9 +124,8 @@ public final class CustomWeatherModule extends FeatureModule implements Features
    * renderRainSnow this value only gates the drawing (above 0) and multiplies every column's alpha, so it is the opacity.
    */
   public static float drawnStrength(float real) {
-    CustomWeatherModule module = active();
-    if (module == null) return real;
-    return CLEAR.equals(module.weather.get()) ? 0F : fraction(module.opacity);
+    String mode = mode();
+    return mode == null ? real : CLEAR.equals(mode) ? 0F : solidity();
   }
 
   /**
@@ -104,9 +133,8 @@ public final class CustomWeatherModule extends FeatureModule implements Features
    * pixels kept are exactly the ones the game keeps at full opacity: lower Opacity fades the streaks instead of cutting them off.
    */
   public static float alphaCutoff(float cutoff) {
-    CustomWeatherModule module = active();
-    if (module == null || CLEAR.equals(module.weather.get())) return cutoff;
-    return cutoff * fraction(module.opacity);
+    String mode = mode();
+    return mode == null || CLEAR.equals(mode) ? cutoff : cutoff * solidity();
   }
 
   /**
@@ -114,7 +142,7 @@ public final class CustomWeatherModule extends FeatureModule implements Features
    * spawns 100 x strength squared splashes per tick, so the square root of Intensity scales their number by Intensity.
    */
   public static float splashStrength(float real) {
-    CustomWeatherModule module = active();
+    CustomWeatherModule module = replay >= 0 ? null : active();
     if (module == null) return real;
     float share = fraction(module.intensity);
     return share >= 1F ? real : real * (float) Math.sqrt(share);
@@ -143,9 +171,7 @@ public final class CustomWeatherModule extends FeatureModule implements Features
 
   /** Temperature a column is judged by (0.15 and above rains, below snows): forced for Rain and Snow. */
   public static float columnTemperature(float real) {
-    CustomWeatherModule module = active();
-    if (module == null) return real;
-    String mode = module.weather.get();
+    String mode = mode();
     if (RAIN.equals(mode)) return 1F;
     if (SNOW.equals(mode)) return 0F;
     return real;
@@ -157,16 +183,22 @@ public final class CustomWeatherModule extends FeatureModule implements Features
    * Through Blocks the column is let down below the player, so it is drawn indoors too; otherwise the game's own height.
    */
   public static int columnGround(int x, int real, int z, Entity viewer) {
-    CustomWeatherModule module = active();
+    CustomWeatherModule module = replay >= 0 ? null : active();
     if (module == null || viewer == null) return real;
     if (!CLEAR.equals(module.weather.get()) && !columnShown(module, x, z)) return MathHelper.floor_double(viewer.posY) + ABOVE;
     if (!module.throughBlocks.get()) return real;
     return Math.min(real, MathHelper.floor_double(viewer.posY) - BELOW);
   }
 
+  /** Whether a column's biome has rain or snow: with Rain or Snow chosen every biome does, deserts too. */
+  public static boolean biomeFalls(boolean real) {
+    String mode = mode();
+    return real || RAIN.equals(mode) || SNOW.equals(mode);
+  }
+
   /** True when the rain splashes on the ground and the rain sound must not happen (Clear and Snow). */
   public static boolean skipGroundRain() {
-    CustomWeatherModule module = active();
-    return module != null && !RAIN.equals(module.weather.get());
+    String mode = mode();
+    return mode != null && !RAIN.equals(mode);
   }
 }

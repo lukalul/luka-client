@@ -35,6 +35,15 @@ public final class HudCache {
    */
   public static boolean painting;
 
+  /**
+   * The boxes are repainted less often while painting them takes more than one part in {@code share} of the time (a slow
+   * processor, many boxes), but at least {@code SLOWEST} times a second. 0 = always at the chosen rate.
+   */
+  public static volatile int share = 20;
+  private static final long SLOWEST = 1_000_000_000L / 40;
+  /** What a paint takes, smoothed. */
+  public static volatile long paintNanos;
+
   private HudCache() {}
 
   /** True when the HUD should go through the cache this frame. */
@@ -65,6 +74,7 @@ public final class HudCache {
       }
       long now = System.nanoTime();
       long interval = 1_000_000_000L / Math.max(1, GlobalOptions.hudRefresh);
+      if (share > 0 && interval < SLOWEST) interval = Math.min(SLOWEST, Math.max(interval, paintNanos * share));
       if (dirty || now - lastPaint >= interval) {
         dirty = false;
         lastPaint = now;
@@ -78,6 +88,7 @@ public final class HudCache {
           painting = false;
           mc.getFramebuffer().bindFramebuffer(true);
         }
+        paintNanos += (Math.min(20_000_000L, System.nanoTime() - now) - paintNanos) / 8;
       }
       paste(mc);
     } catch (Throwable error) {
@@ -113,6 +124,7 @@ public final class HudCache {
     GlStateManager.tryBlendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
     GlStateManager.disableAlpha();
     GlStateManager.disableDepth();
+    GL11.glColor4f(1f, 1f, 1f, 1f); // also when GlStateManager believes it is white already, or the whole HUD is tinted
     GlStateManager.color(1f, 1f, 1f, 1f);
     fbo.bindFramebufferTexture();
     Tessellator tess = Tessellator.instance;

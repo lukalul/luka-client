@@ -56,6 +56,18 @@ public abstract class ServerGridMultiplayerMixin extends GuiScreen implements Se
     if (!ServerGrid.enabled() || serverListSelector == null) return;
     if (cbui$grid == null) cbui$grid = new ServerGrid((GuiMultiplayer) (Object) this, this);
     cbui$grid.resize(serverListSelector, this.width, this.height);
+    // the two rows of buttons as wide as each other, with the same gaps
+    int[] ids = {1, 4, 3, 7, 2, 8, 0};
+    int left = this.width / 2 - 154;
+    for (Object o : this.buttonList) {
+      GuiButton b = (GuiButton) o;
+      for (int i = 0; i < ids.length; i++) {
+        if (b.id != ids[i] || !((Object) b instanceof dev.cbui.gui.onyx.GameSkin.Sized)) continue;
+        boolean first = i < 3;
+        ((dev.cbui.gui.onyx.GameSkin.Sized) (Object) b).cbui$size(first ? 100 : 74, 20);
+        b.xPosition = left + (first ? i * 104 : (i - 3) * 78);
+      }
+    }
   }
 
   @Redirect(method = "drawScreen", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/ServerSelectionList;drawScreen(IIF)V"), require = 0)

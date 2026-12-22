@@ -70,6 +70,7 @@ public final class LocalWaypoints {
 
     public static synchronized void load() {
         data = readStore();
+        shownIn = null;
     }
 
     private static Data readStore() {
@@ -94,6 +95,7 @@ public final class LocalWaypoints {
     }
 
     public static synchronized void save() {
+        shownIn = null;
         if (file == null) return;
         File parent = file.getParentFile();
         if (parent != null) parent.mkdirs();
@@ -177,6 +179,28 @@ public final class LocalWaypoints {
         List<Waypoint> snapshot = new ArrayList<Waypoint>();
         for (Waypoint waypoint : listForCurrentContext(false)) snapshot.add(waypoint.copy());
         return snapshot;
+    }
+
+    /** What {@link #shown} last gave, and the server and dimension it was for (null: ask again, something changed). */
+    private static List<WaypointState.Waypoint> shown = Collections.emptyList();
+    private static Object shownIn;
+    private static int shownDimension;
+
+    /** The visible ones here as the renderer draws them: asked for every frame, so made only after a change. */
+    public static synchronized List<WaypointState.Waypoint> shown() {
+        Minecraft minecraft = Minecraft.getMinecraft();
+        Object here = minecraft.isSingleplayer() ? minecraft.getIntegratedServer() : minecraft.getCurrentServerData();
+        int dimension = currentDimension();
+        if (here != null && here == shownIn && dimension == shownDimension) return shown;
+        List<WaypointState.Waypoint> made = new ArrayList<WaypointState.Waypoint>();
+        for (Waypoint local : listForCurrentContext(false)) {
+            if (local.visible) made.add(new WaypointState.Waypoint(local.name, local.x, local.y, local.z,
+                local.colorArgb, true, false, 2.0F, true, true, false, false));
+        }
+        shown = made;
+        shownIn = here;
+        shownDimension = dimension;
+        return made;
     }
 
     public static synchronized void trimDeaths(int keep) {

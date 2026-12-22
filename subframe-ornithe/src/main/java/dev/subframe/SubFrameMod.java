@@ -126,7 +126,9 @@ public final class SubFrameMod implements ClientModInitializer {
         try {
             loadTestSettings();
             loadConfig();
-            deleteStaleTemps();
+            if (!RenderJob.active()) {
+                TakeRescue.atStart(new File(Minecraft.getMinecraft().mcDataDir, "subframe"));
+            }
             if (SelfTest.enabled()) {
                 selfTest = new SelfTest();
             }
@@ -179,9 +181,9 @@ public final class SubFrameMod implements ClientModInitializer {
         return Recorder.instantRunning();
     }
 
-    /** Whether the desktop sound and a microphone can be recorded here (Windows so far). */
+    /** Whether the desktop sound and a microphone can be recorded here (Windows and 64-bit Linux). */
     public static boolean audioSupported() {
-        return AudioTracks.WINDOWS;
+        return AudioTracks.SUPPORTED;
     }
 
     /** Desktop sound recorded beside recordings and instant replay clips (luka's Instant Replay card sets it). */
@@ -379,6 +381,8 @@ public final class SubFrameMod implements ClientModInitializer {
             }
             if (!renderGame()) {
                 AudioPlayer.frame();
+            } else {
+                BackgroundRender.hideOwnWindow();
             }
         } catch (Throwable t) {
             problem("onRenderStart", t);
@@ -396,6 +400,7 @@ public final class SubFrameMod implements ClientModInitializer {
             if (replay != null) {
                 replay.onRenderEnd();
             }
+            ReplayCovers.frame();
         } catch (Throwable t) {
             problem("onRenderEnd", t);
         }
@@ -590,17 +595,6 @@ public final class SubFrameMod implements ClientModInitializer {
         mc.gameSettings.keyBindings = all;
         KeyBinding.resetKeyBindingArrayAndHash();
         keysRegistered = true;
-    }
-
-    private static void deleteStaleTemps() {
-        File[] files = new File(Minecraft.getMinecraft().mcDataDir, "subframe").listFiles();
-        if (files != null) {
-            for (File file : files) {
-                if (file.getName().startsWith(".") && file.getName().endsWith(".tmp") && !file.delete()) {
-                    file.deleteOnExit();
-                }
-            }
-        }
     }
 
     static SelfTest selfTest;

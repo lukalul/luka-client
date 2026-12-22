@@ -28,9 +28,13 @@ public final class LabelBatch {
     Entity owner;
     String text;
     double x, y, z, distance;
+    /** LabelMesh: where the tag is on the screen (any scale, the same for all tags) and the layer it is drawn in. */
+    float left, top, right, bottom;
+    int layer;
   }
 
-  private static final ArrayList<Entry> entries = new ArrayList<>();
+  private static ArrayList<Entry> entries = new ArrayList<>(), sorted = new ArrayList<>();
+  private static long[] order = new long[64];
   private static final ArrayList<Entry> pool = new ArrayList<>();
   /** The tags LabelMesh left for LabelPainter this frame. */
   private static final ArrayList<Entry> rest = new ArrayList<>();
@@ -66,7 +70,7 @@ public final class LabelBatch {
     collecting = false;
     if (entries.isEmpty()) return;
     try {
-      entries.sort((a, b) -> Double.compare(b.distance, a.distance));
+      sortFarToNear();
       markCount = 0;
       GlStateManager.disableLighting();
       GL11.glNormal3f(0f, 1f, 0f);
@@ -74,22 +78,8 @@ public final class LabelBatch {
       GlStateManager.enableBlend();
       GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
       // 2026-12-02: all tags LabelMesh can draw exactly go out in about ten draws; the rest one by one as before
-      ArrayList<Entry> painted = entries;
-      if (LabelMesh.ENABLED) {
-        rest.clear();
-        LabelMesh.draw(entries, rest);
-        painted = rest;
-      }
-      for (int i = 0, n = painted.size(); i < n; i++) {
-        Entry e = painted.get(i);
-        try {
-          int light = e.owner.getBrightnessForRender(1f);
-          OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, light % 65536, light / 65536);
-          LabelPainter.paint(e.card, e.font, e.pitch, e.yaw, e.owner, e.text, e.x, e.y, e.z, true);
-        } catch (Throwable error) {
-          Cbui.reportOnce("nametag draw", error);
-        }
-      }
+      if (LabelMesh.ENABLED) LabelMesh.draw(entries, rest);
+      else paintEach(entries);
       drawMarks();
     } catch (Throwable error) {
       broken = true;
@@ -104,6 +94,38 @@ public final class LabelBatch {
       GlStateManager.color(1f, 1f, 1f, 1f);
       clear();
     }
+  }
+
+  /** The tags of a list one by one, in its order. */
+  static void paintEach(ArrayList<Entry> painted) {
+    for (int i = 0, n = painted.size(); i < n; i++) {
+      Entry e = painted.get(i);
+      try {
+        int light = e.owner.getBrightnessForRender(1f);
+        OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, light % 65536, light / 65536);
+        LabelPainter.paint(e.card, e.font, e.pitch, e.yaw, e.owner, e.text, e.x, e.y, e.z, true);
+      } catch (Throwable error) {
+        Cbui.reportOnce("nametag draw", error);
+      }
+    }
+  }
+
+  /**
+   * Far to near. Sorted as plain numbers (distance bits above, place in the list below): comparing the entries
+   * themselves took 4 % of a frame with 40 players around.
+   */
+  private static void sortFarToNear() {
+    int n = entries.size();
+    if (n < 2) return;
+    if (order.length < n) order = new long[n * 2];
+    for (int i = 0; i < n; i++) order[i] = (long) (Integer.MAX_VALUE - Float.floatToIntBits((float) entries.get(i).distance)) << 32 | i;
+    java.util.Arrays.sort(order, 0, n);
+    sorted.clear();
+    for (int i = 0; i < n; i++) sorted.add(entries.get((int) order[i]));
+    ArrayList<Entry> was = entries;
+    entries = sorted;
+    sorted = was;
+    was.clear();
   }
 
   private static void clear() {
@@ -128,10 +150,9 @@ public final class LabelBatch {
     if (markCount * 12 + 12 > marks.length) marks = java.util.Arrays.copyOf(marks, marks.length * 2);
     double py = Math.toRadians(pitch), yw = Math.toRadians(-yaw);
     double cp = Math.cos(py), sp = Math.sin(py), cy = Math.cos(yw), sy = Math.sin(yw);
-    float[] xs = {left, left, right, right}, ys = {top, bottom, bottom, top};
     int at = markCount * 12;
     for (int i = 0; i < 4; i++) {
-      double lx = -scale * xs[i], ly = -scale * (ys[i] + lift);
+      double lx = -scale * (i < 2 ? left : right), ly = -scale * ((i == 1 || i == 2 ? bottom : top) + lift);
       // rotate about x by pitch (z is 0), then about y by -yaw
       double ry = ly * cp, rz = ly * sp;
       double wx = lx * cy + rz * sy, wz = -lx * sy + rz * cy;

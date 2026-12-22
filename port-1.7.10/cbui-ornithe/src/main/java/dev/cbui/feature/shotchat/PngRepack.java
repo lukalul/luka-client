@@ -18,8 +18,9 @@ import java.util.zip.Deflater;
 import javax.imageio.ImageIO;
 
 /**
- * Re-packs an 8-bit RGB or RGBA PNG with a per-row filter choice and maximum deflate effort, trying a couple of
- * compressor strategies, and keeps the result only when it is smaller and decodes to exactly the same pixels.
+ * Re-packs an 8-bit RGB or RGBA PNG with a per-row filter choice and keeps the result only when it is smaller and
+ * decodes to exactly the same pixels. Level 5: about 0.4 s for a 1080p picture; level 9 took 2 to 4 s for files 3 to
+ * 5 % smaller.
  */
 final class PngRepack {
   private static final byte[] SIGNATURE = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
@@ -35,13 +36,9 @@ final class PngRepack {
     int h = image.getHeight();
     boolean alpha = image.getColorModel().hasAlpha();
     int[] argb = image.getRGB(0, 0, w, h, null, 0, w);
-    byte[] best = null;
-    for (int strategy : new int[] {Deflater.DEFAULT_STRATEGY, Deflater.FILTERED}) {
-      byte[] candidate = encode(argb, w, h, alpha, strategy);
-      if (best == null || candidate.length < best.length) best = candidate;
-    }
+    byte[] best = encode(argb, w, h, alpha);
     long before = file.length();
-    if (best == null || best.length >= before) return false;
+    if (best.length >= before) return false;
     BufferedImage check;
     try {
       check = ImageIO.read(new ByteArrayInputStream(best));
@@ -90,15 +87,15 @@ final class PngRepack {
     }
   }
 
-  private static byte[] encode(int[] argb, int w, int h, boolean alpha, int strategy) throws IOException {
+  private static byte[] encode(int[] argb, int w, int h, boolean alpha) throws IOException {
     int bpp = alpha ? 4 : 3;
     int stride = w * bpp;
     byte[] previous = new byte[stride];
     byte[] current = new byte[stride];
     byte[] candidate = new byte[stride];
     byte[] chosen = new byte[stride + 1]; // filter type byte, then the filtered row
-    Deflater deflater = new Deflater(Deflater.BEST_COMPRESSION);
-    deflater.setStrategy(strategy);
+    Deflater deflater = new Deflater(5);
+    deflater.setStrategy(Deflater.FILTERED);
     ByteArrayOutputStream idat = new ByteArrayOutputStream(argb.length);
     byte[] buffer = new byte[1 << 16];
     try {

@@ -27,6 +27,10 @@ public final class Freecam {
     private static EntityOtherPlayerMP camera;
     private static double x, y, z;
     private static float yaw, pitch;
+    /** The free camera's own view angle; 0: the game's. */
+    private static float fov;
+    /** The entity the free camera keeps looking at; -1: none. */
+    private static int aim = -1;
     private static double speed = 10.0; // blocks per second
     private static long lastNs;
     private static int savedView;
@@ -59,6 +63,10 @@ public final class Freecam {
     static String describe() {
         if (!on) {
             return "";
+        }
+        if (pov == null && (aim >= 0 || fov > 0)) {
+            Entity e = aim < 0 || mc.theWorld == null ? null : mc.theWorld.getEntityByID(aim);
+            return "Freecam" + (e == null ? "" : ", looking at " + Cast.text(e.getName())) + (fov > 0 ? ", zoom " + Math.round(fov) : "");
         }
         return pov != null ? "POV: " + pov.getName() : "Freecam";
     }
@@ -108,6 +116,8 @@ public final class Freecam {
         on = false;
         pov = null;
         cursor = false;
+        fov = 0;
+        aim = -1;
         SubFrameMod.LOG.info("[freecam] off");
         try {
             mc.gameSettings.thirdPersonView = savedView;
@@ -142,6 +152,19 @@ public final class Freecam {
             leavePov();
             return;
         }
+        Entity best = underCrosshair();
+        if (best == null) {
+            SubFrameMod.LOG.info("[freecam] right click: nobody under the crosshair");
+            return;
+        }
+        pov = best;
+        SubFrameMod.LOG.info("[freecam] looking through " + best.getName());
+        mc.setRenderViewEntity(best);
+        mc.renderGlobal.setDisplayListEntitiesDirty();
+    }
+
+    /** Whoever is under the crosshair, or null. */
+    private static Entity underCrosshair() {
         Vec3 from = new Vec3(x, y, z);
         Vec3 look = lookVector();
         Entity best = null;
@@ -165,14 +188,7 @@ public final class Freecam {
                 bestDist = 0;
             }
         }
-        if (best == null) {
-            SubFrameMod.LOG.info("[freecam] right click: nobody under the crosshair");
-            return;
-        }
-        pov = best;
-        SubFrameMod.LOG.info("[freecam] looking through " + best.getName());
-        mc.setRenderViewEntity(best);
-        mc.renderGlobal.setDisplayListEntitiesDirty();
+        return best;
     }
 
     private static void leavePov() {
@@ -299,7 +315,11 @@ public final class Freecam {
             Mouse.getDY();
         }
         int wheel = Mouse.getDWheel();
-        if (wheel != 0 && !cursor) {
+        if (wheel != 0 && !cursor && (Keyboard.isKeyDown(Keyboard.KEY_LCONTROL) || Keyboard.isKeyDown(Keyboard.KEY_RCONTROL))) {
+            float to = MathHelper.clamp_float((fov > 0 ? fov : gs.fovSetting) * (wheel > 0 ? 0.92F : 1.087F), 5.0F, 130.0F);
+            // back at the game's own angle: no zoom of its own any more
+            fov = Math.abs(to - gs.fovSetting) < 2.0F ? 0 : to;
+        } else if (wheel != 0 && !cursor) {
             speed = Math.max(1.0, Math.min(200.0, speed * (wheel > 0 ? 1.25 : 0.8)));
         }
         double v = speed * dt * (gs.keyBindSprint.isKeyDown() ? 3.0 : 1.0);
@@ -324,6 +344,70 @@ public final class Freecam {
             SubFrameMod.LOG.info(String.format("[freecam] moved to %.1f %.1f %.1f", x, y, z));
         }
         apply();
+    }
+
+    static float fov() {
+        return on && pov == null ? fov : 0;
+    }
+
+    static void setFov(float degrees) {
+        fov = degrees;
+    }
+
+    static void setAim(int entity) {
+        aim = entity;
+    }
+
+    static int aim() {
+        return on && pov == null ? aim : -1;
+    }
+
+    /** What the game draws the world with while the free camera has its own view angle; 0: as always. */
+    public static float viewAngle() {
+        return on && pov == null ? fov : 0;
+    }
+
+    /** Middle click: the camera keeps looking at whoever is under the crosshair; again: it is free. */
+    static void middleClick() {
+        if (!on || pov != null) {
+            return;
+        }
+        if (aim >= 0) {
+            aim = -1;
+            return;
+        }
+        Entity e = underCrosshair();
+        if (e != null) {
+            aim = e.getEntityId();
+        }
+    }
+
+    /** The turn from (ex, ey, ez) to that entity's head: {yaw, pitch}; null when it is not there. */
+    static double[] lookAt(int id, double ex, double ey, double ez, float partial) {
+        Entity f = id < 0 || mc.theWorld == null ? null : mc.theWorld.getEntityByID(id);
+        if (f == null) {
+            return null;
+        }
+        double dx = f.prevPosX + (f.posX - f.prevPosX) * partial - ex;
+        double dy = f.prevPosY + (f.posY - f.prevPosY) * partial + f.getEyeHeight() - ey;
+        double dz = f.prevPosZ + (f.posZ - f.prevPosZ) * partial - ez;
+        double flat = Math.sqrt(dx * dx + dz * dz);
+        if (flat < 1e-3 && Math.abs(dy) < 1e-3) {
+            return null;
+        }
+        return new double[] {Math.toDegrees(Math.atan2(dz, dx)) - 90.0, -Math.toDegrees(Math.atan2(dy, flat))};
+    }
+
+    /** Once per frame before the world is drawn: the look goes to who the camera keeps in view. */
+    static void keepAim(float partial) {
+        if (!on || pov != null || aim < 0) {
+            return;
+        }
+        double[] look = lookAt(aim, x, y, z, partial);
+        if (look != null) {
+            yaw = (float) look[0];
+            pitch = (float) look[1];
+        }
     }
 
     /** Puts the camera entity at the flying position (called every frame, right before the world is drawn). */

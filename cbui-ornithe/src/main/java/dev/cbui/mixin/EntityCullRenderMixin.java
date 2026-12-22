@@ -22,7 +22,7 @@ public abstract class EntityCullRenderMixin extends Render<EntityLivingBase> {
 
   @Shadow public abstract void renderName(EntityLivingBase entity, double x, double y, double z);
 
-  @Inject(method = "doRender(Lnet/minecraft/entity/EntityLivingBase;DDDFF)V", at = @At("HEAD"), cancellable = true)
+  @Inject(method = "doRender(Lnet/minecraft/entity/EntityLivingBase;DDDFF)V", at = @At("HEAD"), cancellable = true, require = 0)
   private void cbui$cull(EntityLivingBase entity, double x, double y, double z, float yaw, float partialTicks, CallbackInfo ci) {
     if (!this.renderOutlines && EntityCull.skip(entity)) {
       renderName(entity, x, y, z);

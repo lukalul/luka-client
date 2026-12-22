@@ -15,7 +15,7 @@ import java.util.Properties;
  *
  * <pre>
  * look.fov=90  look.renderDistance=12  look.brightness=0..100|full  look.particles=all|decreased|minimal
- * look.bobbing=on|off  look.time=0..23999  look.weather=clear  look.resourcePack=&lt;file name in resourcepacks&gt;
+ * look.bobbing=on|off  look.time=0..23999  look.weather=clear|rain|snow  look.resourcePack=&lt;file name in resourcepacks&gt;
  * hide.hud  hide.hand  hide.crosshair  hide.chat  hide.scoreboard  hide.nametags   (=true)
  * hud.&lt;luka HUD module name&gt;=true|false
  * </pre>
@@ -25,7 +25,7 @@ final class RenderLook {
     static int fov = -1, renderDistance = -1, particles = -1, bobbing = -1, time = -1;
     /** Brightness in percent (0..100), 1000 for fullbright, -1 unchanged. */
     static int brightness = -1;
-    static boolean clearWeather, hideHud, hideHand, hideCrosshair, hideChat, hideScoreboard, hideNametags;
+    static boolean hideHud, hideHand, hideCrosshair, hideChat, hideScoreboard, hideNametags;
     static String resourcePack = "";
     static final Map<String, Boolean> hud = new LinkedHashMap<String, Boolean>();
     /** Render server: luka's HUD module switches as the game started, put back between jobs. */
@@ -48,7 +48,7 @@ final class RenderLook {
         particles = part.equals("all") ? 0 : part.equals("decreased") ? 1 : part.equals("minimal") ? 2 : -1;
         String bob = p.getProperty("look.bobbing", "").trim().toLowerCase();
         bobbing = bob.equals("on") ? 1 : bob.equals("off") ? 0 : -1;
-        clearWeather = "clear".equalsIgnoreCase(p.getProperty("look.weather", "").trim());
+        weather = weather(p.getProperty("look.weather"));
         resourcePack = p.getProperty("look.resourcePack", "").trim();
         hideHud = flag(p, "hide.hud");
         hideHand = flag(p, "hide.hand");
@@ -63,7 +63,7 @@ final class RenderLook {
             }
         }
         SubFrameMod.LOG.info("[look] fov=" + fov + " renderDistance=" + renderDistance + " brightness=" + brightness + " particles=" + particles
-                + " bobbing=" + bobbing + " time=" + time + " clearWeather=" + clearWeather + " pack='" + resourcePack + "' hide: hud=" + hideHud
+                + " bobbing=" + bobbing + " time=" + time + " weather=" + weather + " pack='" + resourcePack + "' hide: hud=" + hideHud
                 + " hand=" + hideHand + " crosshair=" + hideCrosshair + " chat=" + hideChat + " scoreboard=" + hideScoreboard
                 + " nametags=" + hideNametags + " modules=" + hud);
     }
@@ -110,9 +110,58 @@ final class RenderLook {
             // keep the day count (the moon phase), set the time within the day
             mc.theWorld.getWorldInfo().setWorldTime(day - Math.floorMod(day, 24000L) + time);
         }
-        if (clearWeather) {
-            mc.theWorld.setRainStrength(0f);
-            mc.theWorld.setThunderStrength(0f);
+        if (weather < 0) {
+            weatherGone();
+            return;
+        }
+        if (!steered) {
+            steered = true;
+            rainBefore = mc.theWorld.getRainStrength(1f);
+        }
+        mc.theWorld.setRainStrength(weather == 0 ? 0f : 1f);
+        mc.theWorld.setThunderStrength(0f);
+        tellLuka(weather);
+    }
+
+    /** Weather of the clip on screen: -1 as recorded, 0 clear, 1 rain, 2 snow. */
+    static int weather = -1;
+    static final String[] WEATHERS = {"clear", "rain", "snow"};
+    private static boolean steered;
+    private static float rainBefore;
+    private static int told = -1;
+    private static java.lang.reflect.Method luka;
+
+    static int weather(String name) {
+        for (int i = 0; name != null && i < WEATHERS.length; i++) {
+            if (WEATHERS[i].equalsIgnoreCase(name.trim())) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** Back to the recorded weather (another clip, or the replay closed). */
+    static void weatherGone() {
+        if (steered && Minecraft.getMinecraft().theWorld != null) {
+            Minecraft.getMinecraft().theWorld.setRainStrength(rainBefore);
+        }
+        steered = false;
+        tellLuka(-1);
+    }
+
+    /** luka draws the falling rain or snow (its Custom Weather code); without luka the biome decides which falls. */
+    private static void tellLuka(int now) {
+        if (now == told) {
+            return;
+        }
+        told = now;
+        try {
+            if (luka == null) {
+                luka = Class.forName("dev.cbui.feature.customweather.CustomWeatherModule").getMethod("replay", int.class);
+            }
+            luka.invoke(null, now);
+        } catch (Throwable without) {
+            // no luka
         }
     }
 
@@ -174,9 +223,12 @@ final class RenderLook {
     /** Back to "nothing changed" (render server, between jobs). The loaded resource pack stays until a job wants another. */
     static void reset() {
         fov = renderDistance = particles = bobbing = time = brightness = -1;
-        clearWeather = hideHud = hideHand = hideCrosshair = hideChat = hideScoreboard = hideNametags = false;
+        weather = -1;
+        weatherGone();
+        hideHud = hideHand = hideCrosshair = hideChat = hideScoreboard = hideNametags = false;
         resourcePack = "";
         hud.clear();
+        Cast.use(null);
     }
 
     /** Render server start: remembers every luka HUD module switch (jobs turn some off). */

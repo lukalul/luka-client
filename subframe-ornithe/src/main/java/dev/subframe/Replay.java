@@ -132,6 +132,9 @@ final class Replay {
 
     // viewer: plays in real time with one subframe per displayed frame, so settings can be changed while watching
     private boolean preview;
+    /** The viewer looked whether this recording has a picture for the replay list yet. */
+    private boolean coverAsked;
+    private long coverFrom;
     private boolean paused;
     private double tCur;
     private long lastReal;
@@ -161,6 +164,8 @@ final class Replay {
     /** Shrinks supersampled frames to the video size before they are written (null at render scale 1). */
     private Downscaler downscaler;
     private FrameSink sink;
+    /** Why the video cannot be written any more: the render ends at the next frame. */
+    private String writeFailure;
 
     private boolean overrodeSettings;
     private float savedFov, savedBob;
@@ -896,9 +901,26 @@ final class Replay {
         entDiagLast = now;
     }
 
+    /** A helmet sent for the recording player's own entity: the game has no such slot there and drops the packet with an error. */
+    private boolean refusedLive(Packet packet) {
+        return packet instanceof net.minecraft.network.play.server.S04PacketEntityEquipment && mc.theWorld != null
+                && ((net.minecraft.network.play.server.S04PacketEntityEquipment) packet).getEquipmentSlot() > 3
+                && mc.theWorld.getEntityByID(((net.minecraft.network.play.server.S04PacketEntityEquipment) packet).getEntityID()) == mc.thePlayer
+                && mc.thePlayer != null;
+    }
+
+    /** Older recordings hold the creative menu's item list as slots of the own inventory, past its end. */
+    private boolean creativeList(Packet packet) {
+        if (!(packet instanceof net.minecraft.network.play.server.S2FPacketSetSlot) || mc.thePlayer == null) {
+            return false;
+        }
+        net.minecraft.network.play.server.S2FPacketSetSlot s = (net.minecraft.network.play.server.S2FPacketSetSlot) packet;
+        return s.m_39751523() == 0 && s.m_40505239() >= mc.thePlayer.inventoryContainer.inventorySlots.size();
+    }
+
     private void applyPacket(Packet packet) {
         GuiScreen before = mc.currentScreen;
-        if (staleClose(packet)) {
+        if (staleClose(packet) || refusedLive(packet) || creativeList(packet)) {
             return;
         }
         packet.processPacket(handler);
@@ -1226,7 +1248,7 @@ final class Replay {
                 boolean keep = i == join || id == 0x38 || id == 0x47 || id == 0x02 && i >= chatFrom
                         || id >= 0x3B && id <= 0x3E && i >= lastJoin && world;
                 if (keep) {
-                    applyRecorded(p);
+                    applyAged(p, maxTick);
                 } else {
                     skipped++;
                 }
@@ -1246,11 +1268,27 @@ final class Replay {
                 skipped++;
                 continue;
             }
-            applyRecorded(p);
+            applyAged(p, maxTick);
         }
         packetIdx = end;
         channel.outboundMessages().clear();
         return skipped;
+    }
+
+    /** A packet from before the moment the replay jumps to: a chat line gets the age it has by then, so old lines stay faded out. */
+    private void applyAged(Recording.Pkt p, int now) {
+        if (p.id != 0x02 || mc.ingameGUI == null) {
+            applyRecorded(p);
+            return;
+        }
+        dev.subframe.mixin.GuiIngameCounterAccessor hud = (dev.subframe.mixin.GuiIngameCounterAccessor) mc.ingameGUI;
+        int counter = hud.subframe$getUpdateCounter();
+        hud.subframe$setUpdateCounter(counter - Math.max(0, now - p.tick));
+        try {
+            applyRecorded(p);
+        } finally {
+            hud.subframe$setUpdateCounter(counter);
+        }
     }
 
     /** True while the viewer runs many packets or ticks at once: no sounds then (they would all play in one burst). */
@@ -1266,7 +1304,7 @@ final class Replay {
                 }
                 lastTick = p.tick;
             }
-            applyRecorded(p);
+            applyAged(p, maxTick);
         }
         channel.outboundMessages().clear();
     }
@@ -1432,6 +1470,9 @@ final class Replay {
         if (v >= 0) {
             game.gameSettings.thirdPersonView = v;
             LookBridge.play(null);
+            if (v > 0) {
+                ZoomBridge.play(null);
+            }
         } else if (r != null && r.rec != null) {
             PlayerState s = r.rec.stateAt(r.ticksRun);
             if (s != null) {
@@ -1448,6 +1489,7 @@ final class Replay {
      * own view; the chat box still shows.
      */
     private void applyClientView(PlayerState s) {
+        ZoomBridge.play(viewerView > 0 || Freecam.detached() ? null : s.zoom);
         if (!s.hasView) {
             LookBridge.play(null);
             RecordedChat.open = null;
@@ -1582,11 +1624,24 @@ final class Replay {
             return;
         }
         if (preview) {
+            if (coverFrom == 0) {
+                coverFrom = System.nanoTime();
+            }
+            if (!finished && !coverAsked && !paused && System.nanoTime() - coverFrom > 3_000_000_000L && mc.currentScreen == null) {
+                coverAsked = true;
+                if (!ReplayCovers.file(recordingFile()).isFile() && StudioThumbs.finished(recordingFile()) == null) {
+                    ReplayCovers.take(recordingFile());
+                }
+            }
             previewStep();
             return;
         }
         if (diffMode) {
             diffStep();
+            return;
+        }
+        if (writeFailure != null) {
+            finish("failed: " + writeFailure);
             return;
         }
         double tEnd = rangeStartT + (frameIndex + 1) * frameDur;
@@ -1673,7 +1728,7 @@ final class Replay {
             org.lwjgl.opengl.GL30.glBindFramebuffer(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER, 0);
         }
         try {
-            if (sink != null && !dry) {
+            if (sink != null && !dry && writeFailure == null) {
                 if (downscaler != null) {
                     int drawn = downscaler.shrink();
                     try {
@@ -1690,7 +1745,7 @@ final class Replay {
             if (rlog != null) {
                 rlog.important("frame " + frameIndex + ": WRITING THE FRAME FAILED: " + e);
             }
-            sink = null;
+            writeFailure = String.valueOf(e.getMessage());
         }
         nsWrite = System.nanoTime() - wr0;
         if (rlog != null && !dry) {
@@ -1954,7 +2009,7 @@ final class Replay {
         if (v == null) {
             return null;
         }
-        CameraPath.Key k = new CameraPath.Key(ticksNow(), v[0], v[1], v[2], (float) v[3], (float) v[4]);
+        CameraPath.Key k = new CameraPath.Key(ticksNow(), v[0], v[1], v[2], (float) v[3], (float) v[4], Freecam.fov(), Freecam.aim());
         path.add(k);
         path.save(recFile);
         SubFrameMod.LOG.info(String.format(java.util.Locale.ROOT, "[path] keyframe at tick %.2f: %.2f %.2f %.2f yaw %.1f pitch %.1f (%d keyframes)",
@@ -2222,8 +2277,9 @@ final class Replay {
             float guiRatio = h / (float) Math.max(1, windowHeight);
             if (PhoneFrame.upright(w, h) && PhoneFrame.enabled()) {
                 // an upright video lays its overlay out at GUI scale 3 inside the part the apps leave free (PhoneFrame)
-                mc.gameSettings.guiScale = 3;
-                guiRatio = 3f / Math.max(1, windowScale);
+                // (3 at 1080 across: what is drawn outside the overlay, the crosshair and chests, keeps its share at any size)
+                mc.gameSettings.guiScale = Math.max(1, Math.round(3f * w / 1080f));
+                guiRatio = mc.gameSettings.guiScale / (float) Math.max(1, windowScale);
             }
             System.setProperty("luka.render.guiRatio", String.valueOf(guiRatio));
             pinSize();
@@ -2250,6 +2306,9 @@ final class Replay {
         lastProgressNs = System.nanoTime();
         cameraKick = 2;
         settleStart = System.nanoTime();
+        steadyText = "";
+        steadySince = settleStart;
+        steadyFrames = 0;
         dryLeft = DRY_MIN;
         running = true;
         startWatchdog();
@@ -2267,6 +2326,34 @@ final class Replay {
     private int dryLeft, dryDrawn;
 
     /**
+     * Renderers with chunk builders of their own (Argentum) leave the game's queues empty, so idle queues say nothing
+     * there. What both have is the F3 line with the number of chunks drawn: it has to stay the same for this many
+     * throwaway frames and this long, but a line that never rests holds a render up no longer than STEADY_MAX_MS.
+     */
+    private static final int STEADY_FRAMES = 10, STEADY_MS = 400, STEADY_MAX_MS = 6000;
+    private String steadyText = "";
+    private long steadySince;
+    private int steadyFrames;
+
+    private boolean chunksSteady(long ms) {
+        String now;
+        try {
+            now = String.valueOf(mc.renderGlobal.getDebugInfoRenders());
+        } catch (Throwable t) {
+            return true;
+        }
+        long at = System.nanoTime();
+        if (!now.equals(steadyText)) {
+            steadyText = now;
+            steadySince = at;
+            steadyFrames = 0;
+        } else {
+            steadyFrames++;
+        }
+        return ms >= STEADY_MAX_MS || steadyFrames >= STEADY_FRAMES && (at - steadySince) / 1_000_000L >= STEADY_MS;
+    }
+
+    /**
      * Throwaway frames left that draw from a spot 24 blocks above the camera. The Normal renderer (Argentum) works out
      * which chunks and entities are visible again only when the camera moves; when a replay's camera starts still it
      * could keep a list made while the world was arriving, and drew nothing but sky, hand and HUD for the whole render
@@ -2281,12 +2368,12 @@ final class Replay {
             return false;
         }
         long ms = (System.nanoTime() - settleStart) / 1_000_000L;
-        boolean chunksReady = chunks.idle() && chunks.vulkanPending() <= 0;
+        boolean chunksReady = chunksSteady(ms) & (chunks.idle() && chunks.vulkanPending() <= 0);
         boolean skins = skinsLoaded();
         boolean enough = dryLeft <= 0 && ms >= SETTLE_MIN_MS;
         if ((enough && chunksReady && (skins || ms >= SKIN_WAIT_MS)) || ms >= SETTLE_MAX_MS) {
             String what = "[render] world settled after " + ms + " ms and " + dryDrawn + " throwaway frames (chunks "
-                    + (chunksReady ? "ready" : "still building") + ", skins " + (skins ? "loaded" : "not all loaded") + ")";
+                    + (chunksReady ? "ready" : "still building") + ", skins " + (skins ? "loaded" : "not all loaded") + "), " + steadyText;
             SubFrameMod.LOG.info(what);
             if (rlog != null) {
                 rlog.important(what);
@@ -2676,16 +2763,18 @@ final class Replay {
             p.rotationPitch = p.prevRotationPitch = rec.pitchAt(t);
         }
         if (followsPath()) {
-            double[] cam = path.at(g);
+            double[] cam = path.view(g, partial);
             if (cam != null) {
+                Freecam.setFov((float) cam[5]);
                 Freecam.follow(cam[0], cam[1], cam[2], (float) cam[3], (float) cam[4]);
             }
         }
+        Freecam.keepAim(partial);
         Freecam.apply();
         Timer timer = ((MinecraftAccessor) mc).subframe$getTimer();
         timer.renderPartialTicks = partial;
         mc.ingameGUI.prevVignetteBrightness = rec.vignetteAt(t);
-        if (RenderJob.active()) {
+        if (RenderJob.active() || Studio.open) {
             RenderLook.applyWorld(mc);
         }
         // chunk meshes build on other threads: draw until none were pending at the start of the last draw
@@ -3064,6 +3153,7 @@ final class Replay {
         }
         Freecam.exit();
         LookBridge.play(null);
+        ZoomBridge.play(null);
         RecordedChat.open = null;
         viewerView = -1;
         if (viewBefore >= 0) {
@@ -3075,6 +3165,7 @@ final class Replay {
         }
         finished = true;
         active = null;
+        RenderLook.weatherGone();
         keepPointerVisible();
         lastFinish = why;
         InputBridge.end();
@@ -3096,6 +3187,12 @@ final class Replay {
         }
         if (sink != null) {
             sink.close();
+            String broken = writeFailure != null ? writeFailure : sink.failure();
+            if (broken != null) {
+                lastFinish = "failed: " + broken;
+                SubFrameMod.LOG.error("[render] the video is not complete: " + broken);
+                ReplayManagerScreen.notice = "The last render failed: " + broken;
+            }
             boolean png = sink instanceof PngSink;
             File frames = new File(outFile.getParentFile(), outFile.getName().replaceAll("\\.mp4$", "") + "-frames");
             // studio picture strips need no sound (it was about 10 MB per minute of recording)

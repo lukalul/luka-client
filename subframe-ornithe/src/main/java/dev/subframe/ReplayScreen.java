@@ -40,6 +40,10 @@ class ReplayScreen extends GuiScreen {
             }
             return;
         }
+        if (r != null && r.isPreview() && Freecam.on() && button == 2 && !r.pathOn()) {
+            Freecam.middleClick();
+            return;
+        }
         controls.mouseClicked(x, y, button);
     }
 

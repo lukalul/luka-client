@@ -49,4 +49,7 @@ public final class AnimationOptions {
     return out.toString().replace("Crit Magic", "Magic crit").replace("Spell Mob", "Mob spell")
         .replace("Villager Angry", "Angry villager").replace("Villager Happy", "Happy villager");
   }
+
+  /** A replay clip that wants rain or snow: the Normal renderer's own weather switch is lifted for as long as it does. */
+  public static void replayWeather(boolean falls) { ArgentumExtrasBridge.showWeather(falls); }
 }

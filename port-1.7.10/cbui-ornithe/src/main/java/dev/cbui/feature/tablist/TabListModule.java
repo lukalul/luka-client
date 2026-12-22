@@ -57,6 +57,77 @@ public final class TabListModule extends FeatureModule {
     return m != null && m.enabled() ? m : null;
   }
 
+  /** Wide enough for the longest name in every column, as far as the screen allows (the game always uses 300). */
+  public static int width(int vanilla) {
+    try {
+      Minecraft mc = Minecraft.getMinecraft();
+      int slots = mc.thePlayer.sendQueue.currentServerMaxPlayers, columns = 1;
+      for (int rows = slots; rows > 20; rows = (slots + columns - 1) / columns) columns++;
+      int longest = 0;
+      net.minecraft.scoreboard.Scoreboard board = mc.theWorld.getScoreboard();
+      List<?> list = mc.thePlayer.sendQueue.playerInfoList;
+      for (int i = 0; i < list.size() && i < slots; i++) {
+        String name = ((GuiPlayerInfo) list.get(i)).name;
+        longest = Math.max(longest, mc.fontRendererObj.getStringWidth(
+            net.minecraft.scoreboard.ScorePlayerTeam.formatPlayerName(board.getPlayersTeam(name), name)));
+      }
+      int screen = new net.minecraft.client.gui.ScaledResolution(mc, mc.displayWidth, mc.displayHeight).getScaledWidth();
+      // the ping bars, the gaps and a luka player's mark
+      return Math.max(vanilla, Math.min(columns * (longest + 26), screen - 20));
+    } catch (Throwable error) {
+      dev.cbui.Cbui.reportOnce("tab list width", error);
+      return vanilla;
+    }
+  }
+
+  /** The row the next name belongs to: its right edge and its place in the list. Counted whether the card is on or not. */
+  private static int nameRow = -1, nameRight;
+  private static boolean nameDue, nameScaled;
+
+  public static void rowBox(int right, int color) {
+    if (color == VANILLA_BACKGROUND) nameRow = -1;
+    if (color != VANILLA_ROW) return;
+    nameRow++;
+    nameRight = right;
+    nameDue = true;
+  }
+
+  /**
+   * Before a text of the list is drawn. The first one after a row's box is the player's name: a luka player gets the
+   * mark in front, and a name too long for its column is drawn smaller, since the game lets it run under the ping bars.
+   * Returns where the text starts.
+   */
+  public static int beginName(net.minecraft.client.gui.FontRenderer font, String text, int x, int y) {
+    if (!nameDue) return x;
+    nameDue = false;
+    try {
+      GuiPlayerInfo info = info(Minecraft.getMinecraft(), nameRow);
+      int logo = info == null ? -1 : dev.cbui.social.RankIcon.colorFor(Minecraft.getMinecraft().theWorld.getPlayerEntityByName(info.name));
+      if (logo >= 0) {
+        dev.cbui.social.RankIcon.blit(x, y, 8, logo, 1f);
+        x += 10;
+      }
+      int room = nameRight - 13 - x, width = font.getStringWidth(text);
+      if (width > room && room > 0) {
+        float scale = room / (float) width;
+        dev.luka.compat.GlStateManager.pushMatrix();
+        nameScaled = true;
+        dev.luka.compat.GlStateManager.translate(x, y + 4f, 0f);
+        dev.luka.compat.GlStateManager.scale(scale, scale, 1f);
+        dev.luka.compat.GlStateManager.translate(-x, -y - 4f, 0f);
+      }
+    } catch (Throwable error) {
+      dev.cbui.Cbui.reportOnce("tab list name", error);
+    }
+    return x;
+  }
+
+  public static void endName() {
+    if (!nameScaled) return;
+    nameScaled = false;
+    dev.luka.compat.GlStateManager.popMatrix();
+  }
+
   /** Colour for one of the overlay's boxes; 0 draws nothing. Other boxes keep their colour. */
   public static int box(int color) {
     TabListModule m = active();
@@ -67,7 +138,7 @@ public final class TabListModule extends FeatureModule {
     }
     if (color != VANILLA_ROW) return color;
     row++;
-    GuiPlayerInfo info = info(m, row);
+    GuiPlayerInfo info = info(m.mc, row);
     if (info != null) {
       if (m.highlightMe.get() && isMe(m, info)) return m.highlightColor.get();
       if (m.tintRows.get()) return (m.pingColor(info.responseTime) & 0xFFFFFF) | 0x38000000;
@@ -82,7 +153,7 @@ public final class TabListModule extends FeatureModule {
   public static int ping(int x, int y, int width) {
     TabListModule m = active();
     if (m == null || !m.pingNumber.get()) return width;
-    GuiPlayerInfo info = info(m, row);
+    GuiPlayerInfo info = info(m.mc, row);
     if (info == null) return width;
     int ms = info.responseTime;
     String text = ms < 0 ? "?" : pingText(ms);
@@ -91,9 +162,9 @@ public final class TabListModule extends FeatureModule {
     return 0;
   }
 
-  private static GuiPlayerInfo info(TabListModule m, int index) {
-    if (index < 0 || m.mc.thePlayer == null || m.mc.thePlayer.sendQueue == null) return null;
-    List<?> list = m.mc.thePlayer.sendQueue.playerInfoList;
+  private static GuiPlayerInfo info(Minecraft mc, int index) {
+    if (index < 0 || mc.thePlayer == null || mc.thePlayer.sendQueue == null) return null;
+    List<?> list = mc.thePlayer.sendQueue.playerInfoList;
     if (list == null || index >= list.size()) return null;
     Object entry = list.get(index);
     return entry instanceof GuiPlayerInfo ? (GuiPlayerInfo) entry : null;

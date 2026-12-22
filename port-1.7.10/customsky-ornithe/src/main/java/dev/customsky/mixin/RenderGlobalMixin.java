@@ -21,21 +21,21 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(RenderGlobal.class)
 public abstract class RenderGlobalMixin {
     /** Right before the sun and moon, so they stay on top of the layers. */
-    @Inject(method = "renderSky(F)V", at = @At(value = "INVOKE", target = "Lorg/lwjgl/opengl/GL11;glPushMatrix()V", ordinal = 2, remap = false))
+    @Inject(method = "renderSky(F)V", at = @At(value = "INVOKE", target = "Lorg/lwjgl/opengl/GL11;glPushMatrix()V", ordinal = 2, remap = false), require = 0)
     private void customsky$layers(float partialTicks, CallbackInfo ci) {
         if (!CustomSky.active()) return;
         CustomSky.render(partialTicks);
         GlStateManager.tryBlendFuncSeparate(770, 1, 1, 0);
     }
 
-    @Redirect(method = "renderSky(F)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/texture/TextureManager;bindTexture(Lnet/minecraft/util/ResourceLocation;)V", ordinal = 1))
+    @Redirect(method = "renderSky(F)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/texture/TextureManager;bindTexture(Lnet/minecraft/util/ResourceLocation;)V", ordinal = 1), require = 0)
     private void customsky$sun(TextureManager textures, ResourceLocation location) {
         textures.bindTexture(CustomSky.celestial(location, true));
         float fade = CustomSky.celestialFade(true, 1.0F);
         if (fade < 1.0F) org.lwjgl.opengl.GL11.glColor4f(1.0F, 1.0F, 1.0F, fade * (1.0F - Minecraft.getMinecraft().theWorld.getRainStrength(1.0F)));
     }
 
-    @Redirect(method = "renderSky(F)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/texture/TextureManager;bindTexture(Lnet/minecraft/util/ResourceLocation;)V", ordinal = 2))
+    @Redirect(method = "renderSky(F)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/texture/TextureManager;bindTexture(Lnet/minecraft/util/ResourceLocation;)V", ordinal = 2), require = 0)
     private void customsky$moon(TextureManager textures, ResourceLocation location) {
         textures.bindTexture(CustomSky.celestial(location, false));
         float fade = CustomSky.celestialFade(false, 1.0F);
@@ -43,13 +43,13 @@ public abstract class RenderGlobalMixin {
     }
 
     /** A pack's sky brings its own stars. */
-    @Redirect(method = "renderSky(F)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/WorldClient;getStarBrightness(F)F"))
+    @Redirect(method = "renderSky(F)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/WorldClient;getStarBrightness(F)F"), require = 0)
     private float customsky$stars(WorldClient world, float partialTicks) {
         return CustomSky.active() ? 0.0F : world.getStarBrightness(partialTicks);
     }
 
     /** The End's starfield box is replaced entirely when the pack has an End sky. */
-    @Inject(method = "renderSky(F)V", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "renderSky(F)V", at = @At("HEAD"), cancellable = true, require = 0)
     private void customsky$end(float partialTicks, CallbackInfo ci) {
         WorldClient world = Minecraft.getMinecraft().theWorld;
         if (world == null || world.provider.dimensionId != 1 || !CustomSky.active()) return;

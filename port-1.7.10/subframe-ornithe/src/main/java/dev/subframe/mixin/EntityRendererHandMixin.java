@@ -16,4 +16,30 @@ abstract class EntityRendererHandMixin {
             ci.cancel();
         }
     }
+
+    /** The free camera's own zoom, by hand or from the camera path (also in a render). */
+    @Inject(method = "getFOVModifier", at = @At("RETURN"), cancellable = true, require = 0)
+    private void subframe$viewAngle(float partialTicks, boolean world, org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Float> cir) {
+        float angle = Freecam.viewAngle();
+        if (world && angle > 0.0F) {
+            cir.setReturnValue(angle);
+        }
+    }
+
+    /** The replay viewer's camera path, drawn in the world after everything else, just before the hand. */
+    @Inject(method = "renderWorld", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/EntityRenderer;renderHand(FI)V"), require = 0)
+    private void subframe$cameraPath(float partialTicks, long finishTimeNano, CallbackInfo ci) {
+        dev.subframe.CameraPath.drawInWorld(partialTicks);
+    }
+
+    /** Upright videos and their preview: the in-game overlay goes into the part phone apps leave free (PhoneFrame). */
+    @Inject(method = "updateCameraAndRender", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiIngame;renderGameOverlay(FZII)V"), require = 0)
+    private void subframe$phoneOverlayIn(float partialTicks, CallbackInfo ci) {
+        dev.subframe.PhoneFrame.enterOverlay();
+    }
+
+    @Inject(method = "updateCameraAndRender", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiIngame;renderGameOverlay(FZII)V", shift = At.Shift.AFTER), require = 0)
+    private void subframe$phoneOverlayOut(float partialTicks, CallbackInfo ci) {
+        dev.subframe.PhoneFrame.leaveOverlay();
+    }
 }

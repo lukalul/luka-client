@@ -424,7 +424,7 @@ public final class ParticlesModule extends FeatureModule {
       }
     }
     if (ParticleGlow.drawing) return ParticleGlow.colour(buffer, red, green, blue, alpha);
-    return buffer.color(red, green, blue, alpha);
+    return ParticleQuad.color(buffer, red, green, blue, alpha);
   }
 
   // the menu shows the main rows first, the rest folded (2026-12-09)

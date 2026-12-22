@@ -87,7 +87,11 @@ public final class ShotDesktop {
         return;
       }
     }
-    if (!os.contains("mac") && linux(file)) return;
+    if (!os.contains("mac")) {
+      if (linux(file)) return;
+      if (java.awt.GraphicsEnvironment.isHeadless())
+        throw new IOException("install " + (System.getenv("WAYLAND_DISPLAY") != null ? "wl-clipboard" : "xclip") + " to copy pictures");
+    }
     javaClipboard(file);
   }
 

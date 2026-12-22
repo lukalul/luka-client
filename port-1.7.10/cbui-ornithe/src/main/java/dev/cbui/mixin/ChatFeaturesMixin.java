@@ -235,7 +235,11 @@ public abstract class ChatFeaturesMixin implements ChatAccess {
 
   @Inject(method = "printChatMessageWithOptionalDeletion", at = @At("RETURN"), require = 0)
   private void cbui$countLines(IChatComponent message, int id, CallbackInfo ci) {
-    if (id != 0) return;
+    if (id != 0) { // a line that replaces itself (the tab completion list) now lies on top: the next copy is a new line
+      this.cbui$lastText = null;
+      this.cbui$lastLines = 0;
+      return;
+    }
     int n = 0;
     while (n < this.f_88224172.size() && this.f_88224172.get(n) != this.cbui$firstBefore) n++;
     this.cbui$lastLines = n;

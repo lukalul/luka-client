@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(World.class)
 abstract class WorldMixin {
-    @Inject(method = "spawnEntityInWorld", at = @At("HEAD"))
+    @Inject(method = "spawnEntityInWorld", at = @At("HEAD"), require = 0)
     private void subframe$entityJoined(Entity entity, CallbackInfoReturnable<Boolean> cir) {
         SubFrameMod.onEntityJoined(entity, (World) (Object) this);
     }

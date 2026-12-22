@@ -58,6 +58,8 @@ final class PlayerState {
     boolean hasView, looking;
     int view;
     float lookYaw, lookPitch, lookOrbit;
+    /** luka's zoom this tick ({@link ZoomBridge}), null while not zoomed and in clips made before it was saved. */
+    float[] zoom;
     String chat;
     float hand, phand;
 
@@ -101,6 +103,7 @@ final class PlayerState {
             s.looking = true;
             s.lookYaw = look[0]; s.lookPitch = look[1]; s.lookOrbit = look[2];
         }
+        s.zoom = ZoomBridge.capture();
         s.chat = RecordedChat.capture();
         s.hasPose = true;
         s.limb = p.limbSwing; s.limbAmount = p.limbSwingAmount; s.plimbAmount = p.prevLimbSwingAmount;
@@ -190,6 +193,9 @@ final class PlayerState {
         o.writeByte((looking ? 1 : 0) | (chat != null ? 2 : 0));
         o.writeFloat(lookYaw); o.writeFloat(lookPitch); o.writeFloat(lookOrbit);
         o.writeUTF(chat == null ? "" : chat);
+        if (zoom != null) {
+            o.writeFloat(zoom[0]); o.writeFloat(zoom[1]); o.writeByte((int) zoom[2]);
+        }
     }
 
     static PlayerState read(DataInputStream i) throws IOException {
@@ -229,6 +235,9 @@ final class PlayerState {
             String typed = i.readUTF();
             s.looking = (flags & 1) != 0;
             s.chat = (flags & 2) != 0 ? typed : null;
+            if (i.available() >= 9) {
+                s.zoom = new float[] {i.readFloat(), i.readFloat(), i.readByte()};
+            }
         }
         return s;
     }

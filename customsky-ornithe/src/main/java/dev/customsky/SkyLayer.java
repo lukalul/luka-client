@@ -62,6 +62,10 @@ final class SkyLayer {
         int startFadeIn = parseTime(props.getProperty("startFadeIn"));
         int endFadeIn = parseTime(props.getProperty("endFadeIn"));
         int endFadeOut = parseTime(props.getProperty("endFadeOut"));
+        // No fade times at all: the layer is always there.
+        if (blank(props, "startFadeIn") && blank(props, "endFadeIn") && blank(props, "startFadeOut") && blank(props, "endFadeOut")) {
+            return build(props, propertiesPath, defaultSource, 0.0, 0.0, 1.0, TICKS_PER_DAY / 4);
+        }
         if (startFadeIn < 0 || endFadeIn < 0 || endFadeOut < 0) return null;
         // There is no need for startFadeOut: it is determined by the other three.
         while (endFadeIn <= startFadeIn) endFadeIn += TICKS_PER_DAY;
@@ -78,7 +82,15 @@ final class SkyLayer {
         double a = (Math.sin(e1) - Math.sin(s0)) / det;
         double b = (Math.cos(s0) - Math.cos(e1)) / det;
         double c = (Math.cos(e1) * Math.sin(s0) - Math.cos(s0) * Math.sin(e1)) / det;
+        return build(props, propertiesPath, defaultSource, a, b, c, startFadeIn);
+    }
 
+    private static boolean blank(Properties props, String key) {
+        String value = props.getProperty(key);
+        return value == null || value.trim().isEmpty();
+    }
+
+    private static SkyLayer build(Properties props, String propertiesPath, String defaultSource, double a, double b, double c, int startFadeIn) {
         float speed = parseFloat(props.getProperty("speed"), 1.0F);
         if (speed < 0.0F) return null;
         SkyLayer layer = new SkyLayer(resolveSource(props.getProperty("source"), propertiesPath, defaultSource), a, b, c,

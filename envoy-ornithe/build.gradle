@@ -73,8 +73,14 @@ tasks.register('serverRulesCheck', JavaExec) {
     mainClass = 'dev.envoy.rules.ServerRulesCheck'
 }
 
+tasks.register('teamRosterCheck', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.envoy.module.team.TeamRosterCheck'
+}
+
 tasks.named('test') {
     failOnNoDiscoveredTests = false
 }
-check.dependsOn combatProtocolCheck, serverRulesCheck
+check.dependsOn combatProtocolCheck, serverRulesCheck, teamRosterCheck
 

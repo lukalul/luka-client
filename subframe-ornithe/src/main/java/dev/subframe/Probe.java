@@ -16,11 +16,14 @@ final class Probe {
     private Probe() {
     }
 
+    /** Only to be read. */
+    private static final double[] NOTHING = new double[SIZE];
+
     static double[] capture(float partial) {
-        double[] v = new double[SIZE];
         if (!SubFrameMod.captureLive) {
-            return v;
+            return NOTHING;
         }
+        double[] v = new double[SIZE];
         Minecraft mc = Minecraft.getMinecraft();
         EntityPlayerSP p = mc.thePlayer;
         if (p == null || mc.theWorld == null) {

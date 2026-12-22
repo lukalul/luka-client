@@ -26,16 +26,17 @@ public final class TeamModule {
 
     private static void acceptRoster(Any envelope) throws Exception {
         List<TeamState.Member> replacement = decodeRoster(envelope.getValue().newCodedInput());
+        // servers send the whole list again every second or faster: only a change of its size is logged
+        if (replacement.size() != TeamState.members().size()) Envoy.LOGGER.info("[TeamView] {} teammate(s)", replacement.size());
         TeamState.update(replacement);
-        Envoy.LOGGER.info("[TeamView] {} teammate(s)", replacement.size());
     }
 
     private static void clearRoster() {
+        if (!TeamState.members().isEmpty()) Envoy.LOGGER.info("[TeamView] reset");
         TeamState.reset();
-        Envoy.LOGGER.info("[TeamView] reset");
     }
 
-    private static List<TeamState.Member> decodeRoster(CodedInputStream wire) throws Exception {
+    static List<TeamState.Member> decodeRoster(CodedInputStream wire) throws Exception {
         List<TeamState.Member> roster = new ArrayList<>();
         for (int tag = wire.readTag(); tag != 0; tag = wire.readTag()) {
             if (WireFormat.getTagFieldNumber(tag) != 1) { wire.skipField(tag); continue; }
@@ -67,7 +68,9 @@ public final class TeamModule {
         }
 
         TeamState.Member finish() {
-            return id == null || position == null ? null
+            if (id == null) return null;
+            // a mate close to the player is sent without a position: still a mate
+            return position == null ? new TeamState.Member(id, Double.NaN, Double.NaN, Double.NaN, color, label)
                 : new TeamState.Member(id, position.x, position.y, position.z, color, label);
         }
     }

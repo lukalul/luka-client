@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class NetHandlerLoginClientMixin {
     @Shadow private NetworkManager networkManager;
 
-    @Inject(method = "handleLoginSuccess", at = @At("HEAD"))
+    @Inject(method = "handleLoginSuccess", at = @At("HEAD"), require = 0)
     private void subframe$connected(S02PacketLoginSuccess packet, CallbackInfo ci) {
         SubFrameMod.onLoginSuccess(networkManager);
     }

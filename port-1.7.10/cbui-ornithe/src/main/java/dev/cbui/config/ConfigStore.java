@@ -70,18 +70,52 @@ public final class ConfigStore {
   }
 
   public void load(HudManager manager) {
-    if (!file.isFile()) return;
+    File half = new File(file.getPath() + ".tmp"); // an older version was closed between deleting the config and moving the new one
+    if (!file.isFile() && !half.isFile()) return;
+    File good = new File(file.getParentFile(), "cbui/last-good.json");
+    JsonObject root = null;
     try {
-      apply(manager, JsonFiles.read(file));
+      root = JsonFiles.read(file.isFile() ? file : half);
     } catch (Throwable error) {
       Cbui.reportOnce("config load", error);
+      copy(file, new File(file.getPath() + ".broken")); // the next save writes over the file: keep it for repair
+      try {
+        if (good.isFile()) root = JsonFiles.read(good);
+      } catch (Throwable alsoBroken) {
+        Cbui.reportOnce("last good config load", alsoBroken);
+      }
+    }
+    if (root == null) return;
+    try {
+      apply(manager, root);
+      good.getParentFile().mkdirs();
+      copy(file, good);
+    } catch (Throwable error) {
+      Cbui.reportOnce("config load", error);
+    }
+  }
+
+  private static void copy(File from, File to) {
+    try {
+      if (from.isFile())
+        java.nio.file.Files.copy(from.toPath(), to.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+    } catch (IOException error) {
+      Cbui.reportOnce("config copy", error);
     }
   }
 
   @SuppressWarnings({"rawtypes", "unchecked"})
   private static void readSetting(JsonObject values, Setting setting) {
     if (!values.has(setting.name())) return;
-    JsonElement value = values.get(setting.name());
+    try {
+      readValue(values.get(setting.name()), setting);
+    } catch (RuntimeException bad) { // one value of the wrong kind: that setting stays as it is
+      Cbui.reportOnce("setting " + setting.name(), bad);
+    }
+  }
+
+  @SuppressWarnings({"rawtypes", "unchecked"})
+  private static void readValue(JsonElement value, Setting setting) {
     if (setting instanceof Setting.Toggle) setting.set(value.getAsBoolean());
     else if (setting instanceof Setting.Slider) setting.set(value.getAsFloat());
     else if (setting instanceof Setting.Color) setting.set(value.getAsInt());
@@ -187,6 +221,7 @@ public final class ConfigStore {
   }
 
   public void apply(HudManager manager, JsonObject root) {
+    if (root != null) ConfigCheck.clean(root, snapshot(manager));
     if (root != null && root.has("options") && root.get("options").isJsonObject()) {
       JsonObject options = root.getAsJsonObject("options");
       if (options.has("hideAchievements")) GlobalOptions.hideAchievements = options.get("hideAchievements").getAsBoolean();
@@ -244,6 +279,7 @@ public final class ConfigStore {
     if (modules == null) return;
     migrateSprintSneak(modules);
     CardRenames.moveCards(modules);
+    CardRenames.splitSetting(modules, "Mouse Movement", "Background", "Pad background");
     resetRewrittenCards(root, modules);
     for (AbstractHudModule module : manager.modules()) {
       JsonObject data = modules.getAsJsonObject(module.name());

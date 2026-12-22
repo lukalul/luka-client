@@ -34,27 +34,27 @@ abstract class MinecraftMixin {
         }
     }
 
-    @Inject(method = "runTick", at = @At("HEAD"))
+    @Inject(method = "runTick", at = @At("HEAD"), require = 0)
     private void subframe$tickStart(CallbackInfo ci) {
         SubFrameMod.onClientTickStart();
     }
 
-    @Inject(method = "runTick", at = @At("RETURN"))
+    @Inject(method = "runTick", at = @At("RETURN"), require = 0)
     private void subframe$tickEnd(CallbackInfo ci) {
         SubFrameMod.onClientTickEnd();
     }
 
-    @Inject(method = "runGameLoop", at = @At("HEAD"))
+    @Inject(method = "runGameLoop", at = @At("HEAD"), require = 0)
     private void subframe$renderStart(CallbackInfo ci) {
         SubFrameMod.onRenderStart();
     }
 
-    @Inject(method = "runGameLoop", at = @At("RETURN"))
+    @Inject(method = "runGameLoop", at = @At("RETURN"), require = 0)
     private void subframe$renderEnd(CallbackInfo ci) {
         SubFrameMod.onRenderEnd(timer.renderPartialTicks);
     }
 
-    @Inject(method = "loadWorld(Lnet/minecraft/client/multiplayer/WorldClient;)V", at = @At("HEAD"))
+    @Inject(method = "loadWorld(Lnet/minecraft/client/multiplayer/WorldClient;)V", at = @At("HEAD"), require = 0)
     private void subframe$worldLoaded(WorldClient world, CallbackInfo ci) {
         if (world != null) {
             SubFrameMod.onWorldLoaded(world);

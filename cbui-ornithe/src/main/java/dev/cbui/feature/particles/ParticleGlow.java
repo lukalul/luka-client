@@ -126,21 +126,21 @@ public final class ParticleGlow {
    * order the quad is built; the spot is round, so which corner comes first does not matter.
    */
   public static WorldRenderer tex(WorldRenderer buffer, double u, double v) {
-    if (!drawing) return buffer.tex(u, v);
+    if (!drawing) return ParticleQuad.tex(buffer, u, v);
     int corner = vertex++ & 3;
     if (corner == 0) {
       int[] colours = cellColours;
       int column = (int) Math.min(15, Math.max(0, u * 16 - 0.01)), row = (int) Math.min(15, Math.max(0, v * 16 - 0.01));
       cellColour = colours == null ? 0xFFFFFF : colours[row * 16 + column];
     }
-    return buffer.tex(corner == 0 || corner == 1 ? 1 : 0, corner == 0 || corner == 3 ? 1 : 0);
+    return ParticleQuad.tex(buffer, corner == 0 || corner == 1 ? 1 : 0, corner == 0 || corner == 3 ? 1 : 0);
   }
 
   /** Colour hook in the glow pass: the particle's tint times its sprite's colour, times its fade and the strength. */
   static WorldRenderer colour(WorldRenderer buffer, float red, float green, float blue, float alpha) {
     float scale = alpha * strength * intensity / 255f;
     int c = cellColour;
-    return buffer.color(red * (c >> 16 & 255) * scale, green * (c >> 8 & 255) * scale, blue * (c & 255) * scale, 1f);
+    return ParticleQuad.color(buffer, red * (c >> 16 & 255) * scale, green * (c >> 8 & 255) * scale, blue * (c & 255) * scale, 1f);
   }
 
   private static boolean glows(EntityFX particle) {
@@ -158,7 +158,7 @@ public final class ParticleGlow {
 
   /** Light hook (WorldRenderer.lightmap inside renderParticle): full light in the glow pass when "Glow in the dark" is on. */
   public static WorldRenderer light(WorldRenderer buffer, int sky, int block) {
-    return drawing && fullBright ? buffer.lightmap(240, 240) : buffer.lightmap(sky, block);
+    return drawing && fullBright ? ParticleQuad.light(buffer, 240, 240) : ParticleQuad.light(buffer, sky, block);
   }
 
   /** Light hook (EntityFX.getBrightnessForRender): full light while the glow pass draws, if asked for. */

@@ -30,6 +30,10 @@ final class AudioTracks {
     static final List<String> NAMES = Collections.unmodifiableList(Arrays.asList(DESKTOP, MIC));
     static final int RATE = 48000;
     static final boolean WINDOWS = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+    private static final boolean LINUX = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("linux");
+    private static final boolean X64 = System.getProperty("os.arch", "").matches("amd64|x86_64");
+    /** Whether the desktop sound and a microphone can be recorded here: there is a helper for this system. */
+    static final boolean SUPPORTED = WINDOWS || LINUX && X64;
     /** Where unwanted process output goes (Java 8 has no Redirect.DISCARD). */
     static final File NULL_FILE = new File(WINDOWS ? "NUL" : "/dev/null");
 
@@ -127,17 +131,18 @@ final class AudioTracks {
         }
     }
 
-    // ---- the Windows helper (luka-audio.exe, source in native/luka-audio) ----
+    // ---- the helper (source in native/luka-audio; Linux: PipeWire, PulseAudio or ALSA) ----
 
-    /** luka-audio.exe from this jar, put in subframe/bin when missing or different. */
+    /** This system's helper from this jar, put in subframe/bin when missing or different. */
     static synchronized File helper() throws Exception {
         File d = new File(Minecraft.getMinecraft().mcDataDir, "subframe" + File.separator + "bin");
         d.mkdirs();
-        File target = new File(d, "luka-audio.exe");
+        String name = WINDOWS ? "luka-audio.exe" : "luka-audio-linux-x64";
+        File target = new File(d, name);
         byte[] bytes;
-        try (InputStream in = AudioTracks.class.getResourceAsStream("/subframe/luka-audio.exe")) {
+        try (InputStream in = AudioTracks.class.getResourceAsStream("/subframe/" + name)) {
             if (in == null) {
-                throw new IllegalStateException("luka-audio.exe is missing from the jar");
+                throw new IllegalStateException(name + " is missing from the jar");
             }
             ByteArrayOutputStream buf = new ByteArrayOutputStream();
             byte[] b = new byte[16384];
@@ -148,9 +153,12 @@ final class AudioTracks {
             bytes = buf.toByteArray();
         }
         if (!target.isFile() || target.length() != bytes.length || !Arrays.equals(Files.readAllBytes(target.toPath()), bytes)) {
-            File tmp = new File(d, "luka-audio.exe.tmp");
+            File tmp = new File(d, name + ".tmp");
             Files.write(tmp.toPath(), bytes);
             Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        }
+        if (!WINDOWS && !target.canExecute()) {
+            target.setExecutable(true);
         }
         return target;
     }
@@ -169,14 +177,14 @@ final class AudioTracks {
 
     /** Lists the microphones in the background (a fraction of a second). */
     static void refreshMics() {
-        if (!WINDOWS || listing) {
+        if (!SUPPORTED || listing) {
             return;
         }
         listing = true;
         Thread t = new Thread(new Runnable() {
             public void run() {
                 try {
-                    Process p = new ProcessBuilder(helper().getAbsolutePath(), "devices").redirectErrorStream(true).start();
+                    Process p = new ProcessBuilder(helper().getAbsolutePath(), "devices").redirectError(ProcessBuilder.Redirect.to(NULL_FILE)).start();
                     List<String[]> out = new ArrayList<String[]>();
                     BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8));
                     String line;

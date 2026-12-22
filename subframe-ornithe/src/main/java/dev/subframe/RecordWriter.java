@@ -17,6 +17,7 @@ final class RecordWriter {
     private final LinkedBlockingQueue<Object> queue = new LinkedBlockingQueue<Object>();
     private final DataOutputStream out;
     private final Thread thread;
+    private volatile Exception failure;
 
     RecordWriter(File file) throws IOException {
         out = new DataOutputStream(new BufferedOutputStream(
@@ -42,7 +43,9 @@ final class RecordWriter {
                         }
                     }
                 } catch (Exception e) {
+                    failure = e;
                     SubFrameMod.LOG.error("Recording writer failed", e);
+                    drain();
                 } finally {
                     try {
                         out.close();
@@ -63,12 +66,32 @@ final class RecordWriter {
     private static final int DROP_ABOVE = 100_000;
     private volatile int dropped;
 
+    /** After a write error (disk full, drive gone): nothing may pile up in memory, and nobody may wait for it. */
+    private void drain() {
+        Object o;
+        while ((o = queue.poll()) != null) {
+            if (o instanceof CountDownLatch) {
+                ((CountDownLatch) o).countDown();
+            }
+        }
+    }
+
+    /** Why nothing is written any more, or null. */
+    Exception failure() {
+        return failure;
+    }
+
     void add(byte[] record) {
-        queue.add(record);
+        if (failure == null) {
+            queue.add(record);
+        }
     }
 
     /** Like {@link #add}, but left out while the queue is longer than {@link #DROP_ABOVE}. */
     void addDroppable(byte[] record) {
+        if (failure != null) {
+            return;
+        }
         if (queue.size() > DROP_ABOVE) {
             if (dropped++ == 0) {
                 SubFrameMod.LOG.warn("SubFrame: the disk is behind, leaving out some frame and particle records");
@@ -86,6 +109,9 @@ final class RecordWriter {
     void flushAndWait() {
         CountDownLatch latch = new CountDownLatch(1);
         queue.add(latch);
+        if (failure != null) {
+            drain();
+        }
         try {
             latch.await(15, TimeUnit.SECONDS);
         } catch (InterruptedException e) {

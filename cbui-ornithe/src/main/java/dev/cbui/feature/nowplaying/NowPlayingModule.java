@@ -4,11 +4,14 @@ import dev.cbui.feature.Features;
 import dev.cbui.hud.AbstractHudModule;
 import dev.cbui.hud.Anchor;
 import dev.cbui.hud.HudCache;
+import dev.cbui.gui.onyx.Onyx;
 import dev.cbui.hud.Setting;
+import dev.cbui.input.GameKey;
 import dev.cbui.render.Draw;
 import java.awt.image.BufferedImage;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.util.ResourceLocation;
 import org.lwjgl.opengl.GL11;
 
@@ -16,9 +19,10 @@ import org.lwjgl.opengl.GL11;
  * Now Playing: the song or video playing on the PC (any app that shows up in Windows' media controls) with its cover,
  * title, artist and a progress bar. The data comes from {@link MediaHelper}, which runs only while this card is on and the
  * game window exists. Everything is worked out on the tick; drawing is a few rectangles, one texture and three strings.
+ * It can also be controlled: from the box while the chat is open, from the {@link MusicPanel}, and with keys.
  * On Linux it reads the desktop's MPRIS players through playerctl. Without either, or when nothing plays, the box is not drawn (the HUD editor shows a sample).
  */
-public final class NowPlayingModule extends AbstractHudModule implements Features.Synced {
+public final class NowPlayingModule extends AbstractHudModule implements Features.Synced, dev.cbui.feature.ChatBox {
   private final Setting.Toggle showCover = grouped("Show", add(new Setting.Toggle("Show cover", true, "The album art or video thumbnail")));
   private final Setting.Toggle showArtist = grouped("Show", add(new Setting.Toggle("Show artist", true, "")));
   private final Setting.Toggle showAlbum = grouped("Show", adv(new Setting.Toggle("Show album", false, "")));
@@ -30,8 +34,20 @@ public final class NowPlayingModule extends AbstractHudModule implements Feature
   private final Setting.Color barColor = grouped("Colors", add(new Setting.Color("Bar color", 0xFF1ED760, "")));
   private final Setting.Color barBackColor = grouped("Colors", adv(new Setting.Color("Bar background", 0x50FFFFFF, "")));
 
+  private final GameKey panelKey = new GameKey("Music panel", 0), playKey = new GameKey("Play or pause music", 0),
+      nextKey = new GameKey("Next song", 0), previousKey = new GameKey("Previous song", 0);
+  private final Setting.Key panelRow = grouped("Controls", add(new Setting.Key("Music panel key", 0,
+      "Opens the music panel: jump in the song, previous, play and next. A click on the box while chatting opens it too")));
+  private final Setting.Key playRow = grouped("Controls", add(new Setting.Key("Play or pause key", 0, "")));
+  private final Setting.Key nextRow = grouped("Controls", add(new Setting.Key("Next song key", 0, "")));
+  private final Setting.Key previousRow = grouped("Controls", add(new Setting.Key("Previous song key", 0, "")));
+  private final Setting.Toggle inChat = grouped("Controls", add(new Setting.Toggle("Buttons while chatting", true,
+      "Open the chat and point at the box for previous, play and next")));
+  private final Setting.Toggle spotify = grouped("Controls", add(new Setting.Toggle("Spotify first", false,
+      "While Spotify is open, show and control it even when something else plays, like a video in the browser")));
+
   private static final float GAP = 4f, BAR = 2f;
-  private static final MediaHelper.Track SAMPLE = new MediaHelper.Track("Song title", "Artist", "Album", false, 72_000L, 210_000L, 0L);
+  private static final MediaHelper.Track SAMPLE = new MediaHelper.Track("Song title", "Artist", "Album", false, 72_000L, 210_000L, 0L, "", false, false, false);
 
   private ResourceLocation coverTexture;
   private int coverSerial;
@@ -46,16 +62,122 @@ public final class NowPlayingModule extends AbstractHudModule implements Feature
   public NowPlayingModule() {
     super("Now Playing", false, Anchor.TOP_LEFT, 5, 60, 170, 28);
     shownWith("Show progress bar", "Show times");
+    panelRow.bind(panelKey);
+    playRow.bind(playKey);
+    nextRow.bind(nextKey);
+    previousRow.bind(previousKey);
   }
 
   // ---- helper lifecycle and cover upload: every tick, on or off ----
 
+  private boolean told;
+
   @Override public void sync() {
     boolean want = enabled() && (MediaHelper.WINDOWS || MediaHelper.LINUX) && windowOpen();
+    MediaHelper.spotifyFirst(spotify.get());
     if (want) MediaHelper.start();
     else MediaHelper.stop();
+    if (want && !told && mc.thePlayer != null && MediaHelper.needsPlayerctl()) {
+      told = true;
+      mc.thePlayer.addChatMessage(new net.minecraft.util.ChatComponentText(
+          "\u00a75[luka] \u00a7fNow Playing needs the program playerctl. Install it and restart the game."));
+    }
     Object next = MediaHelper.takeCover();
     if (next != null) setCover(next instanceof BufferedImage ? (BufferedImage) next : null);
+    keys();
+  }
+
+  private void keys() {
+    try {
+      panelKey.list();
+      playKey.list();
+      nextKey.list();
+      previousKey.list();
+    } catch (java.io.IOException error) {
+      dev.cbui.Cbui.reportOnce("music keys", error);
+    }
+    boolean panel = panelKey.pressed(), play = playKey.pressed(), next = nextKey.pressed(), previous = previousKey.pressed();
+    if (!enabled() || mc.currentScreen != null || dev.cbui.input.InputTrack.replaying()) return;
+    if (play) MusicPanel.press(MusicPanel.PLAY);
+    if (next) MusicPanel.press(MusicPanel.NEXT);
+    if (previous) MusicPanel.press(MusicPanel.PREVIOUS);
+    if (panel) mc.displayGuiScreen(new MusicPanel(this, null));
+  }
+
+  int panelKey() {
+    return panelKey.get();
+  }
+
+  ResourceLocation cover() {
+    return MediaHelper.track() == null ? null : coverTexture;
+  }
+
+  // ---- the box while the chat is open ----
+
+  /** The box on the screen in the menus' units {x, y, w, h} when it can be pointed at, else null. Between Onyx.begin and end. */
+  private static float[] target(NowPlayingModule m) {
+    if (m == null || !m.enabled() || !m.inChat.get() || !m.shownOnHud() || m.nothingToShow()) return null;
+    float[] b = m.bounds(new ScaledResolution(m.mc)).clone();
+    for (int i = 0; i < 4; i++) b[i] *= Onyx.unitsPerGui();
+    return b;
+  }
+
+  /** Which button of the box is under the point: 0 to 2, 3 for the rest of the box, -1 outside it. */
+  private static int at(float[] b, float x, float y) {
+    if (!Onyx.inside(x, y, b[0], b[1], b[2], b[3])) return -1;
+    for (int i = 0; i < 3; i++) if (Math.abs(x - buttonX(b, i)) <= SLOT / 2 * grow(b)) return i;
+    return 3;
+  }
+
+  private static final float SLOT = 34;
+
+  private static float buttonX(float[] b, int i) {
+    return b[0] + b[2] / 2 + (i - 1) * SLOT * grow(b);
+  }
+
+  /** The buttons' size: larger on a large box, as far as three fit side by side. */
+  private static float grow(float[] b) {
+    return Math.min(Math.max(1, Math.min(2, b[3] / 60)), b[2] / (3 * SLOT));
+  }
+
+  /** Called after the chat has drawn itself. */
+  @Override public void overChat(int mouseX, int mouseY) {
+    NowPlayingModule m = this;
+    if (!m.enabled()) return;
+    Onyx.begin();
+    try {
+      float[] b = target(m);
+      int at = b == null ? -1 : at(b, Onyx.units(mouseX), Onyx.units(mouseY));
+      if (at < 0) return;
+      MediaHelper.Track t = MediaHelper.track();
+      if (t == null) return;
+      Onyx.round(b[0], b[1], b[2], b[3], 4, 0xD0101014);
+      for (int i = 0; i < 3; i++) {
+        float cx = buttonX(b, i), cy = b[1] + b[3] / 2;
+        if (i == at && MusicPanel.can(t, i)) Onyx.circle(cx, cy, Math.min(15 * grow(b), b[3] / 2), 0xFF3A3A44);
+        MusicPanel.icon(i, t.playing, cx, cy, grow(b), MusicPanel.can(t, i) ? 0xFFFFFFFF : 0xFF55555C);
+      }
+    } finally {
+      Onyx.end();
+    }
+  }
+
+  /** A click with the chat open; true when it was on the box. */
+  @Override public boolean clickInChat(int mouseX, int mouseY, int button) {
+    NowPlayingModule m = this;
+    if (!m.enabled() || button != 0) return false;
+    int at;
+    Onyx.begin();
+    try {
+      float[] b = target(m);
+      at = b == null ? -1 : at(b, Onyx.units(mouseX), Onyx.units(mouseY));
+    } finally {
+      Onyx.end();
+    }
+    if (at < 0) return false;
+    if (at < 3) MusicPanel.press(at);
+    else m.mc.displayGuiScreen(new MusicPanel(m, null));
+    return true;
   }
 
   /** The tick only runs once the game window exists; a zero size means it is not there (yet, or any more). */
@@ -134,7 +256,7 @@ public final class NowPlayingModule extends AbstractHudModule implements Feature
     return text.substring(0, lo).trim() + dots;
   }
 
-  private static String clock(long ms) {
+  static String clock(long ms) {
     long s = ms / 1000L;
     long h = s / 3600L, m = (s / 60L) % 60L, sec = s % 60L;
     String ss = sec < 10 ? "0" + sec : Long.toString(sec);

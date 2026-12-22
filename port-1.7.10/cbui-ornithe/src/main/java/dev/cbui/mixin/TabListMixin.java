@@ -23,7 +23,15 @@ public abstract class TabListMixin {
       require = 0)
   private int cbui$box(int left, int top, int right, int bottom, int color) {
     dev.cbui.hud.TabCache.mark(left, top, right, bottom);
+    TabListModule.rowBox(right, color);
     return TabListModule.box(color);
+  }
+
+  /** The list's fixed width, 300, shared by its columns. */
+  @org.spongepowered.asm.mixin.injection.ModifyConstant(method = "renderGameOverlay",
+      constant = @org.spongepowered.asm.mixin.injection.Constant(intValue = 300), require = 0)
+  private int cbui$width(int width) {
+    return TabListModule.width(width);
   }
 
   /** The player-list key check: steered by the cached picture (TabCache), which draws the list at the HUD refresh rate. */
@@ -68,7 +76,9 @@ public abstract class TabListMixin {
       at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/FontRenderer;drawStringWithShadow(Ljava/lang/String;III)I"),
       require = 0)
   private int cbui$shadow(FontRenderer font, String text, int x, int y, int color, Operation<Integer> original) {
-    if (TabListModule.shadow()) return original.call(font, text, x, y, color);
-    return font.drawString(text, x, y, color, false);
+    int start = TabListModule.beginName(font, text, x, y);
+    int end = TabListModule.shadow() ? original.call(font, text, start, y, color) : font.drawString(text, start, y, color, false);
+    TabListModule.endName();
+    return end;
   }
 }

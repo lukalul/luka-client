@@ -38,6 +38,7 @@ public final class PhoneFrame {
     private static int rx, ry, rw, rh, fx, fy, fw, fh, bufW, bufH;
     private static boolean previewing;
     private static boolean crosshairMoved, fullFrame;
+    private static String savedRatio;
 
     private PhoneFrame() {}
 
@@ -100,6 +101,17 @@ public final class PhoneFrame {
         if (!savedRenderingProperty) {
             System.setProperty("luka.rendering", "true");
         }
+        // fixed sizes of other mods follow the layout in here, not the scale of the whole picture
+        savedRatio = System.getProperty("luka.render.guiRatio");
+        if (savedRatio != null && savedGuiScale > 0) {
+            try {
+                System.setProperty("luka.render.guiRatio", String.valueOf(Float.parseFloat(savedRatio) * GUI_SCALE / savedGuiScale));
+            } catch (NumberFormatException e) {
+                savedRatio = null;
+            }
+        } else {
+            savedRatio = null;
+        }
         inside = true;
         GlStateManager.viewport(rx, bufH - ry - rh, rw, rh);
         mc.entityRenderer.setupOverlayRendering();
@@ -121,6 +133,10 @@ public final class PhoneFrame {
         mc.gameSettings.guiScale = savedGuiScale;
         mc.gameSettings.chatScale = savedChatScale;
         mc.gameSettings.chatWidth = savedChatWidth;
+        if (savedRatio != null) {
+            System.setProperty("luka.render.guiRatio", savedRatio);
+            savedRatio = null;
+        }
         if (!savedRenderingProperty) {
             System.clearProperty("luka.rendering");
         }

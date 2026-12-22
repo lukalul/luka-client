@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 @Mixin(PlayerControllerMP.class)
 abstract class PlayerControllerMPMixin {
     @Redirect(method = "onPlayerDamageBlock", at = @At(value = "INVOKE",
-        target = "Lnet/minecraft/client/audio/SoundHandler;playSound(Lnet/minecraft/client/audio/ISound;)V"))
+        target = "Lnet/minecraft/client/audio/SoundHandler;playSound(Lnet/minecraft/client/audio/ISound;)V"), require = 0)
     private void subframe$digSound(SoundHandler handler, ISound sound) {
         handler.playSound(sound);
         if (sound != null) {

@@ -43,6 +43,12 @@ dependencies {
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
 }
 
+// the outline of cbui's menu drawing: compiled against, never packed
+sourceSets {
+    onyx { compileClasspath += configurations.compileClasspath }
+    main { compileClasspath += sourceSets.onyx.output }
+}
+
 processResources {
     inputs.property 'version', project.version
     filesMatching('fabric.mod.json') {

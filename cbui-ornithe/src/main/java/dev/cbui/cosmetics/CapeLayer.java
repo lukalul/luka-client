@@ -89,6 +89,11 @@ public final class CapeLayer {
 
   /** True when the cape was drawn (the game's own cape layer is skipped). */
   public static boolean render(AbstractClientPlayer player, float partialTicks) {
+    return render(player, partialTicks, null);
+  }
+
+  /** The same with the model the player was just drawn with: its pose lets the cape flow (see {@link CapeFlow}). */
+  public static boolean render(AbstractClientPlayer player, float partialTicks, net.minecraft.client.model.ModelBiped model) {
     Minecraft mc = Minecraft.getMinecraft();
     if (player.isInvisible() || !player.isWearing(EnumPlayerModelParts.CAPE)) return false;
     // a cape from your own cape library (only you see it) first, then the luka cape luka's service says this player wears.
@@ -97,6 +102,7 @@ public final class CapeLayer {
     ResourceLocation texture = player == mc.thePlayer ? Capes.current() : null;
     if (texture == null) texture = dev.cbui.social.RemoteCapes.textureFor(player.getUniqueID());
     if (texture == null) return false;
+    if (CapeFlow.draw(player, partialTicks, model, texture, false)) return true;
     if (cape == null) {
       cape = new ModelRenderer(BASE, 0, 0);
       cape.setTextureSize(22, 17);
@@ -105,6 +111,7 @@ public final class CapeLayer {
     GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
     mc.getTextureManager().bindTexture(texture);
     GlStateManager.pushMatrix();
+    dev.cbui.feature.emotes.Emotes.attach(player);
     double d0 = player.prevChasingPosX + (player.chasingPosX - player.prevChasingPosX) * (double) partialTicks
         - (player.prevPosX + (player.posX - player.prevPosX) * (double) partialTicks);
     double d1 = player.prevChasingPosY + (player.chasingPosY - player.prevChasingPosY) * (double) partialTicks

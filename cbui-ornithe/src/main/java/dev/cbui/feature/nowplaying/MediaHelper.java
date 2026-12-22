@@ -22,7 +22,7 @@ import javax.imageio.ImageIO;
  * a second and prints a JSON line only when something changes (track, play state, a seek, or the cover once per track).
  * A daemon thread starts the process and reads its lines, decodes the cover off the game thread and hands it over through
  * {@link #takeCover}; the game thread only uploads the finished picture. The helper also quits by itself when the game
- * process is gone, so a crash never leaves it behind.
+ * process is gone, so a crash never leaves it behind. Commands (play, next, jump) go to it on its input, one a line.
  */
 final class MediaHelper {
   /** One snapshot of the current media session; replaced as a whole, never changed. */
@@ -31,8 +31,12 @@ final class MediaHelper {
     final boolean playing;
     /** Position (ms) at {@link #at}, and the length (ms, 0 = unknown, e.g. a live stream). */
     final long position, duration, at;
+    /** The program it comes from, as a name to show ("" unknown). */
+    final String app;
+    final boolean canNext, canPrevious, canSeek;
 
-    Track(String title, String artist, String album, boolean playing, long position, long duration, long at) {
+    Track(String title, String artist, String album, boolean playing, long position, long duration, long at,
+        String app, boolean canNext, boolean canPrevious, boolean canSeek) {
       this.title = title;
       this.artist = artist;
       this.album = album;
@@ -40,6 +44,14 @@ final class MediaHelper {
       this.position = position;
       this.duration = duration;
       this.at = at;
+      this.app = app;
+      this.canNext = canNext;
+      this.canPrevious = canPrevious;
+      this.canSeek = canSeek;
+    }
+
+    private Track moved(boolean playing, long position) {
+      return new Track(title, artist, album, playing, position, duration, System.currentTimeMillis(), app, canNext, canPrevious, canSeek);
     }
 
     /** Where playback is now (ms), moved on from the last report while playing. */
@@ -60,10 +72,19 @@ final class MediaHelper {
   private static final AtomicReference<Object> cover = new AtomicReference<Object>();
   /** Set when the system has no media controls API (older Windows): never started again this run. */
   private static volatile boolean unsupported;
+
+  /** Linux without playerctl, the program this reads the music from. */
+  static boolean needsPlayerctl() {
+    return LINUX && unsupported;
+  }
+
   private static Session session;
   private static long nextStart;
   private static int failures;
   private static boolean hooked;
+  private static volatile boolean spotify;
+  /** Test runs: only a program with this in its name is seen (-Dluka.media.only), so real music is left alone. */
+  private static final String ONLY = System.getProperty("luka.media.only", "");
 
   private MediaHelper() {}
 
@@ -116,6 +137,69 @@ final class MediaHelper {
     clear();
   }
 
+  // ---- controls: shown at once, and put right by the helper's next report if the program did not follow ----
+
+  static void toggle() {
+    Track t = track;
+    if (t == null) return;
+    track = t.moved(!t.playing, t.positionNow(System.currentTimeMillis()));
+    send("toggle", "play-pause");
+  }
+
+  static void next() {
+    send("next", "next");
+  }
+
+  static void previous() {
+    send("previous", "previous");
+  }
+
+  static void seek(long ms) {
+    Track t = track;
+    if (t == null || t.duration <= 0) return;
+    ms = Math.max(0, Math.min(t.duration, ms));
+    track = t.moved(t.playing, ms);
+    send("seek " + ms, "position", Double.toString(ms / 1000.0));
+  }
+
+  /** Shows and controls Spotify while it runs, whatever else plays. */
+  static synchronized void spotifyFirst(boolean on) {
+    if (on == spotify) return;
+    spotify = on;
+    if (WINDOWS) send(on ? "first spotify" : "first any");
+  }
+
+  private static synchronized void send(String line, String... linux) {
+    Session s = session;
+    if (s == null) return;
+    if (WINDOWS) {
+      s.write(line);
+      return;
+    }
+    if (linux.length == 0) return;
+    Thread t = new Thread(() -> {
+      try {
+        s.playerctl(false, linux);
+      } catch (Throwable ignored) {
+        // the player went away
+      }
+    }, "luka-nowplaying-control");
+    t.setDaemon(true);
+    t.start();
+  }
+
+  /** "Spotify" out of what Windows calls a program: "Spotify.exe", "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "Chrome". */
+  static String appName(String id) {
+    String s = id.substring(id.lastIndexOf('!') + 1);
+    if (s.equalsIgnoreCase("App") && id.indexOf('_') > 0) s = id.substring(id.indexOf('.') + 1, id.indexOf('_'));
+    if (s.toLowerCase(java.util.Locale.ROOT).endsWith(".exe")) s = s.substring(0, s.length() - 4);
+    s = s.substring(Math.max(s.lastIndexOf('\\'), s.lastIndexOf('.')) + 1);
+    if (s.equals("308046B0AF4A39CB")) return "Firefox";
+    if (s.equalsIgnoreCase("MSEdge")) return "Edge";
+    if (s.length() > 24 || s.matches("[0-9A-Fa-f]{8,}")) return "";
+    return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1);
+  }
+
   private static void clear() {
     track = null;
     cover.set(NO_COVER);
@@ -128,6 +212,16 @@ final class MediaHelper {
     synchronized void kill() {
       stopped = true;
       if (process != null) process.destroy();
+    }
+
+    synchronized void write(String line) {
+      if (process == null || stopped) return;
+      try {
+        process.getOutputStream().write((line + "\n").getBytes(StandardCharsets.US_ASCII));
+        process.getOutputStream().flush();
+      } catch (java.io.IOException gone) {
+        // it has just ended; the next start shows what plays then
+      }
     }
 
     @Override public void run() {
@@ -145,14 +239,13 @@ final class MediaHelper {
       try {
         File script = writeScript();
         ProcessBuilder pb = new ProcessBuilder(powershell(), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-            "-WindowStyle", "Hidden", "-File", script.getAbsolutePath(), "-Parent", Long.toString(ownPid()));
+            "-WindowStyle", "Hidden", "-File", script.getAbsolutePath(), "-Parent", Long.toString(ownPid()), "-First", spotify ? "spotify" : "any", "-Only", ONLY.isEmpty() ? "any" : ONLY);
         pb.redirectErrorStream(true);
         Process p;
         synchronized (this) {
           if (stopped) return;
           p = process = pb.start();
         }
-        try { p.getOutputStream().close(); } catch (Throwable ignored) { }
         BufferedReader in = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8));
         String line;
         while (!stopped && (line = in.readLine()) != null) {
@@ -168,16 +261,22 @@ final class MediaHelper {
     }
 
     /** Runs one playerctl command and returns its first output line (null when it failed or printed nothing). */
-    private String playerctl(String... args) throws Exception {
-      String[] cmd = new String[args.length + 1];
+    private String playerctl(boolean poll, String... args) throws Exception {
+      // -p: the first of these that runs
+      String[] cmd = new String[args.length + (spotify ? 3 : 1)];
       cmd[0] = "playerctl";
-      System.arraycopy(args, 0, cmd, 1, args.length);
+      if (spotify) {
+        cmd[1] = "-p";
+        cmd[2] = "spotify,%any";
+      }
+      System.arraycopy(args, 0, cmd, cmd.length - args.length, args.length);
       ProcessBuilder pb = new ProcessBuilder(cmd);
       pb.redirectErrorStream(false);
       Process p;
       synchronized (this) {
         if (stopped) return null;
-        p = process = pb.start();
+        p = pb.start();
+        if (poll) process = p;
       }
       try { p.getOutputStream().close(); } catch (Throwable ignored) { }
       BufferedReader in = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8));
@@ -189,15 +288,15 @@ final class MediaHelper {
 
     private void runLinux() throws Exception {
       try {
-        if (playerctl("--version") == null) throw new IllegalStateException("no playerctl");
+        if (playerctl(true, "--version") == null) throw new IllegalStateException("no playerctl");
       } catch (Throwable missing) {
         unsupported = true;
         return;
       }
       String lastArt = null;
       while (!stopped) {
-        String line = playerctl("metadata", "--format",
-            "{{status}}\t{{xesam:title}}\t{{xesam:artist}}\t{{xesam:album}}\t{{position}}\t{{mpris:length}}\t{{mpris:artUrl}}");
+        String line = playerctl(true, "metadata", "--format",
+            "{{status}}\t{{xesam:title}}\t{{xesam:artist}}\t{{xesam:album}}\t{{position}}\t{{mpris:length}}\t{{mpris:artUrl}}\t{{playerName}}");
         if (stopped) return;
         synchronized (MediaHelper.class) { failures = 0; }
         String[] f = line == null ? new String[0] : line.split("\t", -1);
@@ -209,7 +308,8 @@ final class MediaHelper {
           }
         } else {
           track = new Track(f[1].trim(), f[2].trim(), f[3].trim(), "Playing".equalsIgnoreCase(f[0].trim()),
-              micros(f[4]) / 1000L, micros(f[5]) / 1000L, System.currentTimeMillis());
+              micros(f[4]) / 1000L, micros(f[5]) / 1000L, System.currentTimeMillis(),
+              f.length > 7 ? appName(f[7].trim()) : "", true, true, true);
           String art = f[6].trim();
           if (!art.equals(lastArt)) {
             lastArt = art;
@@ -248,7 +348,7 @@ final class MediaHelper {
         return;
       }
       track = new Track(title, artist, album, o.has("playing") && o.get("playing").getAsBoolean(),
-          num(o, "pos"), num(o, "dur"), System.currentTimeMillis());
+          num(o, "pos"), num(o, "dur"), System.currentTimeMillis(), appName(str(o, "app")), yes(o, "next"), yes(o, "prev"), yes(o, "seek"));
       if (o.has("img")) {
         BufferedImage image = decode(str(o, "img"));
         if (!stopped) cover.set(image != null ? image : NO_COVER);
@@ -261,6 +361,11 @@ final class MediaHelper {
   private static String str(JsonObject o, String key) {
     JsonElement e = o.get(key);
     return e == null || e.isJsonNull() ? "" : e.getAsString().trim();
+  }
+
+  private static boolean yes(JsonObject o, String key) {
+    JsonElement e = o.get(key);
+    return e != null && !e.isJsonNull() && e.getAsBoolean();
   }
 
   private static long num(JsonObject o, String key) {
@@ -369,7 +474,7 @@ final class MediaHelper {
 
   /** The PowerShell side (ASCII only). */
   private static final String SCRIPT = String.join("\r\n",
-      "param([int]$Parent = 0)",
+      "param([int]$Parent = 0, [string]$First = 'any', [string]$Only = 'any')",
       "$ErrorActionPreference = 'Stop'",
       "try { [System.Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch { }",
       "try {",
@@ -394,12 +499,18 @@ final class MediaHelper {
       "if ($Parent -gt 0) { try { $parentProc = [System.Diagnostics.Process]::GetProcessById($Parent) } catch { exit 0 } }",
       "$out = New-Object System.IO.StreamWriter([Console]::OpenStandardOutput(), (New-Object System.Text.UTF8Encoding($false)))",
       "$lastKey = $null; $lastState = $null; $sentPos = 0; $sentAt = [DateTime]::UtcNow; $sentPlaying = $false",
-      "$coverKey = $null; $coverTries = 0; $idle = 0",
+      "$coverKey = $null; $coverTries = 0; $quick = 0",
+      "$in = New-Object System.IO.StreamReader([Console]::OpenStandardInput())",
+      "$read = $in.ReadLineAsync()",
       "function Send($obj) { $out.WriteLine(($obj | ConvertTo-Json -Compress)); $out.Flush() }",
       "while ($true) {",
       "  if ($null -ne $parentProc -and $parentProc.HasExited) { exit 0 }",
       "  try {",
-      "    $s = $mgr.GetCurrentSession()",
+      "    $s = $null",
+      "    if ($First -ne 'any') { foreach ($one in $mgr.GetSessions()) { if ([string]$one.SourceAppUserModelId -match $First) { $s = $one; break } } }",
+      "    if ($null -eq $s) { $s = $mgr.GetCurrentSession() }",
+      "    if ($Only -ne 'any') { $s = $null; foreach ($one in $mgr.GetSessions()) { if ([string]$one.SourceAppUserModelId -match $Only) { $s = $one } } }",
+      "    if ($quick -eq 1) { $lastState = '' }",
       "    if ($null -eq $s) {",
       "      if ($lastState -ne 'none') { Send @{ none = $true }; $lastState = 'none'; $lastKey = $null; $coverKey = $null }",
       "    } else {",
@@ -439,7 +550,7 @@ final class MediaHelper {
       "        } catch { }",
       "      }",
       "      if ($state -ne $lastState -or $null -ne $img -or [Math]::Abs($pos - $expected) -gt 1500) {",
-      "        $msg = @{ title = $title; artist = $artist; album = $album; app = $app; playing = $playing; pos = $pos; dur = $dur }",
+      "        $msg = @{ title = $title; artist = $artist; album = $album; app = $app; playing = $playing; pos = $pos; dur = $dur; next = $info.Controls.IsNextEnabled; prev = $info.Controls.IsPreviousEnabled; seek = $info.Controls.IsPlaybackPositionEnabled }",
       "        if ($key -ne $lastKey) { $msg.track = $true }",
       "        if ($null -ne $img) { $msg.img = $img }",
       "        Send $msg",
@@ -447,7 +558,23 @@ final class MediaHelper {
       "      }",
       "    }",
       "  } catch { }",
-      "  Start-Sleep -Milliseconds 1000",
+      "  if ($quick -gt 0) { $quick--; $ms = 200 } else { $ms = 1000 }",
+      "  if ($read.Wait($ms)) {",
+      "    $line = $read.Result",
+      "    if ($null -eq $line) { exit 0 }",
+      "    $read = $in.ReadLineAsync()",
+      "    $a = $line.Split(' ')",
+      "    try {",
+      "      if ($a[0] -eq 'first') { $First = $a[1] }",
+      "      elseif ($null -ne $s) {",
+      "        if ($a[0] -eq 'toggle') { $null = Wait-Op ($s.TryTogglePlayPauseAsync()) ([bool]) }",
+      "        elseif ($a[0] -eq 'next') { $null = Wait-Op ($s.TrySkipNextAsync()) ([bool]) }",
+      "        elseif ($a[0] -eq 'previous') { $null = Wait-Op ($s.TrySkipPreviousAsync()) ([bool]) }",
+      "        elseif ($a[0] -eq 'seek') { $null = Wait-Op ($s.TryChangePlaybackPositionAsync($s.GetTimelineProperties().StartTime.Ticks + [long]$a[1] * 10000)) ([bool]) }",
+      "      }",
+      "    } catch { }",
+      "    $quick = 10",
+      "  }",
       "}",
       "");
 }

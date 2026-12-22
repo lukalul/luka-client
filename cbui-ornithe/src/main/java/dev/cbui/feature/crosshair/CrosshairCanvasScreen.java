@@ -19,7 +19,7 @@ import org.lwjgl.input.Mouse;
  */
 final class CrosshairCanvasScreen extends GuiScreen {
   private static final int MUTED = 0xFF8E98A8;
-  private static final int ACCENT = 0xFF8942DA;
+  private static final int ACCENT = 0xFFFFFFFF;
   /** Colours offered next to the grid; picking one sets the profile colour (its alpha is kept). */
   private static final int[] PALETTE = {0xFFFFFF, 0x000000, 0xFF3C3C, 0x3CFF5A, 0x3CC8FF, 0xFFE03C, 0xFF5AE6, 0x8942DA};
   /** Backgrounds of the two real-size previews: daylight sky and a dark cave. */
@@ -67,7 +67,7 @@ final class CrosshairCanvasScreen extends GuiScreen {
   CrosshairCanvasScreen(GuiScreen parent, CrosshairSet profile) {
     this.parent = parent;
     this.profile = profile;
-    this.canvas = CrosshairCanvas.decode(profile.drawing.get());
+    this.canvas = CrosshairCanvas.decode(profile.shown());
     this.colour = profile.colour.get();
   }
 
@@ -152,7 +152,11 @@ final class CrosshairCanvasScreen extends GuiScreen {
   }
 
   private void done() {
-    profile.drawing.set(canvas.encode());
+    String text = canvas.encode();
+    if (!text.equals(profile.shown())) {
+      profile.drawing.set(text);
+      profile.shape.set(CrosshairSet.CUSTOM);
+    }
     profile.colour.set(colour);
     if (Cbui.config() != null && Cbui.hud() != null) Cbui.config().save(Cbui.hud());
     mc.displayGuiScreen(parent);

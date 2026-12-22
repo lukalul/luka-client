@@ -24,7 +24,7 @@ import org.lwjgl.input.Mouse;
  */
 final class KeystrokesEditorScreen extends GuiScreen {
   private static final int MUTED = 0xFF8E98A8;
-  private static final int ACCENT = 0xFF8942DA;
+  private static final int ACCENT = 0xFFFFFFFF;
   private static final int COLUMN = 156;
   private static final int BUTTON_H = 14;
   private static final int LIST_ROW = 12;
@@ -511,11 +511,11 @@ final class KeystrokesEditorScreen extends GuiScreen {
       if (dragMode != 0) {
         if (!Float.isNaN(guideX)) {
           float gx = originX + guideX * zoom;
-          Draw.rect(gx, canvasY, gx + 1, canvasY + canvasH, 0xA08942DA);
+          Draw.rect(gx, canvasY, gx + 1, canvasY + canvasH, 0xA0FFFFFF);
         }
         if (!Float.isNaN(guideY)) {
           float gy = originY + guideY * zoom;
-          Draw.rect(canvasX, gy, canvasX + canvasW, gy + 1, 0xA08942DA);
+          Draw.rect(canvasX, gy, canvasX + canvasW, gy + 1, 0xA0FFFFFF);
         }
       }
     } finally {
@@ -616,7 +616,7 @@ final class KeystrokesEditorScreen extends GuiScreen {
             final KeyBinding b = (KeyBinding) row;
             boolean on = b.getKeyDescription().equals(current);
             boolean hover = Draw.inside(mx, my, x, yy, COLUMN, LIST_ROW) && my >= top && my < bottom;
-            if (on || hover) Draw.rect(x, yy, x + COLUMN, yy + LIST_ROW, on ? 0x668942DA : 0x22FFFFFF);
+            if (on || hover) Draw.rect(x, yy, x + COLUMN, yy + LIST_ROW, on ? 0x3CFFFFFF : 0x22FFFFFF);
             String keyText = KeystrokesModule.keyName(b.getKeyCode());
             int kw = font.getStringWidth(keyText);
             font.drawStringWithShadow(fitText(I18n.format(b.getKeyDescription()), COLUMN - kw - 10), x + 3, yy + 2, 0xFFFFFFFF);

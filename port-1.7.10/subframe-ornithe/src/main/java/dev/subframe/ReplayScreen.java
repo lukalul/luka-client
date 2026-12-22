@@ -31,8 +31,17 @@ class ReplayScreen extends GuiScreen {
             return;
         }
         Replay r = Replay.active;
+        if (button == 1 && controls.rightClickKey(x, y)) {
+            return;
+        }
         if (r != null && r.isPreview() && Freecam.on() && button == 1) {
-            Freecam.rightClick();
+            if (!r.pathOn()) {
+                Freecam.rightClick();
+            }
+            return;
+        }
+        if (r != null && r.isPreview() && Freecam.on() && button == 2 && !r.pathOn()) {
+            Freecam.middleClick();
             return;
         }
         controls.mouseClicked(x, y, button);
@@ -102,7 +111,13 @@ class ReplayScreen extends GuiScreen {
         long step = isShiftKeyDown() ? 1_000_000_000L : 5_000_000_000L;
         controls.poke();
         if (keyCode == Keyboard.KEY_F) {
-            Freecam.toggle();
+            controls.toggleFree(r);
+        } else if (keyCode == Keyboard.KEY_N) {
+            controls.addPathKey(r);
+        } else if (keyCode == Keyboard.KEY_M) {
+            controls.removePathKey(r, isShiftKeyDown());
+        } else if (keyCode == Keyboard.KEY_P) {
+            controls.togglePath(r);
         } else if (keyCode == Keyboard.KEY_TAB) {
             Freecam.toggleCursor();
         } else if (keyCode == mc.gameSettings.keyBindTogglePerspective.getKeyCode()) {

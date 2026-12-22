@@ -48,14 +48,16 @@ public abstract class OldAnimationsRenderItemMixin {
   /** The 1.7 glint on models in the world / hand. */
   @Inject(method = "renderEffect", at = @At("HEAD"), cancellable = true, require = 0)
   private void cbui$oldGlint(IBakedModel model, CallbackInfo ci) {
+    if (LegacyGlint.on() && (cbui$renderingGui ? GL11.glIsEnabled(GL11.GL_DEPTH_TEST) : cbui$drawOldGlint(model))) ci.cancel();
+  }
+
+  /** On its own: a hook this long is not inlined, and then every glint leaves a callback object behind. False: the game draws its own. */
+  @Unique
+  private boolean cbui$drawOldGlint(IBakedModel model) {
+    boolean drawn = false;
     try {
-      if (!LegacyGlint.on()) return;
-      if (cbui$renderingGui) {
-        if (GL11.glIsEnabled(GL11.GL_DEPTH_TEST)) ci.cancel();
-        return;
-      }
       IBakedModel itemSpace = LegacyGlint.itemSpaceModel(model);
-      ci.cancel();
+      drawn = true;
       GlStateManager.depthMask(false);
       GlStateManager.depthFunc(514);
       GlStateManager.disableLighting();
@@ -79,6 +81,7 @@ public abstract class OldAnimationsRenderItemMixin {
       GlStateManager.depthMask(true);
       this.textureManager.bindTexture(TextureMap.locationBlocksTexture);
     } catch (Throwable ignored) { }
+    return drawn;
   }
 
   /** Marks the model draw inside renderItemIntoGUI so the glint code knows it is a GUI draw. */

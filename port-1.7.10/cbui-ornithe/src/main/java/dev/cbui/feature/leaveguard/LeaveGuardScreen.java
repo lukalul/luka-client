@@ -5,7 +5,7 @@ import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 
 /** The small "are you sure" screen shown between the pause menu's leave button and actually leaving. */
-final class LeaveGuardScreen extends GuiScreen {
+public final class LeaveGuardScreen extends GuiScreen {
   private static final int BACK = 0;
   private static final int LEAVE = 1;
 

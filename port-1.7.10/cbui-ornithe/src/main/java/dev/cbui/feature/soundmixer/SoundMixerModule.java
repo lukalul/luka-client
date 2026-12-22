@@ -4,28 +4,18 @@ import dev.cbui.Cbui;
 import dev.cbui.feature.FeatureModule;
 import dev.cbui.feature.Features;
 import dev.cbui.hud.Setting;
-import java.io.File;
-import java.io.IOException;
-import java.nio.charset.MalformedInputException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.audio.ISound;
 import net.minecraft.util.ResourceLocation;
 
 /**
- * A volume mixer on top of vanilla's sound categories: one slider per kind of sound (0..200 %), plus a rules file for
- * single sounds. Lives on the GENERAL settings tab. The factor for a sound name is looked up when the sound starts,
+ * A volume mixer on top of vanilla's sound categories: one slider per kind of sound (0..200 %). Single sounds have their
+ * own card ({@link SoundsModule}), whose rules win. Lives on the GENERAL settings tab. The factor for a sound name is looked up when the sound starts,
  * so it is cached per name and the cache is dropped whenever a slider or the rules change.
  */
 public final class SoundMixerModule extends FeatureModule {
-  private static final String RULES_PATH = "config" + File.separator + "luka-soundtweaks.txt";
-  /** Client ticks between two looks at the rules file (about five seconds). */
-  private static final int RULES_POLL_TICKS = 100;
-
   private final Map<String, Setting.Slider> byLabel = new HashMap<String, Setting.Slider>();
   private final Setting.Slider[] sliders;
 
@@ -68,15 +58,10 @@ public final class SoundMixerModule extends FeatureModule {
   }
 
   private final NameTable<String> groups = SoundGroups.table();
-  private volatile NameTable<Float> rules = new NameTable<Float>();
-  private int rulesVersion;
   private final ConcurrentHashMap<String, Float> factors = new ConcurrentHashMap<String, Float>();
   private int factorsStamp;
 
   private final LoudSources loud = new LoudSources();
-  private int ticksToRulesCheck;
-  private long rulesSeenTime = Long.MIN_VALUE;
-  private long rulesSeenSize = -1;
 
   public SoundMixerModule() {
     super("SoundTweaks", true);
@@ -109,8 +94,9 @@ public final class SoundMixerModule extends FeatureModule {
     return louder.get();
   }
 
-  /** The volume multiplier for a sound (1 = unchanged). */
+  /** The volume multiplier for a sound (1 = unchanged), by the rules of the Sounds card and, while this card is on, its sliders. */
   public float factor(ISound sound) {
+    if (SoundsModule.isPreview(sound)) return 1f;
     ResourceLocation where = sound == null ? null : sound.getSoundLocation();
     String name = where == null ? null : where.getResourcePath();
     if (name == null) return 1f;
@@ -122,19 +108,23 @@ public final class SoundMixerModule extends FeatureModule {
     }
     Float cached = factors.get(key);
     if (cached != null) return cached;
-    float f = SoundGroups.percentFor(rules, groups, this::sliderPercent, name, key) / 100f;
+    float f = percent(name, key) / 100f;
     factors.put(key, f);
     return f;
   }
 
+  float percent(String name, String groupName) {
+    return SoundGroups.percentFor(SoundsModule.rules(), groups, this::sliderPercent, name, groupName);
+  }
+
   private double sliderPercent(String label) {
-    Setting.Slider slider = byLabel.get(label);
+    Setting.Slider slider = enabled() ? byLabel.get(label) : null;
     return slider == null ? 100 : slider.get();
   }
 
   /** A number that changes whenever a slider or the rules change. */
   private int stamp() {
-    int h = rulesVersion;
+    int h = SoundsModule.version() * 31 + (enabled() ? 1 : 0);
     for (Setting.Slider s : sliders) h = h * 31 + Float.floatToIntBits(s.get());
     return h;
   }
@@ -152,14 +142,6 @@ public final class SoundMixerModule extends FeatureModule {
       Setting.Slider bow = byLabel.get(SoundGroups.BOW), thrown = byLabel.get(SoundGroups.THROWS);
       if (bow != null && thrown != null) thrown.set(bow.get());
     }
-    if (--ticksToRulesCheck <= 0) {
-      ticksToRulesCheck = RULES_POLL_TICKS;
-      try {
-        checkRules();
-      } catch (Throwable error) {
-        Cbui.reportOnce("SoundTweaks rules file", error);
-      }
-    }
     try {
       if (!louder.get()) loud.clear();
       else loud.apply();
@@ -169,32 +151,4 @@ public final class SoundMixerModule extends FeatureModule {
     }
   }
 
-  private void checkRules() throws IOException {
-    File file = new File(mc.mcDataDir, RULES_PATH);
-    if (!file.isFile()) {
-      if (!rules.isEmpty()) {
-        rules = new NameTable<Float>();
-        rulesVersion++;
-      }
-      rulesSeenTime = Long.MIN_VALUE;
-      rulesSeenSize = -1;
-      File dir = file.getParentFile();
-      if (dir != null && !dir.isDirectory()) dir.mkdirs();
-      Files.write(file.toPath(), RuleLines.EXPLANATION.getBytes(StandardCharsets.UTF_8));
-      return;
-    }
-    long time = file.lastModified();
-    long size = file.length();
-    if (time == rulesSeenTime && size == rulesSeenSize) return;
-    rulesSeenTime = time;
-    rulesSeenSize = size;
-    List<String> lines;
-    try {
-      lines = Files.readAllLines(file.toPath(), StandardCharsets.UTF_8);
-    } catch (MalformedInputException notUtf8) {
-      lines = Files.readAllLines(file.toPath(), StandardCharsets.ISO_8859_1);
-    }
-    rules = RuleLines.parse(lines);
-    rulesVersion++;
-  }
 }

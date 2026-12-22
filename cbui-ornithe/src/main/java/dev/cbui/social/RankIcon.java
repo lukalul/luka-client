@@ -38,7 +38,7 @@ public final class RankIcon {
       LukaOnlineModule module = Features.get(LukaOnlineModule.class);
       if (module == null || !module.enabled() || !module.showIcons()) return -1;
       LukaNet.Info info = LukaNet.info(owner.getUniqueID());
-      return info == null ? -1 : shown(Ranks.get(info.rank));
+      return info == null || info.rank.isEmpty() ? -1 : shown(Ranks.get(info.rank));
     } catch (Throwable error) {
       Cbui.reportOnce("rank icon", error);
       return -1;
@@ -52,7 +52,7 @@ public final class RankIcon {
       LukaOnlineModule module = Features.get(LukaOnlineModule.class);
       if (module == null || !module.enabled() || !module.showIcons()) return -1;
       LukaNet.Info info = LukaNet.info(id);
-      return info == null ? -1 : shown(Ranks.get(info.rank));
+      return info == null || info.rank.isEmpty() ? -1 : shown(Ranks.get(info.rank));
     } catch (Throwable error) {
       Cbui.reportOnce("rank icon", error);
       return -1;
@@ -62,10 +62,10 @@ public final class RankIcon {
   /** The mark tinted with a colour (0xRRGGBB), for screens: {@code size} units square at (x, y). */
   public static void blit(float x, float y, float size, int rgb, float alpha) {
     GlStateManager.enableBlend();
-    GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
+    GlStateManager.tryBlendFuncSeparate(770, 771, 1, 771); // the player list is painted into a picture of its own: keep what is behind
     Tessellator tess = Tessellator.getInstance();
     WorldRenderer wr = tess.getWorldRenderer();
-    Minecraft.getMinecraft().getTextureManager().bindTexture(LOGO);
+    Minecraft.getMinecraft().getTextureManager().bindTexture(size <= 12 ? SMALL_LOGO : LOGO);
     GlStateManager.color((rgb >> 16 & 255) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f, alpha);
     wr.begin(7, DefaultVertexFormats.POSITION_TEX);
     wr.pos(x, y + size, 0).tex(0, 1).endVertex();

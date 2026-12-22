@@ -15,12 +15,14 @@ import java.util.Collections;
 
 public final class CheckSuite {
   public static void main(String[] args) throws Exception {
+    dev.cbui.feature.techniques.TechniqueTrackerTest.main(args);
     cpsWindow();
     atlasPacking();
     layoutScalesAndOverlap();
     modsLayout();
     modulesLayout();
     configRoundTrip();
+    damagedConfig();
     profileRoundTrip();
     combinedSearch();
     hudEditorSnapping();
@@ -29,6 +31,7 @@ public final class CheckSuite {
     chatMacroText();
     mentions();
     onlineText();
+    MessageLimitChecks.run();
     SoundAndSkyChecks.run();
     WheelAndLevelChecks.run();
     System.out.println(
@@ -164,6 +167,18 @@ public final class CheckSuite {
     JsonFiles.writeAtomic(file, second);
     equal(2, JsonFiles.read(file).get("version").getAsInt(), "replacement config");
     truth(!new File(file.getPath() + ".tmp").exists(), "temp removed");
+  }
+
+  private static void damagedConfig() {
+    com.google.gson.JsonParser parser = new com.google.gson.JsonParser();
+    JsonObject now = parser.parse("{'version':2,'options':{'fxaa':true,'menuFps':60,'resolution':'','recentColors':[1],'packFeatures':{}},"
+        + "'modules':{'Zoom':{'enabled':true,'anchor':'TOP','x':1.5,'settings':{}}}}").getAsJsonObject();
+    JsonObject bad = parser.parse("{'version':'x','options':{'fxaa':'yes?','menuFps':144,'resolution':[1],'recentColors':[5,'a',{}],"
+        + "'packFeatures':{'a':true,'b':3}},'modules':{'Zoom':{'enabled':7,'x':1e999,'anchor':'LEFT','settings':3},'Gone':4,"
+        + "'Other':{'enabled':false,'x':'a'}}}").getAsJsonObject();
+    dev.cbui.config.ConfigCheck.clean(bad, now);
+    equal("{'options':{'menuFps':144,'recentColors':[5],'packFeatures':{'a':true}},'modules':{'Zoom':{'anchor':'LEFT'},'Other':{'enabled':false}}}"
+        .replace((char) 39, '"').length(), bad.toString().length(), "damaged config: " + bad);
   }
 
   private static void modsLayout() {

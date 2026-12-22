@@ -13,7 +13,7 @@ public abstract class GuiIngameMixin {
     private void cbui$overlayBegin(float partialTicks, CallbackInfo ci) { dev.cbui.Profiler.gpuBegin(dev.cbui.Profiler.GpuPhase.HUD); Cbui.guiBegin(); }
 
     @Inject(method="renderGameOverlay", at=@At("RETURN"), require=0)
-    private void cbui$overlay(float partialTicks, CallbackInfo ci) { Cbui.guiEnd(); dev.cbui.Profiler.gpuEnd(dev.cbui.Profiler.GpuPhase.HUD); Cbui.overlay(partialTicks); }
+    private void cbui$overlay(float partialTicks, CallbackInfo ci) { Cbui.guiEnd(); dev.cbui.Profiler.gpuEnd(dev.cbui.Profiler.GpuPhase.HUD); Cbui.overlay(partialTicks); dev.cbui.gui.onyx.MessagePopups.draw(); }
 
     @Inject(method="renderScoreboard", at=@At("HEAD"), cancellable=true, require=0)
     private void cbui$scoreboard(net.minecraft.scoreboard.ScoreObjective objective, net.minecraft.client.gui.ScaledResolution resolution, CallbackInfo ci) {

@@ -32,7 +32,7 @@ public final class MouseMovementModule extends AbstractHudModule {
 
   private final Setting.Slider dpi = grouped("Mouse", add(new Setting.Slider("Mouse DPI", 800, 100, 12800, 50,
       "The game cannot read it: set it once. Used for cm, speed and cm/360")));
-  private final Setting.Toggle padBackground = grouped("Pad", add(new Setting.Toggle("Background", true,
+  private final Setting.Toggle padBackground = grouped("Pad", add(new Setting.Toggle("Pad background", true,
       "Off: the trail, dot and stats float over the game")));
   private final Setting.Color padColor = Setting.showWhen(grouped("Pad", add(new Setting.Color("Background colour", 0x9A0B0A10,
       ""))), () -> padBackground.get());

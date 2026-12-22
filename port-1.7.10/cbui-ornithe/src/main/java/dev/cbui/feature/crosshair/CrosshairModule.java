@@ -93,7 +93,7 @@ public final class CrosshairModule extends FeatureModule implements Features.Syn
     // a profile's rows are listed only while it is switched on; values are kept either way
     final java.util.function.BooleanSupplier live = () -> p.on.get();
     p.shape = mainIf(title, live, Setting.tip(new Setting.Choice(x + "shape", "Cross", CrosshairSet.SHAPES),
-        "A built-in shape, or \"Custom (canvas)\" for what you draw below. Drawing on the canvas picks it"));
+        "The canvas below shows the shape you pick: draw on it to change it. \"Custom (canvas)\" is your own drawing"));
     final java.util.function.BooleanSupplier painted = () -> live.getAsBoolean() && p.shapeIndex() == CrosshairSet.CUSTOM_INDEX;
     final java.util.function.BooleanSupplier builtIn = () -> live.getAsBoolean() && p.shapeIndex() != CrosshairSet.CUSTOM_INDEX;
     // kept for old configs; the canvas row has a "Big editor" button now
@@ -212,6 +212,8 @@ public final class CrosshairModule extends FeatureModule implements Features.Syn
    * caller must not draw its own; false means the caller should draw the usual crosshair. Never throws.
    */
   public static boolean takeOver(boolean vanillaWouldShow, float partialTicks) {
+    // the pause menu's buttons are in the middle: a crosshair would show between them
+    if (net.minecraft.client.Minecraft.getMinecraft().currentScreen instanceof dev.cbui.gui.LukaPauseMenu && dev.cbui.gui.onyx.GameSkin.on()) return true;
     if (broken) return false;
     CrosshairModule module = active();
     if (module == null) return false;
