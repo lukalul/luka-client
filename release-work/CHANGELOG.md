@@ -3,6 +3,11 @@
 The launcher shows the notes below on its News page, and https://client.luka.wtf/changelog/ shows all of them. Add a new `## version`
 heading at the top for each release. A picture line right above a note belongs to that note.
 
+## 4.0.6
+![A house from a saved building: the lower half is built, the rest is see-through, one wrong block is red](https://client.luka.wtf/changelog/4.0.6/schematics.jpg)
+- Schematics (1.8.9): shows a saved building as see-through blocks in the world, so you can build it by hand. Put .schematic files in the schematics folder, then open Mods > Schematics to load, move, turn or mirror one, look at it layer by layer and see which blocks you still need. Wrong blocks turn red, wrongly turned ones orange. Click two corners to save a building of your own. It never places blocks for you.
+- Don't want it? Switch Schematics off in the launcher's Settings and the mod is not installed at all.
+
 ## 4.0.5
 ![Video Settings with the GUI scale set to 6x](https://client.luka.wtf/changelog/4.0.5/guiscale.jpg)
 - More GUI scales: Options > Video Settings > GUI scale now has every size your window has room for, not only Small, Normal and Large. That is up to 4x at 1080p, 6x at 1440p and 9x at 4K. Right click goes back one step, there and on the other choices in Video Settings.

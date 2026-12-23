@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "luka-schematics",
+  "version": "${version}",
+  "name": "Schematics",
+  "description": "Shows a saved building as see-through blocks in the world, to build it by hand.",
+  "authors": [
+    "luka contributors"
+  ],
+  "environment": "client",
+  "mixins": [
+    "schematics.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.14.21",
+    "minecraft": "1.8.9"
+  },
+  "license": "GPL-3.0-or-later"
+}

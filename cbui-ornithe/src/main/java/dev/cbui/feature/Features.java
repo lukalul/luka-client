@@ -68,6 +68,7 @@ public final class Features {
     add(new dev.cbui.feature.hitboxes.HitboxesModule());
     add(new dev.cbui.feature.crosshair.CrosshairModule());
     add(new dev.cbui.feature.packmaker.PackMakerModule());
+    add(new dev.cbui.feature.schematics.SchematicsModule());
     add(new dev.cbui.feature.oldanimations.OldAnimationsModule());
     add(new dev.cbui.feature.noglint.NoGlintModule());
     add(new dev.cbui.feature.rawinput.RawInputModule());

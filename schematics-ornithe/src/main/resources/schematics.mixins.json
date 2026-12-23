@@ -1,0 +1,7 @@
+{
+  "required": false,
+  "package": "dev.schematics.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "client": ["MinecraftMixin", "EntityRendererMixin", "RenderGlobalMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

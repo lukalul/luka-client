@@ -154,7 +154,7 @@ public final class GameSkin {
   /** A menu of luka's other mods that writes with the game's font. */
   private static boolean sister(GuiScreen screen) {
     String name = screen.getClass().getName();
-    return name.startsWith("dev.subframe.") || name.startsWith("dev.fastpacks.") || name.startsWith("dev.envoy.gui.");
+    return name.startsWith("dev.subframe.") || name.startsWith("dev.fastpacks.") || name.startsWith("dev.schematics.") || name.startsWith("dev.envoy.gui.");
   }
 
   /** Called around the drawing of every screen. */
