@@ -3,6 +3,11 @@
 The launcher shows the notes below on its News page, and https://client.luka.wtf/changelog/ shows all of them. Add a new `## version`
 heading at the top for each release. A picture line right above a note belongs to that note.
 
+## 4.0.8
+- Name tags: invisible players no longer show a name tag on servers that send their own tags. Teammates still see each other's.
+- Vulkan: the game keeps running when the graphics driver crashes while it builds a shader. That could close the game right when you joined a world, mostly on new NVIDIA drivers.
+- Laptops with a Snapdragon chip (1.8.9, Normal renderer): plainer drawing on these graphics drivers, against a crash when entering a world.
+
 ## 4.0.7
 ![Holding planks: the places for planks stay visible with green frames on the ones you can place now, the rest of the house is faded](https://client.luka.wtf/changelog/4.0.7/held-block.jpg)
 - Schematics (1.8.9): shows where the block in your hand goes. Hold a block of the building and its places stay visible while everything else fades. Green frames mark the ones you can place right now, and the nearest one also shows through walls. You can switch it off in the Schematics screen under "Show the building".

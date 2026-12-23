@@ -199,6 +199,7 @@ public final class VideoOptions {
   public static void startup() {
     FpsLimit.install();
     LowLatency.load();
+    dev.cbui.render.WeakGpu.log();
     OptimalPreset.firstLaunch();
     holdParticleLevel();
     Migrations.run();

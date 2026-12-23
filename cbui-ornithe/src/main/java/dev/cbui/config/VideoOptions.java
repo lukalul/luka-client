@@ -265,6 +265,7 @@ public final class VideoOptions {
   public static void startup() {
     FpsLimit.install();
     LowLatency.load();
+    dev.cbui.render.WeakGpu.log();
     OptimalPreset.firstLaunch();
     holdParticleLevel();
     Migrations.run();
@@ -272,6 +273,7 @@ public final class VideoOptions {
     if (ArgentumExtrasBridge.neutralize() && dev.cbui.Cbui.config() != null && dev.cbui.Cbui.hud() != null)
       dev.cbui.Cbui.config().save(dev.cbui.Cbui.hud());
     ArgentumEngineBridge.holdEntityCullingOff();
+    ArgentumEngineBridge.guardTranslatedDriver(dev.cbui.render.WeakGpu.currentName());
     System.setProperty("luka.fxaa", GlobalOptions.fxaa ? "true" : "false");
     boolean anyOff = GlobalOptions.anisotropy > 1;
     if (anyOff) System.setProperty("luka.anisotropy", Integer.toString(GlobalOptions.anisotropy));

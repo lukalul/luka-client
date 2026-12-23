@@ -113,6 +113,40 @@ final class ArgentumEngineBridge {
     }
   }
 
+  /**
+   * Windows PCs with a Snapdragon chip run OpenGL through a translation to Direct3D 12 ("D3D12 (Qualcomm(R) Adreno(TM) ...)")
+   * or through Qualcomm's own driver; a game there was ended by the driver on the first frame of a world, right after
+   * instanced models started. Such drivers get the plain way of drawing: no instancing, no baked block entities, no
+   * reordered passes. Held for the run only, not written to Argentum's file. {@code -Dluka.gpuGuard=true|false} forces it.
+   */
+  static void guardTranslatedDriver(String gpu) {
+    String forced = System.getProperty("luka.gpuGuard");
+    boolean guard = forced != null ? Boolean.parseBoolean(forced) : translated(gpu);
+    if (!guard) return;
+    Object config = config();
+    if (config == null) return;
+    StringBuilder held = new StringBuilder();
+    for (String name : new String[] {"entityInstancing", "bakeBlockEntities", "renderPassOptimization"}) {
+      try {
+        Field f = config.getClass().getField(name);
+        if (!f.getBoolean(config)) continue;
+        f.setBoolean(config, false);
+        held.append(' ').append(name);
+      } catch (NoSuchFieldException otherArgentum) {
+        // nothing to hold
+      } catch (Throwable error) {
+        Cbui.reportOnce("Argentum settings", error);
+      }
+    }
+    System.out.println("[CBUI] plain drawing for this graphics driver, off:" + (held.length() == 0 ? " nothing" : held));
+  }
+
+  static boolean translated(String gpu) {
+    if (gpu == null) return false;
+    String name = gpu.toLowerCase(java.util.Locale.ROOT);
+    return name.contains("adreno") || name.contains("qualcomm") || name.contains("snapdragon") || name.startsWith("d3d12");
+  }
+
   /** Writes Argentum's file after changes. Returns 1 when a change needs the world rebuilt, else 0. */
   static int save() {
     if (!dirty || config() == null) return 0;

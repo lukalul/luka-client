@@ -39,4 +39,17 @@ public final class WeakGpu {
       return null;
     }
   }
+
+  /**
+   * One line in the log about the graphics chip and its driver: a game that the driver ends leaves no other trace of them.
+   */
+  public static void log() {
+    String version = null;
+    try {
+      version = org.lwjgl.opengl.GL11.glGetString(org.lwjgl.opengl.GL11.GL_VERSION);
+    } catch (Throwable noContext) {
+      // the name alone will do
+    }
+    System.out.println("[CBUI] graphics: " + currentName() + ", driver " + version);
+  }
 }
