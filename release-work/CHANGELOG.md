@@ -3,6 +3,10 @@
 The launcher shows the notes below on its News page, and https://client.luka.wtf/changelog/ shows all of them. Add a new `## version`
 heading at the top for each release. A picture line right above a note belongs to that note.
 
+## 4.0.7
+![Holding planks: the places for planks stay visible with green frames on the ones you can place now, the rest of the house is faded](https://client.luka.wtf/changelog/4.0.7/held-block.jpg)
+- Schematics (1.8.9): shows where the block in your hand goes. Hold a block of the building and its places stay visible while everything else fades. Green frames mark the ones you can place right now, and the nearest one also shows through walls. You can switch it off in the Schematics screen under "Show the building".
+
 ## 4.0.6
 ![A house from a saved building: the lower half is built, the rest is see-through, one wrong block is red](https://client.luka.wtf/changelog/4.0.6/schematics.jpg)
 - Schematics (1.8.9): shows a saved building as see-through blocks in the world, so you can build it by hand. Put .schematic files in the schematics folder, then open Mods > Schematics to load, move, turn or mirror one, look at it layer by layer and see which blocks you still need. Wrong blocks turn red, wrongly turned ones orange. Click two corners to save a building of your own. It never places blocks for you.

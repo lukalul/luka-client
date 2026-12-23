@@ -306,6 +306,9 @@ public final class SchematicsScreen extends GuiScreen {
             at += 42;
         }
         at = toggle(th, "Show the building", Settings.on, x, at, w, top, bottom, new Runnable() { @Override public void run() { Schematics.on(!Settings.on); } });
+        at = toggle(th, "Show where the block in your hand goes", Settings.held, x, at, w, top, bottom, new Runnable() {
+            @Override public void run() { Settings.held = !Settings.held; Settings.save(); }
+        });
         at = toggle(th, "Mark wrong blocks (red), and wrongly turned ones (orange)", Settings.wrong, x, at, w, top, bottom, new Runnable() {
             @Override public void run() { Settings.wrong = !Settings.wrong; Schematics.look(); }
         });

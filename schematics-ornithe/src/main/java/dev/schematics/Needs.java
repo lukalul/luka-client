@@ -34,6 +34,9 @@ public final class Needs {
         }
     }
 
+    /** The item each block state is placed with, as {@link #key(ItemStack)}, 0 for none; and which states were asked for already. */
+    private static final int[] KEYS = new int[65536];
+    private static final boolean[] KNOWN = new boolean[65536];
     private static final Row NOTHING = new Row(new ItemStack(Items.stick));
     private final Building building;
     private final Map<Integer, Row> byState = new HashMap<Integer, Row>(), byItem = new HashMap<Integer, Row>();
@@ -107,6 +110,24 @@ public final class Needs {
         }
         byState.put(id, row);
         return row;
+    }
+
+    /** One number for an item and its kind; 0 for an empty hand. */
+    static int key(ItemStack item) {
+        if (item == null || item.getItem() == null) return 0;
+        return Item.getIdFromItem(item.getItem()) << 16 | (item.getItem().getHasSubtypes() ? item.getMetadata() & 0xFFFF : 0);
+    }
+
+    static int key(int id) {
+        if (KNOWN[id]) return KEYS[id];
+        int key = 0;
+        try {
+            key = key(item(States.state(id)));
+        } catch (RuntimeException odd) {
+            Schematics.once("the item of block state " + id, odd);
+        }
+        KNOWN[id] = true;
+        return KEYS[id] = key;
     }
 
     /** What the player places to get this block; null for the second half of doors, beds and tall flowers, and for flowing water. */

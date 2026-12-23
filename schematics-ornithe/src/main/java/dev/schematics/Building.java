@@ -19,22 +19,35 @@ import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.client.renderer.vertex.VertexBuffer;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.BlockPos;
+import net.minecraft.util.EnumFacing;
 import net.minecraft.world.World;
 import org.lwjgl.opengl.GL11;
 
 /**
  * A building standing in the world. Each cube of 16 is kept as one mesh of the blocks still to place, and one of marks on blocks that
- * are wrong; a cube is made again only when a block in it changes, a few milliseconds of them per frame, the nearest first.
+ * are wrong; a cube is made again only when a block in it changes, a few milliseconds of them per frame, the nearest first. A third
+ * pair shows where the item in the player's hand goes, while the rest fades; it comes from the list of missing blocks, so another item
+ * is cheap.
  */
 public final class Building {
     public static final int ALL = 0, UP_TO = 1, ONE = 2;
     private static final long BUDGET = 2_500_000L;
-    private static final int FARTHEST = 160, RED = 0xF04040, ORANGE = 0xFFA020, PINK = 0xD050FF;
+    private static final int FARTHEST = 160, RED = 0xF04040, ORANGE = 0xFFA020, PINK = 0xD050FF, GREEN = 0x40FF70;
+    private static final long HELD_BUDGET = 1_000_000L;
+    private static final EnumFacing[] SIDES = EnumFacing.values();
+    /** How solid the other blocks look while an item is shown, of 255. */
+    private static final int FADED = 50;
+    private static final int[] NONE = new int[0];
     private static WorldRenderer buffer;
 
     private static final class Cube {
-        VertexBuffer blocks, marks;
-        boolean made, dirty = true;
+        VertexBuffer blocks, faint, marks, held, frames;
+        boolean made, dirty = true, heldStale = true;
+        /** The missing blocks: the place in the cube and the state above it. */
+        int[] missing = NONE;
+        /** Those of them the held item makes and that touch a block already standing. */
+        int[] ready = NONE;
+        int heldFor;
         int at, cx, cy, cz;
     }
 
@@ -51,6 +64,10 @@ public final class Building {
     private final View view = new View(this);
     private Cube[] cubes;
     private final List<Cube> live = new ArrayList<Cube>();
+    private int frame, next;
+    private AxisAlignedBB nearest;
+    /** Whether the faint meshes are kept too: from the first time an item of this building is held. */
+    private boolean faint;
 
     Building(World world, Schematic original, Schematic shape, boolean mirrored, int turns, String file) {
         this.world = world;
@@ -74,15 +91,26 @@ public final class Building {
 
     void changed(int bx, int by, int bz) {
         int lx = bx - x, ly = by - y, lz = bz - z;
+        // the blocks beside it may have become ready to place, or no longer be
+        for (EnumFacing f : SIDES) {
+            Cube beside = cube(lx + f.getFrontOffsetX(), ly + f.getFrontOffsetY(), lz + f.getFrontOffsetZ());
+            if (beside != null) beside.heldStale = true;
+        }
         if (lx < 0 || ly < 0 || lz < 0 || lx >= shape.width || ly >= shape.height || lz >= shape.length) return;
         Cube c = cubes[((ly >> 4) * shape.cubesZ + (lz >> 4)) * shape.cubesX + (lx >> 4)];
         if (c != null) c.dirty = true;
+    }
+
+    private Cube cube(int lx, int ly, int lz) {
+        if (lx < 0 || ly < 0 || lz < 0 || lx >= shape.width || ly >= shape.height || lz >= shape.length) return null;
+        return cubes[((ly >> 4) * shape.cubesZ + (lz >> 4)) * shape.cubesX + (lx >> 4)];
     }
 
     void changed(int x0, int y0, int z0, int x1, int y1, int z1) {
         for (Cube c : live) {
             int wx = x + (c.cx << 4), wy = y + (c.cy << 4), wz = z + (c.cz << 4);
             if (wx <= x1 && wx + 15 >= x0 && wy <= y1 && wy + 15 >= y0 && wz <= z1 && wz + 15 >= z0) c.dirty = true;
+            else if (wx <= x1 + 1 && wx + 16 >= x0 && wy <= y1 + 1 && wy + 16 >= y0 && wz <= z1 + 1 && wz + 16 >= z0) c.heldStale = true;
         }
     }
 
@@ -105,7 +133,13 @@ public final class Building {
     private static void free(Cube c) {
         if (c.blocks != null) c.blocks.deleteGlBuffers();
         if (c.marks != null) c.marks.deleteGlBuffers();
-        c.blocks = c.marks = null;
+        if (c.held != null) c.held.deleteGlBuffers();
+        if (c.frames != null) c.frames.deleteGlBuffers();
+        if (c.faint != null) c.faint.deleteGlBuffers();
+        c.blocks = c.faint = c.marks = c.held = c.frames = null;
+        c.missing = c.ready = NONE;
+        c.heldFor = 0;
+        c.heldStale = true;
         c.made = false;
         c.dirty = true;
     }
@@ -156,7 +190,138 @@ public final class Building {
             if (System.nanoTime() > end) break;
         }
         forget(lx, ly, lz, far + 48);
-        if (!seen.isEmpty()) draw(seen, camX, camY, camZ);
+        if (seen.isEmpty()) return;
+        int held = Settings.held && Minecraft.getMinecraft().thePlayer != null ? Needs.key(Minecraft.getMinecraft().thePlayer.getHeldItem()) : 0;
+        boolean some = held != 0 && light(seen, held, lx, ly, lz);
+        if (some && !faint) {
+            faint = true;
+            all();
+        }
+        draw(seen, some ? held : 0, camX, camY, camZ);
+        if (some && nearest != null) {
+            GlStateManager.disableDepth();
+            lines(nearest, GREEN, camX, camY, camZ);
+            GlStateManager.enableDepth();
+        }
+    }
+
+    /** Brings what the held item shows up to date, finds the nearest place in view it can go to now; false when it goes nowhere. */
+    private boolean light(List<Cube> seen, int held, double lx, double ly, double lz) {
+        long end = System.nanoTime() + HELD_BUDGET;
+        boolean fresh = false;
+        // goes on where the last frame stopped, so that no cube waits for ever
+        for (int i = 0, n = live.size(); i < n; i++) {
+            Cube c = live.get((next + i) % n);
+            if (c.heldFor == held && !c.heldStale) continue;
+            light(c, held);
+            fresh = true;
+            if (System.nanoTime() > end) {
+                next = (next + i + 1) % n;
+                break;
+            }
+        }
+        boolean some = false;
+        for (Cube c : live) some |= c.heldFor == held && c.held != null;
+        if (!some || !fresh && ++frame % 10 != 0) return some;
+        nearest = null;
+        BlockPos spot = null;
+        double best = Double.MAX_VALUE;
+        for (Cube c : seen) {
+            if (c.heldFor != held) continue;
+            for (int i : c.ready) {
+                int bx = (c.cx << 4) + (i & 15), by = (c.cy << 4) + (i >> 8), bz = (c.cz << 4) + (i >> 4 & 15);
+                double dx = bx + 0.5 - lx, dy = by + 0.5 - ly, dz = bz + 0.5 - lz, d = dx * dx + dy * dy + dz * dz;
+                if (d >= best) continue;
+                best = d;
+                spot = new BlockPos(x + bx, y + by, z + bz);
+            }
+        }
+        if (spot != null) {
+            Block block = view.getBlockState(spot).getBlock();
+            block.setBlockBoundsBasedOnState(view, spot);
+            nearest = new AxisAlignedBB(spot.getX() + block.getBlockBoundsMinX(), spot.getY() + block.getBlockBoundsMinY(), spot.getZ() + block.getBlockBoundsMinZ(),
+                spot.getX() + block.getBlockBoundsMaxX(), spot.getY() + block.getBlockBoundsMaxY(), spot.getZ() + block.getBlockBoundsMaxZ());
+        }
+        return true;
+    }
+
+    private void light(Cube c, int held) {
+        c.heldFor = held;
+        c.heldStale = false;
+        c.ready = NONE;
+        int[] mine = new int[c.missing.length];
+        int n = 0;
+        for (int m : c.missing) if (Needs.key(m >>> 12) == held) mine[n++] = m;
+        if (n == 0) {
+            if (c.held != null) c.held.deleteGlBuffers();
+            if (c.frames != null) c.frames.deleteGlBuffers();
+            c.held = c.frames = null;
+            return;
+        }
+        int wx = x + (c.cx << 4), wy = y + (c.cy << 4), wz = z + (c.cz << 4), count = 0;
+        BlockPos[] at = new BlockPos[n];
+        // the blocks as they are, with the sides that the faded ones beside them would hide
+        view.only = held;
+        try {
+            buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.BLOCK);
+            buffer.setTranslation(-wx, -wy, -wz);
+            for (int k = 0; k < n; k++) {
+                int i = mine[k] & 4095;
+                at[k] = new BlockPos(wx + (i & 15), wy + (i >> 8), wz + (i >> 4 & 15));
+                block(States.state(mine[k] >>> 12), at[k]);
+            }
+        } finally {
+            view.only = 0;
+            buffer.setTranslation(0, 0, 0);
+            buffer.finishDrawing();
+        }
+        tint(buffer.getByteBuffer(), buffer.getVertexCount());
+        c.held = keep(c.held, buffer.getVertexCount(), DefaultVertexFormats.BLOCK);
+        int[] ready = new int[n];
+        buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+        for (int k = 0; k < n; k++) {
+            if (!touches(at[k])) continue;
+            int i = mine[k] & 4095;
+            ready[count++] = i;
+            Block block = States.state(mine[k] >>> 12).getBlock();
+            block.setBlockBoundsBasedOnState(view, at[k]);
+            double[] box = {(i & 15) + block.getBlockBoundsMinX(), (i >> 8) + block.getBlockBoundsMinY(), (i >> 4 & 15) + block.getBlockBoundsMinZ(),
+                (i & 15) + block.getBlockBoundsMaxX(), (i >> 8) + block.getBlockBoundsMaxY(), (i >> 4 & 15) + block.getBlockBoundsMaxZ()};
+            for (EnumFacing f : SIDES) frame(f, box);
+        }
+        buffer.finishDrawing();
+        c.frames = keep(c.frames, buffer.getVertexCount(), DefaultVertexFormats.POSITION_COLOR);
+        c.ready = java.util.Arrays.copyOf(ready, count);
+    }
+
+    /** Whether something stands beside it that a block can be placed against. */
+    private boolean touches(BlockPos pos) {
+        for (EnumFacing f : SIDES) {
+            Material m = world.getBlockState(pos.offset(f)).getBlock().getMaterial();
+            if (m != Material.air && !m.isReplaceable()) return true;
+        }
+        return false;
+    }
+
+    /** The bright frame on one side of a block that can be placed now. */
+    private static void frame(EnumFacing f, double[] box) {
+        int axis = f.getAxis() == EnumFacing.Axis.X ? 0 : f.getAxis() == EnumFacing.Axis.Y ? 1 : 2, u = (axis + 1) % 3, v = (axis + 2) % 3;
+        boolean plus = f.getAxisDirection() == EnumFacing.AxisDirection.POSITIVE;
+        double e = 0.006, on = plus ? box[3 + axis] + e : box[axis] - e;
+        double u0 = box[u] - e, u1 = box[3 + u] + e, v0 = box[v] - e, v1 = box[3 + v] + e, w = Math.min(0.09, Math.min(u1 - u0, v1 - v0) / 3);
+        flat(axis, plus, on, u0, v0, u1, v0 + w);
+        flat(axis, plus, on, u0, v1 - w, u1, v1);
+        flat(axis, plus, on, u0, v0 + w, u0 + w, v1 - w);
+        flat(axis, plus, on, u1 - w, v0 + w, u1, v1 - w);
+    }
+
+    private static void flat(int axis, boolean plus, double on, double u0, double v0, double u1, double v1) {
+        for (int i = 0; i < 4; i++) {
+            int k = plus ? i : 3 - i;
+            double a = k == 0 || k == 3 ? u0 : u1, b = k < 2 ? v0 : v1;
+            buffer.pos(axis == 0 ? on : axis == 1 ? b : a, axis == 1 ? on : axis == 2 ? b : a, axis == 2 ? on : axis == 0 ? b : a)
+                .color(GREEN >> 16 & 255, GREEN >> 8 & 255, GREEN & 255, 255).endVertex();
+        }
     }
 
     private static int low(double at, int far) {
@@ -177,7 +342,7 @@ public final class Building {
         }
     }
 
-    private void draw(List<Cube> seen, double camX, double camY, double camZ) {
+    private void draw(List<Cube> seen, int held, double camX, double camY, double camZ) {
         GlStateManager.enableBlend();
         GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
         GlStateManager.disableLighting();
@@ -198,11 +363,23 @@ public final class Building {
         GL11.glEnableClientState(GL11.GL_COLOR_ARRAY);
         OpenGlHelper.setClientActiveTexture(OpenGlHelper.defaultTexUnit);
         GL11.glEnableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
+        if (held != 0) {
+            // before the others, which then lie over them like thin glass
+            GlStateManager.colorMask(false, false, false, false);
+            for (Cube c : seen) if (c.held != null && c.heldFor == held) mesh(c, c.held, 28, camX, camY, camZ);
+            GlStateManager.colorMask(true, true, true, true);
+            for (Cube c : seen) if (c.held != null && c.heldFor == held) mesh(c, c.held, 28, camX, camY, camZ);
+            GL11.glDisableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
+            GlStateManager.disableTexture2D();
+            for (Cube c : seen) if (c.frames != null && c.heldFor == held) mesh(c, c.frames, 16, camX, camY, camZ);
+            GlStateManager.enableTexture2D();
+            GL11.glEnableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
+        }
         // the depth first, then the colours: of the see-through blocks only the nearest shows, whatever the order they are drawn in
         GlStateManager.colorMask(false, false, false, false);
         for (Cube c : seen) if (c.blocks != null) mesh(c, c.blocks, 28, camX, camY, camZ);
         GlStateManager.colorMask(true, true, true, true);
-        for (Cube c : seen) if (c.blocks != null) mesh(c, c.blocks, 28, camX, camY, camZ);
+        for (Cube c : seen) if (c.blocks != null) mesh(c, held != 0 && c.faint != null ? c.faint : c.blocks, 28, camX, camY, camZ);
         GL11.glDisableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
         GlStateManager.disableTexture2D();
         GlStateManager.depthMask(false);
@@ -240,7 +417,8 @@ public final class Building {
         char[] cube = shape.cubes[c.at];
         // the corners of the marks, found on the way: the block's place in the cube and its colour
         int[] marks = new int[64];
-        int marked = 0;
+        int marked = 0, lacking = 0;
+        int[] missing = new int[64];
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.BLOCK);
         buffer.setTranslation(-wx, -wy, -wz);
@@ -250,25 +428,27 @@ public final class Building {
             if ((c.cx << 4) + bx >= shape.width || (c.cy << 4) + by >= shape.height || (c.cz << 4) + bz >= shape.length) continue;
             pos.set(wx + bx, wy + by, wz + bz);
             int how = compare(id, pos);
-            if (how == MISSING) block(States.state(id), new BlockPos(pos));
-            else if (how != DONE && (how == EXTRA || Settings.wrong)) {
+            if (how == MISSING) {
+                block(States.state(id), new BlockPos(pos));
+                if (lacking == missing.length) missing = java.util.Arrays.copyOf(missing, lacking * 2);
+                missing[lacking++] = i | id << 12;
+            } else if (how != DONE && (how == EXTRA || Settings.wrong)) {
                 if (marked == marks.length) marks = java.util.Arrays.copyOf(marks, marked * 2);
                 marks[marked++] = i | how << 12;
             }
         }
+        c.missing = java.util.Arrays.copyOf(missing, lacking);
+        c.heldStale = true;
         buffer.setTranslation(0, 0, 0);
         buffer.finishDrawing();
         int count = buffer.getVertexCount();
         ByteBuffer bytes = buffer.getByteBuffer();
-        int alpha = Math.round(Settings.solid * 255);
-        for (int i = 0; i < count; i++) {
-            // a little blue, and see-through
-            int at = i * 28 + 12;
-            bytes.put(at, (byte) ((bytes.get(at) & 255) * 200 >> 8));
-            bytes.put(at + 1, (byte) ((bytes.get(at + 1) & 255) * 230 >> 8));
-            bytes.put(at + 3, (byte) alpha);
-        }
+        int alpha = tint(bytes, count);
         c.blocks = keep(c.blocks, count, DefaultVertexFormats.BLOCK);
+        if (faint) {
+            for (int i = 0; i < count; i++) bytes.put(i * 28 + 15, (byte) Math.min(alpha, FADED));
+            c.faint = keep(c.faint, count, DefaultVertexFormats.BLOCK);
+        }
         if (marked == 0) {
             if (c.marks != null) c.marks.deleteGlBuffers();
             c.marks = null;
@@ -281,6 +461,18 @@ public final class Building {
         }
         buffer.finishDrawing();
         c.marks = keep(c.marks, buffer.getVertexCount(), DefaultVertexFormats.POSITION_COLOR);
+    }
+
+    /** A little blue, and see-through, so that nobody takes them for blocks that stand; how solid, of 255. */
+    private static int tint(ByteBuffer bytes, int count) {
+        int alpha = Math.round(Settings.solid * 255);
+        for (int i = 0; i < count; i++) {
+            int at = i * 28 + 12;
+            bytes.put(at, (byte) ((bytes.get(at) & 255) * 200 >> 8));
+            bytes.put(at + 1, (byte) ((bytes.get(at + 1) & 255) * 230 >> 8));
+            bytes.put(at + 3, (byte) alpha);
+        }
+        return alpha;
     }
 
     /** Hands what is in the buffer to the graphics card. */

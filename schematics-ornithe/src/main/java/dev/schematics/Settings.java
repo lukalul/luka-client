@@ -11,7 +11,7 @@ import net.minecraft.client.Minecraft;
 
 /** What the player chose, and where the building stood last (config/luka-schematics.properties). */
 public final class Settings {
-    public static boolean on = true, wrong = true, extra;
+    public static boolean on = true, wrong = true, extra, held = true;
     /** How solid the blocks to build look, 0.2 to 1. */
     public static float solid = 0.75f;
     /** The last building: its world, file, place, turns, mirroring and layer; empty when none was left standing. */
@@ -36,6 +36,7 @@ public final class Settings {
             on = !"false".equals(p.getProperty("on"));
             wrong = !"false".equals(p.getProperty("wrong"));
             extra = "true".equals(p.getProperty("extra"));
+            held = !"false".equals(p.getProperty("held"));
             last = p.getProperty("last", "");
             float f = Float.parseFloat(p.getProperty("solid", "0.75"));
             if (f >= 0.2f && f <= 1) solid = f;
@@ -49,6 +50,7 @@ public final class Settings {
         p.setProperty("on", "" + on);
         p.setProperty("wrong", "" + wrong);
         p.setProperty("extra", "" + extra);
+        p.setProperty("held", "" + held);
         p.setProperty("solid", "" + solid);
         p.setProperty("last", last);
         try {

@@ -12,6 +12,8 @@ import net.minecraft.world.biome.BiomeGenBase;
 /** The building as the game's block drawing sees it: only the building, where it stands, in full light. */
 final class View implements IBlockAccess {
     private final Building building;
+    /** Only the blocks placed with this item (see Needs.key), or 0 for all of them. */
+    int only;
 
     View(Building building) {
         this.building = building;
@@ -20,7 +22,8 @@ final class View implements IBlockAccess {
     @Override public IBlockState getBlockState(BlockPos pos) {
         int y = pos.getY() - building.y;
         if (!building.layer(y)) return Blocks.air.getDefaultState();
-        return States.state(building.shape.get(pos.getX() - building.x, y, pos.getZ() - building.z));
+        int id = building.shape.get(pos.getX() - building.x, y, pos.getZ() - building.z);
+        return only != 0 && Needs.key(id) != only ? Blocks.air.getDefaultState() : States.state(id);
     }
 
     @Override public boolean isAirBlock(BlockPos pos) {
