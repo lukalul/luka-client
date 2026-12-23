@@ -15,6 +15,7 @@ public abstract class BetterHurtCamMinecraftMixin {
     try {
       BetterHurtCamModule module = Features.get(BetterHurtCamModule.class);
       if (module != null) module.pollKeys();
+      if (module != null && Minecraft.getMinecraft().thePlayer != null) module.tickSide(Minecraft.getMinecraft().thePlayer);
     } catch (Throwable ignored) { }
   }
 }

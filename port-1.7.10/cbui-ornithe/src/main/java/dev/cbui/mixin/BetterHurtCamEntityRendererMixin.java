@@ -32,7 +32,8 @@ public abstract class BetterHurtCamEntityRendererMixin {
         return;
       }
       if (y != 0f && module.sameSideTilt()) angle = 0f;
-      GlStateManager.rotate((float) (angle * (double) module.multiplier.get()), x, y, z);
+      // the strength belongs to the tilt itself, not to the direction it leans in
+      GlStateManager.rotate(y != 0f ? angle : (float) (angle * (double) module.multiplier.get()), x, y, z);
     } catch (Throwable ignored) {
       GlStateManager.rotate(angle, x, y, z);
     }

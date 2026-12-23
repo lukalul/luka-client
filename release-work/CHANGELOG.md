@@ -3,6 +3,15 @@
 The launcher shows the notes below on its News page, and https://client.luka.wtf/changelog/ shows all of them. Add a new `## version`
 heading at the top for each release. A picture line right above a note belongs to that note.
 
+## 4.1.0
+![Markers from teammates in the world, each with a name and distance, one red for danger](https://client.luka.wtf/changelog/4.1.0/team-pings.jpg)
+- Team Pings: press G to mark the place you look at. Teammates who also use luka see it on their screen, through walls, with your name and how far it is. Press twice quickly for a red danger marker. It is gone after 8 seconds, and four quick pings in a row need a short break. Only your own team gets it. Key, size, time and sound: Mods > Team Pings.
+![Build Height with "Set the limit myself" on and the limit typed in](https://client.luka.wtf/changelog/4.1.0/build-height.jpg)
+- Build Height: set the limit yourself. Turn on "Set the limit myself" in Mods > Build Height and pick or type any height from 1 to 256. It then counts on every server and in singleplayer. On 1.7.10 the number of blocks left is now right too, it was too low before.
+- Pack Maker: a look you pick is in your game right away, without the long reload. The "Use my mix" button is gone. The My mix switch turns all your picks on and off.
+- Many texture packs: the game no longer freezes for seconds when you add a new pack while playing and turn it on.
+- Hurt camera: "HurtCam tilt: Away from the hit" now works. The screen leans away from the side you were hit from. To use it, turn off "Use OLD HurtCam type" in Mods > Camera.
+
 ## 4.0.8
 - Name tags: invisible players no longer show a name tag on servers that send their own tags. Teammates still see each other's.
 - Vulkan: the game keeps running when the graphics driver crashes while it builds a shader. That could close the game right when you joined a world, mostly on new NVIDIA drivers.

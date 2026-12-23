@@ -89,6 +89,7 @@ public final class Features {
     add(new dev.cbui.feature.nickhider.NickHiderModule());
     add(new dev.cbui.feature.tablist.TabListModule());
     if (dev.cbui.Release.SOCIAL) add(new dev.cbui.feature.online.LukaOnlineModule());
+    if (dev.cbui.Release.SOCIAL) add(new dev.cbui.feature.pings.TeamPingsModule());
     add(new dev.cbui.feature.hideblocks.HideBlocksModule());
     if (!dev.cbui.feature.discord.DiscordStatusModule.APP_ID.isEmpty()) add(new dev.cbui.feature.discord.DiscordStatusModule());
     add(new dev.cbui.feature.snaptap.SnapTapModule());

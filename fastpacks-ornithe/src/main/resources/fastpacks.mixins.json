@@ -2,6 +2,8 @@
   "required": false,
   "package": "dev.fastpacks.mixin",
   "compatibilityLevel": "JAVA_8",
-  "client": ["MinecraftMixin", "ResourcePackEntryInvoker", "FileResourcePackMixin", "ResourcePackRepositoryMixin", "ResourcePackEntryMixin"],
+  "client": ["MinecraftMixin", "ResourcePackEntryInvoker", "FileResourcePackMixin", "ResourcePackRepositoryMixin", "ResourcePackEntryMixin",
+    "TextureManagerAccessor", "TextureMapAccessor", "SpriteAccessor", "ModelBlockAccessor",
+    "ModelManagerAccessor", "ModelBakeryMixin", "SoundHandlerAccessor", "SoundManagerMixin", "TextureUtilMixin"],
   "injectors": { "defaultRequire": 1 }
 }

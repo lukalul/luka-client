@@ -231,32 +231,6 @@ public final class LukaNet {
   /** Conversations by the friend's uuid; guarded by itself. */
   private static final Map<String, List<Message>> conversations = new HashMap<String, List<Message>>();
   private static final Map<String, Integer> unreadCount = new HashMap<String, Integer>();
-  /** A ping from a friend waiting to be shown (made on the network thread, shown on the client thread). */
-  private static final class IncomingPing {
-    final long id;
-    final String name, rank;
-    final int x, y, z, dim;
-
-    IncomingPing(JsonObject o) {
-      id = o.get("id").getAsLong();
-      name = str(o, "name");
-      rank = str(o, "rank");
-      x = o.get("x").getAsInt();
-      y = o.get("y").getAsInt();
-      z = o.get("z").getAsInt();
-      dim = o.has("dim") ? o.get("dim").getAsInt() : 0;
-    }
-  }
-
-  private static final List<IncomingPing> incomingPings = Collections.synchronizedList(new ArrayList<IncomingPing>());
-  /** Waypoints made for pings: {waypoint id, expiry time}. Client thread only. */
-  private static final List<Object[]> pingMarks = new ArrayList<Object[]>();
-  private static long lastPingId;
-  private static long nextPings;
-  private static volatile boolean busyPings;
-  private static String pingServer = "";
-  private static final long PING_LIFETIME = 180_000L;
-
   private static long lastMessageId;
   private static long nextMessages;
   private static volatile boolean busyMessages, messagesLoaded;
@@ -391,13 +365,15 @@ public final class LukaNet {
       dev.cbui.feature.emotes.Emotes.capture(((EntityPlayer) o).getUniqueID(), e);
       all.add(((EntityPlayer) o).getUniqueID().toString(), e);
     }
+    com.google.gson.JsonArray pings = dev.cbui.feature.pings.TeamPingsModule.capture();
+    if (pings != null) all.add("pings", pings); // a list, which older versions skip
     String text = all.toString();
     if (text.length() > 60_000) { // a record holds at most 64 KB: a crowd goes without its hats
-      for (Map.Entry<String, JsonElement> en : all.entrySet()) en.getValue().getAsJsonObject().remove("hat");
+      for (Map.Entry<String, JsonElement> en : all.entrySet()) if (en.getValue().isJsonObject()) en.getValue().getAsJsonObject().remove("hat");
       text = all.toString();
       if (text.length() > 60_000) return null;
     }
-    String same = text.replaceAll("\"emoteAge\":-?\\d+", ""); // the age alone is no change
+    String same = text.replaceAll("\"(?:emoteAge|pingAge)\":-?\\d+", ""); // the age alone is no change
     if (same.equals(lastCaptured) && now - lastFullAt < 10_000L) return null;
     lastCaptured = same;
     lastFullAt = now;
@@ -413,8 +389,10 @@ public final class LukaNet {
   public static void replayApplyAt(String json, long later) {
     Map<UUID, Info> map = new java.util.HashMap<UUID, Info>();
     Map<UUID, Object[]> emotes = new java.util.HashMap<UUID, Object[]>();
+    JsonElement pings;
     try {
       JsonObject all = new JsonParser().parse(json).getAsJsonObject();
+      pings = all.get("pings");
       for (Map.Entry<String, JsonElement> en : all.entrySet()) {
         if (!en.getValue().isJsonObject()) continue;
         JsonObject e = en.getValue().getAsJsonObject();
@@ -426,6 +404,7 @@ public final class LukaNet {
     }
     replayInfo = map;
     dev.cbui.feature.emotes.Emotes.only(emotes, null);
+    dev.cbui.feature.pings.TeamPingsModule.replay(pings, later);
   }
 
   /** Whether a replay is being watched or rendered. */
@@ -436,6 +415,7 @@ public final class LukaNet {
     replayInfo = null;
     lastCaptured = null;
     dev.cbui.feature.emotes.Emotes.clear();
+    dev.cbui.feature.pings.TeamPingsModule.replayEnd();
   }
 
   public static Info self() { return self; }
@@ -561,108 +541,6 @@ public final class LukaNet {
         }
       }
     });
-  }
-
-  // ---- pings: mark a place for the friends who are on the same server
-
-  /** Sends the place to friends on this server and marks it for yourself. Call on the client thread while in a multiplayer world. */
-  public static void sendPing(int x, int y, int z) {
-    Minecraft mc = Minecraft.getMinecraft();
-    final String server = currentServer(mc);
-    if (token == null || server == null || mc.theWorld == null) {
-      lastAction = "Pings need luka online and a multiplayer server";
-      return;
-    }
-    final int dim = mc.theWorld.provider.getDimensionId();
-    final int px = x, py = y, pz = z;
-    mark("Ping: you", px, py, pz, 0xFFFFFFFF);
-    lastAction = "Ping sent";
-    worker.execute(new Runnable() {
-      @Override public void run() {
-        try {
-          JsonObject body = new JsonObject();
-          body.addProperty("server", server);
-          body.addProperty("x", px);
-          body.addProperty("y", py);
-          body.addProperty("z", pz);
-          body.addProperty("dim", dim);
-          call("POST", "/v1/pings", body);
-          nextPings = 0;
-        } catch (ApiException e) {
-          lastAction = e.getMessage();
-        } catch (Exception e) {
-          lastAction = "Could not reach luka online";
-        }
-      }
-    });
-  }
-
-  private static void mark(String name, int x, int y, int z, int argb) {
-    String id = PingWaypoints.add(name, x, y, z, argb);
-    if (id != null) pingMarks.add(new Object[] {id, System.currentTimeMillis() + PING_LIFETIME});
-  }
-
-  private static void refreshPings(final String server) {
-    try {
-      JsonObject reply = call("GET", "/v1/pings?after=" + lastPingId + "&server=" + URLEncoder.encode(server, "UTF-8"), null);
-      JsonArray array = reply.getAsJsonArray("pings");
-      if (array != null) {
-        for (JsonElement e : array) {
-          IncomingPing p = new IncomingPing(e.getAsJsonObject());
-          if (p.id <= lastPingId) continue;
-          lastPingId = p.id;
-          incomingPings.add(p);
-        }
-      }
-    } catch (Exception ignored) {
-      // tried again soon
-    } finally {
-      nextPings = System.currentTimeMillis() + 3_000L;
-      busyPings = false;
-    }
-  }
-
-  /** Client thread: shows what arrived and removes the markers that ran out. */
-  private static void tickPings(Minecraft mc, LukaOnlineModule module, long now) {
-    String server = currentServer(mc);
-    if (server == null || mc.theWorld == null) {
-      pingServer = "";
-      return;
-    }
-    if (!server.equals(pingServer)) { // a new server: start the list again
-      pingServer = server;
-      lastPingId = 0;
-      incomingPings.clear();
-      if (pingMarks.isEmpty()) PingWaypoints.purgeLeftovers();
-    }
-    if (now >= nextPings && !busyPings && module.showPings()) {
-      busyPings = true;
-      final String s = server;
-      worker.execute(new Runnable() {
-        @Override public void run() { refreshPings(s); }
-      });
-    }
-    if (!incomingPings.isEmpty()) {
-      List<IncomingPing> batch;
-      synchronized (incomingPings) {
-        batch = new ArrayList<IncomingPing>(incomingPings);
-        incomingPings.clear();
-      }
-      int dimension = mc.theWorld.provider.getDimensionId();
-      for (IncomingPing p : batch) {
-        if (!module.showPings() || p.dim != dimension) continue;
-        mark("Ping: " + p.name, p.x, p.y, p.z, 0xFF000000 | Ranks.get(p.rank).color);
-        if (module.friendAlerts()) mc.thePlayer.addChatMessage(new net.minecraft.util.ChatComponentText("§5[luka] §f" + p.name + " §7pinged §f" + p.x + " " + p.y + " " + p.z));
-        if (mc.getSoundHandler() != null) mc.getSoundHandler().playSound(net.minecraft.client.audio.PositionedSoundRecord.create(new net.minecraft.util.ResourceLocation("note.pling"), 1.4f));
-      }
-    }
-    for (java.util.Iterator<Object[]> it = pingMarks.iterator(); it.hasNext();) {
-      Object[] m = it.next();
-      if (now >= (Long) m[1]) {
-        PingWaypoints.remove((String) m[0]);
-        it.remove();
-      }
-    }
   }
 
   // ---- direct messages
@@ -1098,7 +976,6 @@ public final class LukaNet {
           @Override public void run() { refreshFriends(); }
         });
       }
-      if (dev.cbui.Release.PINGS) tickPings(mc, module, now);
       tickEmotes(mc, now);
       if (dev.cbui.Release.MESSAGES && now >= nextMessages && !busyMessages && self != null) {
         busyMessages = true;
@@ -1119,6 +996,21 @@ public final class LukaNet {
       Cbui.reportOnce("luka online tick", error);
     }
   }
+
+  /** The stand-in for this server's address that team pings carry, or null: singleplayer, signed out or Luka Online off. */
+  public static String pingServer() {
+    LukaOnlineModule m = dev.cbui.feature.Features.get(LukaOnlineModule.class);
+    if (token == null || m == null || !m.enabled()) return null;
+    String address = currentServer(Minecraft.getMinecraft());
+    if (address == null) return null;
+    if (!address.equals(pingAddress)) {
+      pingHash = PingLink.hash(address);
+      pingAddress = address;
+    }
+    return pingHash;
+  }
+
+  private static String pingAddress, pingHash;
 
   private static String currentServer(Minecraft mc) {
     if (mc.theWorld == null || mc.isSingleplayer()) return null;
@@ -1507,9 +1399,14 @@ public final class LukaNet {
 
   /** GET or POST JSON; returns the parsed reply object. */
   static JsonObject call(String method, String path, JsonObject body) throws IOException {
+    return call(method, path, body, 6000);
+  }
+
+  /** The same with a longer wait for the answer, in ms (requests the service holds). */
+  static JsonObject call(String method, String path, JsonObject body, int readTimeout) throws IOException {
     HttpURLConnection c = (HttpURLConnection) new URL(api0() + path).openConnection();
     c.setConnectTimeout(4000);
-    c.setReadTimeout(6000);
+    c.setReadTimeout(readTimeout);
     c.setRequestMethod(method);
     c.setRequestProperty("Accept", "application/json");
     c.setRequestProperty("User-Agent", "luka/" + Cbui.VERSION);
@@ -1531,7 +1428,7 @@ public final class LukaNet {
     } catch (RuntimeException e) {
       throw new IOException("bad reply from luka online");
     }
-    if (code == 401 && !path.equals("/v1/session")) {
+    if (code == 401 && !path.equals("/v1/session") && (t == null || t.equals(token))) { // not one refused after a new sign-in
       token = null; // sign in again
       status = "Signing in";
       nextSession = 0;

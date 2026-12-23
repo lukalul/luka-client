@@ -35,6 +35,7 @@ Luka Online gives you a friends list and puts the purple luka icon beside the na
 - The messages you write to your friends.
 - Which cape, wings and hat you wear, when you choose them in Cosmetics. The service keeps which cosmetics your account has (those of your rank, ones you bought and ones luka's team gave you) and which ones you wear.
 - Which emote you play and since when, while you play one, so other luka players see it. Deleted within about a day.
+- When you ping with Team Pings: the place, a short code made from the server address, and which teammates get it. Deleted after about 10 seconds, at the latest by a daily cleanup.
 
 **Messages:** only friends can write to each other. Messages are kept on api.luka.wtf for 30 days and then deleted; removing a friend deletes your conversation with them at once. They are not end-to-end encrypted: they travel over HTTPS, but the service stores them as text, so luka's team could read them. Do not send passwords or anything private. A player can send at most 20 messages a minute.
 

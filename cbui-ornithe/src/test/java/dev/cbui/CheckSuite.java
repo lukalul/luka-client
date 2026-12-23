@@ -34,6 +34,7 @@ public final class CheckSuite {
     MessageLimitChecks.run();
     SoundAndSkyChecks.run();
     WheelAndLevelChecks.run();
+    PingChecks.run();
     System.out.println(
         "CBUI plain-Java checks passed: CPS, atlas packing, GUI scales/layout, config/profile"
             + " round-trips, combined search, HUD editor snapping, renamed-card migration,"

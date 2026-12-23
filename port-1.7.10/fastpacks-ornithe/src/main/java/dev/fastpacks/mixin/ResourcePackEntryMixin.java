@@ -29,6 +29,21 @@ public abstract class ResourcePackEntryMixin {
         return extra != null ? extra : NestedPacks.nestedName(root, resourcePackFile);
     }
 
+    /**
+     * The game compares two entries by building both their names and reading both files' dates from the disk, for every pair when it
+     * refreshes the list: many seconds with a few hundred packs. Both dates are read at that moment, so the same file is the same entry.
+     */
+    @Inject(method = "equals", at = @At("HEAD"), cancellable = true, require = 0)
+    private void fastpacks$sameFile(Object other, CallbackInfoReturnable<Boolean> cir) {
+        cir.setReturnValue(other instanceof ResourcePackEntryInvoker
+                && resourcePackFile.equals(((ResourcePackEntryInvoker) other).fastpacks$file()));
+    }
+
+    @Inject(method = "hashCode", at = @At("HEAD"), cancellable = true, require = 0)
+    private void fastpacks$fileHash(CallbackInfoReturnable<Integer> cir) {
+        cir.setReturnValue(resourcePackFile.hashCode());
+    }
+
     @Inject(method = "getResourcePackName", at = @At("RETURN"), cancellable = true, require = 0)
     private void fastpacks$name(CallbackInfoReturnable<String> cir) {
         try {

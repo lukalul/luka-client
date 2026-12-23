@@ -274,7 +274,7 @@ public final class HypixelState {
     if (hit != null && hit.typeOfHit == net.minecraft.util.MovingObjectPosition$MovingObjectType.BLOCK) {
       y = hit.blockY + (hit.sideHit == 1 ? 1 : hit.sideHit == 0 ? -1 : 0);
     }
-    if (y <= 0 && mc.thePlayer != null) y = (int) Math.floor(mc.thePlayer.posY) + 2;
+    if (y <= 0 && mc.thePlayer != null) y = (int) Math.floor(mc.thePlayer.boundingBox.minY + 1e-3) + 2;
     if (y <= 0) return;
     if (heightLimit < 0 || y < heightLimit) {
       heightLimit = y;
@@ -342,6 +342,6 @@ public final class HypixelState {
   /** Blocks left between your feet and the limit, or Integer.MAX_VALUE when not known. */
   static int blocksToLimit() {
     if (heightLimit < 0 || mc.thePlayer == null) return Integer.MAX_VALUE;
-    return heightLimit - (int) Math.floor(mc.thePlayer.posY);
+    return heightLimit - (int) Math.floor(mc.thePlayer.boundingBox.minY + 1e-3);  // posY is the eye height here
   }
 }

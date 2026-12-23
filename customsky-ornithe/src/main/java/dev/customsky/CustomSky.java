@@ -52,23 +52,34 @@ public final class CustomSky implements IResourceManagerReloadListener {
 
     @Override
     public void onResourceManagerReload(IResourceManager manager) {
-        LAYERS.clear();
-        SUNS.clear();
-        MOONS.clear();
-        if ("false".equals(System.getProperty("luka.customSky"))) return;
-        for (int world : WORLDS) {
+        prepare(manager).run();
+    }
+
+    /** Reads the layers, on any thread; the result puts them in use and belongs on the client thread. Looked up by the Pack Maker by name. */
+    public static Runnable prepare(IResourceManager manager) {
+        Map<Integer, List<SkyLayer>> found = new HashMap<>();
+        Map<Integer, ResourceLocation> suns = new HashMap<>(), moons = new HashMap<>();
+        if (!"false".equals(System.getProperty("luka.customSky"))) for (int world : WORLDS) {
             for (String root : ROOTS) {
-                celestial(manager, SUNS, root, world, "sun.png");
-                celestial(manager, MOONS, root, world, "moon_phases.png");
+                celestial(manager, suns, root, world, "sun.png");
+                celestial(manager, moons, root, world, "moon_phases.png");
                 List<SkyLayer> layers = load(manager, root, world);
                 if (!layers.isEmpty()) {
-                    LAYERS.put(world, layers);
+                    found.put(world, layers);
                     LOG.info("Loaded {} sky layers for world {} from {}", layers.size(), world, root);
                     break;
                 }
             }
         }
-        refreshMissing();
+        return () -> {
+            LAYERS.clear();
+            SUNS.clear();
+            MOONS.clear();
+            LAYERS.putAll(found);
+            SUNS.putAll(suns);
+            MOONS.putAll(moons);
+            refreshMissing();
+        };
     }
 
     /**

@@ -13,8 +13,6 @@ public final class Release {
   public static final boolean MESSAGES = true;
   /** The Discord application Rich Presence shows under ("Playing luka"); empty = no Discord status. */
   public static final String DISCORD_APP_ID = "1575546703149535485";
-  /** Friend pings (waypoints): not on the service yet. */
-  public static final boolean PINGS = false;
 
   private Release() { }
 }

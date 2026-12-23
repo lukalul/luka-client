@@ -10,16 +10,19 @@ import dev.fastpacks.mix.PackMaker;
 import dev.fastpacks.mix.Recipe;
 import dev.fastpacks.mix.VanillaFiles;
 import dev.fastpacks.mixin.ResourcePackEntryInvoker;
+import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.IResourcePack;
 import net.minecraft.client.resources.ResourcePackRepository;
 
 /**
@@ -107,12 +110,60 @@ public final class LiveMix {
         return f;
     }
 
-    /** Uses {@code zip} (from {@link #nextFile}) from now on, or no mix at all when null; reloads the game's resources. Client thread only. */
-    public static void use(File zip, String stamp) {
-        set(zip, stamp);
-        on = zip != null;
-        save();
-        Minecraft.getMinecraft().refreshResources();
+    /** Uses {@code zip} (from {@link #nextFile}) from now on, or no mix at all when null; {@code then} runs when the game shows it. Client thread only. */
+    public static void use(final File zip, final String stamp, final Runnable then) {
+        whenFree(new Runnable() {
+            @Override public void run() {
+                IResourcePack before = pack();
+                File old = before == null ? null : entryFile;
+                set(zip, stamp);
+                on = zip != null;
+                save();
+                swap(old, before, then);
+            }
+        });
+    }
+
+    /** The mix the game shows now, null when there is none. */
+    static IResourcePack pack() {
+        return on() && built() && entry != null && new File(folder(), fileName).equals(entryFile) ? entry.getResourcePack() : null;
+    }
+
+    private static boolean swapping;
+    private static final ArrayDeque<Runnable> later = new ArrayDeque<Runnable>();
+
+    /** One change of the mix after the other. */
+    private static void whenFree(Runnable change) {
+        if (swapping) later.add(change);
+        else change.run();
+    }
+
+    private static void swap(final File old, final IResourcePack before, final Runnable then) {
+        Minecraft mc = Minecraft.getMinecraft();
+        mc.getResourcePackRepository().getRepositoryEntries(); // opens the mix that is on now
+        IResourcePack after = pack();
+        if (before == null && after == null) {
+            then.run();
+            return;
+        }
+        swapping = true;
+        final File now = after == null ? null : entryFile;
+        LiveSwap.start(old, now, after, new Runnable() {
+            @Override public void run() {
+                swapping = false;
+                // replaced, not only switched off: nobody needs the old one any more
+                if (old != null && !old.getName().equals(fileName)) {
+                    try {
+                        if (before instanceof Closeable) ((Closeable) before).close();
+                    } catch (IOException left) {
+                        // then it goes at the next start
+                    }
+                    old.delete();
+                }
+                then.run();
+                while (!swapping && !later.isEmpty()) later.poll().run();
+            }
+        });
     }
 
     private static void set(File zip, String stamp) {
@@ -123,13 +174,18 @@ public final class LiveMix {
         save();
     }
 
-    /** The switch: the game's resources are reloaded when it changes something. Client thread only. */
-    public static void on(boolean value) {
-        load();
-        if (on == value) return;
-        on = value;
-        save();
-        if (built()) Minecraft.getMinecraft().refreshResources();
+    /** The switch. Client thread only. */
+    public static void on(final boolean value) {
+        whenFree(new Runnable() {
+            @Override public void run() {
+                if (on() == value) return;
+                IResourcePack before = pack();
+                File old = before == null ? null : entryFile;
+                on = value;
+                save();
+                if (built()) swap(old, before, new Runnable() { @Override public void run() { } });
+            }
+        });
     }
 
     /** The chosen packs with the mix as the last (strongest) one; {@code chosen} itself while there is none. */
@@ -202,22 +258,24 @@ public final class LiveMix {
             waiting = done;
             return;
         }
+        rebuilding = true;
         if (nothing(recipe())) {
-            if (built()) use(null, "");
-            done.done(null, Collections.<String>emptyList());
+            use(null, "", finish(done, Collections.<String>emptyList()));
             return;
         }
-        rebuilding = true;
         final String stamp = stamp(recipe());
         maker().build(recipe(), options(nextFile(), MIX), new BuildListener() {
             @Override public void progress(int now, int total) { }
             @Override public void built(final BuildResult result) {
                 onGameThread(new Runnable() {
                     @Override public void run() {
-                        if (next()) return;
+                        if (next()) {
+                            result.file.delete();
+                            return;
+                        }
+                        rebuilding = true;
                         for (String note : result.notes) FastPacks.LOG.info("Pack Maker: {}", note);
-                        use(result.file, stamp);
-                        done.done(null, result.notes);
+                        use(result.file, stamp, finish(done, result.notes));
                     }
                 });
             }
@@ -225,6 +283,11 @@ public final class LiveMix {
                 onGameThread(new Runnable() { @Override public void run() { if (!next()) done.done(String.valueOf(error.getMessage()), Collections.<String>emptyList()); } });
             }
         });
+    }
+
+    /** The mix is in the game: tells so, unless something was chosen meanwhile. */
+    private static Runnable finish(final Done done, final List<String> notes) {
+        return new Runnable() { @Override public void run() { if (!next()) done.done(null, notes); } };
     }
 
     private static Done waiting;

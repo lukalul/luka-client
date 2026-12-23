@@ -32,10 +32,9 @@ public final class LukaOnlineModule extends FeatureModule implements dev.cbui.fe
       "At most 3 of them from one friend. The rest are counted and shown as one number."));
   public final Setting.Toggle share = add(new Setting.Toggle("Show friends my server", true, "Off: friends only see that you are online."));
 
-  public final Setting.Toggle pings = addIf(dev.cbui.Release.PINGS, new Setting.Toggle("Show friend pings", true, "Places friends mark with the Ping key show as a waypoint for a few minutes."));
   public final Setting.Toggle streamer = add(new Setting.Toggle("Streamer mode", false, "Hides your server from friends, friend alerts, friend messages and the server address box."));
 
-  private KeyBinding friendsKey, pingKey;
+  private KeyBinding friendsKey;
   private boolean keyInstalled;
 
   public LukaOnlineModule() { super("Luka Online", true); }
@@ -55,7 +54,6 @@ public final class LukaOnlineModule extends FeatureModule implements dev.cbui.fe
   public int messagesPerMinute() { return Math.round(messagesPerMinute.get()); }
   public boolean shareServer() { return share.get() && !streamer.get(); }
   public boolean streaming() { return streamer.get(); }
-  public boolean showPings() { return pings.get(); }
 
   /** True while Streamer mode is on (the server address box and similar readouts hide what they would show). */
   public static boolean streamerMode() {
@@ -70,17 +68,9 @@ public final class LukaOnlineModule extends FeatureModule implements dev.cbui.fe
       dev.cbui.gui.onyx.OnyxFriends.tick(); // Shift+Tab
       if (friendsKey != null && friendsKey.getKeyCode() != 0 && friendsKey.isPressed() && mc.currentScreen == null && mc.theWorld != null)
         mc.displayGuiScreen(new FriendsScreen(null));
-      if (pingKey != null && pingKey.getKeyCode() != 0 && pingKey.isPressed() && mc.currentScreen == null && mc.theWorld != null && enabled()) ping();
       if (dev.cbui.Release.SOCIAL && enabled()) LukaNet.tick(this);
       dev.cbui.gui.onyx.MessagePopups.tick();
     } catch (Throwable error) { Cbui.reportOnce("luka online sync", error); }
-  }
-
-  /** Marks what the crosshair points at (or where you stand when nothing is in reach) for friends on this server. */
-  private void ping() {
-    net.minecraft.util.MovingObjectPosition hit = mc.thePlayer.rayTrace(300.0, 1.0f);
-    if (hit != null && hit.getBlockPos() != null) LukaNet.sendPing(hit.getBlockPos().getX(), hit.getBlockPos().getY() + 1, hit.getBlockPos().getZ());
-    else LukaNet.sendPing((int) Math.floor(mc.thePlayer.posX), (int) Math.floor(mc.thePlayer.posY), (int) Math.floor(mc.thePlayer.posZ));
   }
 
   private KeyBinding makeKey(String description) {
@@ -104,15 +94,12 @@ public final class LukaOnlineModule extends FeatureModule implements dev.cbui.fe
     keyInstalled = true;
     try {
       KeyBinding friends = makeKey("Open friends");
-      KeyBinding ping = dev.cbui.Release.PINGS ? makeKey("Ping location") : null;
       List<KeyBinding> all = new ArrayList<KeyBinding>();
       for (KeyBinding existing : mc.gameSettings.keyBindings) all.add(existing);
       all.add(friends);
-      if (ping != null) all.add(ping);
       mc.gameSettings.keyBindings = all.toArray(new KeyBinding[all.size()]);
       KeyBinding.resetKeyBindingArrayAndHash();
       friendsKey = friends;
-      pingKey = ping;
     } catch (Throwable error) { Cbui.reportOnce("friends key", error); }
   }
 }

@@ -10,7 +10,8 @@ import net.minecraft.client.multiplayer.ServerData;
 /**
  * "Build Height": how many blocks are left to a Bed Wars map's build limit, a note when you get close and a see-through
  * layer at the limit. Hypixel limits come from the built-in map table (corrected by the server's refusal message); on
- * CompMC every game has the same limit, set below. Shown only while a game is on.
+ * CompMC every game has the same limit, set below. Shown only while a game is on. With "Set the limit myself" the number
+ * below it counts instead, on every server and in singleplayer.
  */
 public final class BuildHeightModule extends AbstractHudModule {
   static volatile BuildHeightModule instance;
@@ -21,6 +22,10 @@ public final class BuildHeightModule extends AbstractHudModule {
   private final Setting.Toggle note = grouped("Show", add(new Setting.Toggle("Warning note", true, "A note when you get close to the limit")));
   private final Setting.Toggle layer = grouped("Show", add(new Setting.Toggle("Limit layer", true, "A see-through layer at the limit while you are close to it")));
   final Setting.Slider range = grouped("Show", add(new Setting.Slider("Warn within (blocks)", 5, 1, 15, 1, "")));
+  private final Setting.Toggle own = grouped("Limit", add(new Setting.Toggle("Set the limit myself", false,
+      "Use your own height on every server and in singleplayer, instead of the known limits")));
+  private final Setting.Slider ownLimit = grouped("Limit", Setting.showWhen(add(new Setting.Slider("My limit (Y)", 100, 1, 256, 1,
+      "Highest Y a block can be placed at. Click the number to type it")), own::get));
   private final Setting.Slider compLimit = grouped("Servers", add(new Setting.Slider("CompMC limit (Y)", 100, 60, 256, 1,
       "Highest Y you can place a block at in CompMC games")));
   private final Setting.Color warnColour = grouped("Colors", adv(new Setting.Color("Near limit color", 0xFFFF5555, "")));
@@ -50,6 +55,7 @@ public final class BuildHeightModule extends AbstractHudModule {
   /** Lowest Y where a block can no longer be placed in this game, or -1 when no game with a known limit is on. */
   int limit() {
     if (mc.theWorld == null || mc.thePlayer == null) return -1;
+    if (own.get()) return canBuild() ? Math.round(ownLimit.get()) + 1 : -1;
     if (onComp) return inGame() ? Math.round(compLimit.get()) + 1 : -1;
     if (HypixelState.onHypixel && HypixelState.bedWars) return HypixelState.heightLimit;
     return -1;
@@ -59,6 +65,15 @@ public final class BuildHeightModule extends AbstractHudModule {
   private static boolean inGame() {
     try {
       return mc.thePlayer.capabilities.allowEdit && !mc.thePlayer.capabilities.isCreativeMode;
+    } catch (Throwable ignored) {
+      return false;
+    }
+  }
+
+  /** With an own limit creative counts too (practice worlds); lobbies and spectators cannot build. */
+  private static boolean canBuild() {
+    try {
+      return mc.thePlayer.capabilities.allowEdit;
     } catch (Throwable ignored) {
       return false;
     }

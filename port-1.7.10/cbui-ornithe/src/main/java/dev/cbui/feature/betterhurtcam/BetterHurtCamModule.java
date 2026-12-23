@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.List;
 import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.entity.EntityLivingBase;
 import org.lwjgl.input.Keyboard;
 
 /**
@@ -48,6 +49,8 @@ public final class BetterHurtCamModule extends FeatureModule implements Features
       "Merged into Camera", false, "Old card switch and Shake Tweaks switch carried over to the Camera card")), () -> false);
 
   private KeyBinding toggleKey;
+  private float from;
+  private int fromTicks;
 
   public BetterHurtCamModule() {
     super("BetterHurtCam", true);
@@ -118,6 +121,35 @@ public final class BetterHurtCamModule extends FeatureModule implements Features
   /** True when the sideways (direction-of-hit) part of the hurt camera is dropped. */
   public boolean sameSideTilt() {
     return oldTypeIn18.get() || SAME_SIDE.equals(tilt.get()) || "OLD".equals(type.get());
+  }
+
+  /**
+   * The game never tells the client where a hit came from ({@code attackedAtYaw} is always 0, the left side), so the
+   * direction is read from the knockback, which points away from the attacker. A hit without knockback keeps the old side.
+   */
+  public void onKnockback(EntityLivingBase player) {
+    double x = player.motionX, z = player.motionZ;
+    if (x * x + z * z < .0025) return;
+    from = worldAngle(x, z);
+    fromTicks = 3;
+    applySide(player);
+  }
+
+  /** Each tick: the hurt packet may come after the knockback and put the side back to 0. */
+  public void tickSide(EntityLivingBase player) {
+    if (fromTicks <= 0) return;
+    fromTicks--;
+    applySide(player);
+  }
+
+  private void applySide(EntityLivingBase player) {
+    if (!enabled() || sameSideTilt() || player.hurtTime < player.maxHurtTime - 3 || player.hurtTime <= 0) return;
+    player.attackedAtYaw = from - player.rotationYaw;
+  }
+
+  /** The direction the hit came from, in degrees as the game counts them here: 90 more than a yaw. */
+  public static float worldAngle(double motionX, double motionZ) {
+    return (float) Math.toDegrees(Math.atan2(-motionZ, -motionX));
   }
 
   /** Called independently of module enablement: the "Toggle HurtCam" key shows or removes the hurt tilt of view and hand. */

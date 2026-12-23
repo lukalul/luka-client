@@ -37,8 +37,8 @@ import org.lwjgl.input.Mouse;
 
 /**
  * The Pack Maker: every part a resource pack can change at the left, every different look of the chosen part from all the
- * player's packs at the right. A press picks a look. "Use my mix" puts the result above the chosen packs until it is switched
- * off; "Save as texture pack" writes the same thing as an ordinary pack. Reading and building run on the core's own threads.
+ * player's packs at the right. A press picks a look and puts it into the running game, above the chosen packs, until the mix is
+ * switched off; "Save as texture pack" writes the same thing as an ordinary pack. Reading and building run on the core's own threads.
  */
 public final class PackMakerScreen extends GuiScreen {
     private static final float SIDE = 230, HEAD = 74, CARD_H = 142, PIC_H = 88, GAP = 12, ROW = 30;
@@ -70,7 +70,7 @@ public final class PackMakerScreen extends GuiScreen {
     private PackMaker maker;
     private Recipe recipe;
     private Part part;
-    private Request reading, building;
+    private Request reading;
     private List<Look> looks = Collections.emptyList();
     private int packsDone, packsTotal;
     private boolean finished, waiting, closed, reveal;
@@ -79,6 +79,8 @@ public final class PackMakerScreen extends GuiScreen {
     private float px, py, scroll, scrollTo, listH, room = 1, sideScroll, sideScrollTo, sideH, sideRoom = 1;
     private float sideX, sideY, gridX, gridY;
     private long last;
+    /** Since when a choice is on its way into the game, 0 when none is. */
+    private long applying;
 
     public PackMakerScreen(GuiScreen parent) {
         this.parent = parent;
@@ -163,7 +165,21 @@ public final class PackMakerScreen extends GuiScreen {
             LiveMix.saveRecipe(recipe);
         } catch (IOException error) {
             say("Your choice could not be saved: " + error.getMessage(), true);
+            return;
         }
+        apply();
+    }
+
+    /** Puts the choices into the running game. */
+    private void apply() {
+        if (applying == 0) applying = System.currentTimeMillis();
+        LiveMix.rebuild(new LiveMix.Done() {
+            @Override public void done(String problem, List<String> left) {
+                applying = 0;
+                if (problem != null) say("That did not work: " + problem, true);
+                else if (!left.isEmpty()) say(left.size() == 1 ? "1 thing was left out (see the log)." : left.size() + " things were left out (see the log).", false);
+            }
+        });
     }
 
     /** Opens the painter on the open part: on what is in use, or on a look. */
@@ -190,45 +206,34 @@ public final class PackMakerScreen extends GuiScreen {
         statusBad = bad;
     }
 
-    private boolean changed() {
-        return !LiveMix.built() || !LiveMix.current(recipe);
-    }
-
-    /** Builds the choices into a pack: the mix that stays on, or ({@code as} not null) an ordinary pack of that name. */
-    private void build(final String as) {
+    /** Writes the choices as an ordinary pack of this name. */
+    private void build(String as) {
         if (waiting) return;
         if (LiveMix.nothing(recipe)) {
-            if (as == null && LiveMix.built()) { LiveMix.use(null, ""); say("Nothing is chosen: your packs show as they are.", false); }
-            else say("Pick something first.", true);
+            say("Pick something first.", true);
             return;
         }
         waiting = true;
         say("Putting it together...", false);
-        final String stamp = LiveMix.stamp(recipe);
-        BuildListener done = new BuildListener() {
+        BuildOptions options = LiveMix.options(PackMaker.freeFile(mc.getResourcePackRepository().getDirResourcepacks(), as), as + ", made with luka's Pack Maker");
+        LiveMix.maker().build(recipe, options, new BuildListener() {
             @Override public void progress(final int now, final int total) {
                 handedOver.add(new Runnable() { @Override public void run() { if (waiting && total > 0) say("Putting it together... " + now * 100 / total + "%", false); } });
             }
             @Override public void built(final BuildResult result) {
-                LiveMix.onGameThread(new Runnable() { @Override public void run() { finish(as, stamp, result); } });
+                handedOver.add(new Runnable() {
+                    @Override public void run() {
+                        waiting = false;
+                        for (String note : result.notes) FastPacks.LOG.info("Pack Maker: {}", note);
+                        String left = result.notes.isEmpty() ? "" : result.notes.size() == 1 ? "  1 thing was left out (see the log)." : "  " + result.notes.size() + " things were left out (see the log).";
+                        say("Saved as " + result.file.getName() + " in your resource packs." + left, false);
+                    }
+                });
             }
             @Override public void failed(final IOException error) {
                 handedOver.add(new Runnable() { @Override public void run() { waiting = false; say("That did not work: " + error.getMessage(), true); } });
             }
-        };
-        File target = as == null ? LiveMix.nextFile() : PackMaker.freeFile(mc.getResourcePackRepository().getDirResourcepacks(), as);
-        BuildOptions options = LiveMix.options(target, as == null ? LiveMix.MIX : as + ", made with luka's Pack Maker");
-        building = LiveMix.maker().build(recipe, options, done);
-    }
-
-    private void finish(String as, String stamp, BuildResult result) {
-        waiting = false;
-        for (String note : result.notes) FastPacks.LOG.info("Pack Maker: {}", note);
-        String left = result.notes.isEmpty() ? "" : result.notes.size() == 1 ? "  1 thing was left out (see the log)." : "  " + result.notes.size() + " things were left out (see the log).";
-        if (as == null) {
-            LiveMix.use(result.file, stamp);
-            say("Your mix is on." + left, false);
-        } else say("Saved as " + result.file.getName() + " in your resource packs." + left, false);
+        });
     }
 
     // ---- drawing ----
@@ -311,12 +316,14 @@ public final class PackMakerScreen extends GuiScreen {
         Onyx.rect(nx + 4, fy, w - 8, 1, th.line);
         boolean built = LiveMix.built(), on = LiveMix.on() && built;
         Onyx.text("My mix", nx + 8, fy + 14, 14, true, th.text);
-        Onyx.text(!built ? "Nothing built yet" : on ? "On, above your packs" : "Off", nx + 8, fy + 34, 12, false, th.muted);
+        Onyx.text(!built ? "Nothing picked yet" : on ? "On, above your packs" : "Off", nx + 8, fy + 34, 12, false, th.muted);
         Onyx.toggle(th, nx + w - 46, fy + 20, on ? 1 : 0);
         hit(nx, fy + 6, w, 48, new Runnable() {
             @Override public void run() {
-                if (LiveMix.built()) LiveMix.on(!LiveMix.on());
-                else build(null);
+                if (LiveMix.on() && LiveMix.built()) LiveMix.on(false);
+                else if (LiveMix.built() && LiveMix.current(recipe)) LiveMix.on(true);
+                else if (LiveMix.nothing(recipe)) say("Pick something first.", true);
+                else apply();
             }
         });
     }
@@ -377,12 +384,7 @@ public final class PackMakerScreen extends GuiScreen {
 
     private void grid(Onyx.Theme th, float x, float y, float w, float h, boolean blink) {
         String label = part.parent == null ? part.label : part.parent.label + "  ·  " + part.label;
-        boolean changed = changed();
-        String use = changed ? "Use my mix" : "Mix is up to date";
-        float bw = Math.max(156, Onyx.width("Mix is up to date", 14, true) + 30), bx = x + w - bw, saveW = Math.max(176, Onyx.width("Save as texture pack", 14, true) + 30);
-        Onyx.button(th, bx, y, bw, 38, use, changed && !LiveMix.nothing(recipe) && !waiting, over(bx, y, bw, 38));
-        hit(bx, y, bw, 38, new Runnable() { @Override public void run() { if (changed()) build(null); } });
-        float sx = bx - 10 - saveW;
+        float saveW = Math.max(176, Onyx.width("Save as texture pack", 14, true) + 30), sx = x + w - saveW;
         Onyx.button(th, sx, y, saveW, 38, "Save as texture pack", false, over(sx, y, saveW, 38));
         hit(sx, y, saveW, 38, new Runnable() {
             @Override public void run() {
@@ -394,7 +396,7 @@ public final class PackMakerScreen extends GuiScreen {
         List<Look> list = matching();
         int different = 0;
         for (Look l : looks) if (!l.isDefault) different++;
-        String about = !status.isEmpty() ? status : ownCrosshair() ? "The Crosshair mod is on and draws its own. Turn it off to see this one."
+        String about = applying != 0 && System.currentTimeMillis() - applying > 400 ? "Changing it in your game..." : !status.isEmpty() ? status : ownCrosshair() ? "The Crosshair mod is on and draws its own. Turn it off to see this one."
             : packsTotal == 0 && !finished ? "Looking at your packs..."
             : (different == 1 ? "1 different look" : different + " different looks") + (finished ? " in your packs" : "  ·  pack " + packsDone + " of " + packsTotal);
         Onyx.text(Onyx.fit(about, 13, false, sx - x - 16), x, y + 27, 13, false, statusBad && !status.isEmpty() ? 0xFFFF8A8A : th.muted);
