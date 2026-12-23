@@ -282,15 +282,17 @@ public final class OnyxMainMenu extends LukaMainMenu {
     }
 
     // The account, top right: the face and the name, and the skin beside it.
+    // Minecraft's font grows in whole pixels: at the size of the buttons' text the corners step up together with them
+    float corner = Onyx.minecraftFont() ? 15 : 14, small = Onyx.minecraftFont() ? 15 : 12;
     String pending = dev.cbui.account.AccountLauncher.status;
     String name = pending.isEmpty() ? mc.getSession().getUsername() : pending;
-    float aw = 6 + 26 + 9 + Onyx.width(name, 14, true) + 13, skinW = Onyx.width("Skin", 14, true) + 26;
+    float aw = 6 + 26 + 9 + Onyx.width(name, corner, true) + 13, skinW = Onyx.width("Skin", corner, true) + 26;
     hits.add(new Object[] { new float[] { sw - 24 - aw, 24, aw, 38 }, Act.ACCOUNT });
     hits.add(new Object[] { new float[] { sw - 24 - aw - GAP - skinW, 24, skinW, 38 }, Act.SKIN });
 
     String version = "luka " + displayVersion() + " for " + VERSION;
-    float vw = Onyx.width(version, 12, false), foot = sh - 32;
-    hits.add(new Object[] { new float[] { 24 + vw + 14, foot - 3, Onyx.width("Send logs", 12, false) + 8, 20 }, Act.LOGS });
+    float vw = Onyx.width(version, small, false), foot = sh - 32;
+    hits.add(new Object[] { new float[] { 24 + vw + 14, foot - 3, Onyx.width("Send logs", small, false) + 8, 20 }, Act.LOGS });
 
     for (Object[] hit : hits) {
       float[] b = (float[]) hit[0];
@@ -306,7 +308,7 @@ public final class OnyxMainMenu extends LukaMainMenu {
       Act act = (Act) hit[1];
       float t = fade(act), x = b[0], yy = b[1], w = b[2], h = b[3];
       if (act == Act.LOGS) {
-        bare("Send logs", x + 4, foot, 12, false, Onyx.mix(0xFFC9CDD6, 0xFFFFFFFF, t));
+        bare("Send logs", x + 4, foot, small, false, Onyx.mix(0xFFC9CDD6, 0xFFFFFFFF, t));
         continue;
       }
       Onyx.round(x, yy, w, h, r, act == Act.QUIT && armed ? 0xE6A12B3C : Onyx.mix(plate, lit, t));
@@ -320,7 +322,7 @@ public final class OnyxMainMenu extends LukaMainMenu {
             Onyx.rect(x + 6, yy + 6, 26, 26, th.off);
             Onyx.centred(name.substring(0, 1).toUpperCase(), x + 19, yy + 11, 14, true, th.text);
           }
-          Onyx.text(name, x + 41, yy + 11, 14, true, th.text);
+          Onyx.text(name, x + 41, yy + 11, corner, true, th.text);
           break;
         }
         case SERVER0: case SERVER1: case SERVER2: {
@@ -345,7 +347,7 @@ public final class OnyxMainMenu extends LukaMainMenu {
         default: {
           String label = act == Act.MULTI ? "Multiplayer" : act == Act.SINGLE ? "Singleplayer" : act == Act.REPLAYS ? "Replays"
               : act == Act.MODS ? "Mods" : act == Act.SETTINGS ? "Settings" : act == Act.SKIN ? "Skin" : armed ? "Click again" : "Quit";
-          Onyx.label(label, x, yy, w, h, act == Act.SKIN ? 14 : 15, true, act == Act.QUIT && armed ? 0xFFFFFFFF : th.text);
+          Onyx.label(label, x, yy, w, h, act == Act.SKIN ? corner : 15, true, act == Act.QUIT && armed ? 0xFFFFFFFF : th.text);
           break;
         }
       }
@@ -359,9 +361,9 @@ public final class OnyxMainMenu extends LukaMainMenu {
       if (b != null) bare(s, left ? cx : (sw - Onyx.width(s, 12, false)) / 2, b[1] + b[3] + 9, 12, false, 0xFFFFFFFF);
     }
 
-    bare(version, 24, foot, 12, false, 0xFFC9CDD6);
+    bare(version, 24, foot, small, false, 0xFFC9CDD6);
     String legal = "Not affiliated with Mojang or Microsoft";
-    bare(legal, sw - 24 - Onyx.width(legal, 12, false), foot, 12, false, 0xFFC9CDD6);
+    bare(legal, sw - 24 - Onyx.width(legal, small, false), foot, small, false, 0xFFC9CDD6);
 
     if (intro && since < 400) Onyx.rect(0, 0, sw, sh, ((int) (255 * (1 - since / 400f))) << 24);
     if (intro && since > 1200) introPlayed = true;

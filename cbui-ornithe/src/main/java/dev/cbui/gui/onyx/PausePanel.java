@@ -64,7 +64,7 @@ public final class PausePanel {
   public static final float COLUMN_W = 340, ABOVE = 78, BELOW = 80;
   private static int guiX, guiTop, guiW, guiRows;
 
-  /** Where the pause menu put its buttons (GUI pixels). */
+  /** Where the pause menu put its buttons (GUI pixels); a width of 0: no logo and no server card. */
   public static void place(int x, int top, int w, int rows) {
     guiX = x;
     guiTop = top;
@@ -80,6 +80,7 @@ public final class PausePanel {
       float sw = Onyx.width(), sh = Onyx.height(), u = Onyx.unitsPerGui();
       int shade = th.light ? th.panel & 0xFFFFFF : 0;
       Onyx.rect(0, 0, sw, sh, 0x90000000 | shade);
+      if (guiW == 0) return;
       float x = guiX * u, w = guiW * u, top = guiTop * u, bottom = top + guiRows * u;
       if (top >= ABOVE - 8) {
         float size = 40, mark = 44, left = x + (w - mark - 12 - Onyx.width("luka", size, true)) / 2, y = top - ABOVE + 4;

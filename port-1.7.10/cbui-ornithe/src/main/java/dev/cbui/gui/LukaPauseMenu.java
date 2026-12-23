@@ -3,6 +3,7 @@ package dev.cbui.gui;
 import dev.cbui.Cbui;
 import dev.cbui.gui.onyx.GameSkin;
 import dev.cbui.gui.onyx.Onyx;
+import dev.cbui.gui.onyx.OnyxOptions;
 import dev.cbui.gui.onyx.PausePanel;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiIngameMenu;
@@ -34,8 +35,24 @@ public final class LukaPauseMenu extends GuiIngameMenu {
                 this.buttonList.add(new GuiButton(HUD_BUTTON, this.width / 2 - 100, row, 200, 20, "Mods & HUD"));
             }
         } catch (Throwable error) { Cbui.reportOnce("pause menu HUD button", error); }
-        try { if (GameSkin.on()) column(); }
+        try { if (GameSkin.on()) { if (gamePlaces()) rejoinPlace(); else column(); } }
         catch (Throwable error) { Cbui.reportOnce("pause menu layout", error); }
+    }
+
+    /** Settings > Appearance > "Pause menu": the buttons where the game puts them, instead of luka's column. */
+    private static boolean gamePlaces() {
+        return "minecraft".equalsIgnoreCase(OnyxOptions.text("pauseButtons", "luka"));
+    }
+
+    /** The game's places: only Rejoin is new, where Open to LAN would be greyed out. */
+    private void rejoinPlace() {
+        PausePanel.place(0, 0, 0, 0);
+        if (mc.isIntegratedServerRunning() || mc.getCurrentServerData() == null) return;
+        GuiButton lan = null;
+        for (Object o : this.buttonList) if (((GuiButton) o).id == 7) lan = (GuiButton) o;
+        if (lan == null) return;
+        lan.visible = false;
+        this.buttonList.add(new GuiButton(REJOIN_BUTTON, lan.xPosition, lan.yPosition, 98, 20, "Rejoin"));
     }
 
     /** With luka's buttons: one column in the middle, the logo over it and the server under it. The buttons and what they do stay the game's. */
@@ -45,7 +62,7 @@ public final class LukaPauseMenu extends GuiIngameMenu {
         // {id, row, half (0 the whole width, 1 left, 2 right)}
         int[][] places = { {4, 0, 0}, {HUD_BUTTON, 1, 0}, {FRIENDS_BUTTON, 2, 1}, {0, 2, 2}, {5, 3, 1}, {6, 3, 2}, {7, 4, 0}, {REJOIN_BUTTON, 4, 0}, {1, 5, 0} };
         float unit = 1 / Onyx.units(1000) * 1000;
-        int gap = Math.max(2, Math.round(10 * unit)), h = Math.max(12, Math.min(20, Math.round(44 * unit)));
+        int gap = Math.max(2, Math.round(10 * unit)), h = Math.max(12, Math.round(44 * unit));
         int w = Math.max(120, Math.round(PausePanel.COLUMN_W * unit)), x = (this.width - w) / 2, rows = 6 * (h + gap);
         int over = Math.round(PausePanel.ABOVE * unit), under = Math.round(PausePanel.BELOW * unit);
         // the whole stack in the middle; on a low window the buttons alone

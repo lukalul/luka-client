@@ -3,6 +3,12 @@
 The launcher shows the notes below on its News page, and https://client.luka.wtf/changelog/ shows all of them. Add a new `## version`
 heading at the top for each release. A picture line right above a note belongs to that note.
 
+## 4.1.1
+![The Esc menu twice: luka's column in the middle, and the buttons where Minecraft puts them](https://client.luka.wtf/changelog/4.1.1/esc-menu.jpg)
+- Esc menu: the buttons are no longer thin and flat on the Normal GUI scale. If you want them back where Minecraft puts them, set "Pause menu buttons" to Minecraft in Settings > Appearance.
+- Menu size: with Minecraft's font, the version, account and skin in the corners of the title screen now grow and shrink together with the buttons. At big sizes the left side of the mod menu fits again.
+- Tip: want Right Shift to open the mods straight away? Set "Menu key opens" to Mod list in Settings > Appearance.
+
 ## 4.1.0
 ![Markers from teammates in the world, each with a name and distance, one red for danger](https://client.luka.wtf/changelog/4.1.0/team-pings.jpg)
 - Team Pings: press G to mark the place you look at. Teammates who also use luka see it on their screen, through walls, with your name and how far it is. Press twice quickly for a red danger marker. It is gone after 8 seconds, and four quick pings in a row need a short break. Only your own team gets it. Key, size, time and sound: Mods > Team Pings.
