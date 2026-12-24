@@ -67,6 +67,10 @@ public final class Features {
     add(new dev.cbui.feature.hitboxes.HitboxesModule());
     add(new dev.cbui.feature.crosshair.CrosshairModule());
     add(new dev.cbui.feature.packmaker.PackMakerModule());
+    if (dev.cbui.feature.teambase.TeamBaseModule.there()) { // a jar of its own
+      add(new dev.cbui.feature.teambase.TeamBaseModule());
+      add(new dev.cbui.feature.teambase.ChatGamesModule());
+    }
     add(new dev.cbui.feature.oldanimations.OldAnimationsModule());
     add(new dev.cbui.feature.noglint.NoGlintModule());
     add(new dev.cbui.feature.rawinput.RawInputModule());

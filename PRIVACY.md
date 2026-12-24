@@ -27,6 +27,7 @@ Luka Online gives you a friends list and puts the purple luka icon beside the na
 
 **What it sends, while you play with it on:**
 - Your Minecraft name and UUID, when you start the game.
+- The UUID of the Microsoft account chosen in the launcher, when the launcher opens and when you switch accounts, to find out whether it may use test versions of luka.
 - That you are online, about once a minute.
 - The address of the multiplayer server you are on, so your friends can see it and join you. Untick **Show friends my server** (or turn on **Streamer mode**) and it is not sent.
 - Your luka version, Minecraft version and renderer (Vulkan or Normal), with that online signal. Only luka's team sees these, to know which versions are in use and who still needs to update; your friends don't. They are sent even when your server is not.
@@ -36,6 +37,13 @@ Luka Online gives you a friends list and puts the purple luka icon beside the na
 - Which cape, wings and hat you wear, when you choose them in Cosmetics. The service keeps which cosmetics your account has (those of your rank, ones you bought and ones luka's team gave you) and which ones you wear.
 - Which emote you play and since when, while you play one, so other luka players see it. Deleted within about a day.
 - When you ping with Team Pings: the place, a short code made from the server address, and which teammates get it. Deleted after about 10 seconds, at the latest by a daily cleanup.
+- Only when you join a team on the Team Base card (a test version for now): the team's name and members, a short code made
+  from the server address, what is in the chests you open and where they stand, the building the team shares, which of its
+  blocks stand, and who builds which layer. Only your team can read it. Chests are deleted 45 days after they were last
+  opened, or at once with "Forget". Leaving the team as its last player deletes all of it. "Share what is in the chests I
+  open" turns the chests off.
+- With the Chat Games box on (a test version for now): when a server's chat game began, with the same short code of the
+  server. Not the word, not who won, and nothing else from the chat.
 
 **Messages:** only friends can write to each other. Messages are kept on api.luka.wtf for 30 days and then deleted; removing a friend deletes your conversation with them at once. They are not end-to-end encrypted: they travel over HTTPS, but the service stores them as text, so luka's team could read them. Do not send passwords or anything private. A player can send at most 20 messages a minute.
 

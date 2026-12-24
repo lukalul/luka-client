@@ -157,5 +157,6 @@ public final class SelfTest {
         for (File f : dir.listFiles()) f.delete();
         dir.delete();
         System.out.println(checks + " checks passed");
+        OrderTest.main(args);
     }
 }

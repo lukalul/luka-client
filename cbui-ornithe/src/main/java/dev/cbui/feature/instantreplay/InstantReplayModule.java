@@ -53,6 +53,8 @@ public final class InstantReplayModule extends FeatureModule implements Features
     keyRow.bind(new Setting.Key.Binding() {
       @Override public int get() { return key != null ? key.getKeyCode() : code; }
 
+      @Override public Object control() { return key; }
+
       @Override public void set(int value) {
         if (get() == value) return;
         code = value;

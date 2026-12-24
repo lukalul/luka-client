@@ -88,8 +88,7 @@ public final class HologramModule {
         }
 
         private void addLine(String json) {
-            List<Run> parsed = AdventureText.parse(json);
-            if (!parsed.isEmpty()) lines.add(parsed);
+            lines.add(AdventureText.parse(json)); // an empty line is a gap between the others
         }
 
         private void readPosition(ByteString bytes) throws Exception {

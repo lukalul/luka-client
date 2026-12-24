@@ -20,9 +20,11 @@ import java.util.concurrent.TimeUnit;
  * a ping comes (20 seconds at most), on a thread of its own and only while {@link #listen} is given a server.
  */
 public final class PingLink {
-  /** A ping as it came in; whether its sender is a teammate is for the game to check. */
+  /** A ping as it came in; whether its sender is a teammate on the same server is for the game to check. */
   public static final class Got {
     public final UUID from;
+    /** The {@link #hash} of the address the sender joined with. One server can have several: example.net and example.com. */
+    public final String server;
     public final double x, y, z;
     public final int dim;
     public final boolean danger;
@@ -30,6 +32,7 @@ public final class PingLink {
 
     Got(UUID from, JsonObject o) {
       this.from = from;
+      server = LukaNet.str(o, "server");
       x = o.get("x").getAsDouble();
       y = o.get("y").getAsDouble();
       z = o.get("z").getAsDouble();
@@ -154,7 +157,7 @@ public final class PingLink {
           JsonObject o = e.getAsJsonObject();
           last = Math.max(last, o.get("id").getAsLong());
           n++;
-          if (here.equals(server) && here.equals(LukaNet.str(o, "server"))) got.add(new Got(UUID.fromString(LukaNet.str(o, "from")), o));
+          if (here.equals(server)) got.add(new Got(UUID.fromString(LukaNet.str(o, "from")), o));
         }
         // the next request starts a second after this one did; sooner while pings are coming, later when the service holds none
         long took = answered - now;

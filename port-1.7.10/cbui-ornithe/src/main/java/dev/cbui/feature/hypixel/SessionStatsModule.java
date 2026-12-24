@@ -8,7 +8,7 @@ import dev.cbui.hud.Setting;
  * "Bed Wars Stats" (called Session Stats before 2026-12-15): what this play session on Hypixel added up to, counted from the server's own chat lines (game start,
  * kill and bed messages, "+N coins" and experience rewards, finished quests). Kills, finals and beds count in Bed Wars.
  */
-public final class SessionStatsModule extends AbstractHudModule {
+public final class SessionStatsModule extends AbstractHudModule implements dev.cbui.hud.Sample {
   private static final int MAX = 11;
   private final Setting.Toggle time = grouped("Show", add(new Setting.Toggle("Session time", true, "")));
   private final Setting.Toggle games = grouped("Show", add(new Setting.Toggle("Games", true, "")));
@@ -21,7 +21,7 @@ public final class SessionStatsModule extends AbstractHudModule {
   private final Setting.Toggle xp = grouped("Show", add(new Setting.Toggle("Experience", false, "")));
   private final Setting.Toggle tokens = grouped("Show", add(new Setting.Toggle("Tokens", false, "")));
   private final Setting.Toggle quests = grouped("Show", add(new Setting.Toggle("Quests", false, "")));
-  private final Setting.Toggle reset = grouped("Session", add(new Setting.Toggle("Reset now", false, "Starts the counts over")));
+  private final Setting.Toggle reset = grouped("Session", add(new Setting.Toggle("Reset now", false, "Starts the counts over").button("Reset")));
 
   private final Setting.Toggle[] rows = {time, games, wins, kills, finals, beds, deaths, coins, xp, tokens, quests};
   private final String[] lines = new String[MAX];
@@ -35,6 +35,10 @@ public final class SessionStatsModule extends AbstractHudModule {
 
   @Override public void tick() {
     HypixelState.tick();
+    sample();
+  }
+
+  @Override public void sample() {
     if (reset.get()) {
       reset.set(false);
       HypixelState.resetSession();

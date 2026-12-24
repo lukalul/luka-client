@@ -23,6 +23,13 @@ import dev.luka.compat.GlStateManager;
  * exactly the same thing.
  */
 public abstract class AbstractHudModule {
+  private static final String HOLD = "Hold to show";
+
+  /** Whether a key row is a box's "Hold to show"; several boxes may share one key there. */
+  public static boolean isHold(Setting.Key row) {
+    return row.name().equals(HOLD);
+  }
+
   public static final float MIN_SCALE = .5f, MAX_SCALE = 2f;
   protected final Minecraft mc = Minecraft.getMinecraft();
   private final String name;
@@ -43,7 +50,7 @@ public abstract class AbstractHudModule {
   private int holdCode;
   /** Second key next to the on/off switch: while held (no screen open) a hidden box shows and a shown box hides. */
   private final Setting.Key holdKey =
-      add(new Setting.Key("Hold to show", 0, "Held: a hidden box shows and a shown box hides (no screen open)"));
+      add(new Setting.Key(HOLD, 0, "Held: a hidden box shows and a shown box hides (no screen open)"));
   protected final Setting.Toggle background =
       grouped("Background", add(new Setting.Toggle("Background", true, "")));
   protected final Setting.Color backgroundColor =

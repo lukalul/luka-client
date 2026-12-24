@@ -50,6 +50,7 @@ public final class ChatMacrosModule extends FeatureModule {
       final int slot = i;
       keyRows[i].bind(new Setting.Key.Binding() {
         @Override public int get() { return codes[slot]; }
+        @Override public Object control() { return keys == null ? null : keys[slot]; }
         @Override public void set(int key) {
           if (codes[slot] == key) return;
           codes[slot] = key;

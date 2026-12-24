@@ -2,9 +2,11 @@ package dev.schematics.gui;
 
 import dev.cbui.gui.onyx.Onyx;
 import dev.schematics.Building;
+import dev.schematics.Guide;
 import dev.schematics.Needs;
 import dev.schematics.Schematics;
 import dev.schematics.Settings;
+import dev.schematics.Share;
 import dev.schematics.States;
 import java.awt.Desktop;
 import java.io.IOException;
@@ -248,17 +250,24 @@ public final class SchematicsScreen extends GuiScreen {
     private void building(final Onyx.Theme th, final Building b, float x, float y, float w, float h) {
         // the head stays, the rest scrolls
         button(th, x + w - 90, y, 90, 34, "Remove", false, y, y + 34, new Runnable() { @Override public void run() { Schematics.remove(); } });
-        Onyx.text(Onyx.fit(b.shape.name, 22, true, w - 104), x, y - 3, 22, true, th.text);
+        float head = 104;
+        if (Share.team()) {
+            button(th, x + w - 90 - GAP - 80, y, 80, 34, "Team", false, y, y + 34, new Runnable() { @Override public void run() { Share.open(SchematicsScreen.this); } });
+            head += 80 + GAP;
+        }
+        Onyx.text(Onyx.fit(b.shape.name, 22, true, w - head), x, y - 3, 22, true, th.text);
         String say = message();
         if (say.isEmpty()) {
             say = b.shape.width + " × " + b.shape.height + " × " + b.shape.length + "  ·  " + number(b.shape.blocks) + (b.shape.blocks == 1 ? " block" : " blocks");
             if (b.shape.unknown > 0) say += "  ·  " + number(b.shape.unknown) + " unknown ones left out";
         }
-        Onyx.text(Onyx.fit(say, 13, false, w - 104), x, y + 26, 13, false, !Schematics.problem.isEmpty() ? 0xFFFF8A8A : th.muted);
+        Onyx.text(Onyx.fit(say, 13, false, w - head), x, y + 26, 13, false, !Schematics.problem.isEmpty() ? 0xFFFF8A8A : th.muted);
         float top = y + 54, bottom = y + h;
         room = bottom - top;
         Onyx.clip(x - 4, top, w + 8, room);
         float at = top - scroll, half = (w - GAP) / 2, third = (w - GAP * 2) / 3;
+
+        at = guide(th, x, at, w, top, bottom);
 
         at = title(th, "Place", x, at);
         String[] moves = {"Left", "Forward", "Up", "Right", "Back", "Down"};
@@ -335,6 +344,55 @@ public final class SchematicsScreen extends GuiScreen {
         bar(th, x + w + 12, top, room, all, scroll);
     }
 
+    /** The way through the building: on or off, how far it is, and the filler block. */
+    private float guide(Onyx.Theme th, float x, float y, float w, float top, float bottom) {
+        y = title(th, "Build guide", x, y);
+        y = toggle(th, "Show me what to place next, and where to stand", Settings.guide, x, y, w, top, bottom, new Runnable() {
+            @Override public void run() { Schematics.guide(!Settings.guide); }
+        });
+        if (Settings.guide) {
+            float f = Schematics.thinking();
+            Object[] says = Schematics.says();
+            String line = !Settings.on ? "Turn on \"Show the building\" to see it." : !Schematics.guideProblem().isEmpty() ? Schematics.guideProblem()
+                : f < 1 ? "Working out the best order: " + Math.round(f * 100) + "%" : says == null ? "" : says[1] + "  ·  " + Math.round((Float) says[3] * 100) + "% done";
+            Onyx.text(Onyx.fit(line, 12.5f, false, w - 256), x, y + 8, 12.5f, false, Schematics.guideProblem().isEmpty() ? th.muted : 0xFFFF8A8A);
+            button(th, x + w - 246, y, 100, 30, "Skip step", false, top, bottom, new Runnable() { @Override public void run() { Schematics.skip(); } });
+            button(th, x + w - 140, y, 140, 30, "Start from here", false, top, bottom, new Runnable() { @Override public void run() { Schematics.restart(); } });
+            y += 38;
+        }
+        y = toggle(th, "Use filler blocks to climb and to hold loose parts", Settings.fill, x, y, w, top, bottom, new Runnable() {
+            @Override public void run() {
+                Settings.fill = !Settings.fill;
+                Settings.save();
+                Schematics.restart();
+            }
+        });
+        if (Settings.fill) {
+            ItemStack now = Guide.filler();
+            Onyx.text("Filler block", x, y + 10, 13.5f, false, th.text);
+            if (y + 4 >= top && y + 28 <= bottom) icons.add(new Icon(now, x + 96, y + 5));
+            Onyx.text(Onyx.fit(now.getDisplayName(), 13.5f, false, 150), x + 128, y + 10, 13.5f, true, th.text);
+            // another one: any full block of the hotbar
+            float ix = x + w;
+            boolean some = false;
+            for (int i = 8; i >= 0; i--) {
+                final ItemStack s = mc.thePlayer.inventory.mainInventory[i];
+                if (!Guide.fits(s) || s.getItem() == now.getItem() && s.getMetadata() == now.getMetadata()) continue;
+                ix -= 34;
+                if (ix < x + 290) break;
+                some = true;
+                boolean hover = over(ix, y + 1, 32, 32) && py >= top && py < bottom;
+                Onyx.round(ix, y + 1, 32, 32, th.rs, hover ? th.selected : Onyx.fade(th.selected, 0.5f));
+                if (y + 4 >= top && y + 30 <= bottom) icons.add(new Icon(s, ix + 4, y + 5));
+                hit(ix, y + 1, 32, 32, top, bottom, new Runnable() { @Override public void run() { Guide.filler(s); } });
+            }
+            y += 38;
+            Onyx.text(some ? "Click a block of your hotbar to fill with that one. The guide tells you when to break them again." : "Put another block in your hotbar to pick it here. The guide tells you when to break them again.", x, y, 12, false, th.muted);
+            y += 26;
+        }
+        return y + 14;
+    }
+
     private static float title(Onyx.Theme th, String text, float x, float y) {
         Onyx.text(text, x, y, 15, true, th.text);
         return y + 28;
@@ -371,6 +429,17 @@ public final class SchematicsScreen extends GuiScreen {
         }
         int cols = w > 520 ? 2 : 1, i = 0;
         float cw = (w - GAP * (cols - 1)) / cols;
+        int fill = Schematics.fillersLeft();
+        if (fill > 0) {
+            ItemStack s = Guide.filler();
+            if (y + 4 >= top && y + 30 <= bottom) icons.add(new Icon(s, x, y + 5));
+            String count = number(fill);
+            int have = have(s);
+            Onyx.right(count, x + cw - 4, y + 1, 13.5f, true, th.text);
+            Onyx.text(Onyx.fit(s.getDisplayName(), 13.5f, false, cw - 46 - Onyx.width(count, 13.5f, true)), x + 34, y + 1, 13.5f, false, th.text);
+            Onyx.text("filler, you get it back  ·  you have " + number(have), x + 34, y + 18, 11.5f, false, have >= fill ? th.accent : th.muted);
+            i++;
+        }
         for (Needs.Row r : needs.rows()) {
             int left = r.all - r.placed;
             if (left <= 0) continue;

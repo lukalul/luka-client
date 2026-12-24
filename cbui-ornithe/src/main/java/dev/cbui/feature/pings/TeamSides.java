@@ -75,17 +75,24 @@ public final class TeamSides {
     return c;
   }
 
-  /** Those of {@code all} on the same side as {@code me} whose account is known. {@code sent}: the members the server names. */
+  /**
+   * Those of {@code all} on the same side as {@code me} whose account is known. {@code sent}: the members the server names;
+   * one who is not in {@code all} counts too, without a name.
+   */
   public static List<Player> mates(Player me, List<Player> all, Set<UUID> sent) {
     List<Player> mates = new ArrayList<Player>();
     if (me == null || me.spectator) return mates;
     boolean team = teamCounts(me, all);
     int side = !team && me.team != null && me.size <= 1 ? side(me.prefix) : -1;
     if (side >= 0 && !sideCounts(side, me, all)) side = -1;
+    Set<UUID> missing = new HashSet<UUID>(sent);
+    missing.remove(me.uuid);
     for (Player p : all) {
+      missing.remove(p.uuid);
       if (p.uuid == null || p.spectator || p.name.equals(me.name) || p.uuid.equals(me.uuid)) continue;
       if (sent.contains(p.uuid) || team && me.team.equals(p.team) || side >= 0 && p.team != null && p.size <= 1 && side(p.prefix) == side) mates.add(p);
     }
+    for (UUID id : missing) mates.add(new Player("", id, null, 0, "", true, false));
     return mates;
   }
 

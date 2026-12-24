@@ -13,6 +13,11 @@ import org.lwjgl.opengl.GL11;
 public final class HologramRenderer {
     private static final double LIMIT_SQUARED = 128D * 128D;
     private static final float SCALE = 0.02666667F;
+    /**
+     * The lines are stacked upwards from here above the sent place, as a name tag sits above its player: servers send the eye
+     * height of an NPC or of a chest's block, whatever the number of lines.
+     */
+    private static final double LIFT = 0.45D;
 
     public void onRenderWorld(RenderWorldLastEvent event) {
         Minecraft game = Minecraft.getMinecraft();
@@ -28,9 +33,9 @@ public final class HologramRenderer {
                               RelativePoint point) {
         enterTextSpace(camera, point, hologram.showThroughWalls);
         int stride = font.FONT_HEIGHT + 1;
-        int y = -(hologram.lines.size() * stride) / 2;
+        int y = -hologram.lines.size() * stride;
         for (List<Run> line : hologram.lines) {
-            drawLine(font, line, y, hologram.showBackground, hologram.showShadow);
+            if (!line.isEmpty()) drawLine(font, line, y, hologram.showBackground, hologram.showShadow);
             y += stride;
         }
         leaveTextSpace(hologram.showThroughWalls);
@@ -50,7 +55,7 @@ public final class HologramRenderer {
     }
 
     private static void enterTextSpace(RenderManager camera, RelativePoint point, boolean throughWalls) {
-        GL11.glPushMatrix(); GL11.glTranslated(point.x, point.y, point.z); GL11.glNormal3f(0F, 1F, 0F);
+        GL11.glPushMatrix(); GL11.glTranslated(point.x, point.y + LIFT, point.z); GL11.glNormal3f(0F, 1F, 0F);
         GL11.glRotatef(-camera.playerViewY, 0F, 1F, 0F); GL11.glRotatef(camera.playerViewX, 1F, 0F, 0F);
         GL11.glScalef(-SCALE, -SCALE, SCALE); GL11.glDisable(GL11.GL_LIGHTING); GL11.glDepthMask(true);
         GL11.glEnable(GL11.GL_BLEND); GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);

@@ -5,7 +5,7 @@ import dev.cbui.hud.Anchor;
 import dev.cbui.hud.Setting;
 
 /** "Session": kills, deaths, streak and playing time since the game was started, on any server. */
-public final class SessionModule extends AbstractHudModule implements dev.cbui.hud.SearchWords {
+public final class SessionModule extends AbstractHudModule implements dev.cbui.hud.SearchWords, dev.cbui.hud.Sample {
   private static int kills, deaths, streak, best, version;
 
   private final Setting.Toggle time = grouped("Show", add(new Setting.Toggle("Time played", true, "Time in worlds and on servers, not in the main menu")));
@@ -14,7 +14,7 @@ public final class SessionModule extends AbstractHudModule implements dev.cbui.h
   private final Setting.Toggle ratio = grouped("Show", add(new Setting.Toggle("K/D", true, "Kills for each death")));
   private final Setting.Toggle streakRow = grouped("Show", add(new Setting.Toggle("Streak", true, "Kills since the last death")));
   private final Setting.Toggle bestRow = grouped("Show", add(new Setting.Toggle("Best streak", false, "")));
-  private final Setting.Toggle reset = grouped("Session", add(new Setting.Toggle("Reset now", false, "Starts the counts over")));
+  private final Setting.Toggle reset = grouped("Session", add(new Setting.Toggle("Reset now", false, "Starts the counts over").button("Reset")));
 
   private final Setting.Toggle[] rows = {time, killRow, deathRow, ratio, streakRow, bestRow};
   private final String[] lines = new String[rows.length];
@@ -40,6 +40,10 @@ public final class SessionModule extends AbstractHudModule implements dev.cbui.h
 
   @Override public void tick() {
     if (mc.theWorld != null && !dev.cbui.social.LukaNet.inReplay()) played++;
+    sample();
+  }
+
+  @Override public void sample() {
     if (reset.get()) {
       reset.set(false);
       kills = deaths = streak = best = played = 0;

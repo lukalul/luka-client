@@ -1,16 +1,15 @@
 package dev.cbui.feature.soundmixer;
 
 import dev.cbui.Cbui;
-import dev.cbui.font.Fonts;
-import dev.cbui.gui.UiWidgets;
+import dev.cbui.gui.onyx.Onyx;
 import dev.cbui.gui.onyx.OnyxSounds;
 import dev.cbui.hud.Setting;
-import dev.cbui.render.Draw;
 import net.minecraft.client.Minecraft;
 
 /** The row on the Sounds card: how many sounds are changed, and the button that opens the list. */
 final class SoundsRow implements Setting.Widget {
-  private static final int BUTTON_W = 110, BUTTON_H = 18;
+  /** In the menu's units, so it looks the same at every GUI scale. */
+  private static final float BUTTON_W = 150, BUTTON_H = 34, ROW_H = 42;
   private final SoundsModule module;
 
   SoundsRow(SoundsModule module) {
@@ -18,22 +17,31 @@ final class SoundsRow implements Setting.Widget {
   }
 
   @Override public int height() {
-    return 24;
+    return Math.round(ROW_H / Onyx.units(1));
+  }
+
+  private static boolean onButton(int x, int y, int w, int mx, int my, float u) {
+    float bx = (x + w) * u - BUTTON_W, by = y * u + (ROW_H - BUTTON_H) / 2;
+    return (mx + 0.5f) * u >= bx && (mx + 0.5f) * u < bx + BUTTON_W && (my + 0.5f) * u >= by && (my + 0.5f) * u < by + BUTTON_H;
   }
 
   @Override public void draw(int x, int y, int w, int mx, int my) {
     try {
       int n = module.changed().size();
-      Fonts.regular().drawString(n == 0 ? "No sound changed yet" : n + (n == 1 ? " sound changed" : " sounds changed"), x, y + 8, 0xFFFFFFFF);
-      int bx = x + w - BUTTON_W;
-      UiWidgets.glassButton("Choose sounds", bx, y + 3, BUTTON_W, BUTTON_H, Draw.inside(mx, my, bx, y + 3, BUTTON_W, BUTTON_H), false, false);
+      float u = Onyx.unitsPerGui(), by = y * u + (ROW_H - BUTTON_H) / 2;
+      Onyx.Theme th = Onyx.theme();
+      dev.luka.compat.GlStateManager.pushMatrix();
+      dev.luka.compat.GlStateManager.scale(1 / u, 1 / u, 1);
+      Onyx.text(n == 0 ? "No sound changed yet" : n + (n == 1 ? " sound changed" : " sounds changed"), x * u + 6, by + 9, 14, false, th.text);
+      Onyx.button(th, (x + w) * u - BUTTON_W, by, BUTTON_W, BUTTON_H, "Choose sounds", false, onButton(x, y, w, mx, my, u));
+      dev.luka.compat.GlStateManager.popMatrix();
     } catch (Throwable error) {
       Cbui.reportOnce("sounds row", error);
     }
   }
 
   @Override public boolean click(int x, int y, int w, int mx, int my) {
-    if (!Draw.inside(mx, my, x + w - BUTTON_W, y + 3, BUTTON_W, BUTTON_H)) return false;
+    if (!onButton(x, y, w, mx, my, Onyx.units(1))) return false;
     Minecraft mc = Minecraft.getMinecraft();
     mc.displayGuiScreen(new OnyxSounds(mc.currentScreen));
     return true;

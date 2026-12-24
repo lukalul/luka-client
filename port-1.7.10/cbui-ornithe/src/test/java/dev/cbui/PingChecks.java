@@ -97,6 +97,9 @@ final class PingChecks {
     is("", mates(p("me", "default", 9, ""), NOBODY, p("a", "default", 9, ""), b)); // no colour, members can hurt each other
     is("a", mates(new Player("me", new UUID(1, 1), "t", 2, "", false, false), NOBODY, p("a", "t", 2, ""), b));
     is("b", mates(p("me", null, 0, ""), new HashSet<UUID>(Arrays.asList(b.uuid)), a, b)); // named by the server
+    UUID far = new UUID(5, 5);
+    List<Player> named = TeamSides.mates(me, Arrays.asList(me, a), new HashSet<UUID>(Arrays.asList(me.uuid, a.uuid, far)));
+    truth(named.size() == 2 && named.get(0) == a && named.get(1).uuid.equals(far) && named.get(1).name.isEmpty(), "named, but in no list: still a teammate");
   }
 
   private static void book() {

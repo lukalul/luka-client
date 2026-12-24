@@ -25,7 +25,7 @@ import net.minecraft.util.MovingObjectPosition;
  * and bests in {@code config/cbui/techniques.properties} on this computer. It only looks back at what happened: nothing is
  * pressed, aimed or placed for the player, and nothing is sent anywhere.
  */
-public final class TechniquesModule extends LabelModule implements dev.cbui.hud.SearchWords, TechniqueTracker.World, TechniqueTracker.Listener {
+public final class TechniquesModule extends LabelModule implements dev.cbui.hud.SearchWords, dev.cbui.hud.Sample, TechniqueTracker.World, TechniqueTracker.Listener {
   private static final String OFF = "Off", BEST = "New best", ALWAYS = "Every time";
   private static final String[] KEYS = {"blockin", "clutch", "telly", "combo", "lowcombo", "speed", "god", "breezily", "moonwalk", "diagonal", "andromeda", "stairs", "tower"};
   private static final String[] NAMES = {"Block-ins", "Block clutches", "Tellies", "Combos", "Low-health combos", "Speed bridges", "God bridges", "Breezily bridges", "Moonwalks", "Diagonal bridges",
@@ -43,8 +43,8 @@ public final class TechniquesModule extends LabelModule implements dev.cbui.hud.
   private final Setting.Slider clearAfter = grouped("Display", add(new Setting.Slider("Clear after", 4, 1, 30, 1, "Seconds the last result stays")));
   private final Setting.Choice clip = grouped("Clips", add(Setting.tip(new Setting.Choice("Save a clip", OFF, OFF, BEST, ALWAYS),
       "Uses Instant Replay, which has to be on; at most one every 30 seconds")));
-  private final Setting.Toggle show = grouped("Statistics", add(new Setting.Toggle("Show in chat", false, "Your counts and bests, only for you")));
-  private final Setting.Toggle reset = grouped("Statistics", add(new Setting.Toggle("Start over", false, "Clears the counts and bests")));
+  private final Setting.Toggle show = grouped("Statistics", add(new Setting.Toggle("Show in chat", false, "Your counts and bests, only for you").button("Show")));
+  private final Setting.Toggle reset = grouped("Statistics", add(new Setting.Toggle("Start over", false, "Clears the counts and bests").button("Clear")));
 
   private static TechniquesModule instance;
 
@@ -96,7 +96,8 @@ public final class TechniquesModule extends LabelModule implements dev.cbui.hud.
     }
   }
 
-  @Override public void tick() {
+  /** The two buttons of the card, also while it is off. */
+  @Override public void sample() {
     if (!loaded) load();
     if (reset.get()) {
       reset.set(false);
@@ -108,6 +109,10 @@ public final class TechniquesModule extends LabelModule implements dev.cbui.hud.
       show.set(false);
       print();
     }
+  }
+
+  @Override public void tick() {
+    sample();
     long now = now();
     if (showing && now - shownAt > clearAfter.get() * 1000L) showing = false;
     if (clipAt != 0 && now >= clipAt) {

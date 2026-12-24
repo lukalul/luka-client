@@ -2,12 +2,15 @@ package dev.cbui.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.cbui.feature.pings.TeamBar;
 import dev.cbui.feature.screentweaks.ScreenSizes;
 import net.minecraft.client.gui.GuiIngame;
 import net.minecraft.client.gui.GuiSpectator;
 import net.minecraft.client.gui.ScaledResolution;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Screen Tweaks sizes: the calls that draw the bottom HUD (hotbar or spectator bar, health/food/armour/air rows, jump or
@@ -60,6 +63,13 @@ public abstract class ScreenTweaksHotbarMixin {
     } finally {
       if (sized) ScreenSizes.endHud();
     }
+  }
+
+  /** Teammates go over the XP bar and under the level number. The hotbar's size is set around this method already. */
+  @Inject(method = "renderExpBar", require = 0, at = @At(value = "INVOKE_STRING",
+      target = "Lnet/minecraft/profiler/Profiler;startSection(Ljava/lang/String;)V", args = "ldc=expLevel"))
+  private void cbui$teammates(ScaledResolution res, int x, CallbackInfo ci) {
+    TeamBar.overBar(res.getScaledWidth(), res.getScaledHeight(), true);
   }
 
   @WrapOperation(method = "renderGameOverlay", require = 0, at = @At(value = "INVOKE",

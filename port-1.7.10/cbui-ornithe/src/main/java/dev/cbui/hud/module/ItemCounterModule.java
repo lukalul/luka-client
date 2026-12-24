@@ -8,7 +8,7 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 
 /** How many ender pearls, golden apples and arrows are in the inventory (the other half of the HCF kit next to the potion counter). */
-public final class ItemCounterModule extends AbstractHudModule {
+public final class ItemCounterModule extends AbstractHudModule implements dev.cbui.hud.Sample {
   private static final float DEFAULT_WARN = 2;
   private final Setting.Toggle pearls = grouped("Count", add(new Setting.Toggle("Ender pearls", true, "")));
   private final Setting.Toggle apples = grouped("Count", add(new Setting.Toggle("Golden apples", true, "Enchanted ones included")));
@@ -52,6 +52,10 @@ public final class ItemCounterModule extends AbstractHudModule {
   }
 
   @Override public void tick() {
+    sample();
+  }
+
+  @Override public void sample() {
     migrate();
     int p = 0, a = 0, r = 0;
     if (mc.thePlayer != null) {

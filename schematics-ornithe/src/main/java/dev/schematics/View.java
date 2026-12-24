@@ -14,12 +14,16 @@ final class View implements IBlockAccess {
     private final Building building;
     /** Only the blocks placed with this item (see Needs.key), or 0 for all of them. */
     int only;
+    /** When set, there is nothing but this block, in this state. */
+    BlockPos alone;
+    IBlockState what;
 
     View(Building building) {
         this.building = building;
     }
 
     @Override public IBlockState getBlockState(BlockPos pos) {
+        if (alone != null) return pos.equals(alone) ? what : Blocks.air.getDefaultState();
         int y = pos.getY() - building.y;
         if (!building.layer(y)) return Blocks.air.getDefaultState();
         int id = building.shape.get(pos.getX() - building.x, y, pos.getZ() - building.z);

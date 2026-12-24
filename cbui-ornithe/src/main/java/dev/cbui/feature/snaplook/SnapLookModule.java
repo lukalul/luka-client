@@ -35,6 +35,8 @@ public final class SnapLookModule extends FeatureModule implements Features.Sync
   public SnapLookModule() {
     super("Snaplook", true);
     keyRow.bind(new Setting.Key.Binding() {
+      @Override public Object control() { return key; }
+
       @Override public int get() {
         return key.getKeyCode();
       }

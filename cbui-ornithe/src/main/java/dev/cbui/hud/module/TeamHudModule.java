@@ -41,6 +41,12 @@ public final class TeamHudModule extends AbstractHudModule {
   private final Setting.Toggle showArrow = grouped("Display", add(new Setting.Toggle("Show arrow", true, "")));
   private final Setting.Color lowColor = grouped("Display", adv(new Setting.Color("Low health color", 0xFFFF5555, "")));
   private final Setting.Color fullColor = grouped("Display", adv(new Setting.Color("Full health color", 0xFF55FF55, "")));
+  // works without the list: these count while the card itself is off, as "Show teammates through walls" does
+  private final Setting.Toggle onBar = grouped("XP bar", add(new Setting.Toggle("Show teammates on the XP bar", true, "A mark for each teammate and near luka friend, in the direction they are. A triangle means far above or below you")));
+  private final Setting.Choice barMarks = grouped("XP bar", add(Setting.tip(new Setting.Choice("Show them as", "Dots", "Dots", "Faces"), "Dots, or their heads")));
+  private final Setting.Choice barColours = grouped("XP bar", add(Setting.tip(new Setting.Choice("Mark colours", "One each", "One each", "Team colour"), "Every teammate a colour of their own, or the colour of the team")));
+  private final Setting.Toggle barBehind = grouped("XP bar", add(new Setting.Toggle("Keep those behind you", false, "Teammates outside your view stay at the ends of the bar, fainter")));
+  private static TeamHudModule instance;
 
   /** One listed teammate; arrays are reused between refreshes only through {@link #rows}'s replacement. */
   private static final class Row {
@@ -68,7 +74,17 @@ public final class TeamHudModule extends AbstractHudModule {
   public TeamHudModule() {
     super("Team HUD", false, Anchor.CENTER_LEFT, 5, -40, 120, 40);
     background.set(true);
+    instance = this;
   }
+
+  public static TeamHudModule instance() { return instance; }
+  public boolean onBar() { return onBar.get(); }
+  public boolean barFaces() { return "Faces".equals(barMarks.get()); }
+  public boolean barTeamColours() { return "Team colour".equals(barColours.get()); }
+  public boolean barKeepsBehind() { return barBehind.get(); }
+  public boolean countsTeam() { return useTeam.get(); }
+  public boolean countsFriends() { return useFriends.get(); }
+  public boolean countsSent() { return useApollo.get(); }
 
   @Override public void tick() {
     if (mc.thePlayer == null || mc.theWorld == null) {

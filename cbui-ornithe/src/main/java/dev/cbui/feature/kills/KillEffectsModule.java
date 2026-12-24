@@ -20,7 +20,7 @@ public final class KillEffectsModule extends FeatureModule implements Features.S
   private final Setting.Choice sound = add(new Setting.Choice("Sound", "Ding", "Ding", "Level up", "Thunder", "Anvil", "Bell", "Explosion", NONE));
   private final Setting.Slider volume = add(new Setting.Slider("Volume", 60, 5, 100, 5, "In percent"));
   private final Setting.Toggle mobs = add(new Setting.Toggle("Also for mobs", false, ""));
-  private final Setting.Toggle test = add(new Setting.Toggle("Try it", false, "Shows the effect in front of you"));
+  private final Setting.Toggle test = add(new Setting.Toggle("Try it", false, "Shows the effect in front of you").button("Try"));
 
   public KillEffectsModule() {
     super("Kill Effects", false);

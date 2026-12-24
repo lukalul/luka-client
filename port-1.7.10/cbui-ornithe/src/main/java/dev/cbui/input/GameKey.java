@@ -27,6 +27,8 @@ public final class GameKey implements Setting.Key.Binding {
     return key.getKeyCode();
   }
 
+  @Override public Object control() { return key; }
+
   @Override public void set(int code) {
     key.setKeyCode(code);
     KeyBinding.resetKeyBindingArrayAndHash();

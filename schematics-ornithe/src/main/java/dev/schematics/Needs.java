@@ -130,6 +130,15 @@ public final class Needs {
         return KEYS[id] = key;
     }
 
+    /** The item a block state is placed with, or null. */
+    static ItemStack stack(int id) {
+        try {
+            return item(States.state(id));
+        } catch (RuntimeException odd) {
+            return null;
+        }
+    }
+
     /** What the player places to get this block; null for the second half of doors, beds and tall flowers, and for flowing water. */
     private static ItemStack item(IBlockState state) {
         Block block = state.getBlock();

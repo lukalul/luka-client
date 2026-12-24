@@ -3,6 +3,18 @@
 The launcher shows the notes below on its News page, and https://client.luka.wtf/changelog/ shows all of them. Add a new `## version`
 heading at the top for each release. A picture line right above a note belongs to that note.
 
+## 4.2.0
+![The next block to place in green, the ones after it numbered](https://client.luka.wtf/changelog/4.2.0/build-guide.jpg)
+- Schematics (1.8.9): a build guide. It works out the best order for the whole building and shows the next blocks, the current one in green, with an arrow when it is far away. Turn it on in Mods > Schematics with "Show me what to place next, and where to stand".
+- Filler blocks: when you have to climb, the guide tells you where to put a filler block, and at the end which ones to break again. You pick the block. luka never places or breaks anything for you.
+- Stairs, doors, chests, slabs and logs come out right: the guide picks a spot where they do and tells you which way to look or where to click. Water and lava wait until the walls around them stand.
+![The XP bar with two teammates as faces and the others as dots](https://client.luka.wtf/changelog/4.2.0/xp-bar.jpg)
+- Teammates on the XP bar: a dot shows which way each of them is, like in new Minecraft versions, with a small arrow when they are above or below you. Dots or faces, the colours and off: Mods > Team HUD > XP bar.
+- Team Pings: they now reach a teammate who started luka after you, and teammates who joined the same server under another address. Both of you need 4.2.0 for that.
+- Keys: when two mods use the same key, the mod menu says which ones.
+- Mod menu: mods that are off now show what their box looks like instead of an empty one (Session, Bed Wars HUD and Stats, Item counter). Things like "Reset now" are buttons, and the Sounds page has the new look.
+- Holograms: text above NPCs and crates stands where the server put it, no longer inside them.
+
 ## 4.1.1
 ![The Esc menu twice: luka's column in the middle, and the buttons where Minecraft puts them](https://client.luka.wtf/changelog/4.1.1/esc-menu.jpg)
 - Esc menu: the buttons are no longer thin and flat on the Normal GUI scale. If you want them back where Minecraft puts them, set "Pause menu buttons" to Minecraft in Settings > Appearance.

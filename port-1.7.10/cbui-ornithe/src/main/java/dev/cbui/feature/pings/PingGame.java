@@ -59,6 +59,13 @@ final class PingGame {
     return TeamSides.mates(player(board, mc.thePlayer.getCommandSenderName(), mc.thePlayer.getUniqueID()), all, sent());
   }
 
+  /** Whether the tab list has this player. */
+  static boolean listed(Minecraft mc, String name) {
+    if (mc.getNetHandler() == null) return false;
+    for (Object o : mc.getNetHandler().playerInfoList) if (name.equalsIgnoreCase(((GuiPlayerInfo) o).name)) return true;
+    return false;
+  }
+
   /** A player's name: servers also fill the list with lines of their own. */
   private static boolean real(String name) {
     if (name == null || name.isEmpty() || name.length() > 16) return false;
@@ -83,6 +90,13 @@ final class PingGame {
   private static Field memberId;
 
   /** The members the server names itself. */
+  static Set<UUID> sentMembers() { return sent(); }
+
+  /** The server's own entries, for {@link TeamBar}. */
+  static List<?> sentList() throws Exception { return members == null ? Collections.emptyList() : (List<?>) members.invoke(null); }
+
+  static UUID sentId(Object member) throws Exception { return (UUID) memberId.get(member); }
+
   private static Set<UUID> sent() {
     if (!tried) {
       tried = true;

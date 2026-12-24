@@ -20,6 +20,8 @@ public final class FpsProfilerModule extends FeatureModule {
   public FpsProfilerModule() {
     super("FPS Profiler", true);
     keyRow.bind(new Setting.Key.Binding() {
+      @Override public Object control() { return key(); }
+
       @Override public int get() {
         KeyBinding key = key();
         return key == null ? 0 : key.getKeyCode();

@@ -42,7 +42,7 @@ public final class Schematics {
     private static final Minecraft mc = Minecraft.getMinecraft();
     private static final Set<String> told = Collections.synchronizedSet(new HashSet<String>());
     private static ExecutorService worker;
-    private static KeyBinding open, show, up, down;
+    private static KeyBinding open, show, up, down, lead, skip;
     private static World world;
     private static Building building;
     private static int picking;
@@ -70,7 +70,9 @@ public final class Schematics {
             show = new KeyBinding("Show or hide the schematic", Keyboard.KEY_NONE, "luka");
             up = new KeyBinding("Schematic: one layer up", Keyboard.KEY_NONE, "luka");
             down = new KeyBinding("Schematic: one layer down", Keyboard.KEY_NONE, "luka");
-            KeyBinding[] mine = {open, show, up, down};
+            lead = new KeyBinding("Schematic: build guide", Keyboard.KEY_NONE, "luka");
+            skip = new KeyBinding("Schematic: skip this step", Keyboard.KEY_NONE, "luka");
+            KeyBinding[] mine = {open, show, up, down, lead, skip};
             File options = new File(mc.mcDataDir, "options.txt");
             // the game read its options before these keys existed
             if (options.isFile()) for (String line : Files.readAllLines(options.toPath(), StandardCharsets.UTF_8)) for (KeyBinding key : mine) {
@@ -90,7 +92,7 @@ public final class Schematics {
         }
     }
 
-    private static void work(Runnable job) {
+    static void work(Runnable job) {
         if (worker == null) worker = Executors.newSingleThreadExecutor(new ThreadFactory() {
             @Override public Thread newThread(Runnable r) {
                 Thread t = new Thread(r, "Schematics");
@@ -123,7 +125,7 @@ public final class Schematics {
         load(file, false, 0, null, 0, 0);
     }
 
-    private static void load(final String file, final boolean mirrored, final int turns, final int[] at, final int layerMode, final int layer) {
+    static void load(final String file, final boolean mirrored, final int turns, final int[] at, final int layerMode, final int layer) {
         final World in = mc.theWorld;
         if (in == null) return;
         final int mine = ++order;
@@ -178,8 +180,10 @@ public final class Schematics {
     /** Replaces the building; null takes it away. */
     private static void use(Building b) {
         if (building != null && building != b) building.free();
+        stopGuide();
         building = b;
         remember();
+        again = true;
     }
 
     public static void remove() {
@@ -244,6 +248,7 @@ public final class Schematics {
         front(building);
         building.moved();
         remember();
+        restart();
     }
 
     /** Moves it as the player sees it: to the right, up, and away from them. */
@@ -255,6 +260,7 @@ public final class Schematics {
         building.z += r.getFrontOffsetZ() * right + f.getFrontOffsetZ() * away;
         building.moved();
         remember();
+        restart();
     }
 
     public static void layer(int mode, int layer) {
@@ -274,6 +280,107 @@ public final class Schematics {
     /** The textures or the light of blocks changed. */
     public static void again() {
         if (building != null) building.all();
+    }
+
+    // ---- the guide
+
+    private static Guide guide;
+    /** Whether the order has to be worked out (again); not at once, for a building that is moved step by step. */
+    private static boolean again;
+    private static long calm, ended;
+    /** What the box on the screen says; null for nothing. */
+    private static Object[] says;
+
+    static Guide guide() {
+        return guide;
+    }
+
+    public static void guide(boolean on) {
+        Settings.guide = on;
+        Settings.save();
+        restart();
+        calm = 0;
+    }
+
+    /** Works out the order anew, from where the player is now. */
+    public static void restart() {
+        stopGuide();
+        again = true;
+        calm = System.currentTimeMillis() + 600;
+    }
+
+    /** The filler that is known is that of the building where it stands now. */
+    static void fillersHere() {
+        Guide.place(where() + "|" + building.file + "|" + building.x + "," + building.y + "," + building.z);
+    }
+
+    private static void stopGuide() {
+        if (guide != null) guide.stop();
+        Lead.forget();
+        guide = null;
+        says = null;
+    }
+
+    /** Leaves out the step to do now, until the others are done. */
+    public static void skip() {
+        if (guide != null && guide.ready()) guide.skip();
+    }
+
+    /** Of the guide, for the menu: how far the thinking is (1 when it leads, 0 without one), and what is wrong. */
+    public static float thinking() {
+        return guide == null ? 0 : guide.ready() ? 1 : Math.min(0.99f, guide.progress());
+    }
+
+    public static String guideProblem() {
+        return guide == null ? "" : guide.problem;
+    }
+
+    /** Filler blocks still to place. */
+    public static int fillersLeft() {
+        return guide == null ? 0 : guide.left(Order.FILL);
+    }
+
+    /** For the test bot: the step to do now as "what x y z block data feetX feetY feetZ, left to place, fill, break". */
+    public static String debug() {
+        Guide g = guide;
+        if (g == null || !g.ready()) return "waiting " + (g == null ? "" : g.state + " " + g.problem);
+        int[] next = new int[1];
+        String left = ", " + g.left(0) + " " + g.left(1) + " " + g.left(2) + " hard " + g.hard();
+        if (g.next(next) == 0) return "end" + left;
+        int[] p = g.at(next[0]), f = g.stand(next[0]);
+        int id = g.id(next[0]);
+        return g.what(next[0]) + " " + (building.x + p[0]) + " " + (building.y + p[1]) + " " + (building.z + p[2]) + " " + net.minecraft.block.Block.blockRegistry.getNameForObject(net.minecraft.block.Block.getBlockById(id & 4095)) + " " + (id >> 12)
+            + " " + (building.x + f[0]) + " " + (building.y + f[1]) + " " + (building.z + f[2]) + left;
+    }
+
+    /** For the box on the screen: the item, a line, a smaller line, how much is done (0 to 1),
+     * whether something is lacking, and perhaps which way to turn; or null. */
+    public static Object[] says() {
+        return says;
+    }
+
+    private static void lead() {
+        if (!Settings.guide || !Settings.on || building == null) {
+            if (guide != null) stopGuide();
+            again = true;
+            return;
+        }
+        if (guide == null) {
+            if (!again || System.currentTimeMillis() < calm) return;
+            again = false;
+            fillersHere();
+            guide = new Guide(building);
+        }
+        guide.tick();
+        if (guide.stranger()) {
+            restart();
+            return;
+        }
+        says = Lead.says(building, guide);
+        // the last word stays for a moment
+        if (says[0] != null || !guide.ready()) ended = 0;
+        else if (ended == 0) ended = System.currentTimeMillis();
+        else if (System.currentTimeMillis() - ended > 10_000) says = null;
     }
 
     // ---- picking blocks in the world
@@ -323,6 +430,7 @@ public final class Schematics {
                 building.z = on.getZ() - building.shape.length / 2;
                 building.moved();
                 remember();
+                restart();
             }
             mc.ingameGUI.setRecordPlaying("", false);
         } else if (picking == FIRST) {
@@ -433,6 +541,10 @@ public final class Schematics {
         if (open == null) return;
         if (mc.theWorld != world) worldChanged();
         if (world == null || mc.thePlayer == null) return;
+        if (lead.isPressed() && building != null) guide(!Settings.guide);
+        while (skip.isPressed()) skip();
+        lead();
+        Settings.late(false);
         if (open.isPressed() && mc.currentScreen == null) screen();
         if (show.isPressed() && building != null) on(!Settings.on);
         while (up.isPressed()) step(1);
@@ -459,6 +571,8 @@ public final class Schematics {
 
     private static void worldChanged() {
         world = mc.theWorld;
+        stopGuide();
+        Settings.late(true);
         order++;
         busy = false;
         picking = NOTHING;
@@ -484,6 +598,7 @@ public final class Schematics {
             double x = e.lastTickPosX + (e.posX - e.lastTickPosX) * partialTicks, y = e.lastTickPosY + (e.posY - e.lastTickPosY) * partialTicks, z = e.lastTickPosZ + (e.posZ - e.lastTickPosZ) * partialTicks;
             if (building != null && Settings.on) {
                 building.draw(x, y, z);
+                if (guide != null && guide.ready()) Lead.draw(building, guide, x, y, z, partialTicks);
                 if (mc.currentScreen instanceof SchematicsScreen || picking == PLACE) Building.lines(building.box(), 0x6FB8FF, x, y, z);
             }
             if (picking != NOTHING || first != null) corners(x, y, z);
@@ -504,11 +619,16 @@ public final class Schematics {
     /** Hears of every block that changes in the world. */
     private static final class Watch implements IWorldAccess {
         @Override public void markBlockForUpdate(BlockPos p) {
-            if (building != null) building.changed(p.getX(), p.getY(), p.getZ());
+            if (building == null) return;
+            building.changed(p.getX(), p.getY(), p.getZ());
+            if (building.has(p)) Share.changed(p);
+            if (guide != null) guide.changed(p.getX(), p.getY(), p.getZ());
         }
 
         @Override public void markBlockRangeForRenderUpdate(int x1, int y1, int z1, int x2, int y2, int z2) {
-            if (building != null) building.changed(x1, y1, z1, x2, y2, z2);
+            if (building == null) return;
+            building.changed(x1, y1, z1, x2, y2, z2);
+            if (guide != null) guide.changed();
         }
 
         @Override public void notifyLightSet(BlockPos pos) { }

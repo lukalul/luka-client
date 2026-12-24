@@ -8,7 +8,7 @@ import dev.cbui.hud.Setting;
  * "Bed Wars HUD": the resources in your inventory, the nearest diamond and emerald generator timers (read from their
  * holograms) and this game's kills, final kills and beds. Shown only during Bed Wars on Hypixel.
  */
-public final class BedWarsHudModule extends AbstractHudModule {
+public final class BedWarsHudModule extends AbstractHudModule implements dev.cbui.hud.Sample {
   private static final int MAX = 8;
   private final Setting.Toggle resources = grouped("Show", add(new Setting.Toggle("Resources", true, "Iron, gold, diamonds and emeralds you carry")));
   private final Setting.Toggle generators = grouped("Show", add(new Setting.Toggle("Generator timers", true, "Nearest diamond and emerald generator")));
@@ -26,6 +26,10 @@ public final class BedWarsHudModule extends AbstractHudModule {
 
   @Override public void tick() {
     HypixelState.tick();
+    sample();
+  }
+
+  @Override public void sample() {
     int left = 0;
     int flags = (resources.get() ? 1 : 0) | (generators.get() ? 2 : 0) | (game.get() ? 8 : 0) | (teamHeader.get() ? 16 : 0);
     boolean sample = !HypixelState.onHypixel || !HypixelState.bedWars;

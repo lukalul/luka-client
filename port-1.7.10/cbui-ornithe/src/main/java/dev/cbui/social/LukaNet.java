@@ -190,7 +190,7 @@ public final class LukaNet {
 
   private static final Info NONE = new Info("", "", "", null, null, null);
   // badges and capes change rarely: looked up again after 5 minutes (10 when the player is not on luka); 2026-12-03, fewer calls
-  private static final long FOUND_TTL = 300_000L, MISSING_TTL = 600_000L;
+  private static final long FOUND_TTL = 300_000L, MISSING_TTL = 600_000L, MATE_TTL = 15_000L;
   /** How long a player once seen as a luka user keeps the logo while the service says they are not online. */
   private static final long STICKY_MS = 30 * 60_000L;
   private static final Map<String, Long> missingSince = new ConcurrentHashMap<String, Long>();
@@ -299,6 +299,19 @@ public final class LukaNet {
       found = cached == null ? null : cached.info;
     }
     return found;
+  }
+
+  /**
+   * Whether a teammate is on luka now. The answer "no" is asked again after {@link #MATE_TTL} instead of ten minutes: they
+   * may have started luka a moment ago.
+   */
+  public static boolean mateOnLuka(UUID id) {
+    Info i = info(id);
+    if (i != null && !i.name.isEmpty()) return true;
+    if (token == null || id == null) return false;
+    Long when = fetchedAt.get(id.toString());
+    if (when == null || System.currentTimeMillis() - when > MATE_TTL) wanted.add(id.toString());
+    return false;
   }
 
   public static Info info(UUID id) {

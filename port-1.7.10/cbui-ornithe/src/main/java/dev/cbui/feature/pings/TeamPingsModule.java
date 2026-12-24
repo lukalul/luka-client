@@ -55,7 +55,8 @@ public final class TeamPingsModule extends FeatureModule implements Features.Syn
   private List<TeamSides.Player> mates = Collections.emptyList();
   private WorldClient world;
   private int ticks;
-  private boolean toldAlone;
+  /** What was last said about who gets the pings: teammates on luka and all of them, or -1. */
+  private int toldOn = -1, toldAll = -1;
   private static boolean toldOff;
   private long lastRefused;
 
@@ -98,7 +99,7 @@ public final class TeamPingsModule extends FeatureModule implements Features.Syn
         clear();
         colours.clear();
         limits.clear();
-        toldAlone = false;
+        toldOn = toldAll = -1;
         ticks = 0;
       }
       boolean pressed = key.pressed();
@@ -109,10 +110,13 @@ public final class TeamPingsModule extends FeatureModule implements Features.Syn
       }
       String server = LukaNet.pingServer();
       if (server == null) mates = Collections.emptyList();
-      else if (ticks++ % 10 == 0) mates = lukaMates(mc);
+      else if (ticks++ % 10 == 0) {
+        mates = PingGame.mates(mc);
+        onLuka(); // asks for those not known yet, before the first ping
+      }
       PingLink.listen(others.get() && !mates.isEmpty() ? server : null);
       long now = System.currentTimeMillis();
-      receive(mc, now);
+      receive(mc, server, now);
       int failed = PingLink.failed();
       if (failed != 0) failed(failed, now);
       if (pressed && mc.currentScreen == null) ping(mc, server, now);
@@ -122,13 +126,10 @@ public final class TeamPingsModule extends FeatureModule implements Features.Syn
     }
   }
 
-  /** The teammates who use luka and are online. */
-  private static List<TeamSides.Player> lukaMates(Minecraft mc) {
-    List<TeamSides.Player> out = new ArrayList<TeamSides.Player>();
-    for (TeamSides.Player p : PingGame.mates(mc)) {
-      LukaNet.Info i = LukaNet.info(p.uuid);
-      if (i != null && !i.name.isEmpty() && out.size() < MOST_TARGETS) out.add(p);
-    }
+  /** The accounts of the teammates who use luka and are online. */
+  private List<UUID> onLuka() {
+    List<UUID> out = new ArrayList<UUID>();
+    for (TeamSides.Player p : mates) if (LukaNet.mateOnLuka(p.uuid) && out.size() < MOST_TARGETS) out.add(p.uuid);
     return out;
   }
 
@@ -147,33 +148,47 @@ public final class TeamPingsModule extends FeatureModule implements Features.Syn
     int dim = PingGame.dimension(mc);
     PingBook.Mark m = book.own(mc.thePlayer.getUniqueID(), "You", t[0], t[1], t[2], dim, OWN, t[3], now, stayMs());
     sound(mc, m.danger);
-    mates = server == null ? Collections.<TeamSides.Player>emptyList() : lukaMates(mc);
-    if (mates.isEmpty()) { // only for yourself, as in singleplayer
-      if (!toldAlone && !mc.isSingleplayer()) note(server != null ? "No teammate on luka here" : "Luka Online is not connected", now);
-      toldAlone = true;
-      return;
-    }
-    List<UUID> to = new ArrayList<UUID>();
-    for (TeamSides.Player p : mates) to.add(p.uuid);
-    PingLink.send(to, server, m.x, m.y, m.z, dim, m.danger);
+    mates = server == null ? Collections.<TeamSides.Player>emptyList() : PingGame.mates(mc);
+    List<UUID> to = onLuka();
+    tell(mc, server, to.size(), mates.size(), now);
+    if (!to.isEmpty()) PingLink.send(to, server, m.x, m.y, m.z, dim, m.danger); // else only for yourself, as in singleplayer
   }
 
-  private void receive(Minecraft mc, long now) {
+  /** Who does not get the pings, said once and again when it changes. */
+  private void tell(Minecraft mc, String server, int on, int all, long now) {
+    if (mc.isSingleplayer() || on == toldOn && all == toldAll) return;
+    toldOn = on;
+    toldAll = all;
+    if (server == null) note("Luka Online is not connected", now);
+    else if (all == 0) note("No teammates found here", now);
+    else if (on == 0) note("No teammate on luka here", now);
+    else if (on < all) note("Only " + on + " of " + all + " teammates " + (on == 1 ? "is" : "are") + " on luka", now);
+  }
+
+  private void receive(Minecraft mc, String server, long now) {
     PingLink.Got g;
     while ((g = PingLink.poll()) != null) {
       if (!others.get()) continue;
       TeamSides.Player from = mate(g.from);
       if (from == null) {
-        mates = lukaMates(mc); // teams may have changed since
+        mates = PingGame.mates(mc); // teams may have changed since
         from = mate(g.from);
       }
       if (from == null) continue;
+      // seen here means the same server, whatever address each of the two joined with
+      if (!g.server.equals(server) && !PingGame.listed(mc, name(from))) continue;
       PingLimit l = limits.get(g.from);
       if (l == null) limits.put(g.from, l = new PingLimit(BURST, WINDOW_IN));
       if (!l.take(now)) continue;
-      PingBook.Mark m = book.received(g.from, from.name, g.x, g.y, g.z, g.dim, colour(g.from), g.danger, g.age, now, stayMs());
+      PingBook.Mark m = book.received(g.from, name(from), g.x, g.y, g.z, g.dim, colour(g.from), g.danger, g.age, now, stayMs());
       if (m != null && g.dim == PingGame.dimension(mc)) sound(mc, m.danger);
     }
+  }
+
+  /** A teammate the server only names by account has the name luka's service knows. */
+  private static String name(TeamSides.Player p) {
+    LukaNet.Info i = p.name.isEmpty() ? LukaNet.info(p.uuid) : null;
+    return !p.name.isEmpty() ? p.name : i == null || i.name.isEmpty() ? "Teammate" : SafeText.safeText(i.name, 16);
   }
 
   private TeamSides.Player mate(UUID id) {
@@ -297,7 +312,7 @@ public final class TeamPingsModule extends FeatureModule implements Features.Syn
   public static String debug() {
     TeamPingsModule m = instance();
     StringBuilder b = new StringBuilder("mates=[");
-    for (TeamSides.Player p : m.mates) b.append(p.name).append(' ');
+    for (TeamSides.Player p : m.mates) b.append(name(p)).append(LukaNet.mateOnLuka(p.uuid) ? "* " : " ");
     b.append("] marks=[");
     long now = System.currentTimeMillis();
     for (PingBook.Mark k : m.book.marks())

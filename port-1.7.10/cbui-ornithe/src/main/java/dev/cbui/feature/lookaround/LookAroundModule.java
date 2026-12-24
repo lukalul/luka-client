@@ -79,6 +79,8 @@ public final class LookAroundModule extends FeatureModule implements Features.Sy
   public LookAroundModule() {
     super("Freelook", true);
     keyRow.bind(new Setting.Key.Binding() {
+      @Override public Object control() { return key; }
+
       @Override public int get() {
         return key.getKeyCode();
       }

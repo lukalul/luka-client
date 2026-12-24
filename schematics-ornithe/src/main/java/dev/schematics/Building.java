@@ -38,7 +38,7 @@ public final class Building {
     /** How solid the other blocks look while an item is shown, of 255. */
     private static final int FADED = 50;
     private static final int[] NONE = new int[0];
-    private static WorldRenderer buffer;
+    static WorldRenderer buffer;
 
     private static final class Cube {
         VertexBuffer blocks, faint, marks, held, frames;
@@ -79,8 +79,26 @@ public final class Building {
         cubes = new Cube[shape.cubes.length];
     }
 
+    /** The layers the player builds, or null for every one; the others are only shown. */
+    boolean[] only;
+
     boolean layer(int y) {
-        return layerMode == ALL || (layerMode == ONE ? y == layer : y <= layer);
+        return (layerMode == ALL || (layerMode == ONE ? y == layer : y <= layer));
+    }
+
+    /** Whether the player works on this layer; filler above and below the building belongs to its first and last one. */
+    boolean mine(int y) {
+        int in = Math.max(0, Math.min(shape.height - 1, y));
+        return layer(in) && (only == null || in < only.length && only[in]);
+    }
+
+    /** Whether the layers are given out among several players. */
+    boolean shared() {
+        return only != null;
+    }
+
+    boolean has(BlockPos p) {
+        return p.getX() >= x && p.getY() >= y && p.getZ() >= z && p.getX() < x + shape.width && p.getY() < y + shape.height && p.getZ() < z + shape.length;
     }
 
     AxisAlignedBB box() {
@@ -191,6 +209,15 @@ public final class Building {
         }
         forget(lx, ly, lz, far + 48);
         if (seen.isEmpty()) return;
+        if (Schematics.guide() != null && Schematics.guide().ready()) {
+            // the guide shows its own few blocks; the rest is only a hint of what will be
+            if (!faint) {
+                faint = true;
+                all();
+            }
+            draw(seen, -1, camX, camY, camZ);
+            return;
+        }
         int held = Settings.held && Minecraft.getMinecraft().thePlayer != null ? Needs.key(Minecraft.getMinecraft().thePlayer.getHeldItem()) : 0;
         boolean some = held != 0 && light(seen, held, lx, ly, lz);
         if (some && !faint) {
@@ -287,7 +314,7 @@ public final class Building {
             block.setBlockBoundsBasedOnState(view, at[k]);
             double[] box = {(i & 15) + block.getBlockBoundsMinX(), (i >> 8) + block.getBlockBoundsMinY(), (i >> 4 & 15) + block.getBlockBoundsMinZ(),
                 (i & 15) + block.getBlockBoundsMaxX(), (i >> 8) + block.getBlockBoundsMaxY(), (i >> 4 & 15) + block.getBlockBoundsMaxZ()};
-            for (EnumFacing f : SIDES) frame(f, box);
+            for (EnumFacing f : SIDES) frame(f, box, GREEN, 255, 0.09);
         }
         buffer.finishDrawing();
         c.frames = keep(c.frames, buffer.getVertexCount(), DefaultVertexFormats.POSITION_COLOR);
@@ -304,23 +331,24 @@ public final class Building {
     }
 
     /** The bright frame on one side of a block that can be placed now. */
-    private static void frame(EnumFacing f, double[] box) {
+    static void frame(EnumFacing f, double[] box, int rgb, int alpha, double wide) {
         int axis = f.getAxis() == EnumFacing.Axis.X ? 0 : f.getAxis() == EnumFacing.Axis.Y ? 1 : 2, u = (axis + 1) % 3, v = (axis + 2) % 3;
         boolean plus = f.getAxisDirection() == EnumFacing.AxisDirection.POSITIVE;
         double e = 0.006, on = plus ? box[3 + axis] + e : box[axis] - e;
-        double u0 = box[u] - e, u1 = box[3 + u] + e, v0 = box[v] - e, v1 = box[3 + v] + e, w = Math.min(0.09, Math.min(u1 - u0, v1 - v0) / 3);
-        flat(axis, plus, on, u0, v0, u1, v0 + w);
-        flat(axis, plus, on, u0, v1 - w, u1, v1);
-        flat(axis, plus, on, u0, v0 + w, u0 + w, v1 - w);
-        flat(axis, plus, on, u1 - w, v0 + w, u1, v1 - w);
+        double u0 = box[u] - e, u1 = box[3 + u] + e, v0 = box[v] - e, v1 = box[3 + v] + e, w = Math.min(wide, Math.min(u1 - u0, v1 - v0) / 3);
+        int c = alpha << 24 | rgb;
+        flat(axis, plus, on, u0, v0, u1, v0 + w, c);
+        flat(axis, plus, on, u0, v1 - w, u1, v1, c);
+        flat(axis, plus, on, u0, v0 + w, u0 + w, v1 - w, c);
+        flat(axis, plus, on, u1 - w, v0 + w, u1, v1 - w, c);
     }
 
-    private static void flat(int axis, boolean plus, double on, double u0, double v0, double u1, double v1) {
+    private static void flat(int axis, boolean plus, double on, double u0, double v0, double u1, double v1, int argb) {
         for (int i = 0; i < 4; i++) {
             int k = plus ? i : 3 - i;
             double a = k == 0 || k == 3 ? u0 : u1, b = k < 2 ? v0 : v1;
             buffer.pos(axis == 0 ? on : axis == 1 ? b : a, axis == 1 ? on : axis == 2 ? b : a, axis == 2 ? on : axis == 0 ? b : a)
-                .color(GREEN >> 16 & 255, GREEN >> 8 & 255, GREEN & 255, 255).endVertex();
+                .color(argb >> 16 & 255, argb >> 8 & 255, argb & 255, argb >>> 24).endVertex();
         }
     }
 
@@ -464,7 +492,7 @@ public final class Building {
     }
 
     /** A little blue, and see-through, so that nobody takes them for blocks that stand; how solid, of 255. */
-    private static int tint(ByteBuffer bytes, int count) {
+    static int tint(ByteBuffer bytes, int count) {
         int alpha = Math.round(Settings.solid * 255);
         for (int i = 0; i < count; i++) {
             int at = i * 28 + 12;
@@ -476,7 +504,7 @@ public final class Building {
     }
 
     /** Hands what is in the buffer to the graphics card. */
-    private static VertexBuffer keep(VertexBuffer old, int count, net.minecraft.client.renderer.vertex.VertexFormat format) {
+    static VertexBuffer keep(VertexBuffer old, int count, net.minecraft.client.renderer.vertex.VertexFormat format) {
         ByteBuffer bytes = buffer.getByteBuffer();
         buffer.reset();
         if (count == 0) {
@@ -490,7 +518,7 @@ public final class Building {
         return mesh;
     }
 
-    private void block(IBlockState state, BlockPos pos) {
+    void block(IBlockState state, BlockPos pos) {
         Block block = state.getBlock();
         try {
             int type = block.getRenderType();
@@ -499,6 +527,21 @@ public final class Building {
         } catch (RuntimeException odd) {
             Schematics.once("drawing " + Block.blockRegistry.getNameForObject(block), odd);
         }
+    }
+
+    /** One block with all its sides, whatever is beside it in the building. */
+    void alone(IBlockState state, BlockPos pos) {
+        view.alone = pos;
+        view.what = state;
+        try {
+            block(state, pos);
+        } finally {
+            view.alone = null;
+        }
+    }
+
+    View view() {
+        return view;
     }
 
     /** Chests, signs, heads and the like are not drawn from block models: a box of their size, in their texture. */

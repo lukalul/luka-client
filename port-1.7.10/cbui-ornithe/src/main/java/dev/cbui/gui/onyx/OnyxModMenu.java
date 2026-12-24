@@ -382,6 +382,7 @@ public final class OnyxModMenu extends GuiScreen {
     Setting.Key row = new Setting.Key(label, key == null ? 0 : key.getKeyCodeDefault(), tip);
     if (key != null) row.bind(new Setting.Key.Binding() {
       @Override public int get() { return key.getKeyCode(); }
+      @Override public Object control() { return key; }
       @Override public void set(int code) {
         key.setKeyCode(code);
         net.minecraft.client.settings.KeyBinding.resetKeyBindingArrayAndHash();
@@ -1205,7 +1206,7 @@ public final class OnyxModMenu extends GuiScreen {
         }
       }
     }
-    if (rows.isEmpty()) Onyx.text(view == View.CHANGED ? "Everything is as luka sets it." : "Nothing to set here.", x, top + 8, 13.5f, false, th.muted);
+    if (order.isEmpty()) Onyx.text(view == View.CHANGED ? "Everything is as luka sets it." : "Nothing to set here.", x, top + 8, 13.5f, false, th.muted);
     listH = ry + scroll - top;
     Onyx.unclip();
     hitBottom = -1;
@@ -1288,6 +1289,9 @@ public final class OnyxModMenu extends GuiScreen {
   /** The mod's own box with its colours and font, as large as fits. */
   private void preview(AbstractHudModule m, float x, float y, float w, float h) {
     float f = Onyx.k() / guiScale(), gw = w * f, gh = h * f;
+    if (m instanceof dev.cbui.hud.Sample && !m.enabled()) {
+      try { ((dev.cbui.hud.Sample) m).sample(); } catch (Throwable error) { Cbui.reportOnce("sample: " + m.name(), error); }
+    }
     if (m.width() <= 0 || m.height() <= 0) {
       Onyx.centred("Nothing to show right now", x + w / 2, y + h / 2 - 8, 13, false, stage == 3 ? 0xFF404040 : 0xFFD0D0D0);
       try { m.renderAt(-4000, -4000, 1, 1, true); } catch (Throwable error) { Cbui.reportOnce("preview: " + m.name(), error); }
@@ -1321,9 +1325,10 @@ public final class OnyxModMenu extends GuiScreen {
     float rh = 34;
     boolean hover = over(x - 6, ry, w + 12, rh);
     if (hover || whole) Onyx.round(x - 6, ry, w + 12, rh, th.rs, Onyx.fade(th.selected, hover ? 0.9f : 0.45f));
-    float countW = whole ? Onyx.width(count + " settings", 12.5f, false) + 40 : 30;
+    String many = count == 1 ? "1 setting" : count + " settings";
+    float countW = whole ? Onyx.width(many, 12.5f, false) + 40 : 30;
     Onyx.text(Onyx.fit(whole ? g : "Show " + count + " more: " + inside, whole ? 14 : 13, whole, w - 6 - countW), x + 6, ry + 9, whole ? 14 : 13, whole, hover || whole ? th.text : th.muted);
-    if (whole) Onyx.right(count + " settings", x + w - 26, ry + 10, 12.5f, false, th.muted);
+    if (whole) Onyx.right(many, x + w - 26, ry + 10, 12.5f, false, th.muted);
     Onyx.chevron(x + w - 10, ry + rh / 2, 0, th.muted);
     hit(x - 6, ry, w + 12, rh, () -> openGroups.add(g));
   }
@@ -1419,6 +1424,14 @@ public final class OnyxModMenu extends GuiScreen {
       Onyx.chevron(bx + tw - 12, cy, 0, th.muted);
       hit(x - 6, y, w + 12, 40, row.action);
       controlW = tw;
+    } else if (s instanceof Setting.Toggle && ((Setting.Toggle) s).button() != null) {
+      String word = ((Setting.Toggle) s).button();
+      float tw = Math.max(72, Onyx.width(word, 13.5f, false) + 30), bx = right - tw;
+      Onyx.round(bx, y + 6, tw, 28, 14, over(bx, y + 6, tw, 28) ? th.selected : th.button);
+      Onyx.outline(bx, y + 6, tw, 28, 14, 1, th.line);
+      Onyx.centred(word, bx + tw / 2, y + 12, 13.5f, false, th.text);
+      hit(bx, y + 6, tw, 28, () -> { ((Setting.Toggle) s).set(true); changed(row); });
+      controlW = tw;
     } else if (s instanceof Setting.Toggle) {
       boolean on = Boolean.TRUE.equals(s.get());
       Onyx.toggle(th, right - 38, cy - 11, on ? 1 : 0);
@@ -1467,10 +1480,17 @@ public final class OnyxModMenu extends GuiScreen {
       String text = waiting ? "Press a key..." : keyText(((Setting.Key) s).code());
       float tw = Math.max(30, Onyx.width(text, 13, true)) + 28, bx = right - tw;
       Onyx.round(bx, y + 6, tw, 28, 8, waiting ? th.primary : th.button);
-      Onyx.outline(bx, y + 6, tw, 28, 8, 1, th.line);
-      Onyx.centred(text, bx + tw / 2, y + 12, 13, true, waiting ? th.primaryText : th.text);
+      String clash = waiting ? null : dev.cbui.gui.KeyClash.with((Setting.Key) s);
+      int warn = th.light ? 0xFFC62828 : 0xFFFF6B6B;
+      Onyx.outline(bx, y + 6, tw, 28, 8, 1, clash != null ? warn : th.line);
+      Onyx.centred(text, bx + tw / 2, y + 12, 13, true, waiting ? th.primaryText : clash != null ? warn : th.text);
       hit(bx, y + 6, tw, 28, () -> listening = i);
       controlW = tw;
+      if (clash != null) { // the name of the row keeps its room
+        String also = Onyx.fit("Also: " + clash, 12.5f, false, Math.max(60, w - tw - 60 - Onyx.width(label(row), 14, false)));
+        Onyx.right(also, bx - 10, y + 13, 12.5f, false, warn);
+        controlW += 10 + Onyx.width(also, 12.5f, false);
+      }
     } else if (s instanceof Setting.Text) {
       float fw = Math.max(140, Math.min(260, w * 0.4f));
       boolean focused = typing == i;

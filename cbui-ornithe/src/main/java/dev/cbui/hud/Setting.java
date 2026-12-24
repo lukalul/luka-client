@@ -68,17 +68,24 @@ public abstract class Setting<T> {
         public interface Binding {
             int get();
             void set(int key);
+            /** The game's control (KeyBinding) behind it, or null for a key only luka knows. */
+            default Object control() { return null; }
         }
         private Binding binding;
         public Key(String name, int value, String tooltip) { super(name, value, tooltip); }
         public void bind(Binding binding) { this.binding = binding; super.set(binding.get()); }
         public int code() { return binding == null ? get() : binding.get(); }
+        public Object control() { return binding == null ? null : binding.control(); }
         @Override public void set(Integer key) { super.set(key); if (binding != null) binding.set(key); }
     }
 
     public static final class Toggle extends Setting<Boolean> {
         public Toggle(String name, boolean value) { this(name, value, ""); }
         public Toggle(String name, boolean value, String tooltip) { super(name, value, tooltip); }
+        private String button;
+        /** Something to do, not something to keep: the menu shows a button with this word, and the module switches it off again when it is done. */
+        public Toggle button(String word) { button = word; return this; }
+        public String button() { return button; }
     }
 
     public static final class Text extends Setting<String> {

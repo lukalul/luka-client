@@ -2,12 +2,15 @@ package dev.cbui.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.cbui.feature.pings.TeamBar;
 import dev.cbui.feature.screentweaks.ScreenSizes;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.GuiIngame;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Slice;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Screen Tweaks sizes: 1.7.10 draws most of the bottom HUD inline in renderGameOverlay, so each of its draw calls runs
@@ -45,6 +48,12 @@ public abstract class ScreenTweaksHotbarMixin {
     } finally {
       if (sized) ScreenSizes.endHud();
     }
+  }
+
+  /** Teammates go over the XP bar and under the level number. */
+  @Inject(method = "renderGameOverlay(FZII)V", require = 0, at = @At(value = "INVOKE_STRING", target = START, args = "ldc=expLevel"))
+  private void cbui$teammates(float partialTicks, boolean hasScreen, int mouseX, int mouseY, CallbackInfo ci) {
+    TeamBar.overBar();
   }
 
   @WrapOperation(method = "renderGameOverlay(FZII)V", require = 0,
