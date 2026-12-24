@@ -1,7 +1,7 @@
 package dev.cbui.hud.module;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.settings.KeyBinding;
+import dev.cbui.input.Keys;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
@@ -19,13 +19,7 @@ public final class SprintKey {
 
   /** Whether the player is pressing the sprint key with their own hands. */
   static boolean physicallyDown(Minecraft mc) {
-    int code = mc.gameSettings.keyBindSprint.getKeyCode();
-    try {
-      if (code == 0) return false;
-      return code < 0 ? Mouse.isButtonDown(code + 100) : Keyboard.isKeyDown(code);
-    } catch (Throwable notReady) {
-      return false;
-    }
+    return Keys.down(mc.gameSettings.keyBindSprint.getKeyCode());
   }
 
   /** Holds the sprint key (want = true) or gives it back to the real keyboard (want = false). */
@@ -33,11 +27,11 @@ public final class SprintKey {
     int code = mc.gameSettings.keyBindSprint.getKeyCode();
     if (code == 0) return; // no sprint key bound: nothing to hold
     if (want) {
-      KeyBinding.setKeyBindState(code, true);
+      Keys.hold(mc.gameSettings.keyBindSprint, true);
       held = true;
       wanted = true;
     } else if (held) {
-      KeyBinding.setKeyBindState(code, physicallyDown(mc));
+      Keys.hold(mc.gameSettings.keyBindSprint, physicallyDown(mc));
       held = false;
     }
   }

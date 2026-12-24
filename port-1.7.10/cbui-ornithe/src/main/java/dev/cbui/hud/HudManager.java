@@ -137,8 +137,8 @@ public final class HudManager {
   }
 
   /**
-   * Hold-to-show keys: while a module's key is down and no screen is open, its box visibility is flipped. Read every
-   * frame so the box follows the key at once; the flipped state lives only in the module and is never saved.
+   * Hold-to-show keys: a box with one shows only while the key is down and no screen is open, whatever its saved
+   * visibility is. Read every frame so the box follows the key at once; nothing of this is saved.
    */
   private void updateHolds() {
     boolean free = mc.currentScreen == null;
@@ -147,17 +147,9 @@ public final class HudManager {
       AbstractHudModule m = modules.get(i);
       int code = m.holdKeyCode();
       if (code == 0 && !m.held()) continue;
-      if (m.held(free && code != 0 && keyDown(code))) changed = true;
+      if (m.held(code != 0 && m.hudVisible() != (free && dev.cbui.input.Keys.down(code)))) changed = true;
     }
     if (changed) HudCache.dirty = true;
-  }
-
-  private static boolean keyDown(int code) {
-    try {
-      return code < 0 ? Mouse.isButtonDown(code + 100) : org.lwjgl.input.Keyboard.isKeyDown(code);
-    } catch (Throwable notReady) {
-      return false;
-    }
   }
 
   /** Latest frame's partial ticks. */

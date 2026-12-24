@@ -280,11 +280,7 @@ public final class KeystrokesModule extends AbstractHudModule {
   /** An extra key held: live input only (replays do not record these keys), and not while typing in a screen. */
   private boolean extraDown(int code, boolean editor) {
     if (code == 0 || dev.cbui.input.InputTrack.replaying() || (mc.currentScreen != null && !editor)) return false;
-    try {
-      return code < 0 ? Mouse.isButtonDown(code + 100) : Keyboard.isKeyDown(code);
-    } catch (Throwable notReady) {
-      return false;
-    }
+    return dev.cbui.input.Keys.down(code);
   }
 
   private void label(int i, KeyBinding binding) {

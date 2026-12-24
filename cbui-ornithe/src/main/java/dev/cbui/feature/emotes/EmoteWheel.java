@@ -124,7 +124,7 @@ public final class EmoteWheel extends GuiScreen {
 
   @Override public void updateScreen() {
     int code = module.keyCode();
-    boolean down = code < 0 ? Mouse.isButtonDown(code + 100) : code > 0 && Keyboard.isKeyDown(code);
+    boolean down = dev.cbui.input.Keys.down(code);
     if (down || tapped) return;
     if (System.currentTimeMillis() - opened < 250) tapped = true;
     else if (hovered >= 0) choose(hovered);

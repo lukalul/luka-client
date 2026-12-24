@@ -105,7 +105,7 @@ public final class ToggleSprintModule extends LabelModule {
     boolean container = false;
     KeyBinding bind = mc.gameSettings.keyBindSneak;
     int code = bind.getKeyCode();
-    boolean down = code < 0 ? Mouse.isButtonDown(code + 100) : code > 0 && Keyboard.isKeyDown(code);
+    boolean down = dev.cbui.input.Keys.down(code);
     if (toggleSneak.get()) {
       if (mc.currentScreen == null && down && !lastSneakKey) sneakToggled = !sneakToggled;
       lastSneakKey = down;

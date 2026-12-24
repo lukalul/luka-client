@@ -20,7 +20,7 @@ public abstract class CpsKeyBindingMixin {
       // a click count is never worth breaking key input
     }
     try {
-      dev.cbui.feature.ToggleKey.press(keyCode); // the Chat / Scoreboard hide keys
+      dev.cbui.feature.ToggleKey.press(dev.cbui.input.Keys.code(keyCode)); // the Chat / Scoreboard hide keys
     } catch (Throwable ignored) {
       // a hide key is never worth breaking key input
     }

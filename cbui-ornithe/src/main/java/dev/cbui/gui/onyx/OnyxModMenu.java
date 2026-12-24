@@ -1383,6 +1383,8 @@ public final class OnyxModMenu extends GuiScreen {
 
   private static String keyText(int code) {
     if (code == 0) return "None";
+    String typed = dev.cbui.input.Keys.name(code);
+    if (typed != null) return typed;
     try {
       String name = GameSettings.getKeyDisplayString(code);
       if (name != null && !name.trim().isEmpty()) return name;
@@ -1481,14 +1483,13 @@ public final class OnyxModMenu extends GuiScreen {
       float tw = Math.max(30, Onyx.width(text, 13, true)) + 28, bx = right - tw;
       Onyx.round(bx, y + 6, tw, 28, 8, waiting ? th.primary : th.button);
       String clash = waiting ? null : dev.cbui.gui.KeyClash.with((Setting.Key) s);
-      int warn = th.light ? 0xFFC62828 : 0xFFFF6B6B;
-      Onyx.outline(bx, y + 6, tw, 28, 8, 1, clash != null ? warn : th.line);
-      Onyx.centred(text, bx + tw / 2, y + 12, 13, true, waiting ? th.primaryText : clash != null ? warn : th.text);
+      Onyx.outline(bx, y + 6, tw, 28, 8, 1, th.line);
+      Onyx.centred(text, bx + tw / 2, y + 12, 13, true, waiting ? th.primaryText : th.text);
       hit(bx, y + 6, tw, 28, () -> listening = i);
       controlW = tw;
-      if (clash != null) { // the name of the row keeps its room
+      if (clash != null) { // both work, but one press does both; the name of the row keeps its room
         String also = Onyx.fit("Also: " + clash, 12.5f, false, Math.max(60, w - tw - 60 - Onyx.width(label(row), 14, false)));
-        Onyx.right(also, bx - 10, y + 13, 12.5f, false, warn);
+        Onyx.right(also, bx - 10, y + 13, 12.5f, false, th.muted);
         controlW += 10 + Onyx.width(also, 12.5f, false);
       }
     } else if (s instanceof Setting.Text) {
@@ -1768,8 +1769,10 @@ public final class OnyxModMenu extends GuiScreen {
       return;
     }
     if (listening >= 0) {
+      int code = key == Keyboard.KEY_ESCAPE ? 0 : dev.cbui.input.Keys.typed(c, key);
+      if (code == 0 && key != Keyboard.KEY_ESCAPE) return; // what it types comes next
       if (listening < rows.size() && rows.get(listening).s instanceof Setting.Key) {
-        ((Setting.Key) rows.get(listening).s).set(key == Keyboard.KEY_ESCAPE ? 0 : key);
+        ((Setting.Key) rows.get(listening).s).set(code);
         changed(rows.get(listening));
       }
       listening = -1;

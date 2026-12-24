@@ -27,7 +27,7 @@ public final class HeldKeys {
       if (binding == null) continue;
       int code = binding.getKeyCode();
       if (code < 1 || code > LAST_KEY) continue;
-      KeyBinding.setKeyBindState(code, Keyboard.isKeyDown(code));
+      Keys.match(code, Keyboard.isKeyDown(code));
     }
   }
 }

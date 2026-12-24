@@ -48,9 +48,9 @@ public abstract class AbstractHudModule {
   private boolean held;
   /** The hold key's code (0 = none), mirrored from {@link HoldKeys} so the per-frame check is a field read. */
   private int holdCode;
-  /** Second key next to the on/off switch: while held (no screen open) a hidden box shows and a shown box hides. */
+  /** Second key next to the on/off switch: with one, the box shows only while it is held (HudManager.updateHolds). */
   private final Setting.Key holdKey =
-      add(new Setting.Key(HOLD, 0, "Held: a hidden box shows and a shown box hides (no screen open)"));
+      add(new Setting.Key(HOLD, 0, "With a key here the box shows only while you hold it"));
   protected final Setting.Toggle background =
       grouped("Background", add(new Setting.Toggle("Background", true, "")));
   protected final Setting.Color backgroundColor =

@@ -3,6 +3,11 @@
 The launcher shows the notes below on its News page, and https://client.luka.wtf/changelog/ shows all of them. Add a new `## version`
 heading at the top for each release. A picture line right above a note belongs to that note.
 
+## 4.2.1
+- Keys: one key can now do several things at once. Before, when a luka key and a Minecraft key were the same, only one of them worked.
+- Pings, hold keys and other luka keys work on every key now, also on ones that did nothing before.
+- Hold to show: with a key set, the box shows only while you hold it.
+
 ## 4.2.0
 ![The next block to place in green, the ones after it numbered](https://client.luka.wtf/changelog/4.2.0/build-guide.jpg)
 - Schematics (1.8.9): a build guide. It works out the best order for the whole building and shows the next blocks, the current one in green, with an arrow when it is far away. Turn it on in Mods > Schematics with "Show me what to place next, and where to stand".

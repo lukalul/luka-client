@@ -34,6 +34,7 @@
     "HideBlocksRenderBlocksMixin",
     "MinecraftMixin",
     "CpsKeyBindingMixin",
+    "SharedKeysMixin",
     "SessionLogMixin",
     "OptimalPresetMinecraftMixin",
     "FrameLimiterMixin",

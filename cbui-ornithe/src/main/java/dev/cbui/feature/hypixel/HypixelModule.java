@@ -129,10 +129,7 @@ public final class HypixelModule extends FeatureModule {
   }
 
   private boolean pressed(int slot, int code, boolean free) {
-    boolean down = false;
-    if (free && code != 0) {
-      try { down = code < 0 ? Mouse.isButtonDown(code + 100) : Keyboard.isKeyDown(code); } catch (Throwable ignored) { }
-    }
+    boolean down = free && dev.cbui.input.Keys.down(code);
     boolean edge = down && !keyDown[slot];
     keyDown[slot] = down;
     return edge;
