@@ -1,6 +1,6 @@
 package dev.cbui.gui;
 
-import java.lang.reflect.Method;
+import dev.cbui.render.VulkanApi;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.GuiButton;
@@ -13,10 +13,9 @@ import org.lwjgl.input.Mouse;
  * pack decides the layout (its main screen, sub-screens, the Profile row for its presets); a click moves an option to
  * its next value (shift-click: the previous one). Changes wait until Apply or Done, which reload the pack with them
  * (the pack's settings are kept in shaderpacks/&lt;pack&gt;.txt). Everything goes through the Vulkan renderer's
- * {@code yt.ren.astatine.shaderpack.ShaderpackOptions} by reflection.
+ * {@link VulkanApi}.
  */
 public final class ShaderOptionsScreen extends GuiScreen {
-  private static final String API = "yt.ren.astatine.shaderpack.ShaderpackOptions";
   private static final int DONE = 200, APPLY = 201, RESET = 202, ROW_BASE = 1000;
   private static final int LEFT = 155, COLUMN = 160, BUTTON = 150, ROW = 21;
 
@@ -38,37 +37,22 @@ public final class ShaderOptionsScreen extends GuiScreen {
     this.title = title;
   }
 
-  // ---------- the renderer's API ----------
-
-  private static Object call(String name, Class<?>[] types, Object... args) {
-    try {
-      Method m = Class.forName(API).getMethod(name, types);
-      return m.invoke(null, args);
-    } catch (Throwable error) {
-      dev.cbui.Cbui.reportOnce("shader settings " + name, error);
-      return null;
-    }
-  }
+  // ---------- the renderer ----------
 
   /** True when the renderer can show the selected pack's settings. */
   public static boolean available() {
-    try {
-      return Boolean.TRUE.equals(Class.forName(API).getMethod("available").invoke(null));
-    } catch (Throwable notVulkan) {
-      return false;
-    }
+    return VulkanApi.packOptions();
   }
 
   @SuppressWarnings("unchecked")
   private void load() {
     rows.clear();
-    Object list = call("screen", new Class<?>[] {String.class}, screenId);
+    Object list = VulkanApi.packOptionScreen(screenId);
     if (list instanceof List) rows.addAll((List<String[]>) list);
   }
 
   private static int pendingCount() {
-    Object n = call("pendingCount", new Class<?>[0]);
-    return n instanceof Integer ? (Integer) n : 0;
+    return VulkanApi.pendingPackOptions();
   }
 
   // ---------- screen ----------
@@ -139,34 +123,28 @@ public final class ShaderOptionsScreen extends GuiScreen {
     boolean back = isShiftKeyDown();
     if (button.id == DONE) {
       pending = () -> {
-        if (pendingCount() > 0) call("apply", new Class<?>[0]);
+        if (pendingCount() > 0) VulkanApi.applyPackOptions();
         mc.displayGuiScreen(parent);
       };
     } else if (button.id == APPLY) {
       pending = () -> {
-        call("apply", new Class<?>[0]);
+        VulkanApi.applyPackOptions();
         initGui();
       };
     } else if (button.id == RESET) {
       if (!confirm.click(RESET)) return;
       pending = () -> {
-        call("reset", new Class<?>[0]);
+        VulkanApi.resetPackOptions();
         initGui();
       };
     } else if (button.id >= ROW_BASE && button.id - ROW_BASE < rows.size()) {
       String[] row = rows.get(button.id - ROW_BASE);
       pending = () -> {
-        switch (row[0]) {
-          case "link":
-            mc.displayGuiScreen(new ShaderOptionsScreen(this, row[1], row[2]));
-            return;
-          case "profile":
-            call("cycleProfile", new Class<?>[] {boolean.class}, back);
-            break;
-          default:
-            call("cycle", new Class<?>[] {String.class, boolean.class}, row[1], back);
-            break;
+        if ("link".equals(row[0])) {
+          mc.displayGuiScreen(new ShaderOptionsScreen(this, row[1], row[2]));
+          return;
         }
+        VulkanApi.changePackOption(row, back);
         int keep = scroll;
         initGui();
         scroll = keep;

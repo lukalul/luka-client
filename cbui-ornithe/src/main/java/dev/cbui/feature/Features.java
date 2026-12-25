@@ -56,6 +56,7 @@ public final class Features {
     add(new dev.cbui.feature.helditem.HeldItemModule());
     add(new dev.cbui.feature.leveldigits.LevelDigitsModule());
     add(new dev.cbui.feature.blockoverlay.BlockOverlayModule());
+    add(new dev.cbui.feature.borders.BlockBordersModule());
     add(new dev.cbui.feature.breakprogress.BreakProgressModule());
     add(new dev.cbui.feature.buildguides.BuildGuidesModule());
     add(new dev.cbui.feature.skyclock.SkyClockModule());

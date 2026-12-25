@@ -159,16 +159,70 @@ public final class CustomSky implements IResourceManagerReloadListener {
         return !current().isEmpty();
     }
 
-    /** Draws the current world's layers. Leaves blending on and the colour white; the caller restores its blend function. */
-    public static void render(float partialTicks) {
-        List<SkyLayer> layers = current();
+    /** For comparisons in one running game: "cover=0", "late=0". */
+    public static String tune(String spec) {
+        boolean on = !spec.endsWith("=0");
+        if (spec.startsWith("cover=")) skipCovered = on;
+        else if (spec.startsWith("late=")) drawLate = on;
+        return "cover=" + skipCovered + " late=" + drawLate;
+    }
+
+    private static volatile boolean skipCovered = true, drawLate = true;
+
+    /** Whether the sky may be drawn after the blocks: only pictures of a pack are worth it, they fill the screen, often several times. */
+    public static boolean late() {
+        return drawLate && active() && !shaders();
+    }
+
+    private static java.lang.invoke.MethodHandle shaders;
+    private static boolean shadersLooked;
+
+    /** A shader pack has its own order for the sky. Only the Vulkan renderer has them; it is asked by name. */
+    private static boolean shaders() {
+        if (!shadersLooked) {
+            shadersLooked = true;
+            String[][] places = {{"dev.lukarender.api.RendererApi", "shaderPackActive"}, {"yt.ren.astatine.shaderpack.Shaderpacks", "isActive"}};
+            for (String[] place : places) {
+                try {
+                    shaders = java.lang.invoke.MethodHandles.publicLookup().unreflect(Class.forName(place[0]).getMethod(place[1]));
+                    break;
+                } catch (ReflectiveOperationException | LinkageError none) {
+                    // the other Vulkan renderer, or the Normal one
+                }
+            }
+        }
+        if (shaders == null) return false;
+        try {
+            return (boolean) shaders.invokeExact();
+        } catch (Throwable broken) {
+            return true;
+        }
+    }
+
+    /** This frame's brightness of every layer; the first {@link #from} of them lie under a layer that hides them. */
+    private static float[] strengths = new float[0];
+    private static int from;
+    private static boolean measured;
+
+    /**
+     * Works out this frame's layers, once per frame: called where the game's own sky starts. True when a layer without
+     * blending covers everything drawn before it, the game's own sky included, so none of that needs drawing.
+     */
+    public static boolean covers(float partialTicks) {
+        measure(partialTicks, current());
+        return from >= 0 && skipCovered;
+    }
+
+    private static void measure(float partialTicks, List<SkyLayer> layers) {
+        from = -1;
+        measured = true;
         if (layers.isEmpty()) return;
+        if (strengths.length < layers.size()) strengths = new float[layers.size()];
         Minecraft mc = Minecraft.getMinecraft();
         WorldClient world = mc.theWorld;
         double worldTime = world.getWorldTime() + partialTicks;
         float rain = world.getRainStrength(partialTicks);
         float thunder = Math.max(0.0F, Math.min(rain, world.getWeightedThunderStrength(partialTicks)));
-        float angle = world.getCelestialAngle(partialTicks) * 360.0F;
         long now = System.nanoTime();
         boolean snap = lastWorld.get() != world;
         float seconds = snap ? 0.0F : Math.max(0.0F, Math.min(1.0F, (now - lastFrame) / 1.0E9F));
@@ -178,10 +232,28 @@ public final class CustomSky implements IResourceManagerReloadListener {
             lastSample = now;
             samplePosition(mc, world, layers);
         }
+        for (int i = 0; i < layers.size(); i++) {
+            SkyLayer layer = layers.get(i);
+            strengths[i] = layer.brightness(worldTime, rain, thunder, playerBiome, playerY, seconds, snap);
+            if (strengths[i] >= VISIBLE && layer.blend.replaces()) from = i;
+        }
+    }
+
+    private static final float VISIBLE = 1.0E-4F;
+
+    /** Draws the current world's layers. Leaves blending on and the colour white; the caller restores its blend function. */
+    public static void render(float partialTicks) {
+        List<SkyLayer> layers = current();
+        if (layers.isEmpty()) return;
+        if (!measured) measure(partialTicks, layers); // the End's sky, or another mod's changed one
+        measured = false;
+        Minecraft mc = Minecraft.getMinecraft();
+        float angle = mc.theWorld.getCelestialAngle(partialTicks) * 360.0F;
         GlStateManager.disableCull();
-        for (SkyLayer layer : layers) {
-            float brightness = layer.brightness(worldTime, rain, thunder, playerBiome, playerY, seconds, snap);
-            if (brightness < 1.0E-4F) continue;
+        for (int i = skipCovered ? Math.max(from, 0) : 0; i < layers.size() && i < strengths.length; i++) {
+            SkyLayer layer = layers.get(i);
+            float brightness = strengths[i];
+            if (brightness < VISIBLE) continue;
             mc.getTextureManager().bindTexture(layer.texture);
             layer.blend.apply(brightness);
             GlStateManager.pushMatrix();

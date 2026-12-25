@@ -152,7 +152,7 @@ public final class SendLogsScreen extends GuiScreen {
     final String text = note.getText();
     final Set<LogSender.Part> parts = EnumSet.noneOf(LogSender.Part.class);
     parts.addAll(picked);
-    final String renderer = classExists("yt.ren.astatine.Native") ? "vulkan" : "normal";
+    final String renderer = dev.cbui.render.VulkanApi.loaded() ? "vulkan" : "normal";
     final List<String> mods = new ArrayList<String>();
     try {
       for (net.fabricmc.loader.api.ModContainer m : net.fabricmc.loader.api.FabricLoader.getInstance().getAllMods()) {
@@ -194,15 +194,6 @@ public final class SendLogsScreen extends GuiScreen {
       copiedAt = System.currentTimeMillis();
     } catch (Throwable ignored) {
       // no clipboard: the id is still on screen
-    }
-  }
-
-  private static boolean classExists(String name) {
-    try {
-      Class.forName(name, false, SendLogsScreen.class.getClassLoader());
-      return true;
-    } catch (Throwable e) {
-      return false;
     }
   }
 

@@ -3,6 +3,7 @@ package dev.cbui.feature.crashguard;
 import dev.luka.compat.GlStateManager;
 import dev.luka.compat.VertexBuffer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.OpenGlHelper;
 import org.lwjgl.opengl.GL11;
 
 /**
@@ -14,6 +15,7 @@ final class GlRescue {
 
   static void reset(Minecraft mc) {
     step("vertex batch", () -> VertexBuffer.INSTANCE.finishDrawing());
+    step("renderer", dev.cbui.render.VulkanApi::frameDied);
     step("framebuffer", () -> mc.getFramebuffer().unbindFramebuffer());
     step("matrix stacks", () -> {
       unwind(GL11.GL_TEXTURE, GL11.GL_TEXTURE_STACK_DEPTH);
@@ -21,15 +23,35 @@ final class GlRescue {
       unwind(GL11.GL_MODELVIEW, GL11.GL_MODELVIEW_STACK_DEPTH);
     });
     step("render state", () -> {
+      // each switch goes the other way first: the remembered state may differ from the real one after a crash
+      GlStateManager.color(0f, 0f, 0f, 0f);
       GlStateManager.color(1f, 1f, 1f, 1f);
+      GlStateManager.enableLighting();
       GlStateManager.disableLighting();
+      GlStateManager.enableFog();
       GlStateManager.disableFog();
+      GlStateManager.disableTexture2D();
       GlStateManager.enableTexture2D();
+      GlStateManager.enableBlend();
       GlStateManager.disableBlend();
+      GlStateManager.disableAlpha();
+      GlStateManager.alphaFunc(GL11.GL_ALWAYS, 0f);
+      GlStateManager.alphaFunc(GL11.GL_GREATER, 0.1f);
+      GlStateManager.depthFunc(GL11.GL_ALWAYS);
+      GlStateManager.depthFunc(GL11.GL_LEQUAL);
+      GlStateManager.depthMask(false);
+      GlStateManager.colorMask(false, false, false, false);
       GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ZERO);
       GlStateManager.enableAlpha();
       GlStateManager.depthMask(true);
       GlStateManager.colorMask(true, true, true, true);
+    });
+    step("light map", () -> {
+      OpenGlHelper.setActiveTexture(OpenGlHelper.defaultTexUnit);
+      OpenGlHelper.setActiveTexture(OpenGlHelper.lightmapTexUnit);
+      GlStateManager.enableTexture2D();
+      GlStateManager.disableTexture2D();
+      OpenGlHelper.setActiveTexture(OpenGlHelper.defaultTexUnit);
     });
     step("post shader", () -> {
       if (mc.entityRenderer != null) mc.entityRenderer.deactivateShader();

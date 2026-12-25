@@ -1,5 +1,6 @@
 package dev.customsky.mixin;
 
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import dev.customsky.CustomSky;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.WorldClient;
@@ -9,6 +10,7 @@ import net.minecraft.client.renderer.RenderHelper;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.util.ResourceLocation;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -20,6 +22,20 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(RenderGlobal.class)
 public abstract class RenderGlobalMixin {
+    @Unique private boolean customsky$covered;
+
+    @Inject(method = "renderSky(F)V", at = @At("HEAD"), require = 0)
+    private void customsky$measure(float partialTicks, CallbackInfo ci) {
+        WorldClient world = Minecraft.getMinecraft().theWorld;
+        customsky$covered = world != null && world.provider.dimensionId != 1 && world.provider.isSurfaceWorld() && CustomSky.covers(partialTicks);
+    }
+
+    /** The game's own dome fills the screen under a pack's sky that hides all of it. */
+    @WrapWithCondition(method = "renderSky(F)V", at = @At(value = "INVOKE", target = "Lorg/lwjgl/opengl/GL11;glCallList(I)V", ordinal = 0, remap = false), require = 0)
+    private boolean customsky$dome(int list) {
+        return !customsky$covered;
+    }
+
     /** Right before the sun and moon, so they stay on top of the layers. */
     @Inject(method = "renderSky(F)V", at = @At(value = "INVOKE", target = "Lorg/lwjgl/opengl/GL11;glPushMatrix()V", ordinal = 2, remap = false), require = 0)
     private void customsky$layers(float partialTicks, CallbackInfo ci) {

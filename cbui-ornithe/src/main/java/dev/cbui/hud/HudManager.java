@@ -66,6 +66,7 @@ public final class HudManager {
   }
 
   public void tick() {
+    findHolds();
     for (int i = 0, n = modules.size(); i < n; i++) {
       AbstractHudModule module = modules.get(i);
       if (module.enabled() && !resting(module))
@@ -142,15 +143,34 @@ public final class HudManager {
    * visibility is. Read every frame so the box follows the key at once; nothing of this is saved.
    */
   private void updateHolds() {
+    if (holds.length == 0) return;
     boolean free = mc.currentScreen == null;
     boolean changed = false;
-    for (int i = 0, n = modules.size(); i < n; i++) {
-      AbstractHudModule m = modules.get(i);
+    for (AbstractHudModule m : holds) {
       int code = m.holdKeyCode();
       if (code == 0 && !m.held()) continue;
       if (m.held(code != 0 && m.hudVisible() != (free && dev.cbui.input.Keys.down(code)))) changed = true;
     }
     if (changed) HudCache.dirty = true;
+  }
+
+  /** The boxes with a hold key, looked for once a tick: asking every box every frame took 5 % of a fast frame. */
+  private AbstractHudModule[] holds = {};
+
+  private void findHolds() {
+    int found = 0;
+    boolean same = true;
+    for (int i = 0, n = modules.size(); i < n; i++) {
+      AbstractHudModule m = modules.get(i);
+      if (m.holdKeyCode() == 0 && !m.held()) continue;
+      same &= found < holds.length && holds[found] == m;
+      found++;
+    }
+    if (same && found == holds.length) return;
+    AbstractHudModule[] now = new AbstractHudModule[found];
+    found = 0;
+    for (AbstractHudModule m : modules) if (m.holdKeyCode() != 0 || m.held()) now[found++] = m;
+    holds = now;
   }
 
   /** Latest frame's partial ticks. */

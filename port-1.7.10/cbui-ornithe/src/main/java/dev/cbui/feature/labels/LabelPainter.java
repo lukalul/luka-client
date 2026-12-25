@@ -43,7 +43,7 @@ final class LabelPainter {
     Object[] hit = PREPARED.get(key);
     if (hit == null || hit[2] != font) {
       String text = forceColour ? COLOUR_CODE.matcher(raw).replaceAll("") : raw;
-      hit = new Object[] {text, font.getStringWidth(text), font};
+      hit = new Object[] {text, font.getStringWidth(text), font, null}; // the last: LabelMesh's laid out letters
       PREPARED.put(key, hit);
     }
     return hit;

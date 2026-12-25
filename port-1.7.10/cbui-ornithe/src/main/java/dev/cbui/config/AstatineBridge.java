@@ -1,6 +1,7 @@
 package dev.cbui.config;
 
 import dev.cbui.Cbui;
+import dev.cbui.render.VulkanApi;
 
 /**
  * The Vulkan renderer's own options that only live in config/astatine.json ({@code yt.ren.astatine.config.AstatineOptions}),
@@ -24,12 +25,26 @@ final class AstatineBridge {
     }
   }
 
+  /** The same option's name on luka's own renderer. */
+  private static String ownKey(String field) {
+    return SHADOW_DISTANCE.equals(field) ? "shadowDistance" : "chunkThreads";
+  }
+
   /** True when the renderer has this option. */
   static boolean has(String field) {
+    if (VulkanApi.own()) return VulkanApi.option(ownKey(field)) != null;
     return option(field) != null;
   }
 
   static int get(String field, int fallback) {
+    if (VulkanApi.own()) {
+      Object value = VulkanApi.call("getOption", new Class<?>[] {String.class}, ownKey(field));
+      try {
+        return value == null ? fallback : Integer.parseInt(value.toString());
+      } catch (NumberFormatException noNumber) {
+        return fallback;
+      }
+    }
     Object option = option(field);
     if (option == null) return fallback;
     try {
@@ -42,6 +57,10 @@ final class AstatineBridge {
   }
 
   static void set(String field, int value) {
+    if (VulkanApi.own()) {
+      dirty |= Boolean.TRUE.equals(VulkanApi.call("setOption", new Class<?>[] {String.class, String.class}, ownKey(field), Integer.toString(value)));
+      return;
+    }
     Object option = option(field);
     if (option == null) return;
     try {
@@ -54,6 +73,15 @@ final class AstatineBridge {
 
   /** The most chunk update threads the renderer allows (one per processor). */
   static int maxChunkThreads() {
+    if (VulkanApi.own()) {
+      String[] row = VulkanApi.option(ownKey(CHUNK_THREADS));
+      try {
+        if (row != null) return Math.max(1, Integer.parseInt(row[4]));
+      } catch (RuntimeException noNumber) {
+        // no upper end given: one per processor
+      }
+      return Math.max(1, Runtime.getRuntime().availableProcessors());
+    }
     try {
       return Math.max(1, Class.forName(OPTIONS).getField("MAX_CHUNK_THREADS").getInt(null));
     } catch (Throwable error) {
@@ -65,6 +93,10 @@ final class AstatineBridge {
   static void save() {
     if (!dirty) return;
     dirty = false;
+    if (VulkanApi.own()) {
+      VulkanApi.call("saveOptions");
+      return;
+    }
     try {
       Object config = Class.forName(CONFIG).getField("INSTANCE").get(null);
       config.getClass().getMethod("save").invoke(config);

@@ -113,14 +113,7 @@ public final class FrameLimiter {
   }
 
   private static boolean maySkipSwap() {
-    if (vulkan < 0) {
-      try {
-        Class.forName("yt.ren.astatine.Native", false, FrameLimiter.class.getClassLoader());
-        vulkan = 1;
-      } catch (Throwable notThere) {
-        vulkan = 0;
-      }
-    }
+    if (vulkan < 0) vulkan = VulkanApi.loaded() ? 1 : 0;
     if (vulkan == 1 || System.getProperty("luka.rendering") != null) return false;
     // a frame cap needs no check: a capped frame is slower than the gap, and then every frame is swapped
     return !net.minecraft.client.Minecraft.getMinecraft().gameSettings.enableVsync;

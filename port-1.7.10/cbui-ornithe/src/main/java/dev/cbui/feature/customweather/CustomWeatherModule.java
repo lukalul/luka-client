@@ -90,7 +90,8 @@ public final class CustomWeatherModule extends FeatureModule implements Features
       }
     }
     if (rain == sentRain && precipitation == sentPrecipitation) return;
-    try {
+    if (dev.cbui.render.VulkanApi.own()) dev.cbui.render.VulkanApi.call("overrideWeather", new Class<?>[] {float.class, int.class}, rain, precipitation);
+    else try {
       if (overrideClass == null) overrideClass = Class.forName("yt.ren.astatine.shaderpack.WeatherOverride");
       overrideClass.getField("rain").setFloat(null, rain);
       overrideClass.getField("precipitation").setInt(null, precipitation);

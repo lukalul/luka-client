@@ -78,6 +78,7 @@ public final class HudCache {
       if (dirty || now - lastPaint >= interval) {
         dirty = false;
         lastPaint = now;
+        corners = null;
         java.util.Arrays.fill(tiles, false);
         fbo.framebufferClear();
         fbo.bindFramebuffer(true);
@@ -115,10 +116,48 @@ public final class HudCache {
     return Math.max(0, Math.min(count - 1, tile));
   }
 
+  /** The corners of what is pasted, the same until the next paint or another GUI scale. */
+  private static int[] corners;
+  private static double cornersFor;
+
+  private static int put(int[] to, int at, double x, double y, double u, double v) {
+    to[at] = Float.floatToRawIntBits((float) x);
+    to[at + 1] = Float.floatToRawIntBits((float) y);
+    to[at + 2] = 0;
+    to[at + 3] = Float.floatToRawIntBits((float) u);
+    to[at + 4] = Float.floatToRawIntBits((float) v);
+    return at + 5;
+  }
+
+  private static int[] corners(double sw, double sh) {
+    int[] to = new int[rows * (cols / 2 + 1) * 20];
+    int at = 0;
+    for (int row = 0; row < rows; row++) {
+      for (int col = 0; col < cols; col++) {
+        if (!tiles[row * cols + col]) continue;
+        int start = col;
+        while (col + 1 < cols && tiles[row * cols + col + 1]) col++;
+        // runs never overlap, so nothing is blended twice
+        double u0 = Math.min(1.0, start * TILE / (double) width), u1 = Math.min(1.0, (col + 1) * TILE / (double) width);
+        double v0 = Math.min(1.0, row * TILE / (double) height), v1 = Math.min(1.0, (row + 1) * TILE / (double) height);
+        at = put(to, at, u0 * sw, v1 * sh, u0, 1 - v1);
+        at = put(to, at, u1 * sw, v1 * sh, u1, 1 - v1);
+        at = put(to, at, u1 * sw, v0 * sh, u1, 1 - v0);
+        at = put(to, at, u0 * sw, v0 * sh, u0, 1 - v0);
+      }
+    }
+    return java.util.Arrays.copyOf(to, at);
+  }
+
   /** The cached picture where boxes are, already premultiplied by its alpha. */
   private static void paste(Minecraft mc) {
     ScaledResolution r = new ScaledResolution(mc);
     double sw = r.getScaledWidth_double(), sh = r.getScaledHeight_double();
+    if (corners == null || cornersFor != sw) {
+      corners = corners(sw, sh);
+      cornersFor = sw;
+    }
+    if (corners.length == 0) return;
     GlStateManager.enableTexture2D();
     GlStateManager.enableBlend();
     GlStateManager.tryBlendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
@@ -130,20 +169,7 @@ public final class HudCache {
     Tessellator tess = Tessellator.getInstance();
     WorldRenderer wr = tess.getWorldRenderer();
     wr.begin(7, DefaultVertexFormats.POSITION_TEX);
-    for (int row = 0; row < rows; row++) {
-      for (int col = 0; col < cols; col++) {
-        if (!tiles[row * cols + col]) continue;
-        int start = col;
-        while (col + 1 < cols && tiles[row * cols + col + 1]) col++;
-        // runs never overlap, so nothing is blended twice
-        double u0 = Math.min(1.0, start * TILE / (double) width), u1 = Math.min(1.0, (col + 1) * TILE / (double) width);
-        double v0 = Math.min(1.0, row * TILE / (double) height), v1 = Math.min(1.0, (row + 1) * TILE / (double) height);
-        wr.pos(u0 * sw, v1 * sh, 0).tex(u0, 1 - v1).endVertex();
-        wr.pos(u1 * sw, v1 * sh, 0).tex(u1, 1 - v1).endVertex();
-        wr.pos(u1 * sw, v0 * sh, 0).tex(u1, 1 - v0).endVertex();
-        wr.pos(u0 * sw, v0 * sh, 0).tex(u0, 1 - v0).endVertex();
-      }
-    }
+    wr.addVertexData(corners);
     tess.draw();
     fbo.unbindFramebufferTexture();
     GlStateManager.enableDepth();

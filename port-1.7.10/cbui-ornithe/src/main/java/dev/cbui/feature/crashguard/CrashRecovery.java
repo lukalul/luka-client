@@ -5,6 +5,7 @@ import java.io.File;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.crash.CrashReport;
 import net.minecraft.util.MinecraftError;
 import net.minecraft.util.ReportedException;
@@ -76,8 +77,9 @@ public final class CrashRecovery {
       // logging must not stop the recovery
     }
     GlRescue.reset(mc);
+    ServerData server = mc.isIntegratedServerRunning() ? null : mc.getCurrentServerData(); // leaving forgets it
     if (serverReport != null || outOfMemory || number >= module.leaveFromCrash()) leaveWorld(mc);
-    mc.displayGuiScreen(new RecoveryScreen(report, error, text, file, caught, Math.max(0, limit - 1), module.pasteSite()));
+    mc.displayGuiScreen(new RecoveryScreen(report, error, text, file, server, caught, Math.max(0, limit - 1), module.pasteSite()));
     return true;
   }
 

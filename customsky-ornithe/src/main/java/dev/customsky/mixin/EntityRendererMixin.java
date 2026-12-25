@@ -1,0 +1,74 @@
+package dev.customsky.mixin;
+
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.customsky.CustomSky;
+import java.nio.FloatBuffer;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.EntityRenderer;
+import net.minecraft.client.renderer.GLAllocation;
+import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.RenderGlobal;
+import net.minecraft.client.renderer.texture.TextureMap;
+import net.minecraft.util.MathHelper;
+import org.lwjgl.util.glu.Project;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/**
+ * Draws the sky after the blocks when a pack brings its own: its pictures fill the whole screen, one over the other, and
+ * most of that then lies behind blocks. Everything in the sky is put on the far end of the depth range, so it only
+ * reaches the pixels no block was drawn to.
+ */
+@Mixin(EntityRenderer.class)
+public abstract class EntityRendererMixin {
+    @Shadow private Minecraft mc;
+    @Shadow private float farPlaneDistance;
+
+    @Shadow private float getFOVModifier(float partialTicks, boolean useFOVSetting) { throw new AssertionError(); }
+    @Shadow private void setupFog(int startCoords, float partialTicks) { throw new AssertionError(); }
+
+    @Unique private boolean customsky$waiting;
+    /** Depth becomes w, so that it is 1, the cleared value, after the division. Column by column. */
+    @Unique private static final FloatBuffer FARTHEST = customsky$farthest();
+
+    @Unique
+    private static FloatBuffer customsky$farthest() {
+        FloatBuffer matrix = GLAllocation.createDirectFloatBuffer(16);
+        matrix.put(new float[] {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1}).flip();
+        return matrix;
+    }
+
+    /** Clouds are drawn before the blocks and blend with the sky, so with them the sky keeps its place. */
+    @WrapOperation(method = "renderWorldPass", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/RenderGlobal;renderSky(FI)V"), require = 0)
+    private void customsky$wait(RenderGlobal world, float partialTicks, int pass, Operation<Void> original) {
+        customsky$waiting = CustomSky.late() && mc.theWorld.provider.isSurfaceWorld() && mc.gameSettings.shouldRenderClouds() == 0;
+        if (!customsky$waiting) original.call(world, partialTicks, pass);
+    }
+
+    @Inject(method = "renderWorldPass", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GlStateManager;alphaFunc(IF)V", ordinal = 0, shift = At.Shift.AFTER), require = 0)
+    private void customsky$draw(int pass, float partialTicks, long finishTimeNano, CallbackInfo ci) {
+        if (!customsky$waiting) return;
+        customsky$waiting = false;
+        setupFog(-1, partialTicks);
+        customsky$projection(partialTicks, farPlaneDistance * 2.0F, true);
+        mc.renderGlobal.renderSky(partialTicks, pass);
+        customsky$projection(partialTicks, farPlaneDistance * MathHelper.SQRT_2, false);
+        setupFog(0, partialTicks);
+        GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+        mc.getTextureManager().bindTexture(TextureMap.locationBlocksTexture);
+    }
+
+    @Unique
+    private void customsky$projection(float partialTicks, float far, boolean farthest) {
+        GlStateManager.matrixMode(5889);
+        GlStateManager.loadIdentity();
+        if (farthest) GlStateManager.multMatrix(FARTHEST);
+        Project.gluPerspective(getFOVModifier(partialTicks, true), (float) mc.displayWidth / (float) mc.displayHeight, 0.05F, far);
+        GlStateManager.matrixMode(5888);
+    }
+}

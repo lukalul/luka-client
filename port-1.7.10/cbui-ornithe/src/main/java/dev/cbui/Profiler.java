@@ -342,14 +342,8 @@ public final class Profiler {
   private static String vulkanDevice;
 
   private static long[] vulkanCounters() {
-    try {
-      Class<?> n = Class.forName("yt.ren.astatine.Native");
-      if (vulkanDevice == null) vulkanDevice = String.valueOf(n.getMethod("deviceName").invoke(null));
-      boolean timed = (Boolean) n.getMethod("gpuTimestamps").invoke(null);
-      return new long[]{timed ? (Long) n.getMethod("gpuTime").invoke(null) : -1, (Long) n.getMethod("presentedFrames").invoke(null)};
-    } catch (Throwable notVulkan) {
-      return null;
-    }
+    if (vulkanDevice == null) vulkanDevice = dev.cbui.render.VulkanApi.deviceName();
+    return dev.cbui.render.VulkanApi.counters();
   }
 
   private static void writeVulkan(PrintWriter w) {

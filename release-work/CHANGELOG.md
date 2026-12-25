@@ -3,6 +3,22 @@
 The launcher shows the notes below on its News page, and https://client.luka.wtf/changelog/ shows all of them. Add a new `## version`
 heading at the top for each release. A picture line right above a note belongs to that note.
 
+## 4.3.0
+![The same blocks with luka's borders in blue and in grey, with the resource pack's own, and with none](https://client.luka.wtf/changelog/4.3.0/block-borders.jpg)
+- Block Borders: your own border around glass, wool, clay, planks, end stone, obsidian and more, instead of the resource pack's. Colour, thickness and blocks can be chosen, and blocks of the same kind join into one shape. Thickness 0 takes the borders off. It is off until you turn it on in Mods > Block Borders.
+- 1.8.9 with Vulkan: far terrain is drawn with fewer, larger faces and looks the same. On our test PC (RTX 3070, 1080p): 10% more FPS at 12 chunks, 29% more at 32 chunks.
+- Vulkan: more FPS with resource packs that have their own sky, most of all when you look at the ground or at buildings.
+- 1.7.10: a lot more FPS with swords and other held items when your resource pack has HD items. With 12 armed players close by it went from 1,825 to 4,210 FPS on our test PC (Vulkan, RTX 3070).
+- 1.7.10 with Vulkan: more FPS when players with enchanted gear are in view.
+- Vulkan: the ground is drawn faster, and frames wait less for each other.
+- HUD, name tags, signs and particles take less work.
+- Vulkan: up to 11% more FPS with many players in view when other programs use the graphics card too.
+- A waypoint you stand right above or below no longer colours the whole screen, and no longer costs FPS.
+- Fancy graphics: the dark screen edges cost nothing any more while they cannot be seen.
+- The crash screen: when luka catches a crash you can go straight back to your server, and its text is always readable.
+- Vulkan: a crash while loading big resource packs with connected textures, seen on a Snapdragon laptop.
+- 1.8.9 with Vulkan: chests, signs and heads were slower from 24 to 26 December.
+
 ## 4.2.1
 - Keys: one key can now do several things at once. Before, when a luka key and a Minecraft key were the same, only one of them worked.
 - Pings, hold keys and other luka keys work on every key now, also on ones that did nothing before.

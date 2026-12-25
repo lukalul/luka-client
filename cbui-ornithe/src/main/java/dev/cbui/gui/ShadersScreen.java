@@ -1,7 +1,7 @@
 package dev.cbui.gui;
 
+import dev.cbui.render.VulkanApi;
 import java.io.File;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -14,11 +14,10 @@ import org.lwjgl.input.Mouse;
 /**
  * Video Settings > Shaders...: OptiFine-format shader packs, on the Vulkan renderer (its Iris port). The list is the
  * renderer's shaderpacks folder: OFF, then every pack there; a click turns that pack on (the renderer rebuilds its
- * pipeline at the start of the next frame). Everything goes through {@code yt.ren.astatine.shaderpack.ShaderpackApi} by
+ * pipeline at the start of the next frame). Everything goes through {@link VulkanApi} by
  * reflection, so on the Normal renderer this screen only says that shader packs need Vulkan.
  */
 public final class ShadersScreen extends GuiScreen {
-  private static final String API = "yt.ren.astatine.shaderpack.ShaderpackApi";
   private static final int DONE = 200, FOLDER = 201, SETTINGS = 202, PACK = 1000;
   private static final int BUTTON = 310, ROW = 21;
 
@@ -35,45 +34,21 @@ public final class ShadersScreen extends GuiScreen {
     this.parent = parent;
   }
 
-  // ---------- the renderer's API (null when the Vulkan renderer with shader packs is not loaded) ----------
-
-  private static Class<?> api() {
-    try {
-      return Class.forName(API);
-    } catch (Throwable notVulkan) {
-      return null;
-    }
-  }
+  // ---------- the renderer ----------
 
   /** True when the Vulkan renderer with shader pack support is in the game. */
   public static boolean available() {
-    return api() != null;
-  }
-
-  private static Object call(String name, Class<?>[] types, Object... args) {
-    Class<?> api = api();
-    if (api == null) return null;
-    try {
-      Method m = api.getMethod(name, types);
-      return m.invoke(null, args);
-    } catch (Throwable error) {
-      dev.cbui.Cbui.reportOnce("shaders " + name, error);
-      return null;
-    }
-  }
-
-  private static Object call(String name) {
-    return call(name, new Class<?>[0]);
+    return VulkanApi.shaderPacks();
   }
 
   @SuppressWarnings("unchecked")
   private static List<String> listPacks() {
-    Object list = call("packs");
+    Object list = VulkanApi.packs();
     return list instanceof List ? (List<String>) list : Collections.<String>emptyList();
   }
 
   private static String current() {
-    Object v = call("current");
+    Object v = VulkanApi.currentPack();
     return v instanceof String ? (String) v : null;
   }
 
@@ -140,7 +115,7 @@ public final class ShadersScreen extends GuiScreen {
       pending = () -> mc.displayGuiScreen(new ShaderOptionsScreen(this, null, on == null ? "Shader settings" : shortName(on)));
     } else if (button.id == FOLDER) {
       pending = () -> {
-        Object folder = call("folder");
+        Object folder = VulkanApi.packFolder();
         if (folder instanceof File) {
           try {
             dev.cbui.feature.shotchat.ShotDesktop.open((File) folder);
@@ -152,7 +127,7 @@ public final class ShadersScreen extends GuiScreen {
     } else if (button.id >= PACK && button.id - PACK < packs.size()) {
       String name = packs.get(button.id - PACK);
       pending = () -> {
-        Object error = call("select", new Class<?>[] {String.class}, name);
+        Object error = VulkanApi.selectPack(name);
         if (error instanceof String) say((String) error, true);
         else say(name == null ? "Shaders off." : "Loading " + shortName(name) + "...", false);
         layout();
@@ -213,7 +188,8 @@ public final class ShadersScreen extends GuiScreen {
   }
 
   private String status() {
-    String error = (String) (call("lastError") instanceof String ? call("lastError") : null);
+    Object problem = VulkanApi.packError();
+    String error = problem instanceof String ? (String) problem : null;
     if (error != null && current() != null) {
       messageIsError = true;
       return trim(error);
@@ -221,7 +197,7 @@ public final class ShadersScreen extends GuiScreen {
     if (message != null && messageIsError) return trim(message);
     String on = current();
     if (on == null) return "Shaders are off.";
-    Object active = call("active");
+    Object active = VulkanApi.packActive();
     return Boolean.TRUE.equals(active) ? "Using " + shortName(on) : "Loading " + shortName(on) + "...";
   }
 

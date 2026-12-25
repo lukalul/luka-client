@@ -34,7 +34,7 @@
     "ParticleStateMixin",
     "ParticleMoveMixin", "ParticleFreeMoveMixin", "PlainNameMixin",
     "ClippingHelperAccessor",
-    "TextureDeleteMixin", "ItemShapesMixin", "ItemShapesAtlasMixin", "ArmorNameMixin", "EntityFlagsMixin", "BodyPartMixin", "BodyFaceMixin"
+    "TextureDeleteMixin", "ItemShapesMixin", "ItemShapesAtlasMixin", "ItemShapesSpriteMixin", "ArmorNameMixin", "EntityFlagsMixin", "BodyPartMixin", "BodyFaceMixin"
   ],
   "injectors": {
     "defaultRequire": 0

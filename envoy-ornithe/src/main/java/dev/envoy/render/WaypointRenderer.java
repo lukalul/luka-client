@@ -381,6 +381,8 @@ public final class WaypointRenderer {
         float alpha = Math.max(0.0F, Math.min(1.0F, EnvoySettings.waypointBeamOpacity));
         // fades out as you walk up to it, and gets wider with distance so it stays visible far away
         alpha *= (float) Math.max(0.0D, Math.min(1.0D, (distance - 2.0D) / 10.0D));
+        // right above or below it the camera is inside the beam, which would fill the whole picture
+        alpha *= (float) Math.max(0.0D, Math.min(1.0D, (Math.sqrt(rx * rx + rz * rz) - 1.0D) / 3.0D));
         if (alpha <= 0.0F) {
             return;
         }

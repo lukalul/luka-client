@@ -1,5 +1,6 @@
 package dev.cbui.report;
 
+import dev.cbui.render.VulkanApi;
 import dev.cbui.Cbui;
 import dev.cbui.hud.AbstractHudModule;
 import dev.cbui.hud.Setting;
@@ -70,33 +71,22 @@ public final class RenderSetup {
 
   private static void renderer(PrintWriter w) {
     Minecraft mc = Minecraft.getMinecraft();
-    String vulkan = null;
-    try {
-      Class<?> n = Class.forName("yt.ren.astatine.Native");
-      vulkan = String.valueOf(n.getMethod("deviceName").invoke(null));
-    } catch (Throwable notVulkan) {
-      // the Normal (OpenGL) renderer
-    }
+    String vulkan = VulkanApi.deviceName();
     w.println("renderer: " + (vulkan != null ? "luka Vulkan on " + vulkan : "Normal (OpenGL)"));
     w.println("window: " + mc.displayWidth + "x" + mc.displayHeight + (mc.isFullScreen() ? ", fullscreen" : ""));
-    File renderer = new File(mc.mcDataDir, "config/astatine.json");
-    if (renderer.isFile()) w.println("astatine.json: " + oneLine(read(renderer), 600));
+    File renderer = new File(mc.mcDataDir, VulkanApi.own() ? "config/luka-renderer.json" : "config/astatine.json");
+    if (renderer.isFile()) w.println(renderer.getName() + ": " + oneLine(read(renderer), 600));
   }
 
   private static void shaderPack(PrintWriter w) throws Throwable {
-    Class<?> api;
-    try {
-      api = Class.forName("yt.ren.astatine.shaderpack.ShaderpackApi");
-    } catch (Throwable none) {
-      w.println("shader pack: none (no Vulkan renderer)");
+    if (!VulkanApi.shaderPacks()) {
+      w.println("shader pack: none (this renderer has no shader packs)");
       return;
     }
-    Object current = api.getMethod("current").invoke(null);
-    Object active = api.getMethod("active").invoke(null);
-    Object error = api.getMethod("lastError").invoke(null);
+    Object current = VulkanApi.currentPack(), active = VulkanApi.packActive(), error = VulkanApi.packError();
     w.println("shader pack: " + (current == null ? "none" : current) + ", running " + active + (error != null ? ", last error: " + oneLine(String.valueOf(error), 300) : ""));
     if (current == null) return;
-    File folder = (File) api.getMethod("folder").invoke(null);
+    File folder = (File) VulkanApi.packFolder();
     File options = new File(folder, current + ".txt");
     if (options.isFile()) {
       String text = read(options).trim();

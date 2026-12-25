@@ -56,6 +56,80 @@ final class LabelMesh {
   private static double baseX, baseY, baseZ, axX, axZ, byX, byY, byZ, lift;
   private static int light;
 
+  /** A text's letters laid out in font space (corners as in the buffers), kept with LabelPainter's prepared text for up to a second. */
+  private static final class Letters {
+    String drawn;
+    int colour, faint, width;
+    float y;
+    boolean shadow, sneaking, fits;
+    int[] through, solid;
+  }
+
+  // the turn towards the camera, the same for every tag of a frame
+  private static float turnPitch = Float.NaN, turnYaw = Float.NaN;
+  private static double cp, sp, cy, sy;
+
+  private static void turn(float pitch, float yaw) {
+    if (pitch == turnPitch && yaw == turnYaw) return;
+    turnPitch = pitch;
+    turnYaw = yaw;
+    double py = Math.toRadians(pitch), yw = Math.toRadians(-yaw);
+    cp = Math.cos(py);
+    sp = Math.sin(py);
+    cy = Math.cos(yw);
+    sy = Math.sin(yw);
+  }
+
+  private static Letters letters(FontRenderer font, Object[] prepared, String drawn, float x, float y, int faint, int colour,
+      boolean shadow, boolean sneaking, int width) {
+    Letters l = (Letters) prepared[3];
+    if (l != null && l.colour == colour && l.faint == faint && l.width == width && l.y == y && l.shadow == shadow
+        && l.sneaking == sneaking && l.drawn.equals(drawn)) return l;
+    l = new Letters();
+    l.drawn = drawn;
+    l.colour = colour;
+    l.faint = faint;
+    l.width = width;
+    l.y = y;
+    l.shadow = shadow;
+    l.sneaking = sneaking;
+    // corner() with no turn and no place writes font space as it is
+    baseX = baseY = baseZ = axZ = byX = byZ = lift = 0;
+    axX = byY = 1;
+    light = 0;
+    int mark = counts[SOLID];
+    l.fits = text(font, drawn, x, y, faint, false, SOLID, width);
+    if (l.fits) {
+      l.through = java.util.Arrays.copyOfRange(buffers[SOLID], mark * STRIDE, counts[SOLID] * STRIDE);
+      counts[SOLID] = mark;
+      if (!sneaking) {
+        l.fits = text(font, drawn, x, y, colour, shadow, SOLID, width);
+        l.solid = java.util.Arrays.copyOfRange(buffers[SOLID], mark * STRIDE, counts[SOLID] * STRIDE);
+      }
+    }
+    counts[SOLID] = mark;
+    prepared[3] = l;
+    return l;
+  }
+
+  /** Laid out letters to where the current tag is. */
+  private static void place(int pass, int[] from) {
+    int at = counts[pass] * STRIDE;
+    int[] b = buffers[pass];
+    if (at + from.length > b.length) buffers[pass] = b = java.util.Arrays.copyOf(b, Math.max(b.length * 2, at + from.length));
+    for (int i = 0; i < from.length; i += STRIDE, at += STRIDE) {
+      double x = Float.intBitsToFloat(from[i]), y = Float.intBitsToFloat(from[i + 1]) + lift;
+      b[at] = Float.floatToRawIntBits((float) (baseX + x * axX + y * byX));
+      b[at + 1] = Float.floatToRawIntBits((float) (baseY + y * byY));
+      b[at + 2] = Float.floatToRawIntBits((float) (baseZ + x * axZ + y * byZ));
+      b[at + 3] = from[i + 3];
+      b[at + 4] = from[i + 4];
+      b[at + 5] = from[i + 5];
+      b[at + 6] = light;
+    }
+    counts[pass] += from.length / STRIDE;
+  }
+
   private LabelMesh() {}
 
   /** Draws {@code entries} (far to near), those it cannot draw itself through LabelPainter; {@code rest} is scratch. */
@@ -102,8 +176,7 @@ final class LabelMesh {
     float half = (Integer) LabelPainter.prepared(e.font, e.text, e.card.forceColour.get())[1] * 0.5f;
     float padX = box ? e.card.padSides.get() : 0f, padY = box ? e.card.padEnds.get() : 0f;
     float textY = "deadmau5".equals(e.text) ? -10f : 0f;
-    double py = Math.toRadians(e.pitch), yw = Math.toRadians(-e.yaw);
-    double cp = Math.cos(py), sp = Math.sin(py), cy = Math.cos(yw), sy = Math.sin(yw);
+    turn(e.pitch, e.yaw);
     double x = e.x - ActiveRenderInfo.objectX, y = e.y + e.owner.height + 0.5 - ActiveRenderInfo.objectY, z = e.z - ActiveRenderInfo.objectZ;
     // the tag's own directions, one block long: right (-cy, 0, sy), down (-sp sy, -cp, -sp cy), and away from the camera
     double across = -x * cy + z * sy, down = -x * sp * sy - y * cp - z * sp * cy;
@@ -141,8 +214,6 @@ final class LabelMesh {
     String text = (String) prepared[0];
     String drawn = NickHiderModule.replace(names == null ? text : (String) names.apply(text));
     int width = (Integer) prepared[1];
-    // the letters first, into a scratch pass, so a tag that cannot be drawn here leaves nothing behind
-    int mark0 = counts[FAINT_THROUGH], mark1 = counts[FAINT], mark2 = counts[SOLID];
     boolean sneaking = owner.isSneaking();
     boolean throughWalls = !card.walls.get() && !sneaking;
     boolean scoreLine = RankIcon.isBelowNameScore(raw);
@@ -155,8 +226,12 @@ final class LabelMesh {
     boolean shadow = card.shadow.get() && GlobalOptions.textShadow;
 
     // font space -> world: v = (lx, ly + offset, 0), scaled (-s, -s, s), turned by pitch about x, by -yaw about y
-    double py = Math.toRadians(pitch), yw = Math.toRadians(-yaw);
-    double cp = Math.cos(py), sp = Math.sin(py), cy = Math.cos(yw), sy = Math.sin(yw);
+    baseY = y + owner.height + 0.5;
+    boolean lod = LabelPainter.lod(x, baseY, z, scale);
+    int faint = faint(colour, box);
+    Letters letters = lod ? null : letters(font, prepared, drawn, textX, textY, faint, colour, shadow, sneaking, width);
+    if (letters != null && !letters.fits) return false;
+    turn(pitch, yaw);
     baseX = x;
     baseY = y + owner.height + 0.5;
     baseZ = z;
@@ -169,14 +244,10 @@ final class LabelMesh {
     int packed = owner.getBrightnessForRender(1f);
     light = packed;
 
-    boolean lod = LabelPainter.lod(x, baseY, z, scale);
-    int faint = faint(colour, box);
-    int faintPass = throughWalls ? FAINT_THROUGH : FAINT;
     if (!lod) {
-      if (!text(font, drawn, textX, textY, faint, false, faintPass, width)) return rollback(mark0, mark1, mark2);
-      if (!sneaking && !text(font, drawn, textX, textY, colour, shadow, SOLID, width)) return rollback(mark0, mark1, mark2);
+      place(throughWalls ? FAINT_THROUGH : FAINT, letters.through);
+      if (!sneaking) place(SOLID, letters.solid);
     }
-    // the rest cannot fail
     int boxPass = throughWalls ? BOX_THROUGH : BOX;
     if (box) {
       float padX = card.padSides.get(), padY = card.padEnds.get();
@@ -198,13 +269,6 @@ final class LabelMesh {
           -half - 1 - padX, -1 + textY - padY, half + 1 + padX, 8 + textY + padY);
     }
     return true;
-  }
-
-  private static boolean rollback(int faintThrough, int faint, int solid) {
-    counts[FAINT_THROUGH] = faintThrough;
-    counts[FAINT] = faint;
-    counts[SOLID] = solid;
-    return false;
   }
 
   // ---- letters, as FontRenderer.renderStringAtPos / renderDefaultChar with the plain font ----
