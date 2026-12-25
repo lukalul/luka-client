@@ -3,6 +3,10 @@
 The launcher shows the notes below on its News page, and https://client.luka.wtf/changelog/ shows all of them. Add a new `## version`
 heading at the top for each release. A picture line right above a note belongs to that note.
 
+## 4.3.1
+- Vulkan: a second crash on Snapdragon laptops, seen on the title screen with resource packs whose connected textures move. Other graphics cards draw as before.
+- Crash reports of the Vulkan renderer say more about what the graphics driver was doing.
+
 ## 4.3.0
 ![The same blocks with luka's borders in blue and in grey, with the resource pack's own, and with none](https://client.luka.wtf/changelog/4.3.0/block-borders.jpg)
 - Block Borders: your own border around glass, wool, clay, planks, end stone, obsidian and more, instead of the resource pack's. Colour, thickness and blocks can be chosen, and blocks of the same kind join into one shape. Thickness 0 takes the borders off. It is off until you turn it on in Mods > Block Borders.
