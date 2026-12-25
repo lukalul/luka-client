@@ -54,9 +54,9 @@ final class LauncherFrame extends JFrame {
   static final Color MUTED = new Color(0x8C849A);
   static final Color FAINT = new Color(0x5B5368);
 
-  private static final String[] TABS = {"HOME", "SETTINGS", "ABOUT"};
+  private static final String[] TABS = {"HOME", "MODS", "SETTINGS", "ABOUT"};
   /** Indexes into TABS. */
-  private static final int TAB_HOME = 0, TAB_SETTINGS = 1, TAB_ABOUT = 2;
+  private static final int TAB_HOME = 0, TAB_MODS = 1, TAB_SETTINGS = 2, TAB_ABOUT = 3;
   private static final String[] LAUNCH_OPTIONS = {"keep", "hide", "close"};
   /** The ON LAUNCH choices as the SETTINGS page's LAUNCHER box shows them (the box is narrow). */
   private static final String[] LAUNCH_SHORT = {"KEEP OPEN", "HIDE", "CLOSE"};
@@ -102,6 +102,16 @@ final class LauncherFrame extends JFrame {
   private final JTextArea logArea = new JTextArea();
   private final JScrollPane logScroll;
   private boolean showLog;
+  /** MODS: Modrinth browsing (search, results, installed mods); modBusy covers a search and an install alike. */
+  private final JTextField modSearchField = new JTextField();
+  private volatile java.util.List<Modrinth.Mod> modResults = java.util.Collections.emptyList();
+  private volatile java.util.List<Modrinth.Installed> modInstalled = java.util.Collections.emptyList();
+  private volatile java.util.Set<String> modInstalledKeys = java.util.Collections.emptySet();
+  private volatile String modStatus = "";
+  private volatile boolean modBusy;
+  private boolean modLoaded;
+  private String modVersion = "";
+  private int modMode, modScroll, modMaxScroll;
   /** Log lines from other threads (the game prints thousands), added to the log box in batches by {@link #tick}. */
   private final java.util.concurrent.ConcurrentLinkedQueue<String> pendingLog = new java.util.concurrent.ConcurrentLinkedQueue<>();
   private static final int MAX_LOG_CHARS = 200_000;
@@ -169,6 +179,19 @@ final class LauncherFrame extends JFrame {
     });
     javaArgsField.addActionListener(e -> stage.requestFocusInWindow());
     stage.add(javaArgsField);
+
+    // MODS > the Modrinth search box (a real field over the hand-painted page, like the Java arguments field)
+    modSearchField.setBounds(CENTER_X + 24, CENTER_Y + 22 + 34, 470, 30);
+    modSearchField.setBackground(new Color(0x1B1524));
+    modSearchField.setForeground(Color.WHITE);
+    modSearchField.setCaretColor(LIGHT);
+    modSearchField.setFont(regular.deriveFont(13f));
+    modSearchField.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(new Color(0x3A2C52), 1), new EmptyBorder(2, 10, 2, 10)));
+    modSearchField.setToolTipText("Search Modrinth for mods that work with the chosen Minecraft version");
+    modSearchField.setVisible(false);
+    modSearchField.addActionListener(e -> searchMods());
+    stage.add(modSearchField);
+    refreshInstalled();
 
     logArea.setEditable(false);
     logArea.setBackground(new Color(0x0B0910));
@@ -729,6 +752,92 @@ final class LauncherFrame extends JFrame {
     }, "luka-packsquash").start();
   }
 
+  // ---- MODS (Modrinth) ----
+
+  /** Fetches the list for the chosen version in the background; an empty box shows the most downloaded mods, as Prism does. */
+  private void searchMods() {
+    if (modBusy) return;
+    final String query = modSearchField.getText().trim(), version = settings.version().id;
+    modBusy = true;
+    modStatus = "Searching Modrinth...";
+    new Thread(() -> {
+      try {
+        modResults = Modrinth.search(query, version);
+        modVersion = version;
+        modStatus = modResults.isEmpty() ? "Nothing found for Minecraft " + version + "; try another search." : "";
+      } catch (Throwable t) {
+        modResults = java.util.Collections.emptyList();
+        modStatus = "Could not reach Modrinth: " + t.getMessage();
+      } finally {
+        modLoaded = true;
+        modBusy = false;
+      }
+    }, "luka-modrinth-search").start();
+  }
+
+  /** Downloads the mod and the dependencies it needs, then marks it installed. */
+  private void installMod(Modrinth.Mod mod) {
+    if (modBusy) return;
+    if (gameRunning()) {
+      modStatus = "Close the game first: it keeps the mods folder open.";
+      return;
+    }
+    modBusy = true;
+    final GameVersion version = settings.version();
+    new Thread(() -> {
+      try {
+        Modrinth.install(version.home(root), mod, version.id, text -> modStatus = text);
+        modStatus = mod.title + " installed. It loads the next time you press PLAY.";
+      } catch (Throwable t) {
+        modStatus = "Could not install " + mod.title + ": " + (t.getMessage() == null ? t.toString() : t.getMessage());
+      } finally {
+        modBusy = false;
+        refreshInstalled();
+      }
+    }, "luka-modrinth-install").start();
+  }
+
+  private void removeMod(Modrinth.Installed mod) {
+    if (gameRunning()) {
+      modStatus = "Close the game first: it keeps the mods folder open.";
+      return;
+    }
+    try {
+      Modrinth.remove(settings.version().home(root), mod);
+      modStatus = mod.title + " removed.";
+    } catch (Exception e) {
+      modStatus = "Could not remove " + mod.title + ": " + e.getMessage();
+    }
+    refreshInstalled();
+  }
+
+  /** A search result that is installed is removed by file name, so this finds the entry the installed list keeps. */
+  private void removeMod(Modrinth.Mod mod) {
+    for (Modrinth.Installed installed : modInstalled) {
+      if (installed.projectId.equals(mod.id) || installed.slug.equals(mod.slug)) {
+        removeMod(installed);
+        return;
+      }
+    }
+  }
+
+  /** Reads the launcher's own record of Modrinth mods and which of their jars are still in the mods folder. */
+  private void refreshInstalled() {
+    java.util.List<Modrinth.Installed> mods = Modrinth.installed(settings.version().home(root));
+    java.util.Set<String> keys = new java.util.HashSet<>();
+    for (Modrinth.Installed mod : mods) {
+      keys.add(mod.projectId);
+      keys.add(mod.slug);
+    }
+    modInstalled = mods;
+    modInstalledKeys = keys;
+  }
+
+  private boolean gameRunning() {
+    GameRunner runner = activeRunner;
+    return runner != null && runner.isGameRunning();
+  }
+
   private void backUpNow() {
     new Thread(() -> {
       try { syncStatus = "Backed up to " + SettingsBackup.create(root).getName(); }
@@ -995,9 +1104,13 @@ final class LauncherFrame extends JFrame {
       addMouseMotionListener(mouse);
       // WHAT'S NEW scrolls (1.9.0 has more notes than fit)
       addMouseWheelListener(e -> {
-        if (overlay != 3) return;
-        notesScroll = Math.max(0, Math.min(notesMax, notesScroll + e.getWheelRotation() * 40));
-        repaint();
+        if (overlay == 3) {
+          notesScroll = Math.max(0, Math.min(notesMax, notesScroll + e.getWheelRotation() * 40));
+          repaint();
+        } else if (overlay == 0 && tab == TAB_MODS && !showLog) {
+          modScroll = Math.max(0, Math.min(modMaxScroll, modScroll + e.getWheelRotation() * 56));
+          repaint();
+        }
       });
     }
 
@@ -1037,6 +1150,7 @@ final class LauncherFrame extends JFrame {
       if (overlay != 0) drawOverlay(g);
       nameField.setVisible(overlay == 2);
       javaArgsField.setVisible(tab == TAB_SETTINGS && overlay == 0 && !showLog);
+      modSearchField.setVisible(tab == TAB_MODS && overlay == 0 && !showLog && modMode == 0);
       g.dispose();
     }
 
@@ -1264,6 +1378,7 @@ final class LauncherFrame extends JFrame {
     private void drawPage(Graphics2D g) {
       panel(g, CENTER_X, CENTER_Y, CENTER_W, CENTER_H);
       if (tab == TAB_HOME) drawHome(g);
+      else if (tab == TAB_MODS) drawMods(g);
       else if (tab == TAB_SETTINGS) drawSettings(g);
       else drawAbout(g);
     }
@@ -1499,6 +1614,120 @@ final class LauncherFrame extends JFrame {
       g.setFont(bold.deriveFont(11f));
       g.setColor(Color.WHITE);
       g.drawString(text, x + (w - g.getFontMetrics().stringWidth(text)) / 2, y + 19);
+    }
+
+    /**
+     * MODS: Modrinth browsing laid out the way Prism Launcher does it: a search box, the mods that fit the chosen
+     * version (name, author, downloads) and one INSTALL or REMOVE per row. Nothing is fetched before the page is opened.
+     */
+    private void drawMods(Graphics2D g) {
+      int x = CENTER_X + 24, y = CENTER_Y + 22;
+      header(g, x, y, "MODS");
+      int bw = 84, iw = 96, bx = CENTER_X + CENTER_W - 24 - iw - 6 - bw;
+      segmentButton(g, bx, y - 4, bw, 26, "BROWSE", modMode == 0, () -> {
+        modMode = 0;
+        modScroll = 0;
+      });
+      segmentButton(g, bx + bw + 6, y - 4, iw, 26, "INSTALLED", modMode == 1, () -> {
+        modMode = 1;
+        modScroll = 0;
+        refreshInstalled();
+      });
+      // another Minecraft version has another mod list, so the results are fetched again
+      final String version = settings.version().id;
+      if (!version.equals(modVersion)) {
+        modVersion = version;
+        modResults = java.util.Collections.emptyList();
+        modScroll = 0;
+        modStatus = "";
+        modLoaded = false;
+        refreshInstalled();
+      }
+      if (modMode == 0 && !modLoaded && !modBusy) searchMods();
+      if (modMode == 0) linkButton(g, x + 476, y + 34, 96, "SEARCH", LauncherFrame.this::searchMods);
+      else linkButton(g, x + 476, y + 34, 96, "REFRESH", LauncherFrame.this::refreshInstalled);
+      // which version the list is for, on the header line (Prism shows the same above its mod list)
+      g.setFont(regular.deriveFont(10.5f));
+      g.setColor(FAINT);
+      g.drawString("Minecraft " + version + " mods, installed with one press", x + 78, y + 15);
+      drawModList(g);
+      g.setFont(regular.deriveFont(10.5f));
+      g.setColor(modStatus.startsWith("Could not") ? WARN : modBusy ? LIGHT : MUTED);
+      g.drawString(ellipsize(g, modStatus, CENTER_W - 48), x, CENTER_Y + CENTER_H - 14);
+    }
+
+    private void drawModList(Graphics2D g) {
+      int x = CENTER_X + 24, w = CENTER_W - 48, top = CENTER_Y + 22 + 74, bottom = CENTER_Y + CENTER_H - 30;
+      final int pitch = 56, count = modMode == 0 ? modResults.size() : modInstalled.size();
+      boolean enabled = !modBusy && !gameRunning();
+      java.awt.Shape clip = g.getClip();
+      g.clipRect(x, top, w, bottom - top);
+      for (int i = 0; i < count; i++) {
+        int ry = top + i * pitch - modScroll;
+        if (ry + 52 <= top || ry >= bottom) continue;
+        if (modMode == 0) {
+          final Modrinth.Mod mod = modResults.get(i);
+          final boolean has = modInstalledKeys.contains(mod.id) || modInstalledKeys.contains(mod.slug);
+          modRow(g, x, ry, w, mod.title, mod.description,
+              "by " + mod.author + "   -   " + downloads(mod.downloads) + " downloads",
+              has ? "REMOVE" : "INSTALL", enabled, () -> {
+                if (has) removeMod(mod);
+                else installMod(mod);
+              });
+        } else {
+          final Modrinth.Installed mod = modInstalled.get(i);
+          modRow(g, x, ry, w, mod.title, mod.versionNumber.isEmpty() ? mod.fileName : "Version " + mod.versionNumber,
+              mod.fileName, "REMOVE", enabled, () -> removeMod(mod));
+        }
+      }
+      g.setClip(clip);
+      modMaxScroll = Math.max(0, count * pitch - (bottom - top));
+      if (count == 0 && !modBusy) {
+        g.setFont(regular.deriveFont(11.5f));
+        g.setColor(MUTED);
+        String text = modMode == 0
+            ? (modStatus.isEmpty() ? "Search Modrinth for mods." : modStatus)
+            : "No Modrinth mods are installed for this version yet. Press BROWSE to add one.";
+        g.drawString(text, x + (w - g.getFontMetrics().stringWidth(text)) / 2, top + 40);
+      }
+    }
+
+    /** One Modrinth mod: a mark, its name and line, and the INSTALL or REMOVE button. */
+    private void modRow(Graphics2D g, int x, int y, int w, String title, String line, String meta, String action,
+        boolean enabled, Runnable click) {
+      int bw = 76, bx = x + w - bw - 12, by = y + 13;
+      int id = area(bx, by, bw, 26, enabled ? click : () -> { });
+      g.setColor(new Color(1f, 1f, 1f, 0.03f));
+      g.fillRoundRect(x, y, w, 52, 10, 10);
+      g.setColor(new Color(1f, 1f, 1f, 0.06f));
+      g.drawRoundRect(x, y, w, 52, 10, 10);
+      // no pictures are fetched: the first letter on luka's purple stands in for the project's icon
+      g.setPaint(new GradientPaint(x + 10, y + 11, PURPLE, x + 10, y + 41, PURPLE_DARK));
+      g.fillRoundRect(x + 10, y + 11, 30, 30, 8, 8);
+      g.setFont(bold.deriveFont(14f));
+      g.setColor(Color.WHITE);
+      String letter = title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase(java.util.Locale.ROOT);
+      g.drawString(letter, x + 10 + (30 - g.getFontMetrics().stringWidth(letter)) / 2, y + 32);
+      g.setFont(bold.deriveFont(12.5f));
+      g.setColor(TEXT);
+      g.drawString(ellipsize(g, title, w - 180), x + 50, y + 20);
+      g.setFont(regular.deriveFont(10.5f));
+      g.setColor(MUTED);
+      g.drawString(ellipsize(g, line, w - 180), x + 50, y + 35);
+      g.setFont(regular.deriveFont(9.5f));
+      g.setColor(FAINT);
+      g.drawString(ellipsize(g, meta, w - 180), x + 50, y + 47);
+      g.setColor(enabled ? (id == hover ? new Color(0xB574F0) : PURPLE) : new Color(0x241B33));
+      g.fillRoundRect(bx, by, bw, 26, 8, 8);
+      g.setFont(bold.deriveFont(10f));
+      g.setColor(enabled ? Color.WHITE : FAINT);
+      g.drawString(action, bx + (bw - g.getFontMetrics().stringWidth(action)) / 2, by + 17);
+    }
+
+    private String downloads(long count) {
+      if (count >= 1000000L) return String.format(java.util.Locale.ROOT, "%.1fM", count / 1000000.0);
+      if (count >= 1000L) return String.format(java.util.Locale.ROOT, "%.1fK", count / 1000.0);
+      return Long.toString(count);
     }
 
     private void drawSide(Graphics2D g) {

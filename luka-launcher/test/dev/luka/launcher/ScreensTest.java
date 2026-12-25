@@ -55,10 +55,11 @@ public final class ScreensTest {
       frame.setVisible(true);
     });
     Thread.sleep(2500);
-    String[] tabs = {"home", "settings", "about"};
+    String[] tabs = {"home", "mods", "settings", "about"};
     for (int i = 0; i < tabs.length; i++) {
       set("tab", i);
-      Thread.sleep(150);
+      // MODS asks Modrinth the first time it is shown, so give the list a moment to arrive
+      Thread.sleep(i == 1 ? 2500 : 150);
       shot(out, "tab_" + tabs[i]);
     }
     set("tab", 0);
@@ -87,7 +88,7 @@ public final class ScreensTest {
     Thread.sleep(150);
     shot(out, "whats_new");
     set("overlay", 0);
-    set("tab", 2);
+    set("tab", 3);
     Thread.sleep(150);
     shot(out, "about_with_notes");
     set("tab", 0);
