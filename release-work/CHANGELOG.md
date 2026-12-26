@@ -3,6 +3,12 @@
 The launcher shows the notes below on its News page, and https://client.luka.wtf/changelog/ shows all of them. Add a new `## version`
 heading at the top for each release. A picture line right above a note belongs to that note.
 
+## 4.4.2
+![The Profiles page with a profile that was just added from a code](https://client.luka.wtf/changelog/4.4.2/profile-codes.jpg)
+- Profiles: share your setup with a code. Open Profiles and press Share, then send the code to a friend, for example in Discord. They copy your message, open Profiles and press Paste code. It is added as a new profile, so their own setup stays.
+- A code holds your mods, their settings and your HUD layout. Chat macros, your Nick Hider name, your own messages and your keys are not in it.
+- Your Default profile can be shared too.
+
 ## 4.4.1
 ![The new account screen with a list of accounts and a scroll bar](https://client.luka.wtf/changelog/4.4.1/accounts.jpg)
 - Alt Manager: a new look that matches the rest of luka, and it opens inside the game now instead of in a separate window. Long lists scroll with the mouse wheel or the bar at the side. Hover over an account to remove it.

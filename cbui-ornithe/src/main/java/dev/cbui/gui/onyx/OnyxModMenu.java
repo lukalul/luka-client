@@ -231,7 +231,7 @@ public final class OnyxModMenu extends GuiScreen {
     return false;
   }
 
-  private static String categoryOf(AbstractHudModule m) {
+  public static String categoryOf(AbstractHudModule m) {
     if (m instanceof dev.cbui.feature.FeatureModule) return ((dev.cbui.feature.FeatureModule) m).category();
     if (m.name().equals("Toggle sprint")) return "UTILITY";
     if (m.name().equals("Menu Blur")) return "VISUALS";
@@ -518,11 +518,15 @@ public final class OnyxModMenu extends GuiScreen {
     return profiles;
   }
 
+  /** A profile code was on the clipboard when the page opened: "Paste code" is the main button then. */
+  private boolean codeReady;
+
   /** The Profiles page: Default and the saved profiles, then the Lunar Client ones that can be copied. */
   private List<Row> profileRows() {
     List<Row> out = new ArrayList<>();
     profileNames = profiles().list();
     profileScan = System.currentTimeMillis();
+    codeReady = dev.cbui.config.ProfileCode.in(GuiScreen.getClipboardString());
     out.add(new Row("Default", PROFILE, "Your profiles", null));
     for (String name : profileNames) out.add(new Row(name, PROFILE, "Your profiles", null));
     List<String[]> lunar;
@@ -666,16 +670,39 @@ public final class OnyxModMenu extends GuiScreen {
     reload();
   }
 
-  /** The latest state of the profile is saved first, then its file is shown, ready to drag into a chat. */
+  /** The profile as a code on the clipboard, to paste into a chat. */
   private void shareProfile(String name) {
     try {
       if (name.equals(activeProfile())) save();
-      dev.cbui.feature.shotchat.ShotDesktop.reveal(profiles().file(name));
-      status = "Send \"" + name + ".json\" to share it";
+      com.google.gson.JsonObject saved = name.equals("Default")
+          ? dev.cbui.config.JsonFiles.read(new java.io.File(mc.mcDataDir, "config/cbui.json")) : profiles().load(name);
+      String code = dev.cbui.config.ProfileCode.write(name, saved, modules());
+      GuiScreen.setClipboardString(code);
+      status = code.length() <= dev.cbui.config.ProfileCode.ONE_MESSAGE ? "Code copied. Send it to a friend, they press Paste code here"
+          : "Code copied. It is too long for one Discord message, so Discord sends it as a text file";
     } catch (Exception error) {
-      status = "Could not open " + profiles().directory().getAbsolutePath();
+      status = "Could not make a code of " + name;
       Cbui.reportOnce("profile share", error);
     }
+  }
+
+  /** The code on the clipboard becomes a new profile and is switched to; the one that was active stays as it was. */
+  private void pasteProfile() {
+    try {
+      com.google.gson.JsonObject code = dev.cbui.config.ProfileCode.read(GuiScreen.getClipboardString());
+      String clean = dev.cbui.config.ProfileCode.name(code), name = clean, before = activeProfile();
+      for (int n = 2; profiles().existing(name) != null; n++) name = clean + " " + n;
+      save();
+      profiles().create(name, dev.cbui.config.ProfileCode.profile(code, Cbui.config().snapshot(Cbui.hud()), modules()));
+      switchProfile(name);
+      if (name.equals(activeProfile())) status = "Added " + name + ". Your own setup is still there: " + before;
+    } catch (java.io.IOException told) {
+      status = told.getMessage();
+    } catch (Exception error) {
+      status = "Could not read that code";
+      Cbui.reportOnce("profile paste", error);
+    }
+    reload();
   }
 
   private void openProfilesFolder() {
@@ -1114,11 +1141,14 @@ public final class OnyxModMenu extends GuiScreen {
       Onyx.text("Profiles", x, y + 2, 24, true, th.text);
       Onyx.text(Onyx.fit("Each keeps its own HUD and settings. With servers, it switches by itself when you join.", 13, false, w), x, y + 38, 13, false, th.muted);
       float nw = Onyx.width("New profile", 13.5f, true) + 32, fw = Onyx.width("Open folder", 13.5f, false) + 32;
-      Onyx.button(th, x + w - nw, y, nw, 34, "New profile", true, over(x + w - nw, y, nw, 34));
+      Onyx.button(th, x + w - nw, y, nw, 34, "New profile", !codeReady, over(x + w - nw, y, nw, 34));
       hit(x + w - nw, y, nw, 34, () -> startNaming(PROFILE, null));
       boolean onFolder = over(x + w - nw - 8 - fw, y, fw, 34);
       Onyx.button(th, x + w - nw - 8 - fw, y, fw, 34, "Open folder", false, onFolder);
       hit(x + w - nw - 8 - fw, y, fw, 34, this::openProfilesFolder);
+      float cw = Onyx.width("Paste code", 13.5f, true) + 32, cx = x + w - nw - 16 - fw - cw;
+      Onyx.button(th, cx, y, cw, 34, "Paste code", codeReady, over(cx, y, cw, 34));
+      hit(cx, y, cw, 34, this::pasteProfile);
       top = y + 80;
     } else if (view == View.CHANGED) {
       Onyx.text("Changed", x, y + 2, 24, true, th.text);
@@ -1525,10 +1555,8 @@ public final class OnyxModMenu extends GuiScreen {
     List<String> buttons = new ArrayList<>();
     if (row.kind == LUNAR) buttons.add("Copy");
     else {
-      if (row.kind == PROFILE && !name.equals("Default")) {
-        buttons.add("Servers");
-        buttons.add("Share");
-      }
+      if (row.kind == PROFILE && !name.equals("Default")) buttons.add("Servers");
+      if (row.kind == PROFILE) buttons.add("Share");
       if (!name.equals("Default")) {
         buttons.add("Rename");
         buttons.add(isArmed(row.kind + ":" + name) ? "Sure? Delete" : "Delete");
@@ -1798,6 +1826,7 @@ public final class OnyxModMenu extends GuiScreen {
       mc.displayGuiScreen(mc.theWorld != null ? null : parent);
       return;
     }
+    if (view == View.PROFILES && key == Keyboard.KEY_V && GuiScreen.isCtrlKeyDown()) { pasteProfile(); return; }
     // page keys scroll the list (Home and End to its ends)
     if (key == Keyboard.KEY_NEXT || key == Keyboard.KEY_PRIOR) { scrollTo += (key == Keyboard.KEY_NEXT ? 1 : -1) * room * 0.8f; return; }
     if (key == Keyboard.KEY_HOME || key == Keyboard.KEY_END) { scrollTo = key == Keyboard.KEY_HOME ? 0 : listH; return; }
