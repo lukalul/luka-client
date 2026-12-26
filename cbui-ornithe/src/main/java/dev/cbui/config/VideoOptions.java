@@ -52,6 +52,7 @@ public final class VideoOptions {
     if (PACK_ROWS) {
       add(list, "Quality", toggle("Better grass", GlobalOptions.betterGrass, false, "The sides of grass blocks are fully green, like the top. Same speed"));
       for (String[] feature : PACK_FEATURES) add(list, "Quality", toggle(feature[0], !"false".equals(System.getProperty(feature[1])), true, feature[2]));
+      for (Setting<?> row : dev.cbui.feature.skyshader.SkyShaderModule.videoRows()) add(list, "Quality", row);
     } else if (CeraBridge.present()) {
       for (Setting<?> row : CeraBridge.qualityRows()) add(list, "Quality", row);
     }

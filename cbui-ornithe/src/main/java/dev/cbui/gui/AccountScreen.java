@@ -14,7 +14,7 @@ import org.lwjgl.input.Keyboard;
  * name, remove one. The list is shared with the launcher.
  */
 public final class AccountScreen extends GuiScreen {
-  private static final int ROW = 28, PANEL_W = 270;
+  private static final int ROW = 22, PANEL_W = 270;
   private final GuiScreen parent;
   private AccountStore store;
   private GuiTextField nameField;
@@ -23,6 +23,9 @@ public final class AccountScreen extends GuiScreen {
   private volatile boolean signingIn;
   private volatile int attempt;
   private int top;
+  /** The first account shown: a long list scrolls inside the panel. */
+  private int first;
+  private boolean draggingBar;
   /** Removing an account takes a second click on its x within 3 s. */
   private final TwoStep removeConfirm = new TwoStep();
 
@@ -38,6 +41,7 @@ public final class AccountScreen extends GuiScreen {
       nameField = new GuiTextField(0, fontRendererObj, width / 2 - PANEL_W / 2 + 10, 0, PANEL_W - 70, 16);
       nameField.setMaxStringLength(16);
       nameField.setFocused(true);
+      showActive();
     } catch (Throwable error) {
       Cbui.reportOnce("account screen", error);
       mc.displayGuiScreen(parent);
@@ -51,7 +55,48 @@ public final class AccountScreen extends GuiScreen {
   }
 
   private int panelHeight() {
-    return 44 + store.all().size() * ROW + 100;
+    return 44 + shown() * ROW + 100;
+  }
+
+  /** How many accounts fit into the panel. */
+  private int shown() {
+    return Math.min(store.all().size(), Math.max(2, (height - 20 - 144) / ROW));
+  }
+
+  private int lastFirst() {
+    return Math.max(0, store.all().size() - shown());
+  }
+
+  private void scrollTo(int row) {
+    first = Math.max(0, Math.min(lastFirst(), row));
+  }
+
+  /** The account in use is in view when the screen opens. */
+  private void showActive() {
+    java.util.List<AccountStore.Account> all = store.all();
+    for (int i = 0; i < all.size(); i++) if (store.isActive(all.get(i))) scrollTo(i - shown() / 2);
+  }
+
+  private boolean overBar(int mouseX, int mouseY) {
+    int right = width / 2 + PANEL_W / 2;
+    return lastFirst() > 0 && Draw.inside(mouseX, mouseY, right - 8, top + 34, 8, shown() * ROW);
+  }
+
+  private void dragBar(int mouseY) {
+    int all = store.all().size(), track = shown() * ROW - 3;
+    scrollTo(Math.round((mouseY - top - 34) / (float) track * all - shown() / 2f));
+  }
+
+  @Override
+  public void handleMouseInput() {
+    super.handleMouseInput();
+    int wheel = org.lwjgl.input.Mouse.getEventDWheel();
+    if (wheel != 0 && store != null) scrollTo(first + (wheel > 0 ? -1 : 1));
+  }
+
+  @Override
+  protected void mouseClickMove(int mouseX, int mouseY, int button, long since) {
+    if (draggingBar) dragBar(mouseY);
   }
 
   @Override
@@ -65,24 +110,34 @@ public final class AccountScreen extends GuiScreen {
       Draw.rounded(x, top, x + PANEL_W, top + h, 8, 0xF50B0910);
       Fonts.bold(14).drawString("ACCOUNTS", x + 12, top + 10, 0xFFD9C2FF);
       int y = top + 34;
-      for (AccountStore.Account account : store.all()) {
+      scrollTo(first);
+      if (!org.lwjgl.input.Mouse.isButtonDown(0)) draggingBar = false;
+      for (AccountStore.Account account : new java.util.ArrayList<>(store.all()).subList(first, first + shown())) {
         boolean active = store.isActive(account);
         boolean hover = Draw.inside(mouseX, mouseY, x + 8, y, PANEL_W - 16, ROW - 3);
         Draw.rounded(x + 8, y, x + PANEL_W - 8, y + ROW - 3, 5, active ? 0xFF3B2A57 : hover ? 0xFF2A2037 : 0xFF1B1524);
         if (active) Draw.rect(x + 8, y + 3, x + 10, y + ROW - 6, 0xFF9D4EDD);
-        Fonts.regular(13).drawString(account.name, x + 18, y + 4, 0xFFFFFFFF);
+        Fonts.regular(13).drawString(account.name, x + 18, y + 3, 0xFFFFFFFF);
         String tag = (account.microsoft() ? "Microsoft" : "Offline") + (active ? " - in use" : "");
-        Fonts.regular(9).drawString(tag, x + 18, y + 15, active ? 0xFFB57BFF : 0xFF8C849A);
+        dev.cbui.font.LukaFontRenderer side = Fonts.regular(9);
+        if (!removeConfirm.armed(key(account)))
+          side.drawString(tag, x + PANEL_W - 34 - side.getStringWidth(tag), y + 6, active ? 0xFFB57BFF : 0xFF8C849A);
         if (store.all().size() > 1 && !active) {
-          boolean over = Draw.inside(mouseX, mouseY, x + PANEL_W - 28, y + 4, 14, 14);
+          boolean over = Draw.inside(mouseX, mouseY, x + PANEL_W - 28, y + 2, 14, 14);
           boolean armed = removeConfirm.armed(key(account));
-          Fonts.bold(13).drawString("x", x + PANEL_W - 24, y + 5, armed ? 0xFFFF5A6E : over ? 0xFFFF6B8A : 0xFF6F6580);
+          Fonts.bold(13).drawString("x", x + PANEL_W - 24, y + 3, armed ? 0xFFFF5A6E : over ? 0xFFFF6B8A : 0xFF6F6580);
           if (armed) {
             dev.cbui.font.LukaFontRenderer small = Fonts.bold(9);
-            small.drawString("REMOVE?", x + PANEL_W - 30 - small.getStringWidth("REMOVE?"), y + 9, 0xFFFF8A9A);
+            small.drawString("REMOVE?", x + PANEL_W - 30 - small.getStringWidth("REMOVE?"), y + 6, 0xFFFF8A9A);
           }
         }
         y += ROW;
+      }
+      if (lastFirst() > 0) {
+        int all = store.all().size(), track = shown() * ROW - 3, length = Math.max(12, track * shown() / all);
+        int from = top + 34 + (track - length) * first / lastFirst();
+        Draw.rounded(x + PANEL_W - 5, top + 34, x + PANEL_W - 2, top + 34 + track, 1, 0xFF1B1524);
+        Draw.rounded(x + PANEL_W - 5, from, x + PANEL_W - 2, from + length, 1, draggingBar || overBar(mouseX, mouseY) ? 0xFFB574F0 : 0xFF6F6580);
       }
       y += 6;
       if (signingIn) {
@@ -127,7 +182,9 @@ public final class AccountScreen extends GuiScreen {
   @Override
   protected void mouseClicked(int mouseX, int mouseY, int button) {
     try {
-      if (button != 0) return;
+      draggingBar = button == 0 && overBar(mouseX, mouseY);
+      if (draggingBar) dragBar(mouseY);
+      if (button != 0 || draggingBar) return;
       int h = panelHeight();
       int x = width / 2 - PANEL_W / 2;
       int y = top + 34;
@@ -135,7 +192,7 @@ public final class AccountScreen extends GuiScreen {
         mc.displayGuiScreen(parent);
         return;
       }
-      int listBottom = y + store.all().size() * ROW + 6;
+      int listBottom = y + shown() * ROW + 6;
       if (signingIn) {
         if (Draw.inside(mouseX, mouseY, x + PANEL_W - 70, listBottom + 56, 62, 16)) {
           attempt++;
@@ -145,10 +202,10 @@ public final class AccountScreen extends GuiScreen {
         }
         return;
       }
-      for (AccountStore.Account account : new java.util.ArrayList<>(store.all())) {
+      for (AccountStore.Account account : new java.util.ArrayList<>(store.all()).subList(first, first + shown())) {
         // while armed the REMOVE? label next to the x confirms too
         int reach = removeConfirm.armed(key(account)) ? 56 : 0;
-        if (store.all().size() > 1 && !store.isActive(account) && Draw.inside(mouseX, mouseY, x + PANEL_W - 28 - reach, y + 4, 14 + reach, 14)) {
+        if (store.all().size() > 1 && !store.isActive(account) && Draw.inside(mouseX, mouseY, x + PANEL_W - 28 - reach, y + 2, 14 + reach, 14)) {
           if (!removeConfirm.click(key(account))) {
             message = "Click x again to remove " + account.name;
             return;

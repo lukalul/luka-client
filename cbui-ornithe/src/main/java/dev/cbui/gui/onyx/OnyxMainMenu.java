@@ -265,8 +265,8 @@ public final class OnyxMainMenu extends LukaMainMenu {
 
     hits.clear();
     float y = top + logoH, half = (ROW_W - GAP) / 2;
-    hits.add(new Object[] { new float[] { cx, y, ROW_W, ROW_H }, Act.MULTI });
-    hits.add(new Object[] { new float[] { cx, y + ROW_H + GAP, ROW_W, ROW_H }, Act.SINGLE });
+    hits.add(new Object[] { new float[] { cx, y, ROW_W, ROW_H }, Act.SINGLE });
+    hits.add(new Object[] { new float[] { cx, y + ROW_H + GAP, ROW_W, ROW_H }, Act.MULTI });
     float y3 = y + 2 * (ROW_H + GAP), y4 = y3 + ROW_H + GAP;
     boolean noReplays = missing(Act.REPLAYS);
     hits.add(new Object[] { new float[] { cx, y3, noReplays ? ROW_W : half, ROW_H }, Act.MODS });

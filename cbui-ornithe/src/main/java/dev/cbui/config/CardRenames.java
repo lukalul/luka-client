@@ -44,9 +44,40 @@ public final class CardRenames {
 
   private CardRenames() {}
 
+  /** 2026-12-26: "No Glint" and "1.7 Glint" became one Enchantment Glint card, which shows what they showed. */
+  private static void joinGlint(JsonObject byCard) {
+    if (byCard.has("Enchantment Glint")) return;
+    JsonObject none = card(byCard, "No Glint"), old = card(byCard, "1.7 Glint");
+    if (none == null && old == null) return;
+    boolean off = on(none, "enabled", false), was17 = on(old, "enabled", false);
+    JsonObject rows = none == null ? null : card(none, "settings");
+    boolean hand = off && on(rows, "Hand and inventory", true), world = off && on(rows, "Players, armour and dropped items", true);
+    JsonObject settings = new JsonObject();
+    if (hand && world) settings.addProperty("Style", "Off");
+    else {
+      if (was17) settings.addProperty("Style", "1.7");
+      settings.addProperty("Hand and inventory", !hand);
+      settings.addProperty("Players, armour and dropped items", !world);
+    }
+    if (rows != null && rows.has("Glint toggle key")) settings.add("Glint toggle key", rows.get("Glint toggle key"));
+    JsonObject joined = new JsonObject();
+    joined.addProperty("enabled", true);
+    joined.add("settings", settings);
+    byCard.add("Enchantment Glint", joined);
+  }
+
+  private static JsonObject card(JsonObject in, String name) {
+    return in.has(name) && in.get(name).isJsonObject() ? in.getAsJsonObject(name) : null;
+  }
+
+  private static boolean on(JsonObject in, String name, boolean usual) {
+    return in == null || !in.has(name) || !in.get(name).isJsonPrimitive() ? usual : in.get(name).getAsBoolean();
+  }
+
   /** Moves each old-named entry of an object keyed by card name (cbui.json "modules") to its new name. */
   public static void moveCards(JsonObject byCard) {
     if (byCard == null) return;
+    joinGlint(byCard);
     for (String[] rename : REPLACING)
       if (byCard.has(rename[0])) {
         byCard.remove(rename[1]);

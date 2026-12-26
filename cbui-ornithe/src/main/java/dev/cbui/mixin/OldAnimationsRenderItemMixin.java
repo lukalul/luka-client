@@ -64,14 +64,15 @@ public abstract class OldAnimationsRenderItemMixin {
       GlStateManager.blendFunc(768, 1);
       this.textureManager.bindTexture(RES_ITEM_GLINT);
       GlStateManager.matrixMode(5890);
-      long now = dev.cbui.render.GlintClock.now();
+      long now = dev.cbui.feature.enchantglint.EnchantGlintModule.clock(dev.cbui.render.GlintClock.now());
+      int tint = dev.cbui.feature.enchantglint.EnchantGlintModule.colour(LegacyGlint.GLINT_COLOR, 0.76f);
       for (int i = 0; i < 2; i++) {
         GlStateManager.pushMatrix();
         float shift = LegacyGlint.scroll(now, i) * 8.0f;
         GlStateManager.scale(0.125f, 0.125f, 0.125f);
         GlStateManager.translate(i == 0 ? shift : -shift, 0.0f, 0.0f);
         GlStateManager.rotate(i == 0 ? -50.0f : 10.0f, 0.0f, 0.0f, 1.0f);
-        this.renderModel(itemSpace, LegacyGlint.GLINT_COLOR);
+        this.renderModel(itemSpace, tint);
         GlStateManager.popMatrix();
       }
       GlStateManager.matrixMode(5888);

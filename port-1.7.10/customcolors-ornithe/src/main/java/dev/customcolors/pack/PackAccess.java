@@ -76,6 +76,24 @@ public final class PackAccess {
         }
     }
 
+    /** The file as it is, or null when it is missing or unreadable. */
+    public static byte[] bytes(ResourceLocation loc) {
+        InputStream in = null;
+        try {
+            in = open(loc);
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(1 << 16);
+            byte[] part = new byte[1 << 16];
+            for (int n; (n = in.read(part)) > 0; ) {
+                out.write(part, 0, n);
+            }
+            return out.toByteArray();
+        } catch (Exception e) {
+            return null;
+        } finally {
+            close(in);
+        }
+    }
+
     /** The parsed properties, or null when the file is missing or unreadable. */
     public static Properties properties(ResourceLocation loc) {
         InputStream in = null;

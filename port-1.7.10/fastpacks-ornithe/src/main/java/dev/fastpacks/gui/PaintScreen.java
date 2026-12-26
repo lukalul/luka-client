@@ -110,7 +110,9 @@ public final class PaintScreen extends GuiScreen {
     private float shadeX, shadeY, shadeW, shadeH, hueY, alphaY, sliderX, sliderY, sliderW;
     private int drag, slider, startX, startY, lastX, lastY;
     private float grabX, grabY;
-    private boolean recolouring, allFrames;
+    private boolean recolouring;
+    /** Whether tools change every frame of a moving texture: with only one changed it flickers in the game. */
+    private boolean allFrames = true;
     private final float[] turn = {0.5f, 0.5f, 0.5f};
     private int[] palette = new int[0];
     private long paletteState = -1, last;
@@ -232,6 +234,19 @@ public final class PaintScreen extends GuiScreen {
 
     // ---- what the buttons do ----
 
+    /** What the tools change: the frame that is shown, or all of them. */
+    private int target() {
+        return allFrames && d.frames() > 1 ? Drawing.ALL : frame;
+    }
+
+    private void setAllFrames(boolean on) {
+        allFrames = on;
+        if (!recolouring) return;
+        d.cancel();
+        d.begin(target());
+        turned();
+    }
+
     /** A change to the whole picture as one step. */
     private void step(int of, Runnable change) {
         if (d == null) return;
@@ -270,7 +285,7 @@ public final class PaintScreen extends GuiScreen {
     private void startRecolour() {
         turn[0] = turn[1] = turn[2] = 0.5f;
         recolouring = true;
-        d.begin(allFrames ? Drawing.ALL : frame);
+        d.begin(target());
     }
 
     private void turned() {
@@ -584,12 +599,16 @@ public final class PaintScreen extends GuiScreen {
                 frame = (frame + by + d.frames()) % d.frames();
             }
         });
+        if (d.frames() > 1) {
+            r.button("Draw on all frames", allFrames, true, new Runnable() { @Override public void run() { setAllFrames(!allFrames); } });
+            r.button("Copy this frame to all", false, true, new Runnable() { @Override public void run() { step(Drawing.ALL, new Runnable() { @Override public void run() { d.repeat(frame); } }); } });
+        }
         List<int[]> sizes = d.sizes();
         int[] small = sizes.get(0), large = sizes.get(sizes.size() - 1);
         r.steps("Size " + d.sizeName(), "Size 128x", d.width() > small[0] || d.height() > small[1], d.width() < large[0] || d.height() < large[1], new StepBy() { @Override public void step(int by) { resize(by); } });
-        r.button("Flip", false, true, new Runnable() { @Override public void run() { step(frame, new Runnable() { @Override public void run() { d.flip(frame); } }); } });
+        r.button("Flip", false, true, new Runnable() { @Override public void run() { step(target(), new Runnable() { @Override public void run() { d.flip(target()); } }); } });
         r.button("Recolour", recolouring, true, new Runnable() { @Override public void run() { if (recolouring) recolour(true); else startRecolour(); } });
-        r.button("Empty", false, true, new Runnable() { @Override public void run() { step(frame, new Runnable() { @Override public void run() { d.clear(frame); } }); } });
+        r.button("Empty", false, true, new Runnable() { @Override public void run() { step(target(), new Runnable() { @Override public void run() { d.clear(target()); } }); } });
         // it never gets lower while a texture is open: the canvas stays where it is when another tool has fewer options
         optionsH = Math.max(optionsH, r.y - r.y0 + 28);
     }
@@ -798,10 +817,7 @@ public final class PaintScreen extends GuiScreen {
             Onyx.toggle(th, x + w - 38, y, allFrames ? 1 : 0);
             hit(x, y - 4, w, 30, new Runnable() {
                 @Override public void run() {
-                    allFrames = !allFrames;
-                    d.cancel();
-                    d.begin(allFrames ? Drawing.ALL : frame);
-                    turned();
+                    setAllFrames(!allFrames);
                 }
             });
             y += 38;
@@ -893,12 +909,12 @@ public final class PaintScreen extends GuiScreen {
         if (button != 0) return;
         say("", false);
         if (tool == FILL) {
-            d.begin(frame);
-            d.fill(frame, x, y, colour(), everywhere || isShiftKeyDown());
+            d.begin(target());
+            d.fill(target(), x, y, colour(), everywhere || isShiftKeyDown());
             d.end();
             return;
         }
-        d.begin(frame);
+        d.begin(target());
         drag = STROKE;
         startX = lastX = x;
         startY = lastY = y;
@@ -908,11 +924,11 @@ public final class PaintScreen extends GuiScreen {
     private void stroke(int x, int y) {
         if (tool == LINE) {
             d.restore();
-            d.line(frame, startX, startY, x, y, brush, colour(), mirror);
+            d.line(target(), startX, startY, x, y, brush, colour(), mirror);
         } else if (tool == BOX) {
             d.restore();
-            d.box(frame, startX, startY, x, y, brush, colour(), mirror, full || isShiftKeyDown());
-        } else d.line(frame, lastX, lastY, x, y, brush, tool == ERASER ? 0 : colour(), mirror);
+            d.box(target(), startX, startY, x, y, brush, colour(), mirror, full || isShiftKeyDown());
+        } else d.line(target(), lastX, lastY, x, y, brush, tool == ERASER ? 0 : colour(), mirror);
         lastX = x;
         lastY = y;
     }
@@ -1013,7 +1029,7 @@ public final class PaintScreen extends GuiScreen {
         else if (c == ']' || c == '+') brush = Math.min(MOST_BRUSH, brush + 1);
         else {
             final int dx = key == Keyboard.KEY_LEFT ? -1 : key == Keyboard.KEY_RIGHT ? 1 : 0, dy = key == Keyboard.KEY_UP ? -1 : key == Keyboard.KEY_DOWN ? 1 : 0;
-            if (dx != 0 || dy != 0) step(frame, new Runnable() { @Override public void run() { d.shift(frame, dx, dy); } });
+            if (dx != 0 || dy != 0) step(target(), new Runnable() { @Override public void run() { d.shift(target(), dx, dy); } });
         }
     }
 

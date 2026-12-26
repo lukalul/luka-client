@@ -61,7 +61,7 @@ public abstract class RenderGlobalMixin {
     /** A pack's sky brings its own stars. */
     @Redirect(method = "renderSky(F)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/WorldClient;getStarBrightness(F)F"), require = 0)
     private float customsky$stars(WorldClient world, float partialTicks) {
-        return CustomSky.active() ? 0.0F : world.getStarBrightness(partialTicks);
+        return CustomSky.ownStars() * world.getStarBrightness(partialTicks);
     }
 
     /** The End's starfield box is replaced entirely when the pack has an End sky. */

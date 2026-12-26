@@ -78,6 +78,7 @@ public final class PerfOptions {
     if (VideoOptions.applyAstatine(s)) return;
     if (dev.cbui.feature.renderscale.RenderScaleModule.applyVideoRow(s)) return;
     if (dev.cbui.feature.skyhorizon.SkyHorizonModule.applyVideoRow(s)) return;
+    if (dev.cbui.feature.skyshader.SkyShaderModule.applyVideoRow(s)) return;
     if (VideoOptions.applyCera(s)) return;
     if (VideoOptions.applyExtras(s)) return;
     int engine = VideoOptions.applyEngine(s);

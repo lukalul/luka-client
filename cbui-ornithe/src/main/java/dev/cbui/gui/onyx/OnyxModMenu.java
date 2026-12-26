@@ -154,7 +154,7 @@ public final class OnyxModMenu extends GuiScreen {
     Setting.Toggle achievements, shiftTab;
     List<Setting<?>> copies = Collections.emptyList();
     /** The Appearance tab (saved in config/cbui/onyx.json, see {@link Onyx#theme()}). */
-    Setting.Choice theme, blur, gameMenus, pause, key, titleButtons, titleScene;
+    Setting.Choice theme, blur, gameMenus, pauseMenu, pause, key, titleButtons, titleScene;
     Setting.Toggle titleServers, cosmetics;
     Setting.Toggle ownAccent;
     Setting.Color accent;
@@ -406,14 +406,19 @@ public final class OnyxModMenu extends GuiScreen {
     for (int i = 0; i < Onyx.THEMES.length; i++) if (Onyx.THEMES[i].equalsIgnoreCase(chosen)) style.theme.set(THEME_NAMES[i]);
     out.add(new Row(style.theme, "Menu", false, null));
     style.gameMenus = Setting.tip(new Setting.Choice("Game menus", "luka", "luka", "Minecraft"),
-        "Pause, options and the other menus of the game: luka's buttons, or the resource pack's");
+        "Options, worlds, servers and the other menus of the game: luka's buttons, or the resource pack's");
     style.gameMenus.set(OnyxOptions.flag("gameMenus", true) ? "luka" : "Minecraft");
     out.add(new Row(style.gameMenus, "Menu", false, null));
+    style.pauseMenu = Setting.tip(new Setting.Choice("Pause menu", "Minecraft", "Minecraft", "luka"),
+        "Escape in a world: Minecraft's own menu with a Mods button, or luka's with Friends, Rejoin and the server");
+    style.pauseMenu.set(dev.cbui.gui.LukaPauseMenu.plain() ? "Minecraft" : "luka");
+    out.add(new Row(style.pauseMenu, "Menu", false, null));
     style.pause = Setting.tip(new Setting.Choice("Pause menu buttons", "Centre", "Centre", "Minecraft"),
         "One column in the middle, or the places Minecraft puts them");
     style.pause.set("minecraft".equalsIgnoreCase(OnyxOptions.text("pauseButtons", "luka")) ? "Minecraft" : "Centre");
-    final Setting.Choice skin = style.gameMenus;
-    Setting.showWhen(style.pause, () -> "luka".equals(skin.get()));
+    final Setting.Choice skin = style.gameMenus, pauseMenu = style.pauseMenu;
+    Setting.showWhen(style.pauseMenu, () -> "luka".equals(skin.get()));
+    Setting.showWhen(style.pause, () -> "luka".equals(skin.get()) && "luka".equals(pauseMenu.get()));
     out.add(new Row(style.pause, "Menu", false, null));
     style.key = Setting.tip(new Setting.Choice("Menu key opens", KEY_OPENS[0], KEY_OPENS),
         "What Right Shift (or your own key) shows in a world: your HUD to move around with Mods, Cosmetics and Settings on it, or the list of mods");
@@ -476,6 +481,7 @@ public final class OnyxModMenu extends GuiScreen {
     else if (live) return false;
     else if (s == style.look) OnyxOptions.set("menuLook", style.look.get().toLowerCase(Locale.ROOT));
     else if (s == style.gameMenus) OnyxOptions.set("gameMenus", String.valueOf("luka".equals(style.gameMenus.get())));
+    else if (s == style.pauseMenu) OnyxOptions.set("pauseMenu", "luka".equals(style.pauseMenu.get()) ? "luka" : "minecraft");
     else if (s == style.pause) OnyxOptions.set("pauseButtons", "Minecraft".equals(style.pause.get()) ? "minecraft" : "luka");
     else if (s == style.key) OnyxOptions.set("menuHome", String.valueOf(KEY_OPENS[0].equals(style.key.get())));
     else if (s == style.theme) OnyxOptions.set("menuTheme", Onyx.THEMES[Math.max(0, java.util.Arrays.asList(THEME_NAMES).indexOf(style.theme.get()))]);

@@ -154,7 +154,7 @@ final class ArgentumExtrasBridge {
 
   /**
    * Held on: the particle groups (luka's per-type switches decide); armour, held items, worn heads, capes, ears (Entity detail
-   * distance, luka capes); armour glint (Glint distance, No Glint); stuck arrows (Hide stuck arrows); name tags (Nametags card,
+   * distance, luka capes); armour glint (Glint distance, Enchantment Glint); stuck arrows (Hide stuck arrows); name tags (Nametags card,
    * Nametag distance); lower sky (Smooth Skies).
    */
   private static final String[] ALWAYS_ON = {"explosionParticles", "spellParticles", "portalParticles", "smokeAndFlameParticles",

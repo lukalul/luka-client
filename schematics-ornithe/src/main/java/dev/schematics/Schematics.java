@@ -416,7 +416,7 @@ public final class Schematics {
 
     /** A press of the attack button: true when it was ours, and the game must not hit anything. */
     public static boolean attack() {
-        if (picking == NOTHING) return held();
+        if (picking == NOTHING) return held = false; // a new press, so the one that picked is over
         held = true;
         MovingObjectPosition hit = looked();
         if (hit == null) return true;
@@ -447,7 +447,6 @@ public final class Schematics {
 
     /** The button that picked something is still down: it must not start to break the block. */
     public static boolean held() {
-        if (held && !mc.gameSettings.keyBindAttack.isKeyDown()) held = false;
         return held || picking != NOTHING;
     }
 
@@ -538,6 +537,7 @@ public final class Schematics {
     // ---- from the game
 
     public static void tick() {
+        if (held && !mc.gameSettings.keyBindAttack.isKeyDown()) held = false;
         if (open == null) return;
         if (mc.theWorld != world) worldChanged();
         if (world == null || mc.thePlayer == null) return;
@@ -590,8 +590,37 @@ public final class Schematics {
         }
     }
 
-    public static void draw(float partialTicks) {
+    private static java.lang.invoke.MethodHandle afterPack;
+    private static boolean packLooked;
+
+    /** A shader pack drops faint pixels, so with one on, the renderer (asked by name) runs this after the pack's last pass. */
+    public static void draw(final float partialTicks) {
         if ((building == null || !Settings.on) && picking == NOTHING && first == null) return;
+        if (!packLooked) {
+            packLooked = true;
+            try {
+                afterPack = java.lang.invoke.MethodHandles.publicLookup().unreflect(
+                    Class.forName("yt.ren.astatine.shaderpack.ShaderpackApi").getMethod("afterPack", Runnable.class));
+            } catch (ReflectiveOperationException | LinkageError none) {
+                // another renderer, or an older one: drawn at once
+            }
+        }
+        if (afterPack != null) {
+            Runnable late = new Runnable() {
+                @Override public void run() {
+                    drawNow(partialTicks);
+                }
+            };
+            try {
+                if ((boolean) afterPack.invokeExact(late)) return;
+            } catch (Throwable broken) {
+                afterPack = null;
+            }
+        }
+        drawNow(partialTicks);
+    }
+
+    private static void drawNow(float partialTicks) {
         try {
             Entity e = mc.getRenderViewEntity();
             if (e == null || mc.theWorld != world) return;

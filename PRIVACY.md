@@ -34,7 +34,7 @@ Luka Online gives you a friends list and puts the purple luka icon beside the na
 - The UUIDs of the players around you, to find out which of them use luka. The service only answers which of them are luka players.
 - Your friend requests and your friends list.
 - The messages you write to your friends.
-- Which cape, wings and hat you wear, when you choose them in Cosmetics. The service keeps which cosmetics your account has (those of your rank, ones you bought and ones luka's team gave you) and which ones you wear.
+- Which cape, wings and hat you wear, when you choose them in Cosmetics. The service keeps which cosmetics your account has (all of them are open to everyone; those of your rank, ones you bought and ones luka's team gave you are also noted) and which ones you wear.
 - Which emote you play and since when, while you play one, so other luka players see it. Deleted within about a day.
 - When you ping with Team Pings: the place, a short code made from the server address, and which teammates get it. Deleted after about 10 seconds, at the latest by a daily cleanup.
 - Only when you join a team on the Team Base card (a test version for now): the team's name and members, a short code made

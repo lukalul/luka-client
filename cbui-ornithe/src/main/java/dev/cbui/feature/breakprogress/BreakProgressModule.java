@@ -3,6 +3,7 @@ package dev.cbui.feature.breakprogress;
 import dev.cbui.Cbui;
 import dev.cbui.feature.FeatureModule;
 import dev.cbui.feature.Features;
+import dev.cbui.render.VulkanApi;
 import dev.cbui.hud.Setting;
 import dev.cbui.input.InputTrack;
 import dev.cbui.render.Draw;
@@ -101,9 +102,13 @@ public final class BreakProgressModule extends FeatureModule {
   public static void render(float partialTicks, Map<Integer, DestroyBlockProgress> damaged) {
     renders++;
     BreakProgressModule m = Features.get(BreakProgressModule.class);
-    if (m == null || !m.enabled()) return;
+    if (m == null || !m.enabled() || VulkanApi.afterPack(() -> m.drawSafely(partialTicks, damaged))) return;
+    m.drawSafely(partialTicks, damaged);
+  }
+
+  private void drawSafely(float partialTicks, Map<Integer, DestroyBlockProgress> damaged) {
     try {
-      m.draw(partialTicks, damaged);
+      draw(partialTicks, damaged);
     } catch (Throwable error) {
       Cbui.reportOnce("block break progress", error);
     }

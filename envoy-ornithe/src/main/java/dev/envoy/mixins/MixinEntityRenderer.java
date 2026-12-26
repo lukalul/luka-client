@@ -1,6 +1,6 @@
 package dev.envoy.mixins;
 
-import dev.envoy.Envoy;
+import dev.envoy.render.WorldMarks;
 import net.minecraft.client.renderer.EntityRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -19,7 +19,7 @@ public abstract class MixinEntityRenderer {
         switch (pass) {
             case 1:
             case 2:
-                Envoy.onRenderWorld(frameDelta);
+                WorldMarks.draw(frameDelta);
                 break;
             default:
         }

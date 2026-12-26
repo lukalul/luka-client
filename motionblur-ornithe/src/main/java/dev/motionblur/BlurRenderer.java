@@ -22,8 +22,13 @@ import org.lwjgl.opengl.GL30;
  * 8-bit history would stop updating (stuck ghosts). If float framebuffers are unavailable, an 8-bit history copied from
  * the screen is used instead (V1 then behaves like V2).
  * <p>
- * Memory: the float path holds the scene copy (4 bytes a pixel) and the history (8 bytes a pixel), 27.6 MB at
- * 1920x1200; the 8-bit path one picture (9.2 MB). When the renderer reports pictures it could not make (out of memory),
+ * Cost: the history takes in a new frame at most {@link #updatesPerSecond} times a second. A frame in between only lays the
+ * history over itself with the weight the time since then gives, which is one quad instead of two passes over the float
+ * picture; nothing on the way to the screen shows trails finer than that. A frame that is taken in is read where it was
+ * drawn, without a copy, unless frames in between follow (Vulkan then draws straight into the window, which a copy keeps).
+ * <p>
+ * Memory: the float path holds the history (8 bytes a pixel) and, when it needs one, the scene copy (4 bytes a pixel),
+ * 18.4 to 27.6 MB at 1920x1200; the 8-bit path one picture (9.2 MB). When the renderer reports pictures it could not make (out of memory),
  * the blur drops from the float path to the 8-bit one, and turns itself off only if that fails too.
  */
 public final class BlurRenderer {
@@ -35,10 +40,13 @@ public final class BlurRenderer {
 
     // 8-bit fallback: one texture holding the previous output
     private static int texture;
-    // preferred path: scene copy (8-bit) + one float history (V1 updates it in place, see phosphorPass)
+    // preferred path: one float history (V1 updates it in place, see mixPass) + a scene copy (8-bit), made when needed
     private static int sceneTexture;
     private static int historyTexture;
     private static int historyFbo;
+    /** The bound framebuffer's own picture, once its size was checked, and frames drawn since the history took one in. */
+    private static int screenPicture;
+    private static int framesBetween;
     private static boolean fboTried;
     private static boolean fboOk;
 
@@ -52,6 +60,9 @@ public final class BlurRenderer {
 
     /** Offline renders (the replay mod): when above 0, every blended frame counts as this many seconds instead of the real time between frames. */
     public static volatile double fixedDt;
+
+    /** How often the history takes in a frame at most; 0 takes in every frame. */
+    public static volatile int updatesPerSecond = 1000;
 
     /** The full-screen pass setup and quad drawing, shared with {@link HandBlur}. */
     static final class Pass {
@@ -127,7 +138,12 @@ public final class BlurRenderer {
         try {
             if (!skippedLooked) {
                 skippedLooked = true;
-                Class<?> nativeClass = Class.forName("yt.ren.astatine.Native");
+                Class<?> nativeClass;
+                try {
+                    nativeClass = Class.forName("dev.lukarender.api.RendererApi");
+                } catch (ClassNotFoundException otherRenderer) {
+                    nativeClass = Class.forName("yt.ren.astatine.Native");
+                }
                 skippedPictures = java.lang.invoke.MethodHandles.publicLookup().findStatic(nativeClass, "skippedPictures",
                     java.lang.invoke.MethodType.methodType(int.class));
             }
@@ -232,12 +248,22 @@ public final class BlurRenderer {
                 // for offline renders, where fixedDt is the time of one rendered frame
                 double dt = fixedDt > 0 ? fixedDt * skip
                     : lastBlendNanos == 0L ? AlphaMath.referenceDt(ref, skip) : (now - lastBlendNanos) / 1_000_000_000.0;
-                lastBlendNanos = now;
                 float keep = (float) AlphaMath.retention(AlphaMath.frameWeight(MotionBlurSettings.level, mode), dt, ref);
+                int updates = updatesPerSecond;
+                if (updates > 0 && fixedDt <= 0 && skip == 1 && lastBlendNanos != 0L && dt * updates < 1.0
+                    && (MotionBlurSettings.handOnly ? HandBlur.between(mc.displayWidth, mc.displayHeight, keep, PASS)
+                        : between(mc.displayWidth, mc.displayHeight, keep, mode))) {
+                    framesBetween++;
+                    gpu(false);
+                    if (dbgFrames >= 600) debugReport(mc);
+                    return;
+                }
+                lastBlendNanos = now;
                 dbgBlends++;
                 dbgWeight += keep;
                 if (MotionBlurSettings.handOnly) HandBlur.composite(mc.displayWidth, mc.displayHeight, keep, false, PASS);
                 else process(mc.displayWidth, mc.displayHeight, keep, false, mode);
+                framesBetween = 0;
             }
             gpu(false);
             if (dbgFrames >= 600) debugReport(mc);
@@ -248,10 +274,11 @@ public final class BlurRenderer {
     }
 
     /**
-     * Decay check for the test rig: set to {@code "<mode 0-2>,<level>[,frames]"} (commas or spaces) while the blur is on. On the next frame the
+     * Decay check for the test rig: set to {@code "<mode 0-2>,<level>[,frames[,between]]"} (commas or spaces) while the blur is on. On the next frame the
      * real pass is run on one white frame and then {@code frames} black ones (all within that frame), and the centre of the
      * screen after each pass is written to {@link #selfTestResult} as a percentage of white. Uses {@link #fixedDt} when set,
-     * else one frame at the reference frame rate. The history then starts afresh.
+     * else one frame at the reference frame rate. With {@code between} the black frames only get the white history laid over
+     * them, as frames between two updates do: the numbers must be the same. The history then starts afresh.
      */
     public static volatile String selfTest;
     public static volatile String selfTestResult = "";
@@ -265,6 +292,7 @@ public final class BlurRenderer {
             int mode = AlphaMath.clamp(Integer.parseInt(p[0]), 0, 2);
             int level = AlphaMath.clamp(Integer.parseInt(p[1]), 1, 10);
             int frames = p.length > 2 ? AlphaMath.clamp(Integer.parseInt(p[2]), 1, 20) : 3;
+            boolean between = p.length > 3 && p[3].equals("between");
             int w = mc.displayWidth, h = mc.displayHeight;
             int ref = AlphaMath.referenceFps(MotionBlurSettings.referenceFps);
             double dt = fixedDt > 0 ? fixedDt : 1.0 / ref;
@@ -277,7 +305,8 @@ public final class BlurRenderer {
                 mode + 1, level, weight, dt, ref, keep, fboOk, w, h, centrePercent(w, h)));
             for (int i = 0; i < frames; i++) {
                 fillScreen(0f);
-                process(w, h, keep, false, mode);
+                if (!between) process(w, h, keep, false, mode);
+                else if (!between(w, h, (float) AlphaMath.retention(weight, dt * (i + 1), ref), mode)) out.append(" (none)");
                 out.append(String.format(java.util.Locale.ROOT, " %.1f", centrePercent(w, h)));
             }
         } catch (Throwable t) {
@@ -354,8 +383,7 @@ public final class BlurRenderer {
 
     private static void process(int width, int height, float keep, boolean first, int mode) {
         if (ensureFbo(width, height)) {
-            if (mode == MotionBlurSettings.MODE_PHOSPHOR && !first) phosphorPass(width, height, keep);
-            else blendPass(width, height, keep, first);
+            mixPass(width, height, keep, first, mode == MotionBlurSettings.MODE_PHOSPHOR);
         } else if (first) capture(width, height);
         else blendAndCapture(width, height, keep);
     }
@@ -369,7 +397,6 @@ public final class BlurRenderer {
         try {
             int previousFbo = GL11.glGetInteger(GL30.GL_FRAMEBUFFER_BINDING);
             deleteFbo();
-            sceneTexture = makeTexture(width, height, GL11.GL_RGBA8, GL11.GL_UNSIGNED_BYTE);
             historyTexture = makeTexture(width, height, GL30.GL_RGBA16F, GL11.GL_FLOAT);
             historyFbo = GL30.glGenFramebuffers();
             GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, historyFbo);
@@ -424,74 +451,107 @@ public final class BlurRenderer {
         historyTexture = 0;
         if (sceneTexture != 0) GL11.glDeleteTextures(sceneTexture);
         sceneTexture = 0;
+        screenPicture = 0;
     }
 
-    /** V2/V3 (and the seeding frame): copy the frame, mix it into the float history, then show the history. */
-    private static void blendPass(int width, int height, float keep, boolean first) {
+    /**
+     * Mixes the finished frame into the float history and shows the history.
+     * <ul>
+     *   <li>V2, V3: {@code history = history * keep + frame * (1 - keep)}; the first frame just seeds the history</li>
+     *   <li>V1: {@code history = max(history * keep, frame)}, in place: the history is dimmed by blending a plain quad
+     *   (dst * srcAlpha, srcAlpha = keep), then the frame is drawn with a GL_MAX blend</li>
+     * </ul>
+     */
+    private static void mixPass(int width, int height, float keep, boolean first, boolean phosphor) {
         int previousFbo = GL11.glGetInteger(GL30.GL_FRAMEBUFFER_BINDING);
+        boolean shaders = BlurProgram.ready();
         boolean[] saved = new boolean[4];
         try {
             beginPass(saved);
-            // 1. the finished frame -> scene texture
-            forceOpaque();
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, sceneTexture);
-            GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
-            // 2. history = history * keep + frame * (1 - keep)   (the first frame just seeds the history)
+            int frame = shaders && framesBetween == 0 && fixedDt <= 0 ? screenPicture(previousFbo, width, height) : 0;
+            if (frame == 0) {
+                if (!shaders) forceOpaque();
+                if (sceneTexture == 0) sceneTexture = makeTexture(width, height, GL11.GL_RGBA8, GL11.GL_UNSIGNED_BYTE);
+                frame = sceneTexture;
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, frame);
+                GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
+            }
             GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, historyFbo);
             GL11.glViewport(0, 0, width, height);
             if (first) {
                 GL11.glDisable(GL11.GL_BLEND);
-                drawQuad(sceneTexture, 1.0F, 1.0F);
+                draw(shaders, frame, 1.0F);
+            } else if (phosphor) {
+                GL11.glEnable(GL11.GL_BLEND);
+                GL11.glDisable(GL11.GL_TEXTURE_2D);
+                GL11.glBlendFunc(GL11.GL_ZERO, GL11.GL_SRC_ALPHA);
+                PASS.quad(0, 0.0F, keep);
+                GL11.glEnable(GL11.GL_TEXTURE_2D);
+                // the frame wins wherever it is brighter (the blend factors do not apply to GL_MAX)
+                GL14.glBlendEquation(GL14.GL_MAX);
+                draw(shaders, frame, 1.0F);
+                GL14.glBlendEquation(GL14.GL_FUNC_ADD);
             } else {
                 GL11.glEnable(GL11.GL_BLEND);
                 GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
-                drawQuad(sceneTexture, 1.0F, 1.0F - keep);
+                draw(shaders, frame, 1.0F - keep);
             }
-            // 3. show the history
             GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, previousFbo);
             GL11.glViewport(0, 0, width, height);
             GL11.glDisable(GL11.GL_BLEND);
-            drawQuad(historyTexture, 1.0F, 1.0F);
+            draw(shaders, historyTexture, 1.0F);
         } finally {
+            if (phosphor) try { GL14.glBlendEquation(GL14.GL_FUNC_ADD); } catch (Throwable ignored) { }
             GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, previousFbo);
             endPass(saved);
         }
     }
 
     /**
-     * V1: history' = max(history * f, frame), in place in the one float history: the history is dimmed by blending a
-     * plain quad (dst * srcAlpha, srcAlpha = f), then the frame is drawn with a GL_MAX blend. The colour is the same as
-     * reading the history and writing a second one, without the second 18.4 MB history (1920x1200).
+     * A frame between two updates: the history, as it was left, laid over the frame with the weight the time since then
+     * gives. False when that is not possible (no history yet, no shaders).
      */
-    private static void phosphorPass(int width, int height, float keep) {
-        int previousFbo = GL11.glGetInteger(GL30.GL_FRAMEBUFFER_BINDING);
+    private static boolean between(int width, int height, float keep, int mode) {
+        int history = fboOk ? historyTexture : texture;
+        if (history == 0 || width != textureWidth || height != textureHeight || !BlurProgram.ready()) return false;
+        boolean phosphor = fboOk && mode == MotionBlurSettings.MODE_PHOSPHOR;
         boolean[] saved = new boolean[4];
         try {
             beginPass(saved);
-            forceOpaque();
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, sceneTexture);
-            GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
-            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, historyFbo);
             GL11.glViewport(0, 0, width, height);
-            // history dimmed by f ...
             GL11.glEnable(GL11.GL_BLEND);
-            GL11.glDisable(GL11.GL_TEXTURE_2D);
-            GL11.glBlendFunc(GL11.GL_ZERO, GL11.GL_SRC_ALPHA);
-            PASS.quad(0, 0.0F, keep);
-            GL11.glEnable(GL11.GL_TEXTURE_2D);
-            // ... then the frame wins wherever it is brighter (the blend factors do not apply to GL_MAX)
-            GL14.glBlendEquation(GL14.GL_MAX);
-            drawQuad(sceneTexture, 1.0F, 1.0F);
-            GL14.glBlendEquation(GL14.GL_FUNC_ADD);
-            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, previousFbo);
-            GL11.glViewport(0, 0, width, height);
-            GL11.glDisable(GL11.GL_BLEND);
-            drawQuad(historyTexture, 1.0F, 1.0F);
+            if (phosphor) {
+                GL14.glBlendEquation(GL14.GL_MAX);
+                BlurProgram.quad(PASS, history, keep, 1.0F);
+            } else {
+                GL14.glBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ZERO, GL11.GL_ONE);
+                BlurProgram.quad(PASS, history, 1.0F, keep);
+            }
         } finally {
-            try { GL14.glBlendEquation(GL14.GL_FUNC_ADD); } catch (Throwable ignored) { }
-            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, previousFbo);
+            if (phosphor) GL14.glBlendEquation(GL14.GL_FUNC_ADD);
             endPass(saved);
         }
+        return true;
+    }
+
+    private static void draw(boolean shaders, int picture, float opacity) {
+        if (shaders) BlurProgram.quad(PASS, picture, 1.0F, opacity);
+        else drawQuad(picture, 1.0F, opacity);
+    }
+
+    /** The texture the bound framebuffer draws into, when it is one of the screen's size; 0 when the frame must be copied. */
+    private static int screenPicture(int framebuffer, int width, int height) {
+        if (framebuffer == 0 || GL30.glGetFramebufferAttachmentParameteri(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0,
+            GL30.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE) != GL11.GL_TEXTURE) return 0;
+        int picture = GL30.glGetFramebufferAttachmentParameteri(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0,
+            GL30.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME);
+        if (picture != 0 && picture != screenPicture) {
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, picture);
+            if (GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH) != width
+                || GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT) != height) return 0;
+            screenPicture = picture;
+        }
+        return picture;
     }
 
     /**

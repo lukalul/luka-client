@@ -52,6 +52,33 @@ public final class VulkanApi {
     }
   }
 
+  private static java.lang.invoke.MethodHandle afterPack;
+  private static boolean afterPackLooked;
+
+  /**
+   * For something drawn into the world. A shader pack drops faint pixels and lights the rest, so with one on the renderer
+   * runs {@code draw} after the pack's last pass, with the matrices of now. True when it does; false: draw at once.
+   */
+  public static boolean afterPack(Runnable draw) {
+    if (!afterPackLooked) {
+      afterPackLooked = true;
+      try {
+        Class<?> packs = find(FORK_PACKS);
+        if (packs != null) afterPack = java.lang.invoke.MethodHandles.publicLookup().unreflect(packs.getMethod("afterPack", Runnable.class));
+      } catch (ReflectiveOperationException | LinkageError older) {
+        // a renderer without it
+      }
+    }
+    if (afterPack == null) return false;
+    try {
+      return (boolean) afterPack.invokeExact(draw);
+    } catch (Throwable error) {
+      afterPack = null;
+      Cbui.reportOnce("drawing after the shader pack", error);
+      return false;
+    }
+  }
+
   /** The same question to either renderer: its name on luka's own, and class and name on the fork. */
   private static Object ask(String ownName, String forkClass, String forkName) {
     if (own != null) return call(ownName);

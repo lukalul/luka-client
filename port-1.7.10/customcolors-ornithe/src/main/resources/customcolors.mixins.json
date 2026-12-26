@@ -3,6 +3,7 @@
   "package": "dev.customcolors.mixin",
   "compatibilityLevel": "JAVA_8",
   "client": [
+    "CcAnimationGapMixin",
     "CcArmorBipedCitMixin",
     "CcArmorPlayerCitMixin",
     "CcAuraParticleMixin",

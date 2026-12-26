@@ -253,6 +253,26 @@ public final class CheckSuite {
     modules.add("Shake Tweaks", shake);
     dev.cbui.config.CardRenames.moveCards(modules);
     truth(!modules.has("Shake Tweaks") && !modules.getAsJsonObject("Camera").get("enabled").getAsBoolean(), "Shake Tweaks moves to Camera");
+    // No Glint and 1.7 Glint became one card: hidden stays hidden, the 1.7 one stays the 1.7 one
+    JsonObject on = new JsonObject(), off = new JsonObject(), part = new JsonObject(), rows = new JsonObject();
+    on.addProperty("enabled", true);
+    off.addProperty("enabled", false);
+    part.addProperty("enabled", true);
+    rows.addProperty("Hand and inventory", false);
+    rows.addProperty("Glint toggle key", 34);
+    part.add("settings", rows);
+    JsonObject[][] glint = {{on, off}, {off, on}, {part, on}, {off, off}, {null, null}};
+    String[] joined = {"{\"Style\":\"Off\"}", "{\"Style\":\"1.7\",\"Hand and inventory\":true,\"Players, armour and dropped items\":true}",
+        "{\"Style\":\"1.7\",\"Hand and inventory\":true,\"Players, armour and dropped items\":false,\"Glint toggle key\":34}",
+        "{\"Hand and inventory\":true,\"Players, armour and dropped items\":true}", null};
+    for (int i = 0; i < glint.length; i++) {
+      JsonObject cards = new JsonObject();
+      if (glint[i][0] != null) cards.add("No Glint", glint[i][0]);
+      if (glint[i][1] != null) cards.add("1.7 Glint", glint[i][1]);
+      dev.cbui.config.CardRenames.moveCards(cards);
+      JsonObject made = cards.getAsJsonObject("Enchantment Glint");
+      truth(made == null ? joined[i] == null : made.get("settings").toString().equals(joined[i]), "glint cards joined, case " + i + ": " + made);
+    }
     java.util.Map<String, Integer> hold = new java.util.HashMap<String, Integer>();
     hold.put("PolyCrosshair", 42);
     dev.cbui.config.CardRenames.moveCards(hold);

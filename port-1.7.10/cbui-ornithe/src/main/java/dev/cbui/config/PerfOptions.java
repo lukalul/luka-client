@@ -78,6 +78,7 @@ public final class PerfOptions {
     if (VideoOptions.applyParticle(s)) return;
     if (VideoOptions.applyAstatine(s)) return;
     if (dev.cbui.feature.skyhorizon.SkyHorizonModule.applyVideoRow(s)) return;
+    if (dev.cbui.feature.skyshader.SkyShaderModule.applyVideoRow(s)) return;
     if (dev.cbui.feature.renderscale.RenderScaleModule.applyVideoRow(s)) return;
     if (VideoOptions.applyPackFeature(s)) { refreshResources = true; return; }
     save = true;

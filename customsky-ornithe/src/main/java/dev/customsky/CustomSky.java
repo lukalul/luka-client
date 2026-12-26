@@ -158,11 +158,20 @@ public final class CustomSky implements IResourceManagerReloadListener {
     }
 
     public static boolean active() {
-        return !current().isEmpty();
+        return ShaderSky.strength() > 0.0F || !current().isEmpty();
     }
 
-    /** For comparisons in one running game: "cover=0", "late=0". */
+    /** How bright the game's own stars stay: a pack's sky brings its own, a shader sky fades them out. */
+    public static float ownStars() {
+        return current().isEmpty() ? 1.0F - ShaderSky.strength() : 0.0F;
+    }
+
+    /** For comparisons in one running game: "cover=0", "late=0", "skyShader=nebula" and the other names of {@link ShaderSky}. */
     public static String tune(String spec) {
+        if (spec.startsWith("skyShader")) {
+            System.setProperty("luka." + spec.substring(0, spec.indexOf('=')), spec.substring(spec.indexOf('=') + 1));
+            return spec;
+        }
         boolean on = !spec.endsWith("=0");
         if (spec.startsWith("cover=")) skipCovered = on;
         else if (spec.startsWith("late=")) drawLate = on;
@@ -180,7 +189,7 @@ public final class CustomSky implements IResourceManagerReloadListener {
     private static boolean shadersLooked;
 
     /** A shader pack has its own order for the sky. Only the Vulkan renderer has them; it is asked by name. */
-    private static boolean shaders() {
+    static boolean shaders() {
         if (!shadersLooked) {
             shadersLooked = true;
             String[][] places = {{"dev.lukarender.api.RendererApi", "shaderPackActive"}, {"yt.ren.astatine.shaderpack.Shaderpacks", "isActive"}};
@@ -211,6 +220,7 @@ public final class CustomSky implements IResourceManagerReloadListener {
      * blending covers everything drawn before it, the game's own sky included, so none of that needs drawing.
      */
     public static boolean covers(float partialTicks) {
+        if (ShaderSky.strength() >= 1.0F) return true;
         measure(partialTicks, current());
         return from >= 0 && skipCovered;
     }
@@ -245,6 +255,11 @@ public final class CustomSky implements IResourceManagerReloadListener {
 
     /** Draws the current world's layers. Leaves blending on and the colour white; the caller restores its blend function. */
     public static void render(float partialTicks) {
+        if (ShaderSky.strength() < 1.0F) renderLayers(partialTicks);
+        ShaderSky.render();
+    }
+
+    private static void renderLayers(float partialTicks) {
         List<SkyLayer> layers = current();
         if (layers.isEmpty()) return;
         if (!measured) measure(partialTicks, layers); // the End's sky, or another mod's changed one

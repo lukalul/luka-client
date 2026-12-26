@@ -155,6 +155,13 @@ public final class OnyxCosmetics extends GuiScreen {
     return false;
   }
 
+  /** Whether this account has every cosmetic there is: the store has nothing left for it. */
+  private static boolean ownsAll() {
+    if (!LukaNet.capesLoaded() || LukaNet.capes().isEmpty()) return false;
+    for (LukaNet.CapeEntry c : LukaNet.capes()) if (!c.owned) return false;
+    return true;
+  }
+
   private boolean store() {
     return tab == 3;
   }
@@ -364,7 +371,7 @@ public final class OnyxCosmetics extends GuiScreen {
     boolean hasHats = hatsKnown() || hats();
     for (int i = 0; i < tabs.length; i++) {
       final int t = ids[i];
-      if (t == 2 && !hasLibrary || t == 4 && !hasHats) continue;
+      if (t == 2 && !hasLibrary || t == 4 && !hasHats || t == 3 && tab != 3 && ownsAll()) continue;
       tx += pill(th, tx, ty, tabs[i], tab == t, () -> setTab(t)) + 8;
     }
     String[] chips = {"All", "Animated", "Still"};

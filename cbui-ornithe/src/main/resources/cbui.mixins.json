@@ -77,6 +77,8 @@
     "EmoteModelMixin",
     "EmoteRenderPlayerMixin",
     "EntityCullRenderMixin",
+    "EnchantGlintArmorMixin",
+    "EnchantGlintItemMixin",
     "GlintDistanceArmorMixin",
     "GlintDistanceItemMixin",
     "GlintDistanceManagerMixin",

@@ -108,6 +108,26 @@ public final class HandBlur {
         }
     }
 
+    /**
+     * A frame between two updates of the history: this frame's hand and the history's, weighted by the time since the update,
+     * laid over the world in one pass. False when there is no history to use or no shader.
+     */
+    static boolean between(int screenWidth, int screenHeight, float keep, BlurRenderer.Pass pass) {
+        if (failed || historyTexture == 0 || screenWidth != width || screenHeight != height || !BlurProgram.ready()) return false;
+        try {
+            pass.begin();
+            GL11.glViewport(0, 0, width, height);
+            GL11.glEnable(GL11.GL_BLEND);
+            GL11.glBlendFunc(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
+            // without a hand in this frame the layer still holds an old one: only the trail counts
+            BlurProgram.quad(pass, historyTexture, keep, handTexture, drawn ? 1f - keep : 0f);
+        } finally {
+            drawn = false;
+            pass.end();
+        }
+        return true;
+    }
+
     private static boolean ensure(int w, int h) {
         if (failed) return false;
         if (handFbo != 0 && w == width && h == height) return true;

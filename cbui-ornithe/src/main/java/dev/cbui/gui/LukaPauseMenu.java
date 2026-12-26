@@ -10,8 +10,8 @@ import net.minecraft.client.gui.GuiIngameMenu;
 import net.minecraft.client.gui.GuiScreen;
 
 /**
- * The normal pause screen with one extra button: Mods & HUD (the luka menu, with the live HUD behind it), in the full-width slot between the statistics row and the options row (where a
- * mod list button used to sit). Everything else is the vanilla screen, so the confirm-disconnect feature and other mods hooking it keep working.
+ * The normal pause screen with one extra button, Mods, in the free row between the statistics and the options. Settings > Appearance > "Pause menu" turns it into luka's own:
+ * Mods & HUD, Friends, Rejoin, the logo and the server. The game's buttons stay the game's, so the confirm-disconnect feature and other mods hooking the screen keep working.
  */
 public final class LukaPauseMenu extends GuiIngameMenu {
     private static final int HUD_BUTTON = 9101, FRIENDS_BUTTON = 9102, REJOIN_BUTTON = 9103;
@@ -28,7 +28,9 @@ public final class LukaPauseMenu extends GuiIngameMenu {
         try {
             // vanilla rows sit at height/4 + 24 (back to game), + 48 (achievements / statistics), + 96 (options / LAN), + 120 (disconnect)
             int row = this.height / 4 + 72 - 16;
-            if (dev.cbui.Release.SOCIAL) {
+            if (!GameSkin.on()) {
+                this.buttonList.add(new GuiButton(HUD_BUTTON, this.width / 2 - 100, row, 200, 20, "Mods"));
+            } else if (dev.cbui.Release.SOCIAL) {
                 this.buttonList.add(new GuiButton(HUD_BUTTON, this.width / 2 - 100, row, 98, 20, "Mods & HUD"));
                 this.buttonList.add(new GuiButton(FRIENDS_BUTTON, this.width / 2 + 2, row, 98, 20, "Friends"));
             } else {
@@ -39,7 +41,12 @@ public final class LukaPauseMenu extends GuiIngameMenu {
         catch (Throwable error) { Cbui.reportOnce("pause menu layout", error); }
     }
 
-    /** Settings > Appearance > "Pause menu": the buttons where the game puts them, instead of luka's column. */
+    /** Settings > Appearance > "Pause menu": Minecraft's own pause menu, unless luka's is chosen. */
+    public static boolean plain() {
+        return !"luka".equalsIgnoreCase(OnyxOptions.text("pauseMenu", "minecraft"));
+    }
+
+    /** Settings > Appearance > "Pause menu buttons": the buttons where the game puts them, instead of luka's column. */
     private static boolean gamePlaces() {
         return "minecraft".equalsIgnoreCase(OnyxOptions.text("pauseButtons", "luka"));
     }

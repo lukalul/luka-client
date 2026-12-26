@@ -2,6 +2,7 @@ package dev.cbui.mixin;
 
 import dev.cbui.Cbui;
 import dev.cbui.feature.fusetimer.FuseTimerModule;
+import dev.cbui.render.VulkanApi;
 import net.minecraft.client.renderer.entity.RenderTNTPrimed;
 import net.minecraft.entity.item.EntityTNTPrimed;
 import org.spongepowered.asm.mixin.Mixin;
@@ -17,7 +18,8 @@ public abstract class FuseTimerRenderTNTPrimedMixin {
       CallbackInfo ci) {
     try {
       FuseTimerModule module = FuseTimerModule.active();
-      if (module != null && tnt != null) module.drawLabel(tnt, x, y, z);
+      if (module == null || tnt == null) return;
+      if (!VulkanApi.afterPack(() -> module.drawLabel(tnt, x, y, z))) module.drawLabel(tnt, x, y, z);
     } catch (Throwable error) {
       Cbui.reportOnce("TNTCountdown label", error);
     }

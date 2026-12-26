@@ -3,6 +3,27 @@
 The launcher shows the notes below on its News page, and https://client.luka.wtf/changelog/ shows all of them. Add a new `## version`
 heading at the top for each release. A picture line right above a note belongs to that note.
 
+## 4.4.0
+![Capes, wings and hats in the Cosmetics screen, all of them free](https://client.luka.wtf/changelog/4.4.0/free-cosmetics.jpg)
+- Free cosmetics: every cape, every pair of wings, every hat and every emote is now free for everyone. Pick them in Mods > Cosmetics and Mods > Emotes. You need to be signed in with a Microsoft account and have Luka Online on.
+- Emotes: press B to open the wheel. You can change the key or turn it off in Mods > Emotes.
+- Resource packs with big animated pictures no longer take the game down to a few FPS. One of them ran at 2 FPS with a menu open on our test PC and now holds 200, which is where we capped the test. They also need far less memory.
+- Animated hotbars from a resource pack now move while you play, not only in menus.
+- The Esc menu is Minecraft's own again, with a Mods button. If you liked luka's, switch it back in Settings > Appearance > Pause menu.
+- Main menu: Singleplayer is on top again and Multiplayer below it.
+- Alt Manager: the account list scrolls.
+- Enchantment Glint, a new mod that replaces No Glint and 1.7 Glint: choose the 1.8 or 1.7 look, your own colour, strength and speed, or turn the glint off.
+- Pack Maker: an animated sword no longer flickers after you paint it. Painting now goes on every frame, and "Copy this frame to all" repairs a sword you painted before.
+![Three of the new skies side by side: nebula, aurora and galaxy](https://client.luka.wtf/changelog/4.4.0/shader-sky.jpg)
+- Shader sky: a moving nebula, aurora or galaxy instead of the normal sky, with stars that twinkle. You pick the colour, speed and size, and whether it only shows at night. It needs Vulkan and is off until you turn it on in Video Settings > Quality. It costs little: with half the screen sky, 7,550 instead of 8,600 FPS on our test PC (RTX 3070, 1080p).
+- Motion blur costs about a third of what it did on Vulkan and looks the same. With it on, our test PC went from 3,960 to 6,380 FPS on 1.8.9 and from 4,080 to 6,770 on 1.7.10.
+- Schematics (1.8.9): left click works again after you have placed blocks.
+- 1.7.10: resource packs can colour placed lily pads.
+- Animated textures that leave out some of their pictures now move instead of standing still. On 1.8.9 this needs Vulkan.
+- 1.8.9 with a shader pack: signs and banners no longer vanish when you switch the pack on, waypoints and the Schematics preview now show, and TNT countdowns are readable.
+- Vulkan on 1.8.9: stained glass has the right colour with resource packs that join glass, like Faith. All colours looked black or grey before.
+- Vulkan: fixed two faults that could close the game when a shader pack was changed or switched off.
+
 ## 4.3.1
 - Vulkan: a second crash on Snapdragon laptops, seen on the title screen with resource packs whose connected textures move. Other graphics cards draw as before.
 - Crash reports of the Vulkan renderer say more about what the graphics driver was doing.

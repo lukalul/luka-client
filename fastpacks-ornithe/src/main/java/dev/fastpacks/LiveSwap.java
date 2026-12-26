@@ -559,18 +559,25 @@ public final class LiveSwap {
     /** The Vulkan renderer remembers which pictures are see-through. */
     private static final class Renderer {
         private static java.lang.reflect.Method changed;
-        private static boolean looked;
+        private static boolean looked, own;
 
         static void changed(TextureMap sheet, List<TextureAtlasSprite> sprites) {
             if (sprites.isEmpty()) return;
             try {
                 if (!looked) {
                     looked = true;
-                    changed = Class.forName("yt.ren.astatine.render.geometry.ItemMeshes").getMethod("picturesChanged", TextureMap.class, List.class);
+                    try {
+                        changed = Class.forName("dev.lukarender.api.RendererApi").getMethod("itemPicturesChanged");
+                        own = true;
+                    } catch (ClassNotFoundException otherRenderer) {
+                        changed = Class.forName("yt.ren.astatine.render.geometry.ItemMeshes").getMethod("picturesChanged", TextureMap.class, List.class);
+                    }
                 }
-                if (changed != null) changed.invoke(null, sheet, sprites);
+                if (own) changed.invoke(null);
+                else if (changed != null) changed.invoke(null, sheet, sprites);
             } catch (ClassNotFoundException | NoSuchMethodException without) {
                 changed = null;
+                own = false;
             } catch (Exception error) {
                 FastPacks.reportOnce("renderer's pictures", error);
             }

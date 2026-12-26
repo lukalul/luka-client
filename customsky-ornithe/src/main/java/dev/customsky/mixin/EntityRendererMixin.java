@@ -43,6 +43,12 @@ public abstract class EntityRendererMixin {
         return matrix;
     }
 
+    /** Painted before the world, while no picture of the frame is begun. */
+    @Inject(method = "renderWorld", at = @At("HEAD"), require = 0)
+    private void customsky$paint(float partialTicks, long finishTimeNano, CallbackInfo ci) {
+        dev.customsky.ShaderSky.frame(partialTicks);
+    }
+
     /** Clouds are drawn before the blocks and blend with the sky, so with them the sky keeps its place. */
     @WrapOperation(method = "renderWorldPass", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/RenderGlobal;renderSky(FI)V"), require = 0)
     private void customsky$wait(RenderGlobal world, float partialTicks, int pass, Operation<Void> original) {

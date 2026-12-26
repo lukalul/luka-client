@@ -26,9 +26,8 @@ public final class GlintDistance {
   /** The hand and every GUI have no entity being drawn around them, so they always keep their shine. */
   public static boolean skip() {
     Entity entity = current;
-    // the No Glint mod: no shine at all (in the hand and menus, or on everything drawn in the world)
-    dev.cbui.feature.noglint.NoGlintModule off = dev.cbui.feature.noglint.NoGlintModule.active();
-    if (off != null && (entity == null ? off.hand.get() : off.world.get())) return true;
+    // the Enchantment Glint mod: no shine at all (in the hand and menus, or on everything drawn in the world)
+    if (dev.cbui.feature.enchantglint.EnchantGlintModule.hidden(entity == null)) return true;
     int blocks = GlobalOptions.glintDistance;
     if (blocks >= 64 || entity == null) return false;
     Entity viewer = Minecraft.getMinecraft().getRenderViewEntity();

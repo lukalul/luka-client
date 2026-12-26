@@ -48,6 +48,7 @@ public final class Features {
     add(new dev.cbui.feature.steadycam.SteadyCamModule(hurtCam));
     add(new dev.cbui.feature.hurttint.HurtTintModule());
     add(new dev.cbui.feature.skyhorizon.SkyHorizonModule());
+    add(new dev.cbui.feature.skyshader.SkyShaderModule());
     add(new dev.cbui.feature.worldfx.WorldEffectsModule());
     add(new dev.cbui.feature.viewoverlays.ViewOverlaysModule());
     add(new dev.cbui.feature.particles.ParticlesModule());
@@ -73,7 +74,7 @@ public final class Features {
       add(new dev.cbui.feature.teambase.ChatGamesModule());
     }
     add(new dev.cbui.feature.oldanimations.OldAnimationsModule());
-    add(new dev.cbui.feature.noglint.NoGlintModule());
+    add(new dev.cbui.feature.enchantglint.EnchantGlintModule());
     add(new dev.cbui.feature.rawinput.RawInputModule());
     add(new dev.cbui.feature.hitfix.HitFixModule());
     add(new dev.cbui.feature.shotchat.ShotChatModule());

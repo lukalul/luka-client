@@ -1,6 +1,6 @@
 package dev.envoy.mixins;
 
-import dev.envoy.Envoy;
+import dev.envoy.render.WorldMarks;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.EntityRenderer;
 import org.spongepowered.asm.mixin.Mixin;
@@ -19,6 +19,6 @@ public abstract class MixinEntityRenderer {
         target = "Lnet/minecraft/profiler/Profiler;endStartSection(Ljava/lang/String;)V", args = "ldc=hand", shift = At.Shift.AFTER), require = 0)
     private void envoy$dispatchWorldOverlay(float frameDelta, long deadline, CallbackInfo callback) {
         if (Minecraft.getMinecraft().gameSettings.anaglyph && EntityRenderer.anaglyphField != 1) return;
-        Envoy.onRenderWorld(frameDelta);
+        WorldMarks.draw(frameDelta);
     }
 }

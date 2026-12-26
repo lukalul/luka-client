@@ -40,6 +40,7 @@ public final class VideoOptions {
     add(list, "Quality", choice("Clear glass", GlobalOptions.clearGlass, new String[] {"Off", "Regular", "All"}, 0, "Glass is not drawn, frame included, so you see straight through it. Regular: normal glass and panes. All: stained glass too"));
     if (PACK_ROWS)
       for (String[] feature : PACK_FEATURES) add(list, "Quality", toggle(feature[0], !"false".equals(System.getProperty(feature[1])), true, feature[2]));
+    for (Setting<?> row : dev.cbui.feature.skyshader.SkyShaderModule.videoRows()) add(list, "Quality", row);
 
     // 1.7.10 has one clouds switch; fast or fancy clouds follow Graphics
     add(list, "Details", choice("Clouds", g.clouds ? 1 : 0, new String[] {"Off", "On"}, 1, "Off is fastest. Their shape follows Graphics"));

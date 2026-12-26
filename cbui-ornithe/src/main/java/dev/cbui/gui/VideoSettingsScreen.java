@@ -355,6 +355,10 @@ public final class VideoSettingsScreen extends GuiScreen {
       case "Weather distance": return "Weather";
       case "Cloud distance": return "Cloud range";
       case "Portal distortion": return "Portal warp";
+      case "Shader sky colour": return "Sky colour";
+      case "Shader sky speed": return "Sky speed";
+      case "Shader sky size": return "Sky size";
+      case "Shader sky only at night": return "Only at night";
       default: return name;
     }
   }
@@ -366,7 +370,7 @@ public final class VideoSettingsScreen extends GuiScreen {
       case "HUD refresh rate": return value >= 250 ? "Every frame" : value + " fps";
       case "Render distance": return value + " chunks";
       case "Shader shadow distance": return value == 0 ? "Off" : value + " chunks";
-      case "Fog start": case "Fog end": case "Brightness": case "Portal distortion": case "Render scale": return value + "%";
+      case "Fog start": case "Fog end": case "Brightness": case "Portal distortion": case "Render scale": case "Shader sky speed": case "Shader sky size": return value + "%";
       case "Mipmap levels": return value == 0 ? "Off" : Integer.toString(value);
       case "Chunk builders": case "Chunk update threads": return value == 0 ? "Auto" : Integer.toString(value);
       case "Chunk fade-in": return value == 0 ? "Off" : value + " ms";

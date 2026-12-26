@@ -431,12 +431,15 @@ public final class Drawing {
         saved = state;
     }
 
-    // ---- tools
+    // ---- tools; for a frame, or {@link #ALL} of them
 
     private void set(int frame, int x, int y, int argb, boolean mirror) {
-        if (editable(x, y)) frames[frame][y * width + x] = argb;
         int m = width - 1 - x;
-        if (mirror && editable(m, y)) frames[frame][y * width + m] = argb;
+        boolean here = editable(x, y), there = mirror && editable(m, y);
+        for (int f = frame == ALL ? 0 : frame; f < (frame == ALL ? frames.length : frame + 1); f++) {
+            if (here) frames[f][y * width + x] = argb;
+            if (there) frames[f][y * width + m] = argb;
+        }
     }
 
     /** A square of {@code size} pixels with (x, y) in its middle. */
@@ -475,6 +478,10 @@ public final class Drawing {
 
     /** Fills the area of one colour around (x, y), or ({@code everywhere}) every pixel of that colour. */
     public void fill(int frame, int x, int y, int argb, boolean everywhere) {
+        if (frame == ALL) {
+            for (int f = 0; f < frames.length; f++) fill(f, x, y, argb, everywhere);
+            return;
+        }
         if (!editable(x, y)) return;
         int[] px = frames[frame];
         int old = px[y * width + x];
@@ -506,7 +513,17 @@ public final class Drawing {
     }
 
     public void clear(int frame) {
+        if (frame == ALL) {
+            for (int f = 0; f < frames.length; f++) clear(f);
+            return;
+        }
         for (int i = 0; i < open.length; i++) if (open[i]) frames[frame][i] = 0;
+        revision++;
+    }
+
+    /** Every frame gets the pixels of this one. Needs a step for {@link #ALL}. */
+    public void repeat(int frame) {
+        for (int f = 0; f < frames.length; f++) if (f != frame) for (int i = 0; i < open.length; i++) if (open[i]) frames[f][i] = frames[frame][i];
         revision++;
     }
 
@@ -524,6 +541,10 @@ public final class Drawing {
 
     /** Left and right change places. */
     public void flip(int frame) {
+        if (frame == ALL) {
+            for (int f = 0; f < frames.length; f++) flip(f);
+            return;
+        }
         int[] px = frames[frame], old = px.clone();
         for (int[] r : rects()) for (int y = r[1]; y < r[1] + r[3]; y++) for (int x = 0; x < r[2]; x++) px[y * width + r[0] + x] = old[y * width + r[0] + r[2] - 1 - x];
         revision++;
@@ -531,6 +552,10 @@ public final class Drawing {
 
     /** Moves everything; what leaves at one side comes in at the other. */
     public void shift(int frame, int dx, int dy) {
+        if (frame == ALL) {
+            for (int f = 0; f < frames.length; f++) shift(f, dx, dy);
+            return;
+        }
         int[] px = frames[frame], old = px.clone();
         for (int[] r : rects()) for (int y = 0; y < r[3]; y++) for (int x = 0; x < r[2]; x++)
             px[(r[1] + Math.floorMod(y + dy, r[3])) * width + r[0] + Math.floorMod(x + dx, r[2])] = old[(r[1] + y) * width + r[0] + x];

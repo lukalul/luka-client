@@ -27,9 +27,9 @@ public final class LegacyGlint {
 
   private LegacyGlint() {}
 
-  /** The 1.7 glint is drawn: its own card, or Old Animations with Glint Rendering. */
+  /** The 1.7 glint is drawn: the Enchantment Glint card, or Old Animations with Glint Rendering. */
   public static boolean on() {
-    if (dev.cbui.feature.glint17.Glint17Module.on()) return true;
+    if (dev.cbui.feature.enchantglint.EnchantGlintModule.old()) return true;
     OldAnimationsModule m = OldAnimationsModule.active();
     return m != null && m.glintRendering.get();
   }
@@ -60,13 +60,14 @@ public final class LegacyGlint {
     GlStateManager.enableAlpha();
     GlStateManager.enableBlend();
     GlStateManager.tryBlendFuncSeparate(772, 1, 0, 0);
-    GlStateManager.color(0.5019608f, 0.2509804f, 0.8f, 1f);
+    int tint = dev.cbui.feature.enchantglint.EnchantGlintModule.colour(0xFF8040CC, 1f);
+    GlStateManager.color((tint >> 16 & 255) / 255f, (tint >> 8 & 255) / 255f, (tint & 255) / 255f, 1f);
     Tessellator tessellator = Tessellator.getInstance();
     WorldRenderer buffer = tessellator.getWorldRenderer();
     double x0 = x - 2, y0 = y - 2, x1 = x0 + 20.0D, y1 = y0 + 20.0D;
     double z = (double) (100.0f + zLevel);
     float size = 0.078125f;
-    long now = dev.cbui.render.GlintClock.now();
+    long now = dev.cbui.feature.enchantglint.EnchantGlintModule.clock(dev.cbui.render.GlintClock.now());
     for (int layer = 0; layer < 2; layer++) {
       float u = scroll(now, layer);
       float skew = (layer == 0 ? 4.0f : -1.0f) * size;

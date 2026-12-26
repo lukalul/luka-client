@@ -217,6 +217,79 @@ public final class FormatChecks {
         same("short strip one frame", 1, FrameCutter.cut(new int[16 * 4], 16, 4, 8, 8).length);
         int[][] logo = FrameCutter.cut(new int[32 * 70], 32, 70, 32, 32);
         same("leftover rows dropped", 2, logo.length);
+        try {
+            pieces();
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** The pieces an animation is kept in give back every picture, and each step sends just what changed. */
+    private static void pieces() throws java.io.IOException {
+        java.util.Random random = new java.util.Random(4);
+        int[] types = {java.awt.image.BufferedImage.TYPE_INT_ARGB, java.awt.image.BufferedImage.TYPE_INT_RGB, java.awt.image.BufferedImage.TYPE_BYTE_INDEXED};
+        for (int type : types) {
+            int w = 100;
+            int h = 70;
+            int n = 9;
+            java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(w, h * n, type);
+            for (int y = 0; y < h * n; y++) {
+                for (int x = 0; x < w; x++) {
+                    boolean moves = x > 60 && x < 75 && y % h > 10 && y % h < 25;
+                    img.setRGB(x, y, moves ? random.nextInt() : 0xFF000000 | (x * 2 << 16) | (y % h * 3 << 8));
+                }
+            }
+            java.io.ByteArrayOutputStream file = new java.io.ByteArrayOutputStream();
+            javax.imageio.ImageIO.write(img, "png", file);
+            int[] all = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(file.toByteArray())).getRGB(0, 0, w, h * n, null, 0, w);
+            int[][] want = FrameCutter.cut(all, w, h * n, w, h);
+            replay("type " + type, dev.customcolors.core.FrameStore.of(new dev.customcolors.core.RowReader(file.toByteArray()), w, h, 1 << 24), want, 1);
+            replay("half size " + type, dev.customcolors.core.FrameStore.of(new dev.customcolors.core.RowReader(file.toByteArray()), 50, 35, 1 << 24), FrameCutter.cut(all, w, h * n, 50, 35), 1);
+            dev.customcolors.core.FrameStore small = dev.customcolors.core.FrameStore.of(new dev.customcolors.core.RowReader(file.toByteArray()), w, h, 40000);
+            replay("little room " + type, small, want, 8 / small.kept(8));
+        }
+        byte[] cut = java.util.Arrays.copyOf(new byte[] {1, 2, 3}, 40);
+        boolean refused = false;
+        try {
+            new dev.customcolors.core.RowReader(cut);
+        } catch (java.io.IOException e) {
+            refused = true;
+        }
+        same("no picture", true, refused);
+    }
+
+    private static void replay(String what, final dev.customcolors.core.FrameStore store, int[][] want, int stride) {
+        same(what + ": pictures", want.length, store.count());
+        final int w = store.width;
+        final int h = store.height;
+        final int[] shown = new int[w * h];
+        final long[] sent = {0};
+        int from = -1;
+        for (int round = 0; round < 2; round++) {
+            for (int f = 0; f < want.length; f++) {
+                final int to = store.kept(f);
+                sent[0] = 0;
+                store.differences(from, to, new dev.customcolors.core.FrameStore.Area() {
+                    @Override
+                    public void area(int x, int y, int pw, int ph) {
+                        int left = x * dev.customcolors.core.FrameStore.SIDE;
+                        int width = Math.min(w - left, pw * dev.customcolors.core.FrameStore.SIDE);
+                        for (int row = y * dev.customcolors.core.FrameStore.SIDE; row < Math.min(h, (y + ph) * dev.customcolors.core.FrameStore.SIDE); row++) {
+                            java.nio.IntBuffer line = java.nio.IntBuffer.allocate(width);
+                            store.line(to, x, pw, row, line);
+                            line.flip();
+                            line.get(shown, row * w + left, width);
+                            sent[0] += width;
+                        }
+                    }
+                });
+                same(what + ": picture " + f, true, java.util.Arrays.equals(want[f / stride * stride], shown));
+                if (from >= 0 && w == 100) {
+                    same(what + ": only the moving corner is sent", true, sent[0] <= 32 * 32 * 2);
+                }
+                from = to;
+            }
+        }
     }
 
     private static void paths() {
