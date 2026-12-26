@@ -637,7 +637,11 @@ final class MixBuilder {
             b.append(p.parent == null ? "" : p.parent.label + " / ").append(p.label).append(": ")
                     .append(e.getValue().plain() ? "the game's own" : e.getValue().pack.name + " (" + e.getValue().pack.file.getName() + ")").append("\r\n");
         }
-        for (Drawn.Item i : own) b.append(i.texture.label).append(": drawn in the Pack Maker\r\n");
+        for (Drawn.Item i : own) {
+            Drawn.Origin from = i.from();
+            Part other = from == null ? null : catalogue.part(from.part);
+            b.append(i.texture.label).append(other == null ? ": drawn in the Pack Maker" : ": the look of " + other.label + (from.pack.isEmpty() ? "" : " from " + from.pack)).append("\r\n");
+        }
         return b.toString();
     }
 }

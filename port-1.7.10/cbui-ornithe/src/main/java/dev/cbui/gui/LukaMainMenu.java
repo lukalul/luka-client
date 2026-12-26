@@ -166,10 +166,8 @@ public class LukaMainMenu extends GuiMainMenu {
         Fonts.bold(15).drawString("luka", 8, 8, overTitle ? RED : 0xFFD9C2FF);
         for (Button b : topButtons) b.drawText(mouseX, mouseY, now);
 
-        // account name, top right; a click opens the account switcher. While AccountLauncher reports progress or an error,
-        // that text is shown in its place.
-        String pending = dev.cbui.account.AccountLauncher.status;
-        String shown = pending.isEmpty() ? mc.getSession().getUsername() : pending;
+        // account name, top right; a click opens the account switcher
+        String shown = mc.getSession().getUsername();
         LukaFontRenderer font = Fonts.regular();
         float shownW = font.getStringWidth(shown);
         float nameLeft = width - 35 - shownW;
@@ -483,10 +481,8 @@ public class LukaMainMenu extends GuiMainMenu {
         } catch (Throwable error) { fallback("mouse input", error); }
     }
 
-    /** The launcher's account window does the picking and signing in; the in-game screen is only the fallback when there is no launcher. */
     protected void openAccounts() {
-        if (dev.cbui.account.AccountLauncher.busy()) return;
-        if (!dev.cbui.account.AccountLauncher.open()) mc.displayGuiScreen(new AccountScreen(this));
+        mc.displayGuiScreen(new dev.cbui.gui.onyx.OnyxAccounts(this));
     }
 
     private void click(Button b) {

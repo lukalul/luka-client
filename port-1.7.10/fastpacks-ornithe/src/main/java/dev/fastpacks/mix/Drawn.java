@@ -33,6 +33,29 @@ public final class Drawn {
         File animation() {
             return new File(file.getPath() + ".mcmeta");
         }
+
+        /** Says which look it is a copy of; there is none for a picture drawn by hand. */
+        private File origin() {
+            return new File(file.getPath() + ".from");
+        }
+
+        private Origin from;
+        private boolean read;
+
+        /** What it was copied from, or null. */
+        synchronized Origin from() {
+            if (read) return from;
+            read = true;
+            try {
+                if (origin().isFile()) {
+                    String[] lines = new String(Files.readAllBytes(origin().toPath()), StandardCharsets.UTF_8).split("\n", -1);
+                    if (lines.length >= 3) from = new Origin(lines[0], lines[1], lines[2]);
+                }
+            } catch (IOException unreadable) {
+                // then it counts as drawn by hand
+            }
+            return from;
+        }
     }
 
     private final File folder;
@@ -119,9 +142,48 @@ public final class Drawn {
         write(new File(folder, "off.txt"), b.toString().getBytes(StandardCharsets.UTF_8));
     }
 
+    /** The look of another item a texture is a copy of. */
+    public static final class Origin {
+        /** The id of the other part. */
+        public final String part;
+        /** {@link Look#id}, or empty for what was in use then. */
+        public final String look;
+        /** The pack's name; empty for the game's own look. */
+        public final String pack;
+
+        public Origin(String part, String look, String pack) {
+            this.part = part;
+            this.look = look;
+            this.pack = pack;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Origin && ((Origin) o).part.equals(part) && ((Origin) o).look.equals(look) && ((Origin) o).pack.equals(pack);
+        }
+
+        @Override
+        public int hashCode() {
+            return part.hashCode() * 31 + look.hashCode();
+        }
+    }
+
+    /** What a texture was copied from; null when the player drew it or there is none. */
+    public Origin origin(Texture t) {
+        Item i = items.get(t.id);
+        return i == null ? null : i.from();
+    }
+
+    /** Keeps a copy of another item's look and uses it. */
+    public void save(Texture t, Drawing d, Origin from) throws IOException {
+        save(t, d);
+        write(items.get(t.id).origin(), (from.part + '\n' + from.look + '\n' + from.pack.replace('\n', ' ')).getBytes(StandardCharsets.UTF_8));
+    }
+
     /** Keeps a drawing and uses it. */
     public void save(Texture t, Drawing d) throws IOException {
         Item i = new Item(t, new File(folder, t.id + ".png"));
+        i.origin().delete();
         // the frames first: the picture without them would be one stretched strip
         if (d.animation() != null) write(i.animation(), d.animation().getBytes(StandardCharsets.UTF_8));
         else i.animation().delete();
@@ -136,6 +198,7 @@ public final class Drawn {
         if (i == null) return;
         Files.deleteIfExists(i.file.toPath());
         Files.deleteIfExists(i.animation().toPath());
+        Files.deleteIfExists(i.origin().toPath());
         items.remove(t.id);
         if (off.remove(t.id)) saveOff();
     }

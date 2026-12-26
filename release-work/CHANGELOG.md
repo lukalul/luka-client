@@ -3,6 +3,12 @@
 The launcher shows the notes below on its News page, and https://client.luka.wtf/changelog/ shows all of them. Add a new `## version`
 heading at the top for each release. A picture line right above a note belongs to that note.
 
+## 4.4.1
+![The new account screen with a list of accounts and a scroll bar](https://client.luka.wtf/changelog/4.4.1/accounts.jpg)
+- Alt Manager: a new look that matches the rest of luka, and it opens inside the game now instead of in a separate window. Long lists scroll with the mouse wheel or the bar at the side. Hover over an account to remove it.
+- Resource packs: both lists have a scroll bar you can drag.
+- Pack Maker: an item can take the look of another item. Give your stone sword the look of a diamond sword, for example. Choose the item on the left and click "Another item's look".
+
 ## 4.4.0
 ![Capes, wings and hats in the Cosmetics screen, all of them free](https://client.luka.wtf/changelog/4.4.0/free-cosmetics.jpg)
 - Free cosmetics: every cape, every pair of wings, every hat and every emote is now free for everyone. Pick them in Mods > Cosmetics and Mods > Emotes. You need to be signed in with a Microsoft account and have Luka Online on.

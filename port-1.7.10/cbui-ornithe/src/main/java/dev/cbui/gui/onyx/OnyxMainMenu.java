@@ -284,8 +284,7 @@ public final class OnyxMainMenu extends LukaMainMenu {
     // The account, top right: the face and the name, and the skin beside it.
     // Minecraft's font grows in whole pixels: at the size of the buttons' text the corners step up together with them
     float corner = Onyx.minecraftFont() ? 15 : 14, small = Onyx.minecraftFont() ? 15 : 12;
-    String pending = dev.cbui.account.AccountLauncher.status;
-    String name = pending.isEmpty() ? mc.getSession().getUsername() : pending;
+    String name = mc.getSession().getUsername();
     float aw = 6 + 26 + 9 + Onyx.width(name, corner, true) + 13, skinW = Onyx.width("Skin", corner, true) + 26;
     hits.add(new Object[] { new float[] { sw - 24 - aw, 24, aw, 38 }, Act.ACCOUNT });
     hits.add(new Object[] { new float[] { sw - 24 - aw - GAP - skinW, 24, skinW, 38 }, Act.SKIN });

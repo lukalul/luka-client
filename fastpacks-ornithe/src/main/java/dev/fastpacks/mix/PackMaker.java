@@ -325,6 +325,23 @@ public final class PackMaker implements AutoCloseable {
         return out;
     }
 
+    /** The smaller parts whose look this one can wear, the same kind of thing first; empty when there is none. */
+    public List<Part> lenders(Part part) {
+        List<Part> out = new ArrayList<Part>(), others = new ArrayList<Part>();
+        if (part.parent == null) return out;
+        List<Texture> own = textures(part);
+        if (!own.isEmpty()) for (Part p : catalogue.all) if (p.parent != null && Lend.pairs(own, textures(p)) != null) (p.parent == part.parent ? out : others).add(p);
+        out.addAll(others);
+        return out;
+    }
+
+    /** For every texture of a part the one it gets from a lender. */
+    public Map<Texture, Texture> lent(Part part, Part lender) {
+        Map<Texture, Texture> pairs = Lend.pairs(textures(part), textures(lender));
+        if (pairs == null) throw new IllegalArgumentException(lender + " does not fit " + part);
+        return pairs;
+    }
+
     /**
      * Reads a texture to draw on.
      *

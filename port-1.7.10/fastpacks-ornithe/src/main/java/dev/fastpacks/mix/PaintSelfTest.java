@@ -43,6 +43,7 @@ final class PaintSelfTest {
         for (boolean modern : new boolean[] {true, false}) {
             store(modern);
             mix(modern);
+            lend(modern);
         }
         rules();
         System.out.println("Painter checks: " + checks + " PASS");
@@ -450,6 +451,48 @@ final class PaintSelfTest {
         }
         check(nothing, "nothing drawn and nothing chosen");
         m.close();
+    }
+
+    /** One item in the look of another. */
+    private static void lend(boolean modern) throws Exception {
+        PackMaker m = maker(modern);
+        Catalogue c = m.catalogue();
+        Part stone = c.part("swords.stone"), diamond = c.part("swords.diamond");
+        List<Part> from = m.lenders(stone);
+        check(from.get(0) == diamond && from.size() > 8 && !from.contains(stone) && !from.contains(c.part("potions.liquid")) && from.indexOf(c.part("throwables.pearl")) > 3, "who lends to a sword " + from);
+        check(m.lenders(c.part("swords")).isEmpty() && m.lenders(c.part("potions.splash")).isEmpty() && m.lenders(c.part("armor.leather")).isEmpty() && m.lenders(c.part("sky")).isEmpty(), "and to whom nobody does");
+        check(m.lenders(c.part("tools.iron")).size() == 4 && m.lenders(c.part("armor.chain")).size() == 3, "tools and armor of other materials");
+        Map<Texture, Texture> tools = m.lent(c.part("tools.stone"), c.part("tools.gold")), armor = m.lent(c.part("armor.iron"), c.part("armor.diamond"));
+        check(tools.size() == 4 && armor.size() == 6, "every picture of them");
+        for (Map<Texture, Texture> all : Arrays.asList(tools, armor)) for (Map.Entry<Texture, Texture> e : all.entrySet())
+            check(e.getValue().id.equals(e.getKey().id.replace("stone_", "gold_").replace("iron_", "diamond_")), e.toString());
+
+        // the look of a diamond sword with frames, from a pack that is not on, for the stone sword
+        String to = "textures/items/stone_sword.png";
+        Png look = noise(32, 96, 41), own = noise(16, 16, 42);
+        File pack = pack("lend" + modern, SWORD, look, SWORD + ".mcmeta", "{\"animation\":{\"frametime\":2}}"), below = pack("lend-below" + modern, to, own, SWORD, noise(16, 16, 43));
+        File folder = new File(root, "drawn-lend" + modern);
+        Drawn drawn = new Drawn(c, folder);
+        Recipe r = Recipe.parse("{\"parts\":{\"swords.diamond\":{\"look\":\"x\",\"pack\":\"" + pack.getPath().replace('\\', '/') + "\"}}}");
+        Map.Entry<Texture, Texture> pair = m.lent(stone, diamond).entrySet().iterator().next();
+        Texture target = pair.getKey();
+        Original o = open(m, pair.getValue(), r, Collections.singletonList(below), drawn);
+        drawn.save(target, o.drawing, new Drawn.Origin(diamond.id, "abc", "Some pack"));
+        Map<String, byte[]> out = build(m, new Recipe(), Collections.singletonList(below), drawn);
+        check(Arrays.equals(Png.read(out.get(A + to)).argb, look.argb) && text(out, A + to + ".mcmeta").contains("frametime") && !out.containsKey(A + SWORD), "the stone sword looks like the other one");
+        check(text(out, "sources.txt").contains("Stone sword: the look of Diamond sword from Some pack"), "the list says so");
+        Drawn again = new Drawn(c, folder);
+        check(again.origin(target).equals(new Drawn.Origin("swords.diamond", "abc", "Some pack")) && again.origin(in(m, "swords.iron")) == null, "known next time");
+        again.save(target, o.drawing);
+        check(again.origin(target) == null && new Drawn(c, folder).origin(target) == null, "drawn on by hand it is the player's own");
+        again.save(target, o.drawing, new Drawn.Origin("swords.diamond", "", ""));
+        again.remove(target);
+        check(again.origin(target) == null && !new File(folder, target.id + ".png.from").exists(), "nothing is left of it");
+        m.close();
+    }
+
+    private static String text(Map<String, byte[]> files, String name) {
+        return new String(files.get(name), StandardCharsets.UTF_8);
     }
 
     /** Rules and models of the packs below that would show something else are switched off, the others stay. */

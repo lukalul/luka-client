@@ -6,8 +6,11 @@ import dev.fastpacks.LiveMix;
 import dev.fastpacks.mix.BuildListener;
 import dev.fastpacks.mix.BuildOptions;
 import dev.fastpacks.mix.BuildResult;
+import dev.fastpacks.mix.Drawn;
 import dev.fastpacks.mix.Look;
 import dev.fastpacks.mix.LookListener;
+import dev.fastpacks.mix.Original;
+import dev.fastpacks.mix.OriginalListener;
 import dev.fastpacks.mix.PackMaker;
 import dev.fastpacks.mix.Part;
 import dev.fastpacks.mix.Picture;
@@ -70,6 +73,14 @@ public final class PackMakerScreen extends GuiScreen {
     private PackMaker maker;
     private Recipe recipe;
     private Part part;
+    /** The part whose looks are shown for {@link #part}, or null for its own. */
+    private Part lender;
+    /** The parts to choose a lender from while they are shown, else null. */
+    private List<Part> lenders;
+    /** Counts copies, so an older one that ends late is not used. */
+    private int copies;
+    /** What a second press would replace: a drawing made by hand. */
+    private Object asked;
     private Request reading;
     private List<Look> looks = Collections.emptyList();
     private int packsDone, packsTotal;
@@ -130,11 +141,23 @@ public final class PackMakerScreen extends GuiScreen {
     }
 
     private void open(Part p) {
-        if (p == part && reading != null) return;
+        if (p == part && reading != null && lender == null && lenders == null) return;
         part = p;
         lastPart = p.id;
-        scroll = scrollTo = 0;
         reveal = true;
+        read(null);
+    }
+
+    /** Shows the looks of the open part, or those of another one it can have. */
+    private void read(Part from) {
+        lender = from;
+        lenders = null;
+        copies++;
+        asked = null;
+        search = "";
+        status = "";
+        final Part p = from == null ? part : from;
+        scroll = scrollTo = 0;
         looks = Collections.emptyList();
         packsDone = packsTotal = 0;
         finished = false;
@@ -143,7 +166,7 @@ public final class PackMakerScreen extends GuiScreen {
             @Override public void looks(final Part of, final List<Look> list, final int done, final int total, final boolean end) {
                 handedOver.add(new Runnable() {
                     @Override public void run() {
-                        if (of != part) return;
+                        if (of != (lender == null ? part : lender)) return;
                         looks = list;
                         packsDone = done;
                         packsTotal = total;
@@ -167,6 +190,72 @@ public final class PackMakerScreen extends GuiScreen {
             say("Your choice could not be saved: " + error.getMessage(), true);
             return;
         }
+        apply();
+    }
+
+    /** Shows the items that can lend their look to the open part. */
+    private void pickLender() {
+        lenders = maker.lenders(part);
+        lender = null;
+        search = "";
+        status = "";
+        scroll = scrollTo = 0;
+    }
+
+    /** One step back out of the looks of other items; false when there is none. */
+    private boolean back() {
+        if (lender != null) pickLender();
+        else if (lenders != null) read(null);
+        else return false;
+        return true;
+    }
+
+    /** Gives the open part a look of the lender; null is what the lender looks like now. */
+    private void borrow(final Look look) {
+        final Part to = part, from = lender;
+        final Map<Texture, Texture> pairs = maker.lent(to, from);
+        Object what = look == null ? from : look;
+        for (Texture t : pairs.keySet()) if (LiveMix.drawn().has(t) && LiveMix.drawn().origin(t) == null && asked != what) {
+            asked = what;
+            say("This replaces your own drawing. Press again to do it.", true);
+            return;
+        }
+        asked = null;
+        status = "";
+        final int number = ++copies;
+        final Drawn.Origin origin = origin(look);
+        final Map<Texture, Original> read = new LinkedHashMap<Texture, Original>();
+        for (final Map.Entry<Texture, Texture> e : pairs.entrySet()) maker.open(e.getValue(), look, recipe, LiveMix.below(), LiveMix.drawn().on(), new OriginalListener() {
+            @Override public void opened(final Original original) {
+                handedOver.add(new Runnable() {
+                    @Override public void run() {
+                        if (number != copies) return;
+                        read.put(e.getKey(), original);
+                        if (read.size() == pairs.size()) keep(to, read, origin);
+                    }
+                });
+            }
+            @Override public void failed(final IOException error) {
+                handedOver.add(new Runnable() { @Override public void run() { if (number == copies) say("That did not work: " + error.getMessage(), true); } });
+            }
+        });
+    }
+
+    private Drawn.Origin origin(Look look) {
+        return new Drawn.Origin(lender.id, look == null ? "" : look.id, look == null || look.isDefault ? "" : title(look));
+    }
+
+    private void keep(Part to, Map<Texture, Original> read, Drawn.Origin origin) {
+        try {
+            for (Map.Entry<Texture, Original> e : read.entrySet()) LiveMix.drawn().save(e.getKey(), e.getValue().drawing, origin);
+        } catch (IOException error) {
+            say("Your choice could not be saved: " + error.getMessage(), true);
+        }
+        for (Part p = to; p != null; p = p.parent) {
+            Shown old = shown.remove(p.id + "|drawn");
+            if (old != null) free(old);
+        }
+        LiveMix.drawnChanged();
         apply();
     }
 
@@ -361,6 +450,14 @@ public final class PackMakerScreen extends GuiScreen {
         return false;
     }
 
+    /** The items to choose from that match the search. */
+    private List<Part> matchingLenders() {
+        String q = search.trim().toLowerCase(Locale.ROOT);
+        List<Part> out = new ArrayList<Part>();
+        for (Part p : lenders) if (p.label.toLowerCase(Locale.ROOT).contains(q)) out.add(p);
+        return out;
+    }
+
     /** The looks that match the search. */
     private List<Look> matching() {
         String q = search.trim().toLowerCase(Locale.ROOT);
@@ -392,22 +489,30 @@ public final class PackMakerScreen extends GuiScreen {
                 else name = recipe.name() == null || recipe.name().isEmpty() ? "My mix" : recipe.name();
             }
         });
+        final boolean other = lender != null || lenders != null;
+        if (lender != null) label = part.label + "  ·  look of " + lender.label;
+        else if (lenders != null) label = part.label + "  ·  look of...";
         Onyx.text(Onyx.fit(label, 22, true, sx - x - 16), x, y - 2, 22, true, th.text);
         List<Look> list = matching();
         int different = 0;
         for (Look l : looks) if (!l.isDefault) different++;
-        String about = applying != 0 && System.currentTimeMillis() - applying > 400 ? "Changing it in your game..." : !status.isEmpty() ? status : ownCrosshair() ? "The Crosshair mod is on and draws its own. Turn it off to see this one."
+        String about = applying != 0 && System.currentTimeMillis() - applying > 400 ? "Changing it in your game..." : !status.isEmpty() ? status : lenders != null ? "Pick the item it should look like"
+            : ownCrosshair() ? "The Crosshair mod is on and draws its own. Turn it off to see this one."
             : packsTotal == 0 && !finished ? "Looking at your packs..."
             : (different == 1 ? "1 different look" : different + " different looks") + (finished ? " in your packs" : "  ·  pack " + packsDone + " of " + packsTotal);
         Onyx.text(Onyx.fit(about, 13, false, sx - x - 16), x, y + 27, 13, false, statusBad && !status.isEmpty() ? 0xFFFF8A8A : th.muted);
         float fy = y + 50;
-        boolean draws = !editable().isEmpty();
+        boolean draws = other || !editable().isEmpty();
         float fw = draws ? w - 130 : w;
         if (draws) {
-            Onyx.button(th, x + w - 120, fy, 120, 36, "Edit texture", false, over(x + w - 120, fy, 120, 36));
-            hit(x + w - 120, fy, 120, 36, new Runnable() { @Override public void run() { edit(null); } });
+            Onyx.button(th, x + w - 120, fy, 120, 36, other ? "Back" : "Edit texture", false, over(x + w - 120, fy, 120, 36));
+            hit(x + w - 120, fy, 120, 36, new Runnable() {
+                @Override public void run() {
+                    if (!back()) edit(null);
+                }
+            });
         }
-        Onyx.field(th, x, fy, fw, 36, search, "Search your packs", searching && name == null, blink);
+        Onyx.field(th, x, fy, fw, 36, search, lenders != null ? "Search items" : "Search your packs", searching && name == null, blink);
         hit(x, fy, fw, 36, new Runnable() { @Override public void run() { searching = true; } });
 
         float top = y + HEAD + 26;
@@ -416,19 +521,26 @@ public final class PackMakerScreen extends GuiScreen {
         gridY = top;
         int cols = Math.max(2, Math.min(5, Math.round((w + GAP) / 200)));
         float cw = (w - GAP * (cols - 1)) / cols;
-        // your own drawing has a card of its own, second in the row
         List<Texture> drawn = LiveMix.drawn().of(part);
-        int extra = drawn.isEmpty() ? 1 : 2, count = list.size() + extra;
+        List<Part> items = lenders == null ? null : matchingLenders();
+        // before the looks: "Leave as it is", "Another item's look", your own drawing; for another item only how it looks now
+        boolean lends = !other && !lendersOf().isEmpty();
+        int extra = lender != null ? 1 : 1 + (lends ? 1 : 0) + (drawn.isEmpty() ? 0 : 1), count = items != null ? items.size() : list.size() + extra;
         listH = ((count + cols - 1) / cols) * (CARD_H + GAP) - GAP;
         visible.clear();
         Onyx.clip(x - 4, top, w + 8, room);
         for (int i = 0; i < count; i++) {
             float cx = x + (i % cols) * (cw + GAP), cy = top + (i / cols) * (CARD_H + GAP) - scroll;
             if (cy + CARD_H < top || cy > top + room) continue;
-            if (i == 1 && extra == 2) drawnCard(th, drawn, cx, cy, cw, top, top + room);
+            if (items != null) lenderCard(th, items.get(i), cx, cy, cw, top, top + room);
+            else if (lender != null && i == 0) nowCard(th, cx, cy, cw, top, top + room);
+            else if (lends && i == 1) otherCard(th, cx, cy, cw, top, top + room);
+            else if (i > 0 && i < extra) drawnCard(th, drawn, cx, cy, cw, top, top + room);
             else card(th, i == 0 ? null : list.get(i - extra), cx, cy, cw, top, top + room);
         }
-        if (finished && list.isEmpty()) Onyx.centred(search.trim().isEmpty() ? "None of your packs changes this." : "No pack matches the search.", x + w / 2, top + CARD_H + 30, 14, false, th.muted);
+        if (items != null) {
+            if (items.isEmpty()) Onyx.centred("No item matches the search.", x + w / 2, top + 30, 14, false, th.muted);
+        } else if (finished && list.isEmpty()) Onyx.centred(search.trim().isEmpty() ? "None of your packs changes this." : "No pack matches the search.", x + w / 2, top + CARD_H + 30, 14, false, th.muted);
         Onyx.unclip();
         bar(th, x + w + 10, top, room, listH, scroll);
         trim();
@@ -449,7 +561,7 @@ public final class PackMakerScreen extends GuiScreen {
     /** One look, or (null) the card that leaves the part alone. */
     private void card(Onyx.Theme th, final Look look, float x, float y, float w, float top, float bottom) {
         Recipe.Choice own = recipe.choice(part);
-        boolean on = !drawnOn(part) && (look == null ? own == null : own != null && look.matches(own));
+        boolean on = lender != null ? worn(origin(look)) : !drawnOn(part) && (look == null ? own == null : own != null && look.matches(own));
         boolean hover = over(x, y, w, CARD_H) && py >= top && py < bottom;
         int fill = on ? Onyx.mix(th.card | 0xFF000000, th.accent, 0.17f) : th.card;
         Onyx.round(x, y, w, CARD_H, th.rs + 2, hover ? Onyx.mix(fill, th.text, 0.06f) : fill);
@@ -471,8 +583,11 @@ public final class PackMakerScreen extends GuiScreen {
         }
         Onyx.text(Onyx.fit(title, 13.5f, true, w - 24), x + 12, y + PIC_H + 8, 13.5f, true, th.text);
         Onyx.text(Onyx.fit(sub, 12, false, w - 24), x + 12, y + PIC_H + 28, 12, false, th.muted);
-        hit(x, y, w, CARD_H, top, bottom, new Runnable() { @Override public void run() { choose(look); } });
-        if (hover && look != null && !editable().isEmpty()) editButton(th, x + w - 58, y + 12, top, bottom, look);
+        hit(x, y, w, CARD_H, top, bottom, new Runnable() { @Override public void run() {
+            if (lender != null) borrow(look);
+            else choose(look);
+        } });
+        if (hover && lender == null && look != null && !editable().isEmpty()) editButton(th, x + w - 58, y + 12, top, bottom, look);
     }
 
     private void editButton(Onyx.Theme th, float x, float y, float top, float bottom, final Look look) {
@@ -494,26 +609,83 @@ public final class PackMakerScreen extends GuiScreen {
         return editable;
     }
 
-    /** What the player drew for this part. */
-    private void drawnCard(Onyx.Theme th, List<Texture> drawn, float x, float y, float w, float top, float bottom) {
-        boolean on = drawnOn(part), hover = over(x, y, w, CARD_H) && py >= top && py < bottom;
+    private Part lendersFor;
+    private List<Part> lendersKnown = Collections.emptyList();
+
+    /** The items that can lend their look to the open part. */
+    private List<Part> lendersOf() {
+        if (lendersFor != part) {
+            lendersFor = part;
+            lendersKnown = maker.lenders(part);
+        }
+        return lendersKnown;
+    }
+
+    /** Whether the open part has this look of another item. */
+    private boolean worn(Drawn.Origin origin) {
+        for (Texture t : LiveMix.drawn().of(part)) if (LiveMix.drawn().on(t) && origin.equals(LiveMix.drawn().origin(t))) return true;
+        return false;
+    }
+
+    /** The card that leads to the looks of other items. */
+    private void otherCard(Onyx.Theme th, float x, float y, float w, float top, float bottom) {
+        boolean hover = over(x, y, w, CARD_H) && py >= top && py < bottom;
+        Onyx.round(x, y, w, CARD_H, th.rs + 2, hover ? Onyx.mix(th.card, th.text, 0.06f) : th.card);
+        if (hover) Onyx.outline(x, y, w, CARD_H, th.rs + 2, 1, th.line);
+        Onyx.centred("+", x + w / 2, y + PIC_H / 2 - 10, 26, true, th.muted);
+        Onyx.text(Onyx.fit("Another item's look", 13.5f, true, w - 24), x + 12, y + PIC_H + 8, 13.5f, true, th.text);
+        Onyx.text(Onyx.fit("Like " + lendersOf().get(0).label.toLowerCase(Locale.ROOT), 12, false, w - 24), x + 12, y + PIC_H + 28, 12, false, th.muted);
+        hit(x, y, w, CARD_H, top, bottom, new Runnable() { @Override public void run() { pickLender(); } });
+    }
+
+    /** An item that can lend its look, as it is now. */
+    private void lenderCard(Onyx.Theme th, final Part p, float x, float y, float w, float top, float bottom) {
+        boolean on = false;
+        for (Texture t : LiveMix.drawn().of(part)) if (LiveMix.drawn().on(t) && LiveMix.drawn().origin(t) != null) on |= LiveMix.drawn().origin(t).part.equals(p.id);
+        partCard(th, p, on, p.label, p.parent.label, x, y, w, top, bottom, new Runnable() { @Override public void run() { read(p); } });
+    }
+
+    /** What the lender looks like now, whatever that comes from. */
+    private void nowCard(Onyx.Theme th, float x, float y, float w, float top, float bottom) {
+        partCard(th, lender, worn(origin(null)), "As it is now", lender.label, x, y, w, top, bottom, new Runnable() { @Override public void run() { borrow(null); } });
+    }
+
+    private void partCard(Onyx.Theme th, Part p, boolean on, String title, String sub, float x, float y, float w, float top, float bottom, Runnable action) {
+        boolean hover = over(x, y, w, CARD_H) && py >= top && py < bottom;
+        plate(th, on, hover, thumbs("lend|" + p.id, maker.textures(p), LiveMix.drawn().on()), x, y, w);
+        Onyx.text(Onyx.fit(title, 13.5f, true, w - 24), x + 12, y + PIC_H + 8, 13.5f, true, th.text);
+        Onyx.text(Onyx.fit(sub, 12, false, w - 24), x + 12, y + PIC_H + 28, 12, false, th.muted);
+        hit(x, y, w, CARD_H, top, bottom, action);
+    }
+
+    /** A card with small pictures side by side. */
+    private void plate(Onyx.Theme th, boolean on, boolean hover, Shown s, float x, float y, float w) {
         int fill = on ? Onyx.mix(th.card | 0xFF000000, th.accent, 0.17f) : th.card;
         Onyx.round(x, y, w, CARD_H, th.rs + 2, hover ? Onyx.mix(fill, th.text, 0.06f) : fill);
         if (on || hover) Onyx.outline(x, y, w, CARD_H, th.rs + 2, on ? 2 : 1, on ? th.accent : th.line);
         Onyx.round(x + 8, y + 8, w - 16, PIC_H - 6, th.rs, Onyx.mix(th.panel | 0xFF000000, th.text, th.light ? 0.10f : 0.16f));
-        Shown s = drawnPictures(drawn);
         int n = s.textures.size();
         float cell = n == 0 ? 0 : (w - 28 - 6 * (n - 1)) / n;
         for (int i = 0; i < n; i++) picture(s, i, x + 14 + i * (cell + 6), y + 12, cell, PIC_H - 14);
-        Onyx.text("Drawn by you", x + 12, y + PIC_H + 8, 13.5f, true, th.text);
-        Onyx.text(Onyx.fit(drawn.size() == 1 ? drawn.get(0).label : drawn.size() + " textures", 12, false, w - 24), x + 12, y + PIC_H + 28, 12, false, th.muted);
+    }
+
+    /** What the player drew for this part. */
+    private void drawnCard(Onyx.Theme th, List<Texture> drawn, float x, float y, float w, float top, float bottom) {
+        boolean on = drawnOn(part), hover = over(x, y, w, CARD_H) && py >= top && py < bottom;
+        plate(th, on, hover, thumbs(part.id + "|drawn", drawn, LiveMix.drawn().all(drawn.subList(0, Math.min(3, drawn.size())))), x, y, w);
+        // copies of one look are named after it
+        Drawn.Origin from = LiveMix.drawn().origin(drawn.get(0));
+        for (Texture t : drawn) if (from != null && !from.equals(LiveMix.drawn().origin(t))) from = null;
+        Part item = from == null ? null : maker.catalogue().part(from.part);
+        String sub = item != null ? from.pack.isEmpty() ? "Another item's look" : from.pack : drawn.size() == 1 ? drawn.get(0).label : drawn.size() + " textures";
+        Onyx.text(Onyx.fit(item != null ? item.label : "Drawn by you", 13.5f, true, w - 24), x + 12, y + PIC_H + 8, 13.5f, true, th.text);
+        Onyx.text(Onyx.fit(sub, 12, false, w - 24), x + 12, y + PIC_H + 28, 12, false, th.muted);
         hit(x, y, w, CARD_H, top, bottom, new Runnable() { @Override public void run() { status = ""; useDrawn(!drawnOn(part)); } });
         if (hover) editButton(th, x + w - 58, y + 12, top, bottom, null);
     }
 
-    /** Small pictures of the first few drawings of the open part. */
-    private Shown drawnPictures(List<Texture> drawn) {
-        String key = part.id + "|drawn";
+    /** Small pictures of the first few textures, as they are with these drawings. */
+    private Shown thumbs(String key, List<Texture> all, List<Drawn.Item> drawn) {
         visible.add(key);
         Shown s = shown.get(key);
         if (s != null) return s;
@@ -521,8 +693,7 @@ public final class PackMakerScreen extends GuiScreen {
         mine.crosshair = "crosshair".equals(part.id);
         mine.pics = new ArrayList<Picture>();
         shown.put(key, mine);
-        List<Texture> few = drawn.subList(0, Math.min(3, drawn.size()));
-        mine.request = maker.thumbs(few, null, recipe, LiveMix.below(), LiveMix.drawn().all(few), new ThumbListener() {
+        mine.request = maker.thumbs(all.subList(0, Math.min(3, all.size())), null, recipe, LiveMix.below(), drawn, new ThumbListener() {
             @Override public void thumb(Texture t, final Picture p) {
                 handedOver.add(new Runnable() {
                     @Override public void run() {
@@ -539,7 +710,7 @@ public final class PackMakerScreen extends GuiScreen {
 
     private void pictures(Onyx.Theme th, Look look, float x, float y, float w, float h) {
         // the game's own look has the same id in every part
-        String key = part.id + '|' + look.id;
+        String key = look.part.id + '|' + look.id;
         visible.add(key);
         Shown s = shown.get(key);
         if (s == null) {
@@ -694,7 +865,7 @@ public final class PackMakerScreen extends GuiScreen {
         }
         if (key == Keyboard.KEY_ESCAPE) {
             if (!search.isEmpty()) search = "";
-            else mc.displayGuiScreen(parent);
+            else if (!back()) mc.displayGuiScreen(parent);
         } else if (key == Keyboard.KEY_BACK) {
             if (!search.isEmpty()) search = search.substring(0, search.length() - 1);
             scrollTo = 0;

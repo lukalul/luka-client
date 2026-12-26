@@ -162,15 +162,46 @@ public final class GuiFastResourcePacks extends GuiScreen {
             rolled=choices.get(new java.util.Random().nextInt(choices.size()));selected.add(0,rolled);selVersion++;selectedChoice=0;selectedScroll=0;}}
     private long randomNote;
     @Override protected void mouseClicked(int x,int y,int button){try{super.mouseClicked(x,y,button);search.mouseClicked(x,y,button);if(button==1){nextPreviewGroup();return;}if(button!=0)return;List<Object> rows=availableRows();
-        dragRow=null;dragging=false;pressX=x;pressY=y;
-        if(layout.availableList.contains(x,y)){int choice=availableScroll+(y-layout.availableList.top)/FastPacksLayout.ROW_HEIGHT;if(choice<rows.size()){availableChoice=choice;selectedChoice=-1;Object row=rows.get(choice);if(row instanceof PackRecord&&x<layout.availableList.right-20){dragRow=(PackRecord)row;dragFrom=-1;}if(x>=layout.availableList.right-20)activateAvailable(row);else doubleActivate(choice,row);}}
-        else if(layout.selectedList.contains(x,y)){int choice=selectedScroll+(y-layout.selectedList.top)/FastPacksLayout.ROW_HEIGHT;synchronized(selected){if(choice<selected.size()){selectedChoice=choice;availableChoice=-1;int right=layout.selectedList.right;if(x<right-CTRL_WIDTH-1){dragRow=selected.get(choice);dragFrom=choice;doubleRemove(choice);}else{int n=controlAt(x,right);if(n==0)moveSelected(-1);else if(n==1)moveSelected(1);else removeSelected(choice);}}}}
+        dragRow=null;dragging=false;barHeld=null;pressX=x;pressY=y;if(pressBar(x,y))return;
+        int rowsEnd=rowsRight(layout.availableList,rows.size());
+        if(layout.availableList.contains(x,y)){int choice=availableScroll+(y-layout.availableList.top)/FastPacksLayout.ROW_HEIGHT;if(choice<rows.size()){availableChoice=choice;selectedChoice=-1;Object row=rows.get(choice);if(row instanceof PackRecord&&x<rowsEnd-20){dragRow=(PackRecord)row;dragFrom=-1;}if(x>=rowsEnd-20)activateAvailable(row);else doubleActivate(choice,row);}}
+        else if(layout.selectedList.contains(x,y)){int choice=selectedScroll+(y-layout.selectedList.top)/FastPacksLayout.ROW_HEIGHT;synchronized(selected){if(choice<selected.size()){selectedChoice=choice;availableChoice=-1;int right=rowsRight(layout.selectedList,selected.size());if(x<right-CTRL_WIDTH-1){dragRow=selected.get(choice);dragFrom=choice;doubleRemove(choice);}else{int n=controlAt(x,right);if(n==0)moveSelected(-1);else if(n==1)moveSelected(1);else removeSelected(choice);}}}}
         else if(layout.breadcrumb.contains(x,y))clickCrumb(x);
     }catch(Throwable t){fail("mouse input",t);}}
+    // ---- scroll bars ----
+    private static final int BAR=6;
+    /** The list whose bar is held, or null, and where on the bar's handle it is held. */
+    private FastPacksLayout.Rect barHeld;private int barGrip;
+    private int rowsIn(FastPacksLayout.Rect list){if(list==layout.availableList)return availableRows().size();synchronized(selected){return selected.size();}}
+    /** How far a list can be scrolled, in rows; 0 when everything fits and there is no bar. */
+    private static int scrollRoom(FastPacksLayout.Rect list,int count){return Math.max(0,count-Math.max(1,list.height()/FastPacksLayout.ROW_HEIGHT));}
+    /** Where the rows of a list end: at its edge, or left of its bar. */
+    private static int rowsRight(FastPacksLayout.Rect list,int count){return scrollRoom(list,count)>0?list.right-BAR-1:list.right;}
+    private static int handleHeight(FastPacksLayout.Rect list,int count){return Math.min(list.height(),Math.max(16,(int)((long)list.height()*list.height()/((long)count*FastPacksLayout.ROW_HEIGHT))));}
+    private int handleTop(FastPacksLayout.Rect list,int count){int at=list==layout.availableList?availableScroll:selectedScroll;return list.top+(list.height()-handleHeight(list,count))*at/scrollRoom(list,count);}
+    private void drawBar(FastPacksLayout.Rect list,int count,int mx,int my){
+        if(scrollRoom(list,count)==0)return;
+        int l=list.right-BAR,top=handleTop(list,count);boolean live=barHeld==list||barHeld==null&&!dragging&&list.contains(mx,my)&&mx>=l;
+        drawRect(l,list.top,list.right,list.bottom,0x66000000);drawRect(l+1,top,list.right-1,top+handleHeight(list,count),live?ACCENT:0xff8a8a8a);
+    }
+    /** Takes hold of a bar; beside its handle the handle jumps to the mouse. */
+    private boolean pressBar(int x,int y){
+        for(FastPacksLayout.Rect list:new FastPacksLayout.Rect[]{layout.availableList,layout.selectedList}){
+            int count=rowsIn(list);if(!list.contains(x,y)||x<rowsRight(list,count))continue;
+            if(scrollRoom(list,count)==0)continue;
+            int top=handleTop(list,count),h=handleHeight(list,count);barHeld=list;barGrip=y>=top&&y<top+h?y-top:h/2;clearHover();moveBar(y);return true;
+        }
+        return false;
+    }
+    private void moveBar(int y){
+        int count=rowsIn(barHeld),room=scrollRoom(barHeld,count),way=barHeld.height()-handleHeight(barHeld,count);
+        int at=room==0||way<=0?0:Math.max(0,Math.min(room,Math.round((y-barGrip-barHeld.top)*(float)room/way)));
+        if(barHeld==layout.availableList)availableScroll=at;else selectedScroll=at;
+    }
     // ---- dragging packs (2026-12-04) ----
     private PackRecord dragRow;private int dragFrom=-1,pressX,pressY;private boolean dragging;
-    @Override protected void mouseClickMove(int x,int y,int button,long held){try{super.mouseClickMove(x,y,button,held);if(button==0&&dragRow!=null&&!dragging&&Math.abs(x-pressX)+Math.abs(y-pressY)>4){dragging=true;clearHover();}}catch(Throwable t){fail("dragging",t);}}
-    @Override protected void mouseReleased(int x,int y,int state){try{super.mouseReleased(x,y,state);if(dragging&&dragRow!=null)drop(dragRow,dragFrom,x,y);}catch(Throwable t){fail("dropping",t);}finally{dragging=false;dragRow=null;}}
+    @Override protected void mouseClickMove(int x,int y,int button,long held){try{super.mouseClickMove(x,y,button,held);if(barHeld!=null){moveBar(y);return;}if(button==0&&dragRow!=null&&!dragging&&Math.abs(x-pressX)+Math.abs(y-pressY)>4){dragging=true;clearHover();}}catch(Throwable t){fail("dragging",t);}}
+    @Override protected void mouseReleased(int x,int y,int state){try{super.mouseReleased(x,y,state);if(dragging&&dragRow!=null)drop(dragRow,dragFrom,x,y);}catch(Throwable t){fail("dropping",t);}finally{dragging=false;dragRow=null;barHeld=null;}}
     /** Where a pack let go over Selected would go: the row under the mouse, or the end. */
     private int dropSlot(int y){synchronized(selected){int at=selectedScroll+(y-layout.selectedList.top+FastPacksLayout.ROW_HEIGHT/2)/FastPacksLayout.ROW_HEIGHT;return Math.max(0,Math.min(selected.size(),at));}}
     private void drop(PackRecord p,int from,int x,int y){
@@ -205,9 +236,10 @@ public final class GuiFastResourcePacks extends GuiScreen {
         hoverX=mx;hoverY=my;drawFastBackground();drawCenteredString(fontRendererObj,"Resource Packs",width/2,layout.title.top,0xffffff);search.drawTextBox();drawBreadcrumb();drawClipped("Available",layout.availableHeading,0xffffff);drawClipped("Selected (top has highest priority)",layout.selectedHeading,0xffffff);
         int panel=config.transparentBackground?0x66000000:0x33000000;drawRect(layout.availableList.left,layout.availableList.top,layout.availableList.right,layout.availableList.bottom,panel);drawRect(layout.selectedList.left,layout.selectedList.top,layout.selectedList.right,layout.selectedList.bottom,panel);
         List<Object> rows=availableRows();clampScroll(rows.size());PackRecord hovered=null;int hx=0,hy=0;enableClip(layout.availableList);int visible=layout.availableList.height()/FastPacksLayout.ROW_HEIGHT+2;
-        for(int i=availableScroll;i<Math.min(rows.size(),availableScroll+visible);i++){int y=layout.availableList.top+(i-availableScroll)*FastPacksLayout.ROW_HEIGHT;drawAvailable(rows.get(i),i,layout.availableList.left,y,layout.availableList.right);if(rows.get(i)instanceof PackRecord&&insideRow(mx,my,layout.availableList,y)){hovered=(PackRecord)rows.get(i);hx=layout.availableList.left;hy=y;}}disableClip();
-        enableClip(layout.selectedList);synchronized(selected){for(int i=selectedScroll;i<Math.min(selected.size(),selectedScroll+visible);i++){int y=layout.selectedList.top+(i-selectedScroll)*FastPacksLayout.ROW_HEIGHT;PackRecord p=selected.get(i);drawPack(p,i,layout.selectedList.left,y,layout.selectedList.right,i==selectedChoice,true);if(insideRow(mx,my,layout.selectedList,y)){hovered=p;hx=layout.selectedList.left;hy=y;}}}disableClip();
-        if(index.isLoading())drawCenteredString(fontRendererObj,"Loading...",width/4,(layout.availableList.top+layout.availableList.bottom)/2,0xffff55);if(applying)drawCenteredString(fontRendererObj,"Applying...",width/2,layout.done.top-10,0xffff55);else if(System.currentTimeMillis()-randomNote<2500)drawCenteredString(fontRendererObj,"No packs here to pick from",width/2,layout.done.top-10,0xffff55);super.drawScreen(mx,my,partial);if(dragging)drawDrag(mx,my);else{drawIconTips(mx,my);updateAndDrawPreview(hovered,hx,hy);}
+        int right=rowsRight(layout.availableList,rows.size());
+        for(int i=availableScroll;i<Math.min(rows.size(),availableScroll+visible);i++){int y=layout.availableList.top+(i-availableScroll)*FastPacksLayout.ROW_HEIGHT;drawAvailable(rows.get(i),i,layout.availableList.left,y,right);if(rows.get(i)instanceof PackRecord&&mx<right&&insideRow(mx,my,layout.availableList,y)){hovered=(PackRecord)rows.get(i);hx=layout.availableList.left;hy=y;}}drawBar(layout.availableList,rows.size(),mx,my);disableClip();
+        enableClip(layout.selectedList);synchronized(selected){right=rowsRight(layout.selectedList,selected.size());for(int i=selectedScroll;i<Math.min(selected.size(),selectedScroll+visible);i++){int y=layout.selectedList.top+(i-selectedScroll)*FastPacksLayout.ROW_HEIGHT;PackRecord p=selected.get(i);drawPack(p,i,layout.selectedList.left,y,right,i==selectedChoice,true);if(mx<right&&insideRow(mx,my,layout.selectedList,y)){hovered=p;hx=layout.selectedList.left;hy=y;}}drawBar(layout.selectedList,selected.size(),mx,my);}disableClip();
+        if(index.isLoading())drawCenteredString(fontRendererObj,"Loading...",width/4,(layout.availableList.top+layout.availableList.bottom)/2,0xffff55);if(applying)drawCenteredString(fontRendererObj,"Applying...",width/2,layout.done.top-10,0xffff55);else if(System.currentTimeMillis()-randomNote<2500)drawCenteredString(fontRendererObj,"No packs here to pick from",width/2,layout.done.top-10,0xffff55);super.drawScreen(mx,my,partial);if(dragging)drawDrag(mx,my);else if(barHeld==null){drawIconTips(mx,my);updateAndDrawPreview(hovered,hx,hy);}
     }catch(Throwable t){fail("drawing",t);}}
     private boolean insideRow(int mx,int my,FastPacksLayout.Rect list,int y){return mx>=list.left&&mx<list.right&&my>=y&&my<y+FastPacksLayout.ROW_HEIGHT&&my<list.bottom;}
     private void drawFastBackground(){if(!config.transparentBackground){drawBackground(0);return;}if(mc.theWorld==null)drawRect(0,0,width,height,0xff181818);drawGradientRect(0,0,width,height,0x99101010,0x77101010);}
