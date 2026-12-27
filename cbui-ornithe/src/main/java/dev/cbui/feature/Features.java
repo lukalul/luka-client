@@ -53,6 +53,7 @@ public final class Features {
     add(new dev.cbui.feature.viewoverlays.ViewOverlaysModule());
     add(new dev.cbui.feature.particles.ParticlesModule());
     add(new dev.cbui.feature.grounditems.GroundItemsModule());
+    add(new dev.cbui.feature.itemphysics.ItemPhysicsModule());
     add(new dev.cbui.feature.helditem.HeldItemModule());
     add(new dev.cbui.feature.leveldigits.LevelDigitsModule());
     add(new dev.cbui.feature.blockoverlay.BlockOverlayModule());

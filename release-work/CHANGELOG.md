@@ -3,6 +3,18 @@
 The launcher shows the notes below on its News page, and https://client.luka.wtf/changelog/ shows all of them. Add a new `## version`
 heading at the top for each release. A picture line right above a note belongs to that note.
 
+## 4.5.0
+![Four skies made with the new sky maker: night clouds, a bright day, a sunset and northern lights](https://client.luka.wtf/changelog/4.5.0/own-skies.jpg)
+- Your own sky: Sky Shader is a mod of its own now, in Mods > Sky Shader, and you can build your own sky in it. Choose "Make my own" and set the colours, clouds, northern lights, milky way and the glow at the horizon, or press "Surprise me" for a random one.
+- Your own picture as the sky: choose "My picture", press "Open folder" and put a drawing, a photo or a panorama in (PNG or JPG). Save the picture again while you play and the sky changes with it.
+- Share a sky you made: "Copy this sky as a code" and send the code to a friend. They copy it and press Paste in the same place.
+- Sky Shader works on both renderers now, and with resource packs that have their own sky: replace the pack's sky, mix the two, or keep the pack's. It can take its colours from the pack too. Your old sky settings move over.
+![Swords, blocks and other items lying flat on the grass](https://client.luka.wtf/changelog/4.5.0/item-physics.jpg)
+- Item Physics, a new mod: dropped items tumble while they fall and lie flat on the ground.
+- Input Latency Monitor, a new HUD box: an estimate of the time from your click to the picture that shows it.
+- OptiFine capes: you see the capes of players who have one. Turn it off in Settings > General > Luka Online.
+- HitFix (1.7.10): the red flash and the hurt movement of players you hit look the same as without HitFix again.
+
 ## 4.4.2
 ![The Profiles page with a profile that was just added from a code](https://client.luka.wtf/changelog/4.4.2/profile-codes.jpg)
 - Profiles: share your setup with a code. Open Profiles and press Share, then send the code to a friend, for example in Discord. They copy your message, open Profiles and press Paste code. It is added as a new profile, so their own setup stays.

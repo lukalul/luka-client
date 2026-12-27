@@ -26,6 +26,7 @@ public final class CpsModule extends ValueModule {
   public static void press(int keyCode) {
     net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getMinecraft();
     if (keyCode == 0 || mc.currentScreen != null || mc.gameSettings == null) return;
+    if (keyCode < 0 && (keyCode == mc.gameSettings.keyBindUseItem.getKeyCode() || keyCode == mc.gameSettings.keyBindAttack.getKeyCode())) InputLatencyModule.press();
     if (keyCode == mc.gameSettings.keyBindUseItem.getKeyCode()) {
       CpsCounter.RIGHT.click(System.currentTimeMillis());
       dev.cbui.input.InputTrack.click(true);

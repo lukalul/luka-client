@@ -49,6 +49,7 @@ public final class ProfileCode {
 
   private static boolean shared(Setting<?> s) {
     if (s instanceof Setting.Key || s instanceof Setting.Toggle && ((Setting.Toggle) s).button() != null) return false;
+    if (dev.cbui.feature.skyshader.SkyShaderModule.PICTURE_FILE.equals(s.name())) return false;
     return !(s instanceof Setting.Text) || LOOK_TEXT.contains(s.name()) || s.name().endsWith("canvas drawing");
   }
 
@@ -169,6 +170,15 @@ public final class ProfileCode {
     JsonPrimitive v = value.getAsJsonPrimitive(), n = now.getAsJsonPrimitive();
     if (n.isNumber()) return v.isNumber() && Math.abs(v.getAsDouble()) <= 0xFFFFFFFFL;
     return n.isBoolean() ? v.isBoolean() : v.isString();
+  }
+
+  /** Any small object as letters and digits, for codes of one card. */
+  public static String zip(JsonObject what) {
+    return Base64.getEncoder().withoutPadding().encodeToString(pack(what.toString().getBytes(StandardCharsets.UTF_8)));
+  }
+
+  public static JsonObject unzip(String code) throws IOException, DataFormatException {
+    return new JsonParser().parse(new String(unpack(Base64.getDecoder().decode(code)), StandardCharsets.UTF_8)).getAsJsonObject();
   }
 
   private static byte[] pack(byte[] json) {

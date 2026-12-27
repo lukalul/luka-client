@@ -22,6 +22,8 @@ final class SkyLayer {
     final ResourceLocation texture;
     /** What the bottom face shows (see CustomSky.bottomTexel); set when loaded. */
     float[] bottomTexel;
+    /** The picture's two main colours and how strong they are (see CustomSky.colours); null for a grey one. */
+    int[] colours;
     final BlendMode blend;
     final boolean rotate;
     final float speed;
@@ -378,6 +380,12 @@ final class SkyLayer {
         double x = normalize(worldTime, 0.0);
         float time = Math.max(0.0F, Math.min(1.0F, (float) (a * Math.cos(x) + b * Math.sin(x) + c)));
         return Math.max(0.0F, Math.min(1.0F, place * weather * time));
+    }
+
+    /** How strongly the time of day alone shows this layer, 0 to 1. */
+    double shownAt(double worldTime) {
+        double x = normalize(worldTime, 0.0);
+        return Math.max(0.0, Math.min(1.0, a * Math.cos(x) + b * Math.sin(x) + c));
     }
 
     /** The biome/height factor, moved toward 0 or 1 linearly over {@code transition} seconds. */

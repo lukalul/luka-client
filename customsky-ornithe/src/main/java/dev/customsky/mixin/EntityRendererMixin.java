@@ -24,10 +24,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * most of that then lies behind blocks. Everything in the sky is put on the far end of the depth range, so it only
  * reaches the pixels no block was drawn to.
  */
-@Mixin(EntityRenderer.class)
+@Mixin(value = EntityRenderer.class, priority = 1100)
 public abstract class EntityRendererMixin {
     @Shadow private Minecraft mc;
     @Shadow private float farPlaneDistance;
+    @Shadow private float fogColorRed;
+    @Shadow private float fogColorGreen;
+    @Shadow private float fogColorBlue;
+    @Shadow private boolean cloudFog;
 
     @Shadow private float getFOVModifier(float partialTicks, boolean useFOVSetting) { throw new AssertionError(); }
     @Shadow private void setupFog(int startCoords, float partialTicks) { throw new AssertionError(); }
@@ -47,6 +51,18 @@ public abstract class EntityRendererMixin {
     @Inject(method = "renderWorld", at = @At("HEAD"), require = 0)
     private void customsky$paint(float partialTicks, long finishTimeNano, CallbackInfo ci) {
         dev.customsky.ShaderSky.frame(partialTicks);
+    }
+
+    /** Far hills fade into the shader sky. Fog Control's own colour, set further in, still wins. */
+    @WrapOperation(method = "updateFogColor", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GlStateManager;clearColor(FFFF)V"), require = 0)
+    private void customsky$fog(float red, float green, float blue, float alpha, Operation<Void> original) {
+        float[] sky = cloudFog ? null : dev.customsky.ShaderSky.fog(red, green, blue);
+        if (sky != null) {
+            fogColorRed = red = sky[0];
+            fogColorGreen = green = sky[1];
+            fogColorBlue = blue = sky[2];
+        }
+        original.call(red, green, blue, alpha);
     }
 
     /** Clouds are drawn before the blocks and blend with the sky, so with them the sky keeps its place. */

@@ -110,6 +110,7 @@ public final class FrameLimiter {
     if (gap > 0 && updateNanos > 0 && updateNanos < gap && now - lastSwap < gap && maySkipSwap() && pollOnly()) return;
     Display.update();
     lastSwap = System.nanoTime();
+    dev.cbui.hud.module.InputLatencyModule.frame();
   }
 
   private static boolean maySkipSwap() {

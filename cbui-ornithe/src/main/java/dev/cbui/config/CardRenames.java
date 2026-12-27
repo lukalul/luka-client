@@ -66,6 +66,39 @@ public final class CardRenames {
     byCard.add("Enchantment Glint", joined);
   }
 
+  /**
+   * 2026-12-27: the shader sky's rows on Video Settings became the Sky Shader card. The old entry was always on and its
+   * first row said whether there was a sky; in a profile code its settings are called "s". One without a sky moves nothing.
+   */
+  private static void moveSky(JsonObject byCard) {
+    JsonObject old = card(byCard, "Shader Sky");
+    if (old == null || byCard.has("Sky Shader")) return;
+    String key = old.has("s") ? "s" : "settings";
+    JsonObject rows = card(old, key);
+    String look = text(rows, "Shader sky", "Off");
+    if ("Off".equals(look) || !on(old, "enabled", true)) return;
+    JsonObject settings = new JsonObject();
+    settings.addProperty("Style", look);
+    String[] names = {"Violet", "Blue", "Cyan", "Green", "Gold", "Red", "Pink", "White"};
+    int[] colours = {0xFF7A4DFF, 0xFF2F7BFF, 0xFF18C8E0, 0xFF33FF99, 0xFFFFB030, 0xFFFF3B40, 0xFFFF5AC8, 0xFFC8D0FF};
+    int colour = java.util.Arrays.asList(names).indexOf(text(rows, "Shader sky colour", "Auto"));
+    if (colour >= 0) {
+      settings.addProperty("Colours", "My own");
+      settings.addProperty("Main colour", colours[colour]);
+    }
+    if (rows.has("Shader sky speed")) settings.add("Speed", rows.get("Shader sky speed"));
+    if (rows.has("Shader sky size")) settings.add("Size", rows.get("Shader sky size"));
+    if (on(rows, "Shader sky only at night", false)) settings.addProperty("When", "At night");
+    JsonObject moved = new JsonObject();
+    moved.addProperty("enabled", true);
+    moved.add(key, settings);
+    byCard.add("Sky Shader", moved);
+  }
+
+  private static String text(JsonObject in, String name, String usual) {
+    return in == null || !in.has(name) || !in.get(name).isJsonPrimitive() ? usual : in.get(name).getAsString();
+  }
+
   private static JsonObject card(JsonObject in, String name) {
     return in.has(name) && in.get(name).isJsonObject() ? in.getAsJsonObject(name) : null;
   }
@@ -78,6 +111,7 @@ public final class CardRenames {
   public static void moveCards(JsonObject byCard) {
     if (byCard == null) return;
     joinGlint(byCard);
+    moveSky(byCard);
     for (String[] rename : REPLACING)
       if (byCard.has(rename[0])) {
         byCard.remove(rename[1]);

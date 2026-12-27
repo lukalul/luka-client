@@ -10,10 +10,11 @@ import net.minecraft.network.play.client.C17PacketCustomPayload;
 /**
  * HitFix: 1.8.9's timing for packets from the server, on 1.7.10. 1.7.10 keeps almost every packet in a queue and applies the
  * queue once per tick, at the end of the tick; 1.8.9 applies each packet on the next frame, before that frame's ticks. Here
- * the queue is also applied at the start of every frame and every tick, so other players' movement and their hurt and
- * death show up to 50 ms sooner. Packets about the player themself (being hit, knockback, health, teleports) keep the
- * game's own timing, so getting hit looks and feels exactly as without HitFix. Nothing is sent or changed; the tick rate
- * stays the same.
+ * the queue is also applied at the start of every frame and every tick, so where other players are is up to date sooner.
+ * Packets about the player themself (being hit, knockback, health, teleports) keep the game's own timing, and so do other
+ * players' hurt effects (the red flash, falling over, the jerk of the legs, the sound): the game starts those at the beginning of a tick
+ * and moves them on in the same tick. Started in the middle of one they last longer and jerk twice. So hitting and getting
+ * hit look exactly as without HitFix. Nothing is sent or changed; the tick rate stays the same.
  *
  * <p>The client says it has HitFix the way the original HitFix mod does (channel "1337", message "HitFix/1.0"), so servers
  * that look for it see it.
@@ -28,6 +29,11 @@ public final class HitFixModule extends FeatureModule {
   public static volatile long applied, announced, heldBack;
   /** For checks: which packet types made the early pass stop, and how often. */
   private static final java.util.Map<String, Long> HELD_KINDS = new java.util.concurrent.ConcurrentHashMap<>();
+  /** Others' hurt effects that came between two ticks, in order, and the connection they came on. Client thread only. */
+  private static final java.util.ArrayDeque<net.minecraft.network.Packet> EFFECTS = new java.util.ArrayDeque<>();
+  private static NetHandlerPlayClient effectsFrom;
+  /** For checks: how many hurt effects waited for their tick. */
+  public static volatile long effectsWaited;
 
   public static String heldKinds() { return HELD_KINDS.toString(); }
 
@@ -41,10 +47,14 @@ public final class HitFixModule extends FeatureModule {
     return m != null && m.enabled();
   }
 
-  /** Start of a frame and of every tick: apply what the server has sent so far. */
-  public static void applyWaitingPackets() {
-    if (!on()) return;
+  /** Start of a frame ({@code tick} false) and of every tick: apply what the server has sent so far. */
+  public static void applyWaitingPackets(boolean tick) {
     Minecraft mc = Minecraft.getMinecraft();
+    if (!EFFECTS.isEmpty()) {
+      if (effectsFrom != mc.getNetHandler() || mc.theWorld == null || mc.thePlayer == null) EFFECTS.clear();
+      else if (tick) for (net.minecraft.network.Packet p; (p = EFFECTS.poll()) != null; ) p.processPacket(effectsFrom);
+    }
+    if (!on()) return;
     if (mc.theWorld == null || mc.thePlayer == null) return;
     // a paused single-player world keeps its packets for later, as the game does
     if (mc.isSingleplayer() && mc.currentScreen != null && mc.currentScreen.doesGuiPauseGame()) return;
@@ -66,10 +76,26 @@ public final class HitFixModule extends FeatureModule {
       }
       Object packet = queue.poll();
       if (packet == null) break;
+      if (!tick && hurtEffect(packet)) {
+        effectsFrom = handler;
+        EFFECTS.add((net.minecraft.network.Packet) packet);
+        effectsWaited++;
+        continue;
+      }
       ((net.minecraft.network.Packet) packet).processPacket(listener);
       any = true;
     }
     if (any) applied++;
+  }
+
+  /** Another player's or mob's hurt effect: only something to see and hear, so it can wait while later packets go on. */
+  private static boolean hurtEffect(Object packet) {
+    if (packet instanceof net.minecraft.network.play.server.S19PacketEntityStatus)
+      // 2 hurt, 3 dead: the server sends both for a last hit, they stay in order
+      return ((net.minecraft.network.play.server.S19PacketEntityStatus) packet).m_59227312() == 2
+          || ((net.minecraft.network.play.server.S19PacketEntityStatus) packet).m_59227312() == 3;
+    return packet instanceof net.minecraft.network.play.server.S0BPacketAnimation
+        && ((net.minecraft.network.play.server.S0BPacketAnimation) packet).m_87015290() == 1;
   }
 
   /**
@@ -84,6 +110,10 @@ public final class HitFixModule extends FeatureModule {
     if (packet instanceof net.minecraft.network.play.server.S27PacketExplosion) return true;
     if (packet instanceof net.minecraft.network.play.server.S12PacketEntityVelocity) {
       return ((net.minecraft.network.play.server.S12PacketEntityVelocity) packet).m_74342766() == mc.thePlayer.getEntityId();
+    }
+    if (packet instanceof net.minecraft.network.play.server.S1CPacketEntityMetadata) {
+      // the player's own health and flags also come this way; the health bar would drop before the hit shows
+      return ((net.minecraft.network.play.server.S1CPacketEntityMetadata) packet).m_15683224() == mc.thePlayer.getEntityId();
     }
     if (packet instanceof net.minecraft.network.play.server.S19PacketEntityStatus) {
       return ((net.minecraft.network.play.server.S19PacketEntityStatus) packet).m_16748207(mc.theWorld) == mc.thePlayer;

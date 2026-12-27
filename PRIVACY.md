@@ -8,12 +8,13 @@ luka has no analytics or tracking. It connects to these places, and only for the
 | api.luka.wtf | Luka Online: friends and the luka icon over other luka players (see below, and you can switch it off). Also, with no switch: a crash report when luka fails (see below); and logs, only when you press SEND LOGS (see below) |
 | Mojang (minecraft.net, mojang.com) | Minecraft itself, its assets, and joining online-mode servers |
 | Microsoft (microsoft.com, xboxlive.com) | Signing in, only if you choose a Microsoft account |
+| OptiFine (s.optifine.net) | Capes of players who have an OptiFine cape. It is asked with the names of the players you see, over an unencrypted connection. Switch it off with **Show OptiFine capes** on the Luka Online card |
 | Modrinth | Mods by other authors, and Argentum |
 | Adoptium (its downloads are hosted on GitHub), or Amazon Corretto as a backup | Java |
 | Minecraft servers | The ones you join, and the ones listed on the launcher's Servers page, which it pings to show player counts |
 | Cloudflare and Google DNS (1.1.1.1, 8.8.8.8, cloudflare-dns.com, dns.google) | Only when your own DNS gives no answer for a server's address: luka asks them for that server's `_minecraft._tcp` record, nothing else |
 
-Apart from Luka Online and the crash reports described below, these are the downloads and connections luka needs to work, so there is no switch to turn them off. Your Microsoft sign-in stays on your PC and is sent only to Microsoft and Mojang.
+Apart from Luka Online, OptiFine capes and the crash reports described below, these are the downloads and connections luka needs to work, so there is no switch to turn them off. Your Microsoft sign-in stays on your PC and is sent only to Microsoft and Mojang.
 
 luka checks client.luka.wtf for updates every time you press Play. Without an internet connection it still starts for up to a day, with the list from its last check.
 
@@ -42,6 +43,9 @@ Luka Online gives you a friends list and puts the purple luka icon beside the na
   blocks stand, and who builds which layer. Only your team can read it. Chests are deleted 45 days after they were last
   opened, or at once with "Forget". Leaving the team as its last player deletes all of it. "Share what is in the chests I
   open" turns the chests off.
+- With a team and "Share with my team" on the Partner Items card (a test version for now): the name of the partner item you
+  used or were hit with, how long its effect lasts, and the name of the player you used it on, so your team sees the timer. Deleted when the effect is over, at the
+  latest by a daily cleanup.
 - With the Chat Games box on (a test version for now): when a server's chat game began, with the same short code of the
   server. Not the word, not who won, and nothing else from the chat.
 

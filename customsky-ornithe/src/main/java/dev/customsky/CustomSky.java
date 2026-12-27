@@ -141,7 +141,9 @@ public final class CustomSky implements IResourceManagerReloadListener {
                 continue;
             }
             try {
-                layer.bottomTexel = bottomTexel(manager.getResource(layer.texture).getInputStream());
+                java.awt.image.BufferedImage picture = picture(manager.getResource(layer.texture).getInputStream());
+                layer.bottomTexel = bottomTexel(picture);
+                layer.colours = colours(picture);
                 layers.add(layer);
             } catch (IOException e) {
                 LOG.warn("Skipping sky layer {}: no texture {}", path, layer.texture);
@@ -159,6 +161,43 @@ public final class CustomSky implements IResourceManagerReloadListener {
 
     public static boolean active() {
         return ShaderSky.strength() > 0.0F || !current().isEmpty();
+    }
+
+    /** Whether the resource pack brings a sky for the world the player is in. */
+    static boolean packSky() {
+        return !current().isEmpty();
+    }
+
+    /** For checks: each layer of the pack's sky, how strongly it shows at this hour, and its colours. */
+    public static String debug() {
+        double time = Minecraft.getMinecraft().theWorld == null ? 0.0 : Minecraft.getMinecraft().theWorld.getWorldTime();
+        StringBuilder b = new StringBuilder();
+        for (SkyLayer layer : current()) {
+            b.append(layer.texture).append(' ').append(Math.round(layer.shownAt(time) * 100.0));
+            if (layer.colours != null) for (int c : layer.colours) b.append(' ').append(Integer.toHexString(c));
+            b.append("; ");
+        }
+        return b.toString();
+    }
+
+    /** The two main colours of that sky, or null without one (or when it is grey all over). The layers shown at this time of day count. */
+    static int[] packColours() {
+        SkyLayer best = null;
+        double most = 0.0;
+        double time = Minecraft.getMinecraft().theWorld == null ? 0.0 : Minecraft.getMinecraft().theWorld.getWorldTime();
+        for (SkyLayer layer : current()) {
+            // a layer painted over the ones before it hides their colours
+            if (layer.blend == BlendMode.REPLACE) most *= 1.0 - layer.shownAt(time);
+            if (layer.colours == null) continue;
+            // a layer that is not shown now still counts a little, so there are colours at every hour
+            double much = layer.colours[2] * (0.001 + layer.shownAt(time));
+            // the last of two equal ones covers the others
+            if (much >= most) {
+                most = much;
+                best = layer;
+            }
+        }
+        return best == null ? null : best.colours;
     }
 
     /** How bright the game's own stars stay: a pack's sky brings its own, a shader sky fades them out. */
@@ -220,7 +259,7 @@ public final class CustomSky implements IResourceManagerReloadListener {
      * blending covers everything drawn before it, the game's own sky included, so none of that needs drawing.
      */
     public static boolean covers(float partialTicks) {
-        if (ShaderSky.strength() >= 1.0F) return true;
+        if (ShaderSky.strength() >= 1.0F && !ShaderSky.mixes()) return true;
         measure(partialTicks, current());
         return from >= 0 && skipCovered;
     }
@@ -255,7 +294,7 @@ public final class CustomSky implements IResourceManagerReloadListener {
 
     /** Draws the current world's layers. Leaves blending on and the colour white; the caller restores its blend function. */
     public static void render(float partialTicks) {
-        if (ShaderSky.strength() < 1.0F) renderLayers(partialTicks);
+        if (ShaderSky.strength() < 1.0F || ShaderSky.mixes()) renderLayers(partialTicks);
         ShaderSky.render();
     }
 
@@ -318,6 +357,7 @@ public final class CustomSky implements IResourceManagerReloadListener {
     public static float celestialFade(boolean sun, float partialTicks) {
         WorldClient world = Minecraft.getMinecraft().theWorld;
         if (world == null || !active()) return 1.0F;
+        if (ShaderSky.hidesSun()) return 0.0F;
         double height = Math.cos(world.getCelestialAngle(partialTicks) * Math.PI * 2.0);
         if (!sun) height = -height;
         return (float) Math.max(0.0, Math.min(1.0, (height + 0.05) / 0.2));
@@ -332,9 +372,8 @@ public final class CustomSky implements IResourceManagerReloadListener {
      * "One colour" means within 5 of it per channel (2026-12-06): with 16, the dark starry night bottom of snowfault
      * (starfield03) counted as plain and showed as a flat dark box under the stars. Credit and placeholder cells are exact.
      */
-    static float[] bottomTexel(java.io.InputStream in) {
+    static float[] bottomTexel(java.awt.image.BufferedImage image) {
         try {
-            java.awt.image.BufferedImage image = javax.imageio.ImageIO.read(in);
             if (image == null) return null;
             int w = image.getWidth() / 3, h = image.getHeight() / 2;
             if (w < 1 || h < 1) return new float[] {-1};
@@ -363,12 +402,59 @@ public final class CustomSky implements IResourceManagerReloadListener {
             return new float[] {(xs[best] + 0.5F) / image.getWidth(), (ys[best] + 0.5F) / image.getHeight()};
         } catch (Throwable unreadable) {
             return null;
+        }
+    }
+
+    private static java.awt.image.BufferedImage picture(java.io.InputStream in) {
+        try {
+            return javax.imageio.ImageIO.read(in);
+        } catch (Throwable unreadable) {
+            return null;
         } finally {
             try {
                 in.close();
             } catch (java.io.IOException ignored) {
             }
         }
+    }
+
+    /**
+     * The two hues a sky picture is mostly made of, brought to full light, and how strong they are: every sample counts for
+     * how colourful it is, sorted into twelve parts of the colour circle. The second is the strongest part that is not right
+     * beside the first. Null for a grey picture.
+     */
+    static int[] colours(java.awt.image.BufferedImage image) {
+        if (image == null) return null;
+        double[] weight = new double[12], red = new double[12], green = new double[12], blue = new double[12];
+        float[] hsb = new float[3];
+        int w = image.getWidth(), h = image.getHeight(), across = Math.min(96, w), down = Math.min(64, h);
+        for (int y = 0; y < down; y++) {
+            for (int x = 0; x < across; x++) {
+                int p = image.getRGB((int) ((x + 0.5) * w / across), (int) ((y + 0.5) * h / down));
+                int r = p >> 16 & 255, g = p >> 8 & 255, b = p & 255;
+                java.awt.Color.RGBtoHSB(r, g, b, hsb);
+                double much = hsb[1] * hsb[2] * ((p >>> 24) / 255.0);
+                int part = Math.min(11, (int) (hsb[0] * 12));
+                weight[part] += much;
+                red[part] += r * much;
+                green[part] += g * much;
+                blue[part] += b * much;
+            }
+        }
+        int first = 0, second = -1;
+        for (int i = 1; i < 12; i++) if (weight[i] > weight[first]) first = i;
+        if (weight[first] < across * down * 0.004) return null;
+        for (int i = 0; i < 12; i++) {
+            int apart = Math.min((i - first + 12) % 12, (first - i + 12) % 12);
+            if (apart > 1 && weight[i] > weight[first] * 0.06 && (second < 0 || weight[i] > weight[second])) second = i;
+        }
+        int main = full(red[first], green[first], blue[first]);
+        return new int[] {main, second < 0 ? -1 : full(red[second], green[second], blue[second]), (int) (weight[first] * 1000.0 / (across * down))};
+    }
+
+    private static int full(double r, double g, double b) {
+        double most = Math.max(r, Math.max(g, b));
+        return (int) (r / most * 255.0) << 16 | (int) (g / most * 255.0) << 8 | (int) (b / most * 255.0);
     }
 
     private static boolean close(int p, int q) {

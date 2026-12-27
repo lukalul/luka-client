@@ -12,12 +12,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class HitFixMinecraftMixin {
   @Inject(method = "runGameLoop", at = @At("HEAD"), require = 0)
   private void cbui$hitFixFrame(CallbackInfo ci) {
-    try { HitFixModule.applyWaitingPackets(); } catch (Throwable error) { dev.cbui.Cbui.reportOnce("HitFix frame", error); }
+    try { HitFixModule.applyWaitingPackets(false); } catch (Throwable error) { dev.cbui.Cbui.reportOnce("HitFix frame", error); }
   }
 
   @Inject(method = "runTick", at = @At("HEAD"), require = 0)
   private void cbui$hitFixTick(CallbackInfo ci) {
-    try { HitFixModule.applyWaitingPackets(); } catch (Throwable error) { dev.cbui.Cbui.reportOnce("HitFix tick", error); }
+    try { HitFixModule.applyWaitingPackets(true); } catch (Throwable error) { dev.cbui.Cbui.reportOnce("HitFix tick", error); }
   }
 
   @Inject(method = "runTick", at = @At("RETURN"), require = 0)

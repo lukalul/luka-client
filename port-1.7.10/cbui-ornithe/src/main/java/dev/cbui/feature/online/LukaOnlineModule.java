@@ -22,6 +22,7 @@ public final class LukaOnlineModule extends FeatureModule implements dev.cbui.fe
   public final Setting.Toggle hats = addIf(dev.cbui.Release.COSMETICS, new Setting.Toggle("Show luka hats", true, "Show equipped hats."));
   public final Setting.Toggle emotes = add(new Setting.Toggle("Show luka emotes", true, "Show emotes other luka players play near you."));
   public final Setting.Toggle capes = addIf(dev.cbui.Release.COSMETICS, new Setting.Toggle("Show luka capes", true, "Rank and gift capes of luka players, in place of their Minecraft or OptiFine cape"));
+  public final Setting.Toggle optiFineCapes = addIf(dev.cbui.Release.COSMETICS, new Setting.Toggle("Show OptiFine capes", true, "Capes OptiFine gives its donors. Asks OptiFine's server by player name"));
   private final Setting.Choice capeMovement = addIf(dev.cbui.Release.COSMETICS, Setting.tip(new Setting.Choice("Cape movement", "Classic", "Classic", "Flowing"),
       "Flowing: soft cloth, Minecraft capes too. Classic: the stiff cape."));
   public final Setting.Toggle alerts = add(new Setting.Toggle("Friend alerts in chat", true, "A chat line when a friend comes online or sends you a friend request. Messages have their own row below."));

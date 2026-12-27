@@ -100,6 +100,7 @@ public final class CapeLayer {
     // OptiFine cape (before, those always won). Picking "No cape" in Cosmetics shows the Minecraft cape again.
     ResourceLocation texture = player == mc.thePlayer ? Capes.current() : null;
     if (texture == null) texture = dev.cbui.social.RemoteCapes.textureFor(player.getUniqueID());
+    if (texture == null) texture = dev.cbui.social.OptiFineCapes.textureFor(player);
     if (texture == null) return false;
     if (CapeFlow.draw(player, partialTicks, model, texture, false)) return true;
     if (cape == null) {

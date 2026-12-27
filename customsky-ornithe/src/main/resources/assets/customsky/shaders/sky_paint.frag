@@ -5,9 +5,29 @@ uniform vec3 corner;
 uniform vec3 across;
 uniform vec3 down;
 uniform vec3 tone;
+// a second colour of the player's own (own > 0.5), and the light laid under everything
+uniform vec3 second;
+uniform float own;
+uniform vec3 ground;
 uniform float time;
 uniform float scale;
 uniform float look;
+// a sky of the player's own: colours as they show, then how much there is of each part (0 to 1)
+uniform vec3 mineTop;
+uniform vec3 mineLow;
+uniform vec3 mineCloud;
+uniform vec3 mineShade;
+uniform vec3 mineLights;
+uniform vec3 mineTips;
+uniform vec3 mineBand;
+uniform vec3 mineGlow;
+// clouds, wisps, swirl, dust
+uniform vec4 mineA;
+// lights, band, tilt of the band, glow
+uniform vec4 mineB;
+// a picture of the player's own: its kind, its height in half turns, and the cell of this side
+uniform sampler2D picture;
+uniform vec4 pictureHow;
 varying vec2 place;
 
 float lattice(vec3 cell) {
@@ -64,6 +84,11 @@ vec3 neighbour(vec3 c, float angle) {
     return max(grey + (c - grey) * k + side * s, 0.0);
 }
 
+// What stands beside the main colour: some of the second one, or without one a neighbouring hue.
+vec3 beside(float angle, float share) {
+    return own > 0.5 ? mix(tone, second, share) : neighbour(tone, angle);
+}
+
 vec4 nebula(vec3 d) {
     vec3 p = d * 1.55 * scale;
     vec3 drift = vec3(0.31, -0.17, 0.23) * time;
@@ -76,7 +101,7 @@ vec4 nebula(vec3 d) {
     float veil = threads(r * 0.9 + 13.0, 5);
     float dust = smoothstep(0.48, 0.70, billows(r * 1.7 + 71.0, 5));
 
-    vec3 warm = neighbour(tone, 0.55), cold = neighbour(tone, -0.45);
+    vec3 warm = beside(0.55, 1.0), cold = beside(-0.45, 0.0);
     vec3 mixed = mix(cold, tone, smoothstep(-0.12, 0.10, bend.x));
     mixed = mix(mixed, warm, smoothstep(0.00, 0.17, curl.y));
     vec3 c = cold * 0.045 + vec3(0.006, 0.007, 0.016);
@@ -88,28 +113,27 @@ vec4 nebula(vec3 d) {
 }
 
 // Curtains of light: a stack of flat layers, each with the same thin ribbons, seen from below.
+vec3 curtains(vec3 d, vec3 low, vec3 top, float when) {
+    vec3 sum = vec3(0.0);
+    if (d.y <= 0.03) return sum;
+    for (int i = 0; i < 48; i++) {
+        float h = (float(i) + 0.5) / 48.0;
+        vec2 at = d.xz / (d.y + 0.10) * (1.0 + 0.75 * h) * 0.62 * scale;
+        vec2 sway = vec2(smoothNoise(vec3(at * 0.7, when * 0.8)), smoothNoise(vec3(at.yx * 0.7 + 9.0, when * 0.7))) - 0.5;
+        float along = smoothNoise(vec3(at.x * 1.15 + sway.x * 2.6, at.y * 0.42 + sway.y * 1.3, when * 0.5 + 3.0));
+        float ribbon = max(1.0 - abs(along - 0.5) * 9.0, 0.0);
+        float rays = smoothNoise(vec3(at * 9.0 + sway * 9.0, when * 1.8));
+        float fade = smoothstep(0.0, 0.10, h) * (1.0 - h) * (1.0 - h);
+        sum += mix(low, top, smoothstep(0.10, 0.75, h)) * ribbon * ribbon * (0.35 + 0.95 * rays) * fade;
+    }
+    return sum * 0.23 * smoothstep(0.03, 0.30, d.y);
+}
+
 vec4 aurora(vec3 d) {
     float up = clamp(d.y, 0.0, 1.0);
     vec3 c = mix(vec3(0.012, 0.020, 0.040), vec3(0.004, 0.006, 0.016), up) + tone * 0.05 * pow(1.0 - abs(d.y), 5.0);
-    float light = 0.0;
-    if (d.y > 0.03) {
-        vec3 top = neighbour(tone, 1.9);
-        vec3 sum = vec3(0.0);
-        for (int i = 0; i < 48; i++) {
-            float h = (float(i) + 0.5) / 48.0;
-            vec2 at = d.xz / (d.y + 0.10) * (1.0 + 0.75 * h) * 0.62 * scale;
-            vec2 sway = vec2(smoothNoise(vec3(at * 0.7, time * 0.8)), smoothNoise(vec3(at.yx * 0.7 + 9.0, time * 0.7))) - 0.5;
-            float along = smoothNoise(vec3(at.x * 1.15 + sway.x * 2.6, at.y * 0.42 + sway.y * 1.3, time * 0.5 + 3.0));
-            float ribbon = max(1.0 - abs(along - 0.5) * 9.0, 0.0);
-            float rays = smoothNoise(vec3(at * 9.0 + sway * 9.0, time * 1.8));
-            float fade = smoothstep(0.0, 0.10, h) * (1.0 - h) * (1.0 - h);
-            sum += mix(tone, top, smoothstep(0.10, 0.75, h)) * ribbon * ribbon * (0.35 + 0.95 * rays) * fade;
-        }
-        sum *= 0.23 * smoothstep(0.03, 0.30, d.y);
-        light = clamp(sum.r + sum.g + sum.b, 0.0, 1.0);
-        c += sum;
-    }
-    return vec4(c, 1.0 - 0.6 * light);
+    vec3 sum = curtains(d, tone, beside(1.9, 1.0), time);
+    return vec4(c + sum, 1.0 - 0.6 * clamp(sum.r + sum.g + sum.b, 0.0, 1.0));
 }
 
 vec4 galaxy(vec3 d) {
@@ -125,18 +149,99 @@ vec4 galaxy(vec3 d) {
     float clumps = smoothstep(0.24, 0.72, billows(p * 2.0 + bend * 3.0, 7));
     float lanes = smoothstep(0.42, 0.74, threads(p * 0.95 + bend * 2.4 + 37.0, 6)) * exp(-far * 1.6);
     float knots = pow(smoothstep(0.50, 0.78, billows(p * 3.0 + 53.0 + bend * 2.0, 6)), 2.0);
-    vec3 warm = mix(neighbour(tone, 0.9), vec3(1.0, 0.80, 0.58), 0.60), cold = mix(tone, neighbour(tone, -0.5), 0.5);
+    vec3 warm = own > 0.5 ? mix(second, vec3(1.0), 0.12) : mix(neighbour(tone, 0.9), vec3(1.0, 0.80, 0.58), 0.60), cold = mix(tone, beside(-0.5, 0.0), 0.5);
     vec3 c = vec3(0.006, 0.008, 0.018) + cold * 0.10 * haze * (0.5 + clumps);
     c += mix(cold, warm, clamp(core * 1.3 + 0.30 * band, 0.0, 1.0)) * band * (0.25 + clumps) * (0.75 + 1.6 * core);
-    c += mix(neighbour(tone, 0.5), vec3(1.0), 0.25) * knots * band * 1.1;
+    c += mix(beside(0.5, 0.5), vec3(1.0), 0.25) * knots * band * 1.1;
     c *= 1.0 - 0.85 * lanes;
     return vec4(c, 1.0);
 }
 
+// The first colour at the horizon, the second overhead, with faint wide wisps. Both show as they were chosen.
+vec4 gradient(vec3 d) {
+    float wisps = billows(vec3(d.x, d.y * 2.2, d.z) * 1.6 * scale + vec3(time, 0.0, time * 0.6), 5) - 0.5;
+    float rise = smoothstep(-0.08, 0.85, d.y + wisps * 0.22);
+    vec3 seen = mix(sqrt(tone), sqrt(second), rise) * (1.0 + wisps * 0.24);
+    float light = max(seen.r, max(seen.g, seen.b));
+    return vec4(-log(1.0 - clamp(seen, 0.0, 0.985)) / 1.7, 1.0 - smoothstep(0.18, 0.62, light));
+}
+
+// The light that shows as this colour.
+vec3 lit(vec3 seen) {
+    return -log(1.0 - clamp(seen, 0.0, 0.985)) / 1.7;
+}
+
+// The parts a player can put together, from the back to the front: two colours, a glow at the horizon, a band of stars,
+// northern lights, clouds. A part that is not wanted costs nothing.
+vec4 mine(vec3 d) {
+    vec3 drift = vec3(0.31, -0.17, 0.23) * time;
+    vec3 seen = mix(mineLow, mineTop, smoothstep(-0.06, 0.80, d.y));
+    seen = 1.0 - (1.0 - seen) * (1.0 - mineGlow * mineB.w * exp(-max(d.y, -d.y * 0.6) * 5.5));
+    float bright = max(seen.r, max(seen.g, seen.b));
+    vec3 c = lit(seen);
+    float stars = 1.0 - smoothstep(0.18, 0.62, bright);
+
+    vec3 p = d * 1.55 * scale, bend = vec3(0.0);
+    if (mineA.x > 0.0 || mineB.y > 0.0)
+        bend = vec3(billows(p + drift, 4), billows(p.yzx + 7.1 - drift, 4), billows(p.zxy + 19.4 + drift.zxy, 4)) - 0.5;
+    if (mineB.y > 0.0) {
+        float t = mineB.z * 1.5708;
+        vec3 pole = vec3(sin(t) * 0.68, cos(t), -sin(t) * 0.733), heart = normalize(cross(pole, vec3(0.2, 0.35, 1.0)));
+        float height = dot(d, pole) + bend.x * 0.22, core = pow(max(dot(d, heart), 0.0), 4.0), width = 0.17 + 0.15 * core;
+        float far = height * height / (width * width), band = exp(-far);
+        float clumps = smoothstep(0.24, 0.72, billows(p * 3.0 + bend * 3.0, 6));
+        float lanes = smoothstep(0.42, 0.74, threads(p * 1.5 + bend * 2.4 + 37.0, 5)) * exp(-far * 1.6);
+        vec3 own = lit(mineBand);
+        vec3 sum = own * 0.10 * exp(-far * 0.13) * (0.5 + clumps) + mix(own, vec3(1.0), 0.35 * core) * band * (0.15 + 1.2 * clumps) * (0.80 + 1.4 * core);
+        c = c * (1.0 - 0.75 * lanes * mineB.y) + sum * (1.0 - 0.85 * lanes) * mineB.y;
+    }
+    if (mineB.x > 0.0) {
+        vec3 sum = curtains(d, mineLights * mineLights, mineTips * mineTips, time * 5.0) * mineB.x * 1.6;
+        c += sum;
+        stars *= 1.0 - 0.6 * clamp(sum.r + sum.g + sum.b, 0.0, 1.0);
+    }
+    if (mineA.x > 0.0) {
+        float swirl = mineA.z * 2.0;
+        vec3 q = p + bend * 2.4 * swirl;
+        vec3 curl = vec3(billows(q * 1.2 + 31.0 - drift, 4), billows(q.zxy * 1.2 + 3.7, 4), billows(q.yzx * 1.2 + 47.0 + drift, 4)) - 0.5;
+        vec3 r = p + (bend * 1.1 + curl * 1.7) * swirl;
+        float soft = billows(r * 1.2 + drift * 0.6, 6), veil = threads(r * 0.9 + 13.0, 5);
+        float gas = mix(soft, 0.35 * soft + 0.65 * pow(veil, 1.7) * 1.25, mineA.y);
+        // more of them reach further, not only shine more
+        float edge = 0.72 - 0.46 * mineA.x;
+        float body = smoothstep(edge, edge + 0.34, gas) * min(1.0, mineA.x * 2.5);
+        float dust = smoothstep(0.44, 0.68, billows(r * 1.7 + 71.0, 5)) * mineA.w;
+        vec3 one = mix(mineCloud, mineShade, smoothstep(-0.10, 0.14, mix(bend.x, curl.y, 0.5)));
+        vec3 cloud = lit(one) * (0.30 + 0.70 * body) * (1.0 - 0.85 * dust);
+        cloud += mix(lit(one), vec3(1.0), 0.40) * pow(veil, 6.0) * body * 0.5;
+        c = mix(c, cloud, body * 0.92);
+        stars *= 1.0 - 0.85 * body;
+    }
+    return vec4(c, stars);
+}
+
+// A picture: all the way round, the six sides of a box, or a drawing in front and mirrored behind.
+vec4 painted(vec3 d) {
+    vec3 seen;
+    if (pictureHow.x < 0.5) seen = texture2D(picture, vec2(atan(d.x, -d.z) / 6.2831853 + 0.5, acos(clamp(d.y, -1.0, 1.0)) / 3.1415927)).rgb;
+    else if (pictureHow.x < 1.5) seen = texture2D(picture, (pictureHow.zw + clamp(place, 0.002, 0.998)) / vec2(3.0, 2.0)).rgb;
+    else {
+        // rows lie further apart the higher they are, so a circle stays a circle
+        float y = clamp(d.y, -0.9999, 0.9999), a = atan(d.x, -d.z) / 3.1415927, up = 0.5 * log((1.0 + y) / (1.0 - y)) / 3.1415927 + 0.045;
+        float u = abs(a) < 0.5 ? a + 0.5 : a > 0.0 ? 1.5 - a : -0.5 - a;
+        float v = 1.0 - up / pictureHow.y;
+        seen = texture2D(picture, vec2(clamp(u, 0.001, 0.999), clamp(v, 0.001, 0.999))).rgb;
+        // above and below it goes over into its own edge colours
+        seen = mix(seen, mineTop, 1.0 - smoothstep(0.0, 0.10, v));
+        seen = mix(seen, mineLow, 1.0 - smoothstep(-0.03, 0.02, up));
+    }
+    return vec4(lit(seen), 0.0);
+}
+
 void main() {
     vec3 d = normalize(corner + across * place.x + down * place.y);
-    vec4 sky = look < 0.5 ? nebula(d) : look < 1.5 ? aurora(d) : galaxy(d);
-    vec3 c = 1.0 - exp(-sky.rgb * 1.7);
+    vec4 sky = look < 0.5 ? nebula(d) : look < 1.5 ? aurora(d) : look < 2.5 ? galaxy(d) : look < 3.5 ? gradient(d) : look < 4.5 ? mine(d) : painted(d);
+    vec3 c = 1.0 - exp(-(sky.rgb + ground) * 1.7);
     // stored as a square root: dark skies need the fine steps
     float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
     gl_FragColor = vec4(sqrt(c) + grain / 255.0, sky.a);
