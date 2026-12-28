@@ -3,6 +3,9 @@
 The launcher shows the notes below on its News page, and https://client.luka.wtf/changelog/ shows all of them. Add a new `## version`
 heading at the top for each release. A picture line right above a note belongs to that note.
 
+## 4.6.1
+- Fixed: with the Vulkan renderer, FPS could get stuck at exactly double your monitor's refresh rate, for example 800 on a 400 Hz monitor or 720 on a 360 Hz one. The game no longer waits for the screen there, so it can run as fast as your PC allows.
+
 ## 4.6.0
 ![The FPS boost switch at the top of the Performance page](https://client.luka.wtf/changelog/4.6.0/fps-boost.jpg)
 - FPS boost: one switch for more FPS, in Options > Video Settings > Performance. Choose Low, Medium or High, and Off gives you your old settings back. With 60 players in view our test PC went from 3,120 FPS to 4,190 on Medium and 4,710 on High (1.8.9, Vulkan, RTX 3070, 1080p).
