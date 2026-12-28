@@ -61,6 +61,7 @@ public final class Features {
     add(new dev.cbui.feature.breakprogress.BreakProgressModule());
     add(new dev.cbui.feature.buildguides.BuildGuidesModule());
     add(new dev.cbui.feature.skyclock.SkyClockModule());
+    add(new dev.cbui.feature.mousesens.MouseSensitivityModule());
     add(new dev.cbui.feature.customweather.CustomWeatherModule());
     add(new dev.cbui.feature.fogcontrol.FogControlModule());
     add(new dev.cbui.feature.soundmixer.SoundMixerModule());

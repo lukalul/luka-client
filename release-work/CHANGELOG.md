@@ -3,6 +3,18 @@
 The launcher shows the notes below on its News page, and https://client.luka.wtf/changelog/ shows all of them. Add a new `## version`
 heading at the top for each release. A picture line right above a note belongs to that note.
 
+## 4.6.0
+![The FPS boost switch at the top of the Performance page](https://client.luka.wtf/changelog/4.6.0/fps-boost.jpg)
+- FPS boost: one switch for more FPS, in Options > Video Settings > Performance. Choose Low, Medium or High, and Off gives you your old settings back. With 60 players in view our test PC went from 3,120 FPS to 4,190 on Medium and 4,710 on High (1.8.9, Vulkan, RTX 3070, 1080p).
+- Entity distance: a new slider on the same page that sets how far away players, mobs and items are drawn.
+- Low latency costs much less FPS now. With a shader pack and 200% render scale our test PC runs at 280 FPS with it on and 283 with it off; before it was 183. The delay is still shorter than with it off, but not as short as before. This is for Vulkan.
+- Mouse Sensitivity, a new mod: type your mouse's DPI and the cm/360 you want, and Minecraft's sensitivity is set to match.
+- Your chat and your menu stay open when you are sent to another lobby. What you were typing stays too. Chests still close. You can turn it off in Mods > Screen Tweaks.
+![Minecraft's own title screen with luka's mark in the corner](https://client.luka.wtf/changelog/4.6.0/home-screen.jpg)
+- Home screen: you can have Minecraft's own title screen, with a small luka mark in the corner that opens your mods, accounts and skins. Choose it in Settings > Appearance > Title screen.
+- TPS, a new HUD box: how fast the server is running. 20 is full speed.
+- Clock is back as a HUD box, in 24 or 12 hours, with or without seconds.
+
 ## 4.5.0
 ![Four skies made with the new sky maker: night clouds, a bright day, a sunset and northern lights](https://client.luka.wtf/changelog/4.5.0/own-skies.jpg)
 - Your own sky: Sky Shader is a mod of its own now, in Mods > Sky Shader, and you can build your own sky in it. Choose "Make my own" and set the colours, clouds, northern lights, milky way and the glow at the horizon, or press "Surprise me" for a random one.

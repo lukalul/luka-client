@@ -179,6 +179,7 @@ public final class ConfigStore {
     options.addProperty("chunkPace", GlobalOptions.chunkPace);
     options.addProperty("tileDistance", GlobalOptions.tileDistance);
     options.addProperty("layerDistance", GlobalOptions.layerDistance);
+    options.addProperty("entityDistance", GlobalOptions.entityDistance);
     options.addProperty("itemDistance", GlobalOptions.itemDistance);
     options.addProperty("nametagDistance", GlobalOptions.nametagDistance);
     options.addProperty("glintDistance", GlobalOptions.glintDistance);
@@ -256,6 +257,7 @@ public final class ConfigStore {
       if (options.has("fogEnd")) GlobalOptions.fogEnd = options.get("fogEnd").getAsInt();
       if (options.has("cloudHeight")) GlobalOptions.cloudHeight = options.get("cloudHeight").getAsInt();
       if (options.has("tileDistance")) GlobalOptions.tileDistance = options.get("tileDistance").getAsInt();
+      if (options.has("entityDistance")) GlobalOptions.entityDistance = options.get("entityDistance").getAsInt();
       if (options.has("layerDistance")) GlobalOptions.layerDistance = options.get("layerDistance").getAsInt();
       if (options.has("itemDistance")) GlobalOptions.itemDistance = options.get("itemDistance").getAsInt();
       if (options.has("nametagDistance")) GlobalOptions.nametagDistance = options.get("nametagDistance").getAsInt();

@@ -17,7 +17,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 public final class Cbui implements ClientModInitializer {
-    public static final String VERSION = "4.5.0";
+    public static final String VERSION = "4.6.0";
     private static final Set<String> REPORTED = new HashSet<>();
     private static boolean vanillaMenuOnce;
     private static HudManager hud;
@@ -91,7 +91,7 @@ public final class Cbui implements ClientModInitializer {
     public static ConfigStore config(){return config;}
 
     public static GuiScreen replaceScreen(GuiScreen screen) {
-        if (!(screen instanceof GuiMainMenu) || screen instanceof LukaMainMenu) return screen;
+        if (!(screen instanceof GuiMainMenu) || screen instanceof LukaMainMenu || dev.cbui.gui.VanillaHome.on()) return screen;
         if (vanillaMenuOnce) { vanillaMenuOnce = false; deliberateVanilla = screen; return screen; }
         try { return new LukaMainMenu(); }
         catch (Throwable error) { reportOnce("main-menu construction", error); return screen; }
@@ -108,7 +108,7 @@ public final class Cbui implements ClientModInitializer {
     private static void keepOurMenu() {
         Minecraft mc = Minecraft.getMinecraft();
         GuiScreen cur = mc.currentScreen;
-        if (cur instanceof GuiMainMenu && !(cur instanceof LukaMainMenu) && cur != deliberateVanilla && mc.theWorld == null)
+        if (cur instanceof GuiMainMenu && !(cur instanceof LukaMainMenu) && cur != deliberateVanilla && mc.theWorld == null && !dev.cbui.gui.VanillaHome.on())
             mc.displayGuiScreen(cur);
     }
 

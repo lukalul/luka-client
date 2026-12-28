@@ -6,6 +6,7 @@
   "client": [
     "BlockBordersRenderBlocksMixin", "BlockBordersTextureMapMixin", "GuiContainerMouseHotbarMixin",
     "ActiveRenderInfoAccessor",
+    "EntityReachMixin", "TickRateNetHandlerMixin", "WarpNetHandlerMixin", "VanillaHomeMixin",
     "ContainersShopClickMixin",
     "JumpResetNetMixin",
     "JumpResetJumpMixin",

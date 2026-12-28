@@ -98,6 +98,8 @@ public final class GlobalOptions {
   public static volatile int chunkPace;
   /** Block entities (chests, portals, spawners...) are drawn only within this many blocks; 64 is vanilla. */
   public static volatile int tileDistance = 64;
+  /** Players, mobs and other entities farther than this many blocks are not drawn; 64 or more is as the game does (render/EntityReach). */
+  public static volatile int entityDistance = 64;
   /** Players and mobs farther than this many blocks are drawn without armour, held items and other layers; 128 or more is off. */
   public static volatile int layerDistance = 128;
   /** Dropped items and experience orbs farther than this many blocks are not drawn; 64 or more is vanilla. */

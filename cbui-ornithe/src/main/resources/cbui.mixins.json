@@ -6,6 +6,7 @@
   "client": [
     "BlockBordersChunkBuildContextMixin", "BlockBordersFastBlockRendererMixin", "BlockBordersTextureMapMixin", "GuiContainerMouseHotbarMixin",
     "ActiveRenderInfoAccessor",
+    "EntityReachMixin", "TickRateNetHandlerMixin", "WarpNetHandlerMixin", "VanillaHomeMixin",
     "ContainersShopClickMixin",
     "ServerAddressSrvMixin",
     "JumpResetNetMixin",

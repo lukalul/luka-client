@@ -27,8 +27,10 @@ public final class PerfOptions {
     list.add(grp("Frame rate", toggle("Precise FPS cap", GlobalOptions.preciseFpsCap, false, "Holds your Max Framerate on an exact schedule: the game sleeps until just before each frame is due and waits out the last fraction of a millisecond, so frames come at even intervals. Uses a little more CPU while capped. No effect when Unlimited")));
     if (windows) list.add(grp("Frame rate", toggle("Game thread boost", GlobalOptions.gameThreadBoost, false, "Registers the game with Windows' multimedia scheduler (the way games and audio programs ask to run on time), so busy background programs interrupt it less. Undone when switched off or when the game closes")));
     if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("astatine"))
-      list.add(grp("Frame rate", toggle("Low latency", LowLatency.on(), false, "Waits for the graphics card to finish each frame before reading your mouse and keys, so what you do shows up sooner (like NVIDIA Reflex). Can cost FPS when the graphics card is the limit; with an FPS cap it usually costs nothing")));
+      list.add(grp("Frame rate", toggle("Low latency", LowLatency.on(), false, "Reads your mouse and keys as late as possible before each frame, so what you do shows up sooner (like NVIDIA Reflex). Costs next to no FPS")));
     list.add(grp("Frame rate", slider("HUD refresh rate", GlobalOptions.hudRefresh, 30, 250, 10, "How many times a second the luka HUD boxes are redrawn; in between the last picture is reused, which saves a lot at high FPS. 250 redraws every frame. Default 120")));
+    list.add(grp("World", choice("FPS boost", FpsBoost.level(), FpsBoost.LEVELS, 0, "Lowers the distances and loading settings on this page together: more FPS, less to see far away. Off puts back what you had. Every row can still be changed on its own")));
+    list.add(grp("World", slider("Entity distance", GlobalOptions.entityDistance, 8, 64, 4, "Players, mobs, armour stands and item frames farther than this (in blocks) are not drawn, and neither are their names. Lower is faster in crowds. Arrows, pearls, lit TNT and bosses always show. 64 (default): as far as the game draws them")));
     list.add(grp("World", slider("Block entity distance", GlobalOptions.tileDistance, 8, 64, 4, "How far away chests, portals, spawners and other block entities are still drawn, in blocks. Lower is faster. Signs, chests, skulls, banners, beacon beams and spawner mobs also have shorter limits of their own that shrink with this one (at 64: signs 24, spawner mobs 16, the others 48)")));
     list.add(grp("World", slider("Entity detail distance", GlobalOptions.layerDistance, 16, 128, 8, "Players and mobs farther than this (in blocks) are drawn without armour, held items and capes. Their bodies stay. Lower is faster in crowds. 128 (default): no limit, armour shows as far as players are drawn")));
     list.add(grp("World", slider("Dropped item distance", GlobalOptions.itemDistance, 8, 64, 4, "Dropped items and experience orbs farther than this (in blocks) are not drawn. Lower is faster when loot piles up. Lower also draws fewer of the far items in a big pile (at most 256 at 64, 64 at 32). 64 is vanilla (off). Default 48")));
@@ -164,6 +166,8 @@ public final class PerfOptions {
     else if (n.equals("Nametag distance")) GlobalOptions.nametagDistance = Math.round((Float) s.get());
     else if (n.equals("Glint distance")) GlobalOptions.glintDistance = Math.round((Float) s.get());
     else if (n.equals("Dropped item distance")) GlobalOptions.itemDistance = Math.round((Float) s.get());
+    else if (n.equals("Entity distance")) GlobalOptions.entityDistance = Math.round((Float) s.get());
+    else if (n.equals("FPS boost")) FpsBoost.set(((Setting.Choice) s).choices().indexOf(s.get()));
     else if (n.equals("Entity detail distance")) GlobalOptions.layerDistance = Math.round((Float) s.get());
     else if (n.equals("Lazy chunk loading")) GlobalOptions.chunkPace = ((Setting.Choice) s).choices().indexOf(s.get());
     else if (n.equals("Fog start")) GlobalOptions.fogStart = Math.round((Float) s.get());

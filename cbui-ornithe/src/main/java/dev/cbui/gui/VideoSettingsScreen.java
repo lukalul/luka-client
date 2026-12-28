@@ -78,7 +78,7 @@ public final class VideoSettingsScreen extends GuiScreen {
     for (Setting<?> setting : all) names.add(setting.name());
     // the Performance page shows the luka menu's PERFORMANCE rows; a row Video Settings already has elsewhere is not repeated
     for (Setting<?> setting : PerfOptions.build()) if (names.add(setting.name())) all.add(setting);
-    for (Setting<?> setting : all) if (onPage(setting)) rows.add(setting);
+    for (Setting<?> setting : all) if (onPage(setting)) rows.add(setting.name().equals("FPS boost") ? 0 : rows.size(), setting); // the boost leads its page
     for (Setting<?> setting : rows)
       cells.add(setting instanceof Setting.Slider ? new SliderButton((Setting.Slider) setting) : new RowButton(setting));
     if (page == null) {
@@ -145,6 +145,7 @@ public final class VideoSettingsScreen extends GuiScreen {
         flip(setting);
         PerfOptions.apply(setting);
         button.displayString = label(setting);
+        if (setting.name().equals("FPS boost")) initGui(); // it changed the rows under it
       };
     } else if (button.id == DONE) {
       pending = this::back;
@@ -245,6 +246,7 @@ public final class VideoSettingsScreen extends GuiScreen {
         choice.previous();
         PerfOptions.apply(choice);
         cell.displayString = label(choice);
+        if (choice.name().equals("FPS boost")) initGui();
       };
       return;
     }
@@ -377,7 +379,7 @@ public final class VideoSettingsScreen extends GuiScreen {
       case "Cloud distance": case "Weather distance": return value == 0 ? "Vanilla" : value + " blocks";
       case "Shadow distance": case "Block entity distance": return value + " blocks";
       case "Entity detail distance": return value >= 128 ? "No limit" : value + " blocks";
-      case "Dropped item distance": case "Nametag distance": return value >= 64 ? "No limit" : value + " blocks";
+      case "Entity distance": case "Dropped item distance": case "Nametag distance": return value >= 64 ? "No limit" : value + " blocks";
       case "Glint distance": return value == 0 ? "Off" : value >= 64 ? "No limit" : value + " blocks";
       case "F3 refresh": return value == 0 ? "Every frame" : value + " ms";
       case "F3 scale": return value == 0 ? "GUI scale" : value + "x";

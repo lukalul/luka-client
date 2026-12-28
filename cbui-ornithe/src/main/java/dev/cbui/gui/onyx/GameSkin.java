@@ -25,7 +25,7 @@ public final class GameSkin {
   private static boolean broken;
 
   public static boolean on() {
-    return !broken && Onyx.on() && OnyxOptions.flag("gameMenus", true)
+    return !broken && Onyx.on() && OnyxOptions.flag("gameMenus", true) && !dev.cbui.gui.VanillaHome.showing()
         && !(Minecraft.getMinecraft().currentScreen instanceof dev.cbui.gui.LukaPauseMenu && dev.cbui.gui.LukaPauseMenu.plain());
   }
 

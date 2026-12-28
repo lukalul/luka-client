@@ -154,7 +154,7 @@ public final class OnyxModMenu extends GuiScreen {
     Setting.Toggle achievements, shiftTab;
     List<Setting<?>> copies = Collections.emptyList();
     /** The Appearance tab (saved in config/cbui/onyx.json, see {@link Onyx#theme()}). */
-    Setting.Choice theme, blur, gameMenus, pauseMenu, pause, key, titleButtons, titleScene;
+    Setting.Choice theme, blur, gameMenus, pauseMenu, pause, key, home, titleButtons, titleScene;
     Setting.Toggle titleServers, cosmetics;
     Setting.Toggle ownAccent;
     Setting.Color accent;
@@ -436,11 +436,18 @@ public final class OnyxModMenu extends GuiScreen {
     style.expert.set(expert());
     out.add(new Row(style.expert, "Menu", false, null));
 
+    style.home = Setting.tip(new Setting.Choice("Home screen", "luka", "luka", "Minecraft"),
+        "Minecraft: the game's own title screen, with luka's mark in the corner. Click the mark for mods, accounts and replays");
+    style.home.set(dev.cbui.gui.VanillaHome.on() ? "Minecraft" : "luka");
+    out.add(new Row(style.home, "Title screen", false, null));
+    final Setting.Choice home = style.home;
     style.titleButtons = new Setting.Choice("Buttons", "Centre", "Centre", "Left");
+    Setting.showWhen(style.titleButtons, () -> "luka".equals(home.get()));
     style.titleButtons.set("left".equalsIgnoreCase(OnyxOptions.text("titleButtons", "centre")) ? "Left" : "Centre");
     out.add(new Row(style.titleButtons, "Title screen", false, null));
     style.titleServers = new Setting.Toggle("Servers", true, "The first three of your server list under the buttons");
     style.titleServers.set(OnyxOptions.flag("titleServers", true));
+    Setting.showWhen(style.titleServers, () -> "luka".equals(home.get()));
     out.add(new Row(style.titleServers, "Title screen", false, null));
     style.titleScene = Setting.tip(new Setting.Choice("Background", SCENES[0], SCENES), "Also behind the game's menus while you are in no world. Minecraft shows the game's own, or your resource pack's");
     for (String scene : SCENES) if (scene.equalsIgnoreCase(OnyxOptions.text("titleScene", SCENES[0]))) style.titleScene.set(scene);
@@ -486,6 +493,7 @@ public final class OnyxModMenu extends GuiScreen {
     else if (s == style.key) OnyxOptions.set("menuHome", String.valueOf(KEY_OPENS[0].equals(style.key.get())));
     else if (s == style.theme) OnyxOptions.set("menuTheme", Onyx.THEMES[Math.max(0, java.util.Arrays.asList(THEME_NAMES).indexOf(style.theme.get()))]);
     else if (s == style.cosmetics) OnyxOptions.set("cosmeticsButton", String.valueOf(style.cosmetics.get()));
+    else if (s == style.home) OnyxOptions.set("homeScreen", "Minecraft".equals(style.home.get()) ? "minecraft" : "luka");
     else if (s == style.titleButtons) OnyxOptions.set("titleButtons", style.titleButtons.get().toLowerCase(Locale.ROOT));
     else if (s == style.titleServers) OnyxOptions.set("titleServers", String.valueOf(style.titleServers.get()));
     else if (s == style.titleScene) OnyxOptions.set("titleScene", style.titleScene.get().toLowerCase(Locale.ROOT));

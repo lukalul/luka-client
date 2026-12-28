@@ -14,6 +14,7 @@ import org.lwjgl.opengl.Display;
  * <ul>
  * <li>Keep screens open: a close-window packet resets the open container but leaves a non-container screen (chat, luka's
  * menus) on screen ({@code ScreenTweaksNetHandlerMixin}).</li>
+ * <li>Keep open when warped: joining another world keeps the chat or menu ({@code WarpNetHandlerMixin}).</li>
  * <li>Keep cursor: a screen that opens shortly after another one closed puts the cursor back where it was instead of the
  * window centre ({@code ScreenTweaksMinecraftMixin}).</li>
  * <li>Click outside to close: a left click outside a container's box with an empty cursor closes it
@@ -40,6 +41,8 @@ public final class ScreenTweaksModule extends FeatureModule {
 
   private final Setting.Toggle keepScreens = grouped("Screens", add(new Setting.Toggle("Keep screens open", true,
       "When the server closes a container, chat or a menu you have open stays open")));
+  private final Setting.Toggle keepOnWarp = grouped("Screens", add(new Setting.Toggle("Keep open when warped", true,
+      "Sent to another lobby or server while typing or in a menu: the chat with your text, or the menu, stays open")));
   private final Setting.Toggle keepCursor = grouped("Screens", add(new Setting.Toggle("Keep cursor when reopening", false,
       "A screen that opens right after another one closed keeps the cursor where it was instead of centring it")));
   private final Setting.Toggle clickOut = grouped("Containers", add(new Setting.Toggle("Click outside to close", false,
@@ -78,7 +81,7 @@ public final class ScreenTweaksModule extends FeatureModule {
   @Override public String category() { return "UTILITY"; }
 
   @Override public String searchWords() {
-    return "container chest inventory gui menu cursor mouse click outside close opacity transparent background title label colour color"
+    return "warp lobby server switch typing chat stays open container chest inventory gui menu cursor mouse click outside close opacity transparent background title label colour color"
         + " size scale gui scale hotbar health food armour armor xp bars bigger smaller hide hunger bar armor bar";
   }
 
@@ -156,6 +159,31 @@ public final class ScreenTweaksModule extends FeatureModule {
       dev.cbui.Cbui.reportOnce("screen tweaks keep screen", error);
       return false;
     }
+  }
+
+  /**
+   * Asked where joining a world or arriving in it would put another screen (or none) in place of the open one. Only the
+   * chat, luka's own menus and the options screens stay: they hold nothing of the world that is left.
+   */
+  public static boolean keepScreenOnWarp() {
+    try {
+      ScreenTweaksModule m = active();
+      Minecraft mc = Minecraft.getMinecraft();
+      return m != null && m.keepOnWarp.get() && mc.theWorld != null && staysOpen(mc.currentScreen);
+    } catch (Throwable error) {
+      dev.cbui.Cbui.reportOnce("screen tweaks keep on warp", error);
+      return false;
+    }
+  }
+
+  private static boolean staysOpen(GuiScreen screen) {
+    if (screen == null || screen instanceof GuiContainer || screen instanceof net.minecraft.client.gui.GuiMainMenu
+        || screen instanceof net.minecraft.client.gui.GuiSleepMP) return false;
+    return screen instanceof net.minecraft.client.gui.GuiChat || screen instanceof net.minecraft.client.gui.GuiIngameMenu
+        || screen instanceof net.minecraft.client.gui.GuiOptions || screen instanceof net.minecraft.client.gui.GuiControls
+        || screen instanceof net.minecraft.client.gui.GuiVideoSettings || screen instanceof net.minecraft.client.gui.ScreenChatOptions
+        || screen instanceof net.minecraft.client.gui.GuiScreenResourcePacks
+        || screen.getClass().getName().startsWith("dev.cbui.gui.");
   }
 
   // ---- keep cursor ----
