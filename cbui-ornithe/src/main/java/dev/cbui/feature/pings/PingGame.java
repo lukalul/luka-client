@@ -24,7 +24,7 @@ import net.minecraft.util.Vec3;
 import net.minecraft.world.WorldSettings;
 
 /** What the pings read from the game: the players and their teams, the place looked at, the camera. */
-final class PingGame {
+public final class PingGame {
   private static final double AHEAD = 40, STEP = 50;
   private static final int STEPS = 4;
 
@@ -46,6 +46,13 @@ final class PingGame {
     }
     if (me == null) me = player(board, mc.thePlayer.getName(), mc.thePlayer.getUniqueID(), mc.thePlayer.isSpectator());
     return TeamSides.mates(me, all, sent());
+  }
+
+  /** The ids of everybody on the own side. */
+  public static java.util.Set<UUID> mateIds(Minecraft mc) {
+    java.util.Set<UUID> ids = new java.util.HashSet<UUID>();
+    for (TeamSides.Player p : mates(mc)) if (p.uuid != null) ids.add(p.uuid);
+    return ids;
   }
 
   /** Whether the tab list has this player. */

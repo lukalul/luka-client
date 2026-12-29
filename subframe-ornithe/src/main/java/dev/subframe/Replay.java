@@ -832,7 +832,7 @@ final class Replay {
     }
 
     /** The channel of a custom-payload packet's data, or null when it cannot be read. */
-    private static String markerChannel(byte[] data) {
+    static String markerChannel(byte[] data) {
         // the channel name comes first: a VarInt length, then UTF-8
         int len = 0, shift = 0, i = 0;
         while (i < data.length && i < 5) {
@@ -2724,6 +2724,7 @@ final class Replay {
         SoundTrack.at(t);
         InputBridge.at(rec, t);
         LukaBridge.at(rec, t);
+        EnvoyBridge.at(rec, t);
         double g = rec.gameTimeAt(t);
         int target = (int) Math.floor(g);
         if (preview && target - ticksRun > FAST_JUMP_TICKS) {
@@ -3170,6 +3171,7 @@ final class Replay {
         lastFinish = why;
         InputBridge.end();
         LukaBridge.end();
+        EnvoyBridge.end();
         Determinism.active = false;
         DynamicFps.resume();
         SubFrameMod.LOG.info("Replay " + why + " after " + frameIndex + " frames");

@@ -11,6 +11,11 @@ import dev.cbui.hud.Setting;
  * changes, never per frame.
  */
 abstract class LabelModule extends AbstractHudModule {
+  /** In a label: a line between two parts, drawn as one (the "|" of the game's font has a hole in the middle). */
+  static final char LINE = '\u2502';
+  /** Room on each side of that line. */
+  private static final float LINE_GAP = 3;
+
   static final String BRACKETS_OFF = "Off", BRACKETS_ALWAYS = "Always", BRACKETS_NO_BOX = "When background is off";
 
   /**
@@ -88,14 +93,14 @@ abstract class LabelModule extends AbstractHudModule {
     style();
     if (sampleWidth < 0) {
       sampleShown = wrap(sample);
-      sampleWidth = textWidth(sampleShown);
+      sampleWidth = measure(sampleShown);
     }
     if (label == null) {
       labelShown = sampleShown;
       labelWidth = sampleWidth;
     } else if (labelWidth < 0) {
       labelShown = wrap(label);
-      labelWidth = textWidth(labelShown);
+      labelWidth = measure(labelShown);
     }
     // without a box the text is the module; with one, the sample keeps the box from jittering
     size(fitText ? labelWidth : Math.max(labelWidth, sampleWidth), lineHeight());
@@ -118,12 +123,36 @@ abstract class LabelModule extends AbstractHudModule {
       // plain text in its box: no shadow for this one line, the setting itself stays as the player set it
       textShadow.set(false);
       try {
-        text(text, x, 0, color);
+        write(text, x, color);
       } finally {
         textShadow.set(true);
       }
     } else {
-      text(text, x, 0, color);
+      write(text, x, color);
     }
+  }
+
+  private int measure(String text) {
+    int at = text.indexOf(LINE);
+    return at < 0 ? textWidth(text) : textWidth(text.substring(0, at)) + (int) (LINE_GAP * 2) + textWidth(text.substring(at + 1));
+  }
+
+  private void write(String text, float x, int color) {
+    int at = text.indexOf(LINE);
+    if (at < 0) {
+      text(text, x, 0, color);
+      return;
+    }
+    String left = text.substring(0, at);
+    text(left, x, 0, color);
+    // the game's digits end one pixel before their width, so the line sits in the middle of what is seen
+    float lx = x + textWidth(left) + LINE_GAP - (minecraftFont.get() ? 1 : 0.5f), bottom = minecraftFont.get() ? 7 : lineHeight() - 2;
+    int c = chromaText.get() && color == textColor.get() ? chroma(color, lx, 0) : color;
+    org.lwjgl.opengl.GL11.glPushMatrix();
+    org.lwjgl.opengl.GL11.glTranslatef(lx, 0, 0); // rectangles snap to whole units, the text beside it does not
+    if (textShadow.get()) dev.cbui.render.Draw.rect(1, 1, 2, bottom + 1, c & 0xFF000000 | (c & 0xFCFCFC) >> 2);
+    dev.cbui.render.Draw.rect(0, 0, 1, bottom, c);
+    org.lwjgl.opengl.GL11.glPopMatrix();
+    text(text.substring(at + 1), x + textWidth(left) + LINE_GAP * 2, 0, color);
   }
 }

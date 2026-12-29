@@ -114,6 +114,7 @@ public final class KeystrokesModule extends AbstractHudModule {
   public KeystrokesModule() {
     super("Keystrokes", true, Anchor.BOTTOM_RIGHT, -5, -5, 64, 38);
     background.setDefault(false);
+    chromaStyle.setDefault("Across");
     // the key faces' colour up front (it was behind MORE OPTIONS)
     backgroundColor.markBasic();
     for (int i = 0; i < KEYS; i++) codes[i] = Integer.MIN_VALUE;
@@ -475,7 +476,7 @@ public final class KeystrokesModule extends AbstractHudModule {
       Draw.rounded(x - .5f, y + .5f, x + w + .5f, y + h + 2, r + .5f, 0x1E000000);
       Draw.rounded(x, y + 1, x + w, y + h + 1, r, 0x30000000);
     }
-    int pressed = pressedFill(cx);
+    int pressed = pressedFill(cx, cy);
     switch (styleIndex) {
       case S_OUTLINE: {
         int fill = Draw.lerpColor(pressed & 0x00FFFFFF, pressed, t);
@@ -498,12 +499,12 @@ public final class KeystrokesModule extends AbstractHudModule {
         // the held fill is a lighter see-through version of the pressed colour, so the game still shows through
         int soft = (int) ((pressed >>> 24) * .5f) << 24 | (pressed & 0x00FFFFFF);
         Draw.rounded(x, y, x + w, y + h, r, Draw.lerpColor(backgroundColor.get(), soft, t));
-        if (border.get()) Shapes.roundedOutline(x, y, x + w, y + h, r, 1, outline(borderColor.get(), t));
+        if (border.get()) keyEdge(x, y, w, h, r, t);
         break;
       }
       default:
         Draw.rounded(x, y, x + w, y + h, r, Draw.lerpColor(backgroundColor.get(), pressed, t));
-        if (border.get()) Shapes.roundedOutline(x, y, x + w, y + h, r, 1, outline(borderColor.get(), t));
+        if (border.get()) keyEdge(x, y, w, h, r, t);
     }
     int b = button(i);
     if (b >= 0) {
@@ -513,19 +514,26 @@ public final class KeystrokesModule extends AbstractHudModule {
     if (grow > 0) GlStateManager.popMatrix();
   }
 
+  /** A key's border; in chroma while it is not pressed with an outline colour of its own. */
+  private void keyEdge(float x, float y, float w, float h, float r, float t) {
+    if (chromaBorder.get() && !(pressedOutline.get() && t > 0)) edge(x, y, x + w, y + h, r, 1);
+    else Shapes.roundedOutline(x, y, x + w, y + h, r, 1, outline(borderColor.get(), t));
+  }
+
+  @Override protected boolean chromaOn() {
+    return super.chromaOn() || chromaPressed.get();
+  }
+
   /** The outline colour: {@code line}, fading to the Pressed outline color while held when that is on. */
   private int outline(int line, float t) {
     return pressedOutline.get() && t > 0 ? Draw.lerpColor(line, pressedOutlineColor.get(), t) : line;
   }
 
-  /** The pressed colour, or with Chroma a slow rainbow whose hue moves from left to right across the keys. */
-  private int pressedFill(float cx) {
+  /** The pressed colour, or with Chroma a slow rainbow in the chosen style, by default from left to right across the keys. */
+  private int pressedFill(float cx, float cy) {
     int c = pressedColor.get();
     if (!chromaPressed.get()) return c;
-    float period = 24000f / chromaSpeed.get();
-    float hue = (frameMillis % 1000000L) / period - cx / Math.max(1, contentWidth()) * .35f;
-    hue -= (float) Math.floor(hue);
-    return (c & 0xFF000000) | (java.awt.Color.HSBtoRGB(hue, .6f, 1f) & 0x00FFFFFF);
+    return dev.cbui.render.Chroma.color(chromaStyle.get(), 24000f / chromaSpeed.get(), c, cx, cy, .6f);
   }
 
   /** A thin track at the bottom of the key, filled up to 20 CPS; the fill shifts to the accent colour at high CPS. */

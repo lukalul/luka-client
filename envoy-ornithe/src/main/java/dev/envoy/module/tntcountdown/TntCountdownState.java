@@ -34,7 +34,7 @@ public final class TntCountdownState {
 
     public static void set(int entityId, UUID uuid, int durationTicks) {
         if ((entityId <= 0 && uuid == null) || durationTicks <= 0) return;
-        Countdown replacement = new Countdown(entityId, uuid, System.currentTimeMillis(), durationTicks * 50L);
+        Countdown replacement = new Countdown(entityId, uuid, dev.envoy.net.ReplayFeed.millis(), durationTicks * 50L);
         List<Countdown> oldList;
         List<Countdown> newList;
         do {

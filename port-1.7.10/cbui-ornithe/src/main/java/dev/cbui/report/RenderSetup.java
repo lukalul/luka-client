@@ -27,7 +27,7 @@ public final class RenderSetup {
   /** The box style rows every HUD card has; they never change the world picture. */
   private static final Set<String> STYLE = new HashSet<>(Arrays.asList("Hold to show", "Background", "Background color",
       "Background colour", "Corner radius", "Padding", "Border", "Border color", "Chroma border", "Text color", "Chroma text",
-      "Chroma speed", "Text shadow", "Minecraft font"));
+      "Chroma style", "Chroma speed", "Text shadow", "Minecraft font"));
   /** options.txt keys that change the picture or the frame rate. */
   private static final List<String> VIDEO = Arrays.asList("guiScale", "renderDistance", "maxFps", "enableVsync", "fancyGraphics",
       "ao", "mipmapLevels", "gamma", "fov", "renderClouds", "particles", "useVbo", "fboEnable", "fullscreen", "bobView",

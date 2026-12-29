@@ -11,7 +11,7 @@ import java.util.List;
 public final class GlobalStyle {
   private static final String[] NAMES = {
     "Background", "Background color", "Corner radius", "Padding", "Border", "Border color", "Chroma border",
-    "Text color", "Chroma text", "Chroma speed", "Minecraft font", "Brackets"
+    "Text color", "Chroma text", "Chroma style", "Chroma speed", "Minecraft font", "Brackets"
   };
 
   @SuppressWarnings("unchecked")

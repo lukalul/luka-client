@@ -170,6 +170,7 @@ public final class StylePresets {
     v.addProperty("Chroma border", false);
     v.addProperty("Text color", 0xFFFFFFFF);
     v.addProperty("Chroma text", false);
+    v.addProperty("Chroma style", "Fade");
     v.addProperty("Chroma speed", 4f);
     v.addProperty("Minecraft font", true);
     v.addProperty(TEXT_SHADOW, true);
@@ -188,6 +189,7 @@ public final class StylePresets {
     v.addProperty("Chroma border", false);
     v.addProperty("Text color", 0xFF1C1A22);
     v.addProperty("Chroma text", false);
+    v.addProperty("Chroma style", "Fade");
     v.addProperty("Chroma speed", 4f);
     v.addProperty("Minecraft font", true);
     v.addProperty(TEXT_SHADOW, false);

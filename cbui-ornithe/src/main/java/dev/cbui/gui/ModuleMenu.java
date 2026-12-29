@@ -2054,14 +2054,14 @@ public class ModuleMenu extends GuiScreen {
     // Lunar Client profiles on this PC: a click copies one into a new local profile
     if (!lunarProfiles.isEmpty()) {
       y += 4;
-      Fonts.bold().drawString("COPY FROM LUNAR CLIENT", layout.panelX + 10, y, MUTED);
+      Fonts.bold().drawString("COPY FROM ANOTHER CLIENT", layout.panelX + 10, y, MUTED);
       y += 13;
       for (String[] lunar : lunarProfiles) {
         boolean hover = Draw.inside(hmx, hmy, layout.panelX + 6, y, layout.panelWidth - 12, 21);
         Draw.rounded(layout.panelX + 6, y, layout.panelX + layout.panelWidth - 6, y + 21, 2, hover ? 0xFF221D28 : 0xCC1A151F);
-        Fonts.regular().drawString(ellipsize(lunar[1], layout.panelWidth - 100), layout.panelX + 13, y + 7, 0xFFFFFFFF);
+        Fonts.regular().drawString(ellipsize(lunar[2] + ": " + lunar[1], layout.panelWidth - 100), layout.panelX + 13, y + 7, 0xFFFFFFFF);
         Fonts.bold().drawString("COPY", layout.panelX + layout.panelWidth - 40, y + 7, hover ? RED : MUTED);
-        if (hover) hintText = "Copy this Lunar Client profile into a new luka profile";
+        if (hover) hintText = "Copy this " + lunar[2] + " profile into a new luka profile";
         y += 25;
       }
     }
@@ -3698,7 +3698,7 @@ public class ModuleMenu extends GuiScreen {
   private void refreshProfiles() {
     profileNames = profiles == null ? Collections.<String>emptyList() : profiles.list();
     try {
-      lunarProfiles = dev.cbui.config.LunarImport.profiles();
+      lunarProfiles = dev.cbui.config.ClientImport.profiles();
     } catch (Throwable error) {
       lunarProfiles = Collections.emptyList();
     }
@@ -3706,22 +3706,22 @@ public class ModuleMenu extends GuiScreen {
 
   /** Copies a Lunar profile into a new local profile and switches to it; the layout that was active stays as it was. */
   private void importLunar(String[] lunar) {
-    String name = lunarProfileName(lunar[1]);
+    String name = lunarProfileName(lunar[2] + " " + lunar[1]);
     try {
       saveCurrent();
-      int changed = dev.cbui.config.LunarImport.apply(lunar[0], Cbui.hud());
+      int changed = dev.cbui.config.ClientImport.apply(lunar, Cbui.hud(), Cbui.config()).changed;
       profiles.save(name, Cbui.config().snapshot(Cbui.hud()));
       setActive(name);
       refreshProfiles();
-      lunarStatus = "COPIED " + changed + " MODULES FROM LUNAR INTO \"" + name.toUpperCase(java.util.Locale.ROOT) + "\"";
+      lunarStatus = "COPIED " + changed + " MODULES INTO \"" + name.toUpperCase(java.util.Locale.ROOT) + "\"";
     } catch (Exception error) {
-      lunarStatus = "COULD NOT READ THAT LUNAR PROFILE";
+      lunarStatus = "COULD NOT READ THAT PROFILE";
       Cbui.reportOnce("lunar import", error);
     }
   }
 
   private String lunarProfileName(String display) {
-    String clean = ("Lunar " + display).replaceAll("[^a-zA-Z0-9 _\\-\\[\\]]", "").trim();
+    String clean = display.replaceAll("[^a-zA-Z0-9 _\\-\\[\\]]", "").trim();
     if (clean.length() > 34) clean = clean.substring(0, 34).trim();
     String name = clean;
     for (int n = 2; profileNames.contains(name); n++) name = clean + " " + n;

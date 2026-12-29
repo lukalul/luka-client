@@ -45,6 +45,8 @@ public abstract class LabelsRenderMixin {
       FontRenderer font = ((Render<?>) (Object) this).getFontRendererFromRenderManager();
       if (font == null || text == null || RankIcon.isBelowNameScore(text)) return;
       RankIcon.draw(owner, -font.getStringWidth(text) / 2, "deadmau5".equals(text) ? -10 : 0, solid);
+      int tags = dev.cbui.feature.clienttags.ClientTags.onNametag(owner);
+      if (tags != 0) dev.cbui.feature.clienttags.ClientTags.draw(tags, font.getStringWidth(text) / 2 + 3, "deadmau5".equals(text) ? -10 : 0, solid ? 1f : 0.35f);
     } catch (Throwable error) {
       Cbui.reportOnce("nametag rank icon", error);
     }

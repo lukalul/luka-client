@@ -104,6 +104,8 @@ public final class PerfOptions {
     else if (n.equals("Leaves")) {
       GlobalOptions.leavesMode = ((Setting.Choice) s).choices().indexOf(s.get());
       reload = true;
+    } else if (n.equals("Item stitching")) {
+      GlobalOptions.animationEnabled(SiblingLimits.STITCHING, (Boolean) s.get()); // hcfopt draws the items
     } else if (n.equals("Clear glass")) {
       GlobalOptions.clearGlass = ((Setting.Choice) s).choices().indexOf(s.get());
       reload = true;

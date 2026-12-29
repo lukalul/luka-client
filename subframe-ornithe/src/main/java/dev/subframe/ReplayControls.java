@@ -63,7 +63,7 @@ final class ReplayControls {
     // ---- luka's text, found by name ----
 
     private static boolean lukaLooked, lukaBroken;
-    private static Method onyxBegin, onyxEnd, onyxText, onyxWidth, onyxTheme;
+    private static Method onyxBegin, onyxEnd, onyxText, onyxWidth, onyxTheme, onyxScale;
     private static Field robotoField, uiFontField;
 
     private static boolean luka() {
@@ -73,6 +73,7 @@ final class ReplayControls {
                 Class<?> onyx = Class.forName("dev.cbui.gui.onyx.Onyx");
                 onyxBegin = onyx.getMethod("begin");
                 onyxEnd = onyx.getMethod("end");
+                onyxScale = onyx.getMethod("scaleFor", int.class, int.class);
                 onyxText = onyx.getMethod("text", String.class, float.class, float.class, float.class, boolean.class, int.class);
                 onyxWidth = onyx.getMethod("width", String.class, float.class, boolean.class);
                 try {
@@ -148,6 +149,8 @@ final class ReplayControls {
     private float k = 1, sw = 1280, sh = 720, mx = -1, my = -1, lastMx = -1, lastMy = -1;
     private int gui = 1;
     private boolean onyx, robotoWas;
+    /** What luka's scale is multiplied by to be {@link #k}. */
+    private float matrixFix = 1;
     /**
      * The viewer makes a new screen when it re-joins the recording (a seek back), so what has to outlast that is kept
      * here, for the replay it belongs to: how far the bar is shown (0 hidden to 1 shown), when the pointer moved or a
@@ -182,6 +185,18 @@ final class ReplayControls {
         // the scale the game draws screens with this frame (the screen's own width can be from an older size)
         gui = Math.max(1, new net.minecraft.client.gui.ScaledResolution(mc).getScaleFactor());
         k = Math.max(0.5f, Math.min(6f, Math.min(dw / 1280f, dh / 720f)));
+        matrixFix = 1;
+        if (luka()) {
+            try {
+                // luka's text brings its own scale, which holds the menu size too. A smaller one is followed; a bigger one
+                // is taken back, or the panels would not fit the window.
+                float own = (Float) onyxScale.invoke(null, dw, dh);
+                k = Math.min(k, own);
+                matrixFix = k / own;
+            } catch (Throwable t) {
+                lukaFailed(t);
+            }
+        }
         sw = dw / k;
         sh = dh / k;
     }
@@ -1343,6 +1358,7 @@ final class ReplayControls {
             try {
                 onyxBegin.invoke(null);
                 onyx = true;
+                GlStateManager.scale(matrixFix, matrixFix, 1);
                 if (robotoField != null) {
                     robotoWas = robotoField.getBoolean(null);
                     // Roboto unless the Minecraft font was chosen, as idek does

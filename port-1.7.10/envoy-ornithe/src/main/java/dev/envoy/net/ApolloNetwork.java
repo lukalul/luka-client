@@ -156,6 +156,13 @@ public final class ApolloNetwork {
     }
 
     private static void forgetServer(String reason) {
+        forgetShown();
+        Runnable told = ReplayFeed.onForget;
+        if (told != null) told.run();
+        if (reason != null) Envoy.LOGGER.info("[Apollo] forgot the last server's state: {}", reason);
+    }
+
+    static void forgetShown() {
         dev.envoy.module.staff.StaffState.clear();
         dev.envoy.module.nametag.NametagState.resetAll();
         dev.envoy.module.team.TeamState.reset();
@@ -167,7 +174,6 @@ public final class ApolloNetwork {
         dev.envoy.module.notification.NotificationState.resetAll();
         dev.envoy.module.tntcountdown.TntCountdownState.clear();
         dev.envoy.module.coloredfire.ColoredFireState.resetAll();
-        if (reason != null) Envoy.LOGGER.info("[Apollo] forgot the last server's state: {}", reason);
     }
 
     public boolean handleIncomingIfOwned(byte[] payload) {
@@ -196,6 +202,26 @@ public final class ApolloNetwork {
             return;
         }
         dispatch(envelope, ApolloProtocol.messageType(envelope.getTypeUrl()), payload.length);
+    }
+
+    /**
+     * A message out of a recording. Only what is drawn: combat settings and staff permissions belong to the connection
+     * they came on. {@code late} messages are from before the moment the replay jumped to; a title or notification of
+     * then is over.
+     */
+    void replay(byte[] payload, boolean late) {
+        Any envelope = parseSilently(payload);
+        if (envelope == null) return;
+        String type = ApolloProtocol.messageType(envelope.getTypeUrl());
+        if (type.contains(".combat.") || type.contains(".staffmod.") || type.contains(".configurable.")) return;
+        if (late && (type.contains(".title.") || type.contains(".notification."))) return;
+        ApolloPacketHandler destination = routes.get(type);
+        if (destination == null || isEnvoyOwned(type)) return;
+        try {
+            destination.handle(envelope);
+        } catch (Exception failure) {
+            if (REPORTED_INCOMING.add("replay " + type)) Envoy.LOGGER.error("[Apollo] error in a recorded {}", type, failure);
+        }
     }
 
     private void announceChannels(NetworkManager manager) {

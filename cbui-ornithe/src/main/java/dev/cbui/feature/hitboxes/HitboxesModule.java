@@ -60,6 +60,12 @@ public final class HitboxesModule extends FeatureModule implements Features.Sync
       "Grow boxes to the area attacks really hit"))), () -> !vanillaBoxes.get());
   public final Setting.Toggle teamColours = Setting.showWhen(grouped(ALL, add(new Setting.Toggle("Team colours", false,
       "Player boxes take the colour of their name, so teammates and enemies show apart on servers that colour names by team (Hypixel, CompMC). Aimed-at, hit and in-range colours still win."))), () -> !vanillaBoxes.get());
+  public final Setting.Toggle chroma = Setting.showWhen(grouped(ALL, add(new Setting.Toggle("Chroma edges", false,
+      "The box edges in moving rainbow colours. Aimed-at, hit, in-range and team colours still win"))), () -> !vanillaBoxes.get());
+  public final Setting.Choice chromaStyle = Setting.showWhen(grouped(ALL, add(Setting.tip(new Setting.Choice("Chroma style",
+      dev.cbui.render.Chroma.STYLES[0], dev.cbui.render.Chroma.STYLES), dev.cbui.render.Chroma.HINT))), () -> chroma.shown() && chroma.get());
+  public final Setting.Slider chromaSpeed = Setting.showWhen(grouped(ALL, add(new Setting.Slider("Chroma speed", 4F, 1F, 10F, 1F, ""))),
+      () -> chroma.shown() && chroma.get());
   // "Show boxes on": which kinds of entity get boxes at all, before any category's own visibility
   static final String SHOW_ALL = "Everything";
   static final String SHOW_PLAYERS = "Players only";

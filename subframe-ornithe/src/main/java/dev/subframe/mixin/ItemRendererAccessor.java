@@ -10,5 +10,7 @@ public interface ItemRendererAccessor {
     @Accessor("equippedProgress") float subframe$getEquipped();
     @Accessor("equippedProgress") void subframe$setEquipped(float value);
     @Accessor("prevEquippedProgress") float subframe$getPrevEquipped();
+    @Accessor("itemToRender") void subframe$setItem(net.minecraft.item.ItemStack value);
+    @Accessor("equippedItemSlot") void subframe$setItemSlot(int value);
     @Accessor("prevEquippedProgress") void subframe$setPrevEquipped(float value);
 }

@@ -162,6 +162,13 @@ final class PlayerState {
             ItemRendererAccessor items = (ItemRendererAccessor) Minecraft.getMinecraft().entityRenderer.itemRenderer;
             items.subframe$setEquipped(hand);
             items.subframe$setPrevEquipped(phand);
+            // The game changes the item in the hand only while the hand is down. Here the hand's height comes from the
+            // recording, so after a jump on the timeline it may never go down and an old item (or a bare hand) would stay:
+            // a hand that is not on its way down always holds the chosen item.
+            if (hand >= phand || hand < 0.1f) {
+                items.subframe$setItem(p.inventory.getCurrentItem());
+                items.subframe$setItemSlot(slot);
+            }
         }
     }
 

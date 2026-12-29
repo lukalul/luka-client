@@ -14,8 +14,11 @@ public final class ItemOutline {
 
     public final int width, height;
     public final int[] runs;
+    /** Per run, whether it ends in an inner corner (another side starts there): 1 at its first pixel, 2 at its last. */
+    public final byte[] inner;
 
-    private ItemOutline(int width, int height, int[] runs) {
+    private ItemOutline(int width, int height, int[] runs, byte[] inner) {
+        this.inner = inner;
         this.width = width;
         this.height = height;
         this.runs = runs;
@@ -36,6 +39,7 @@ public final class ItemOutline {
             if (!hole) return null;
         }
         int[] runs = new int[64];
+        byte[] inner = new byte[64];
         int count = 0;
         for (int side = 0; side < 4; side++) {
             boolean columns = side < 2;
@@ -48,7 +52,14 @@ public final class ItemOutline {
                     if (shows) {
                         if (first < 0) first = along;
                     } else if (first >= 0) {
-                        if (count == runs.length) runs = Arrays.copyOf(runs, count * 2);
+                        if (count == runs.length) {
+                            runs = Arrays.copyOf(runs, count * 2);
+                            inner = Arrays.copyOf(inner, count * 2);
+                        }
+                        int beside = slice + step;
+                        boolean low = columns ? solid(pixels, width, height, beside, first - 1) : solid(pixels, width, height, first - 1, beside);
+                        boolean high = columns ? solid(pixels, width, height, beside, along) : solid(pixels, width, height, along, beside);
+                        inner[count] = (byte) ((low ? 1 : 0) | (high ? 2 : 0));
                         runs[count++] = side << 30 | slice << 20 | first << 10 | along - 1;
                         first = -1;
                     }
@@ -56,7 +67,14 @@ public final class ItemOutline {
             }
         }
         // a picture full of specks: the plain slices are fewer
-        return count > 4 * (width + height) ? null : new ItemOutline(width, height, Arrays.copyOf(runs, count));
+        return count > 4 * (width + height) ? null : new ItemOutline(width, height, Arrays.copyOf(runs, count), Arrays.copyOf(inner, count));
+    }
+
+    private static boolean solid(int[][] frames, int width, int height, int x, int y) {
+        if (x < 0 || y < 0 || x >= width || y >= height) return false;
+        int at = (height - 1 - y) * width + width - 1 - x;
+        for (int[] pixels : frames) if (pixels[at] >>> 24 >= SOLID) return true;
+        return false;
     }
 
     private static boolean shows(int[][] frames, int width, int height, int x, int y, int stepX, int stepY) {

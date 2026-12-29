@@ -3,6 +3,24 @@
 The launcher shows the notes below on its News page, and https://client.luka.wtf/changelog/ shows all of them. Add a new `## version`
 heading at the top for each release. A picture line right above a note belongs to that note.
 
+## 5.0.0
+![The new mod menu with a star on every mod, a sorting row and the favourites on top](https://client.luka.wtf/changelog/5.0.0/mod-menu.jpg)
+- New mod menu: every mod has a star. Click it and the mod moves to the top of the list. There is a new row to sort and filter, and every mod has a new page with a preview and its settings in clear groups.
+- Import from other clients: bring your mods, their settings and your HUD layout over from Lunar, Badlion, Feather, NoRisk or OneClient. New players are asked on the first start. If you already play on luka, find it in Profiles.
+![The page of Cheater Alerts with a switch for every check](https://client.luka.wtf/changelog/5.0.0/cheater-alerts.jpg)
+- Cheater Alerts, a new mod for 1.8.9: it watches the players around you and tells you in chat when someone looks like a cheater, for example with kill aura, reach or auto block. It can be wrong, so treat it as a hint. Only you see it.
+- Client Tags, a new mod for 1.8.9: shows which client other players use, next to their name and in the player list. It is off until you turn it on. Thanks to ooTruffle, who made the original and runs the server.
+- Replays now show what you saw: server waypoints, your own waypoints, Team View and the faction or team tags the server puts over players' heads. They follow the timeline when you jump forward or back. Older recordings show the server's ones too.
+- Replays: your hand holds the right item again after a jump on the timeline, and the replay menu fills the window at every Menu size.
+- CPS: the line between left and right clicks is a real line now, and you can turn it off so only the two numbers show.
+- Chroma: new styles for moving colours on HUD boxes.
+- Motion blur: the length of the trail follows your FPS by itself now, so a level looks the same on every PC.
+- Item stitching: the tiny see-through dots along the edges of held and dropped items are gone. Turn it off in Options > Video Settings > Quality.
+- Sensitivity can be set to every percent, FOV goes up to 150, and FOV Changer has a slider for how much sprinting changes it.
+- Name tags no longer cut a hole into glass and ice behind them.
+- Name tags and signs far away show letters again instead of small bars.
+- Linux: you can type or paste the folder for your videos.
+
 ## 4.6.1
 - Fixed: with the Vulkan renderer, FPS could get stuck at exactly double your monitor's refresh rate, for example 800 on a 400 Hz monitor or 720 on a 360 Hz one. The game no longer waits for the screen there, so it can run as fast as your PC allows.
 

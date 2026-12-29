@@ -84,7 +84,10 @@ public abstract class TabListMixin {
       try {
         list.run();
         // after the list: its boxes, drawn when the method ends, would darken them
-        for (float[] mark : cbui$marks) dev.cbui.social.RankIcon.blit(mark[0], mark[1], 8, (int) mark[2], 1f);
+        for (float[] mark : cbui$marks) {
+          if (mark.length == 4) dev.cbui.feature.clienttags.ClientTags.draw((int) mark[2], mark[0], mark[1], 1f);
+          else dev.cbui.social.RankIcon.blit(mark[0], mark[1], 8, (int) mark[2], 1f);
+        }
       } finally {
         if (smaller) net.minecraft.client.renderer.GlStateManager.popMatrix();
       }
@@ -129,6 +132,8 @@ public abstract class TabListMixin {
    */
   @org.spongepowered.asm.mixin.Unique private static final String CBUI_ICON_GAP = "   ";
   @org.spongepowered.asm.mixin.Unique private static final java.util.Map<String, Integer> CBUI_ICONS = new java.util.HashMap<>();
+  /** The names given room for client badges behind them: the name without that room, and the badges. */
+  @org.spongepowered.asm.mixin.Unique private static final java.util.Map<String, Object[]> CBUI_TAGS = new java.util.HashMap<>();
 
   // Only the tab list's own drawing sees the gap (Loam's overlay broke otherwise): it used to be added
   // at getPlayerName's return, so every other mod that asks the tab list for a name (Loam's Bedwars stats overlay does)
@@ -141,11 +146,20 @@ public abstract class TabListMixin {
     String name = original.call(self, info);
     try {
       if (info == null || info.getGameProfile() == null || name == null) return name;
+      name += dev.cbui.feature.cheatwatch.CheatWatchModule.sign(info.getGameProfile().getId());
+      int tags = dev.cbui.feature.clienttags.ClientTags.inTabList(info.getGameProfile().getId());
+      if (tags != 0) {
+        String plain = name;
+        for (int i = dev.cbui.feature.clienttags.ClientTags.count(tags); i > 0; i--) name += CBUI_ICON_GAP;
+        if (CBUI_TAGS.size() > 512) CBUI_TAGS.clear();
+        CBUI_TAGS.put(name, new Object[] {plain, tags});
+      }
       int rgb = dev.cbui.social.RankIcon.colorFor(info.getGameProfile().getId());
       if (rgb < 0) return name;
       String padded = CBUI_ICON_GAP + name;
       if (CBUI_ICONS.size() > 512) CBUI_ICONS.clear();
       CBUI_ICONS.put(padded, rgb);
+      if (tags != 0) CBUI_TAGS.put(padded, new Object[] {CBUI_ICON_GAP + CBUI_TAGS.get(name)[0], tags});
       return padded;
     } catch (Throwable ignored) {
       return name; // the plain name
@@ -162,6 +176,8 @@ public abstract class TabListMixin {
     if (logo != null) { // a luka player's name: the logo in the gap in front of it
       cbui$marks.add(new float[] {x + 1, y, logo});
     }
+    Object[] tags = text == null || CBUI_TAGS.isEmpty() ? null : CBUI_TAGS.get(text);
+    if (tags != null) cbui$marks.add(new float[] {x + font.getStringWidth((String) tags[0]) + 2, y, (Integer) tags[1], 1});
     if (TabListModule.shadow()) return original.call(font, text, x, y, color);
     return font.drawString(text, x, y, color, false);
   }

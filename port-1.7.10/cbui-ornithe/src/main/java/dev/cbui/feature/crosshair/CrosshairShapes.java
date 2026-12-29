@@ -13,7 +13,7 @@ final class CrosshairShapes {
   /** The built-in shape of a profile as ARGB cells; 0 is an empty cell. Imported art falls back to a cross. */
   static int[] grid(CrosshairSet p, int cells) {
     return grid(p.shapeIndex(), cells, Math.round(p.reach.get()), Math.round(p.lineWidth.get()),
-        Math.round(p.gap.get()), p.keepMiddle.get(), p.colour.get());
+        Math.round(p.gap.get()), p.keepMiddle.get(), p.base());
   }
 
   static int[] grid(int shape, int cells, int reachSetting, int width, int gap, boolean keepMiddle, int colour) {

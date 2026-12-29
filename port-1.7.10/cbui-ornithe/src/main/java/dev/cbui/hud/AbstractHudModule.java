@@ -2,6 +2,7 @@ package dev.cbui.hud;
 
 import dev.cbui.font.Fonts;
 import net.minecraft.client.gui.FontRenderer;
+import dev.cbui.render.Chroma;
 import dev.cbui.render.Draw;
 import dev.cbui.render.Shapes;
 import java.util.ArrayList;
@@ -66,6 +67,8 @@ public abstract class AbstractHudModule {
   protected final Setting.Color textColor = grouped("Text", add(new Setting.Color("Text color", 0xFFFFFFFF, "")));
   protected final Setting.Toggle chromaText =
       grouped("Text", add(new Setting.Toggle("Chroma text", false, "")));
+  protected final Setting.Choice chromaStyle =
+      grouped("Text", adv(Setting.tip(new Setting.Choice("Chroma style", Chroma.STYLES[0], Chroma.STYLES), Chroma.HINT)));
   protected final Setting.Slider chromaSpeed =
       grouped("Text", adv(new Setting.Slider("Chroma speed", 4, 1, 10, 1, "")));
   protected final Setting.Toggle textShadow = grouped("Text", adv(new Setting.Toggle("Text shadow", true, "")));
@@ -88,6 +91,8 @@ public abstract class AbstractHudModule {
     this.contentWidth = width;
     this.contentHeight = height;
     common.addAll(settings);
+    Setting.showWhen(chromaStyle, this::chromaOn);
+    Setting.showWhen(chromaSpeed, this::chromaOn);
     holdCode = HoldKeys.get(name);
     holdKey.bind(new Setting.Key.Binding() {
       @Override public int get() { return holdCode; }
@@ -220,9 +225,7 @@ public abstract class AbstractHudModule {
     GlStateManager.color(1, 1, 1, 1);
     GlStateManager.enableBlend();
     if (background.get()) Draw.rounded(0, 0, w, h, radius.get(), backgroundColor.get());
-    if (border.get())
-      Shapes.roundedOutline(
-          0, 0, w, h, radius.get(), 1, chromaBorder.get() ? chroma(borderColor.get(), 0, 0) : borderColor.get());
+    if (border.get()) edge(0, 0, w, h, radius.get(), 1);
     float p = pad();
     GlStateManager.pushMatrix();
     try {
@@ -406,16 +409,55 @@ public abstract class AbstractHudModule {
 
   // ---- shared text helpers: one font, one colour, one shadow rule for every module ----
 
-  /** Rainbow colour for the current time (and position, so neighbouring rows are offset); keeps the alpha of {@code argb}. */
+  /** Chroma colour for the current time and place in the box, in the module's style; keeps the alpha of {@code argb}. */
   protected final int chroma(int argb, float x, float y) {
-    float period = 12000f / chromaSpeed.get();
-    float hue = ((dev.cbui.render.ReplayClock.hudMillis() % 1000000L) / period + (x + y) * 0.004f) % 1f; // replay-synced
-    int alpha = argb >>> 24 == 0 ? 0xFF : argb >>> 24;
-    return (alpha << 24) | (java.awt.Color.HSBtoRGB(hue, 0.75f, 1f) & 0xFFFFFF);
+    return Chroma.color(chromaStyle.get(), 12000f / chromaSpeed.get(), argb, x, y, 0.75f);
+  }
+
+  /** The module's border around a box, in its colour or in chroma. */
+  protected final void edge(float x1, float y1, float x2, float y2, float r, float alpha) {
+    int c = borderColor.get();
+    c = Math.round((c >>> 24) * alpha) << 24 | c & 0xFFFFFF;
+    if (c >>> 24 == 0) return;
+    final int argb = c;
+    if (chromaBorder.get()) Shapes.roundedOutline(x1, y1, x2, y2, r, 1, (px, py) -> chroma(argb, px, py));
+    else Shapes.roundedOutline(x1, y1, x2, y2, r, 1, argb);
+  }
+
+  /** Whether anything on the box is in chroma, so the style and speed rows mean something. */
+  protected boolean chromaOn() {
+    return chromaText.get() || chromaBorder.get() && border.get();
+  }
+
+  /** Text whose letters each have their own chroma colour. Letters under a colour code of their own keep it. */
+  private float letters(String text, float x, float y, int color) {
+    String format = "";
+    boolean own = false;
+    for (int i = 0; i < text.length(); i++) {
+      char c = text.charAt(i);
+      if (c == '\u00a7' && i + 1 < text.length()) {
+        char code = Character.toLowerCase(text.charAt(++i));
+        if (code == 'r') { format = ""; own = false; }
+        else if (code >= '0' && code <= '9' || code >= 'a' && code <= 'f') { format = "\u00a7" + code; own = true; }
+        else format += "\u00a7" + code;
+        continue;
+      }
+      String letter = format + c;
+      if (c != ' ') plain(letter, x, y, own ? color : chroma(color, x, y));
+      x += textWidth(letter);
+    }
+    return x;
   }
 
   protected final float text(String text, float x, float y, int color) {
-    if (chromaText.get() && color == textColor.get()) color = chroma(color, x, y);
+    if (chromaText.get() && color == textColor.get()) {
+      if (Chroma.byLetter(chromaStyle.get())) return letters(text, x, y, color);
+      color = chroma(color, x, y);
+    }
+    return plain(text, x, y, color);
+  }
+
+  private float plain(String text, float x, float y, int color) {
     if (useVanilla()) {
       FontRenderer font = mc.fontRendererObj;
       return dev.luka.compat.Compat.drawString(font, text, x, y, color, textShadow.get());

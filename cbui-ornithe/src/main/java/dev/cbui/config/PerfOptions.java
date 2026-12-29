@@ -121,6 +121,10 @@ public final class PerfOptions {
       reload = true;
     } else if (n.equals("Mipmap levels")) pendingMipmap = Math.round((Float) s.get());
     else if (n.equals("FXAA")) VideoOptions.applyFxaa((Boolean) s.get());
+    else if (n.equals("Item stitching")) {
+      GlobalOptions.animationEnabled(dev.cbui.render.ItemStitching.KEY, (Boolean) s.get());
+      refreshResources = true; // the item models are made while the pack loads
+    }
     else if (n.equals("Better grass")) {
       GlobalOptions.betterGrass = (Boolean) s.get();
       reload = true;

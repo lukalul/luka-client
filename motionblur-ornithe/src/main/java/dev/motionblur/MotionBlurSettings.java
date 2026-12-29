@@ -28,14 +28,12 @@ public final class MotionBlurSettings {
         data.enabled = enabled;
         data.level = level;
         data.blurMenus = blurMenus;
-        data.frameSkip = frameSkip;
         data.toggleKey = toggleKey;
         data.mode = mode;
         data.smoothSwings = smoothSwings;
         data.smoothFov = smoothFov;
         data.smoothHandSway = smoothHandSway;
         data.handOnly = handOnly;
-        data.referenceFps = referenceFps;
         data.sanitize();
         return data;
     }
@@ -44,14 +42,12 @@ public final class MotionBlurSettings {
         data.sanitize();
         level = data.level;
         blurMenus = data.blurMenus;
-        frameSkip = data.frameSkip;
         toggleKey = data.toggleKey;
         mode = data.mode;
         smoothSwings = data.smoothSwings;
         smoothFov = data.smoothFov;
         smoothHandSway = data.smoothHandSway;
         handOnly = data.handOnly;
-        referenceFps = data.referenceFps;
         MotionBlur.setEnabled(data.enabled);
     }
 }

@@ -1,0 +1,433 @@
+# How each mod's settings page is laid out (gui/onyx/PageLayout).
+# [Card], then one line saying what it does. "front:" the rows on top, "Name:" a section that opens, "Name+:" one that starts open.
+# "tabs:" groups shown one at a time; "@front:" and "@Name:" are the rows inside such a group.
+# "key: game key = label" adds one of the game's own keys (Options > Controls) as a row with that label.
+# "name = label" shows a row under another name (saved names never change), "say:" sample lines for the preview.
+# Rows depending on a switch are put under it by themselves. A row not named here goes to the end of the page.
+
+[Keystrokes]
+Shows the keys and mouse buttons you press.
+front: Layout; Custom keys; Key style; Show mouse buttons; Show CPS; Show space bar; Show sneak key; CPS bar; Small CPS text; Extra keys
+Pressed keys: Pressed color; Pressed text color; Chroma pressed keys; Pressed outline; Pop on press; Click ripple; Animation time; Accent color
+Key size and shadow: Key size; Key gap; Key shadow
+
+[Mouse Movement]
+Draws how your mouse moves, with speed and distance.
+front: Mouse DPI; Pad background; Trail; Cursor dot; Click rings
+Numbers shown: Speed; Distance; CPS; cm/360; Label colour; Number colour; Unit colour
+Pad: Pad width; Pad height; View; Zoom (px per cm); Grid; Grid colour; Follow lag (ms)
+Trail look: Trail length (ms); Trail width; Trail colour; Glow; Taper; Speed colours; Slow colour; Fast colour; Peak colour; Peak speed (cm/s)
+Clicks and dot: Dot colour; Left click colour; Right click colour
+
+[CPS]
+Clicks per second, left and right.
+front: Left clicks; Right clicks; Line in the middle; Color by value
+
+[FPS]
+Your frames per second.
+front: Color by value
+
+[Coordinates]
+Where you are and which way you look.
+front: Layout; Show X; Show Y; Show Z; Show facing; Numbers only; Show +/- trend
+
+[Armour status]
+Your armour and how much is left of it.
+front: Layout; Durability; Helmet; Chestplate; Leggings; Boots; Show held item; Low warning at; Low durability color
+
+[Potion status]
+Your active potion effects and their time.
+
+[Toggle sprint]
+Sprint and sneak without holding the key.
+front: Sprint; Toggle sneak; Sneak in containers; Show label
+Status text: Sprinting (toggled); Sprinting (always); Sprinting (held); Sprinting (vanilla); Sneaking (toggled); Sneaking (held); Sneaking (container); Flying; Descending; Riding; Dismounting
+
+[Potion counter]
+How many health potions you have left.
+
+[Item counter]
+How many pearls, golden apples and arrows you carry.
+front: Ender pearls; Golden apples; Arrows
+Warn when low: Pearls warn below; Apples warn below; Arrows warn below; Warning color
+
+[Ping]
+Your connection to the server in milliseconds.
+front: Color by value
+
+[TPS]
+How fast the server runs. 20 is full speed.
+front: Seconds looked back; Color by value
+
+[Clock]
+The time on your computer.
+
+[Input Latency Monitor]
+How long a click takes until it shows on screen.
+front: Show; Color by value
+
+[Combo]
+Your hits in a row without being hit.
+front: Timeout (s); Color by value
+
+[Reach]
+How far away your last hit was.
+front: Decimals; Clear after; Color by value
+
+[Jump Reset]
+How well you timed your jump after a hit.
+
+[Scoreboard]
+The server's scoreboard, in the size and place you want.
+front: Hide red score numbers; Hide Hypixel date and address; Hide scoreboard key
+
+[Boss bar]
+Moves and sizes the server's boss bars.
+
+[Menu Blur]
+Blurs the game behind menus.
+
+[Team HUD]
+Your teammates' health, armour and distance.
+front: Show armour; Show distance; Show arrow; Show teammates on the XP bar; Show teammates through walls; Max rows; Sort by
+Who counts: Scoreboard team; luka friends; Server team view; Extra names
+Marks on the XP bar: Show them as; Mark colours; Keep those behind you
+Colours: Low health color; Full health color
+
+[Alerts]
+Warns you about low health, armour and potions.
+front: Low health; Low health at; Armour breaking; Armour warning at; Potion ending; Potion warning at; Warning sound
+Colours: Health color; Armour color; Potion color
+
+[Paper Doll]
+Shows your own character on the HUD.
+
+[Speed]
+How fast you move.
+
+[Stopwatch]
+A stopwatch with its own keys.
+
+[Inventory]
+Shows your inventory on the HUD.
+
+[Saturation]
+Shows your hidden saturation.
+front: Show saturation; Warn below; Warning color
+
+[Freelook]
+Look around without turning your player.
+front: Look-around key; Key behaviour; Camera view while looking
+Camera feel: Glide out at start; Mouse speed (%); Cinematic smoothing (%); Long-press time (ms); When F5 is pressed
+Turning: Turn sideways; Reverse sideways; Turn up and down; Reverse up and down; Stop at straight up/down
+
+[FOVChanger]
+How much your view widens when you sprint, fly or draw a bow.
+front: Dynamic FOV; Use fixed angles
+FOVChanger = FOV Changer
+
+[Camera]
+Turns off view bobbing and the shake when you are hit.
+key: Toggle HurtCam = Hurt shake on/off key
+front: Camera walking bob off; Hand walking bob off; Camera hurt tilt off; Hand hurt tilt off; HurtCam multiplier; Health bar blinking
+More: Hurt shake on/off key; Hand still while holding a map; Up-and-down bob only; Use OLD HurtCam type; HurtCam tilt; Hand follows the view rigidly; Parallax Fix
+Camera walking bob off = No walking bob
+Hand walking bob off = No hand bob
+Camera hurt tilt off = No hurt shake
+Hand hurt tilt off = No hand shake when hurt
+HurtCam multiplier = Hurt shake strength
+Use OLD HurtCam type = Old hurt shake
+HurtCam tilt = Shake direction
+Parallax Fix = Exact eye position
+
+[DamageTint]
+The colour players flash in when they are hit.
+front: Hurt overlay colour; Tint armour too; Fade the overlay; Colour by hit kind
+Hurt overlay colour = Hit colour
+Fade the overlay = Fade out
+
+[Sky Shader]
+A moving sky instead of the game's.
+front: Style; Colours; Brightness; Strength; Speed; Size
+Your own sky+: Surprise me; Sky colour; Horizon colour; Horizon glow; Glow colour; Clouds; Cloud colour; Second cloud colour; Thin clouds; Swirl; Dark patches; Northern lights; Lights colour; Lights colour at the top; Milky way; Milky way colour; Milky way tilt
+My picture+: Picture file; Add a picture; The picture is
+Colours: Main colour; Choose the second colour; Second colour; Background colour; Changing colours; Turning
+Stars, sun and fog: Stars; Star colour; Sun and moon; Fog in the sky's colour
+When and where: When; In the End too; With a texture pack's sky
+Share this sky: Copy this sky as a code; Use a sky code you copied
+
+[Overlay Tweaks]
+Lowers fire, clears water and hides what covers your view.
+front: Lower the flames; Flame strength; Clear underwater view; Clear water; Clear lava; No flames when fireproof; Pumpkin mask strength
+Fishing rod: Hide bobber and line; Line thickness; Line colour
+World border: Hide still border; Still border colour; Hide closing border; Closing border colour; Hide widening border; Widening border colour
+Portal, curse and blocks: Swirl strength; Curse flash strength; Curse flash size; Block view brightness
+Other: Fire on other entities; Hide bolts; Bolt colour; Draw arm when F1 hides HUD; Invisible arm visibility
+Lower the flames = Lower fire
+Flame strength = Fire opacity
+
+[Particles]
+More, fewer or coloured particles.
+front: Particle multiplier; Always sharpness particles; Show sprinting particles; Show block breaking particles; Hide own particles in first person
+Hits: Show when damaged; Show when attacking; Sharpness particles; Sharpness multiplier; Crit particles; Crit multiplier
+Potions: Show splash particles; Instant splash opacity; Normal splash opacity
+Colours and glow: True pack colours; Also untint colour-coded particles; Glow; Glow size (%); Glow strength (%); Glow in the dark
+Particle multiplier = Amount
+
+[Dropped Item Tweaks]
+The size of items lying on the ground.
+front: Item size; Hold items still; Copies per stack; Size for picked items
+Hold items still = No bobbing or spinning
+Sizes for single items: Golden apples size; Apples size; Mob heads size; Ender pearls size; Potions size; Gold ingots size; Gold nuggets size; Gold blocks size; Diamonds size; Emeralds size; Iron ingots size; Golden carrots size; Arrows size; Bottles o' enchanting size; Diamond swords size; Diamond helmets size; Diamond chestplates size; Diamond leggings size; Diamond boots size; Gold ore blocks size; Other items
+
+[Item Physics]
+Dropped items fall and lie flat like real things.
+
+[Item Customizer]
+The size and place of the item in your hand.
+
+[Block Overlay]
+The outline and colour on the block you look at.
+front: Outline; Fill; Chroma; Show through blocks; Hide with the HUD
+
+[Block Borders]
+Lines around blocks, so you see each one.
+front: Border style; Border color; Shade strength; Border thickness; Connect blocks; Remove the pack's border
+Which blocks: Glass; Stained glass; Wool; Hardened clay; Wood planks; End stone; Obsidian; Stone and bricks; Mineral blocks
+
+[Block Break Progress]
+How far a block is broken, on the block.
+front: Show box; Box style; Show label; Label shows; Other players
+Look: Start colour; Done colour; Outline; Outline width; Label follows progress colour; Label colour; Label size; Label shadow; Visible through blocks
+
+[Build Guides]
+Chunk borders and light levels in the world.
+front: Chunk borders; Light levels; On/off key
+
+[Time Changer]
+Sets the time of day, only for you.
+key: Time Changer - push clock ahead = Later key (hold)
+key: Time Changer - pull clock back = Earlier key (hold)
+front: Hour of day; Moon; Run the day fast; Day speed; Follow real sun
+Keys and more: Later key (hold); Earlier key (hold); Use today's real moon phase; Hold-key speed
+
+[Mouse Sensitivity]
+Your sensitivity in cm for a full turn.
+say: §7Move your mouse §f30 cm|§7and you turn §fonce around
+
+[Custom Weather]
+Clear sky, rain or snow, only for you.
+Current Weather = Weather
+
+[Fog Control]
+How thick the fog is and its colour.
+
+[Sounds]
+The volume of every single sound in the game.
+
+[TNTCountdown]
+The time left over burning TNT.
+front: Show time in; Text layout; Decimals; Label size; Colour at start; Colour at end
+Timing: Use the server's TNT timer; Fuse correction (ticks)
+TNTCountdown = TNT Countdown
+
+[Nametags]
+How names over players look.
+front: Show my own name; Hide all nametags; Blocked by walls; Box behind name; Shadow under letters; Vertical shift; Name colour; Force this colour
+Label box: Box colour; Round box corners; Corner roundness; Side padding; Top and bottom padding
+Hide with F1: Hide players' names; Hide armor stand names; Hide mob and other names
+Server tags: Show the server's tags; Visible through walls; On inventory model
+Box behind name = Background
+Box colour = Background colour
+Shadow under letters = Text shadow
+Vertical shift = Height
+
+[Hitboxes]
+Shows the boxes you can hit.
+key: Flip hitboxes = On/off key
+front: Show boxes on; On/off key; Chroma edges; Team colours; Shrink lines far away; Include reach margin; Hide when HUD is hidden; Vanilla boxes
+Pick kinds+: Boxes on Other players; Boxes on You; Boxes on Creatures; Boxes on Hostile mobs; Boxes on Thrown items; Boxes on Arrows; Boxes on Fireballs; Boxes on Wither skulls; Boxes on Hanging entities; Boxes on Armour stands; Boxes on Dropped items; Boxes on Experience orbs; Boxes on Everything else
+tabs: Default; Other players; You; Creatures; Hostile mobs; Thrown items; Arrows; Fireballs; Wither skulls; Hanging entities; Armour stands; Dropped items; Experience orbs
+Default = All
+@front: Use own look; Use own visibility; Box edges; Eye line; Look direction; Fill faces; Edge width; Visibility
+@Lines and colours: Line pattern; Dash length; Aimed-at colours; Hit-cooldown colours; In-range colours; Show through own model
+
+[Crosshair]
+Your own crosshair, with others for friends and enemies.
+tabs: Default; Ally; Foe
+@front: Enabled; Shape; Colour; Chroma; Invert background; Border; Own size
+@Draw it yourself: Canvas drawing
+@Shape and size: Reach; Line width; Middle gap; Keep middle pixel; Canvas; Turn
+@When: Low health tint; Bow spread; Third person; Always in spectator
+Reach = Length
+
+[Old Animations]
+Hand and sword animations as in 1.7.
+
+[Enchantment Glint]
+The colour and speed of the shine on enchanted items.
+
+[Server features]
+What servers can show you: holograms, beams, titles.
+say: §dHologram: §fShop|§eClaim border: §7north
+
+[Waypoints]
+Marks places in the world.
+key: Create a Waypoint = New waypoint key
+key: Manage Waypoints = List of waypoints key
+front: New waypoint key; List of waypoints key; Show names; Show distance; Show beams; Create a waypoint on death; Show server waypoints; Maximum render distance
+Label: Text size; Text shadow; Label background; Label background opacity; Marker diamond
+Beam: Beam opacity; Beam width; Default new colour
+Create a waypoint on death = Waypoint where you died
+
+[Combat 1.7 Feel]
+No waiting after a missed hit on a block.
+say: §7Missed and hit a block?|§fYou can hit again at once
+
+[Motion Blur]
+A trail behind moving things. It fits itself to your FPS and monitor.
+key: Toggle Motion Blur = On/off key
+front: Level; Mode; On/off key; Hand only; Blur while in menus
+Smoother hand: Smooth swings; Smooth FOV; Smooth hand sway
+Level = Strength
+Mode = Kind of blur
+
+[Containers]
+Small helpers for chests and shops.
+
+[Zoom]
+Zooms in while you hold a key.
+key: Zoom: magnify = Zoom key
+key: Zoom: cinematic zoom = Cinematic zoom key
+key: Zoom: step closer = Zoom in one step key
+key: Zoom: step back = Zoom out one step key
+front: Zoom key; Key mode; Magnification; Mouse wheel refines zoom; Smooth aim while zoomed; Slow aim when magnified (%)
+Speed of the zoom: Ease-in time; Ease-out time; Ease-in curve; Ease-out curve
+Steps: Zoom in one step key; Zoom out one step key; Refine with keys only; Keep wheel steps; Max wheel steps; Step factor (%); Step glide speed
+Cinematic zoom: Cinematic zoom key; Cinematic zoom magnification; Cinematic zoom in time; Cinematic zoom out time; Hide HUD in cinematic zoom
+More: Magnify held item; Steady head-bob
+Magnification = Zoom
+Mouse wheel refines zoom = Scroll to zoom more
+Slow aim when magnified (%) = Mouse speed while zoomed (%)
+Smooth aim while zoomed = Smooth camera
+Ease-in time = Zoom in time
+Ease-out time = Zoom out time
+Ease-in curve = Zoom in curve
+Ease-out curve = Zoom out curve
+
+[Fullbright]
+Everything is bright, also at night and in caves.
+key: Toggle Fullbright = On/off key
+
+[Chat]
+How the chat looks and what it marks.
+front: Background; Text shadow; Smooth chat; Stack repeated messages; Timestamps; Highlight your name; Mention sound; Hide chat key
+Box: Background color; Corner radius; Padding; Border
+Mentions: Also highlight words; Highlight colour
+More: Long chat history; Ctrl+click copies
+say: §7[12:04] §b<Alex>§f gg|§7[12:04] §b<Steve>§f nice one §7(x3)|§e@You §fcoming?
+
+[Chat Macros]
+Sends a message when you press a key.
+front: Macro 1; Macro 1 key; Macro 2; Macro 2 key; Macro 3; Macro 3 key; Macro 4; Macro 4 key
+More macros: Macro 5; Macro 5 key; Macro 6; Macro 6 key; Macro 7; Macro 7 key; Macro 8; Macro 8 key
+Sending: Cooldown (ms); Send in menus; Show a message when a macro is blocked by the cooldown
+Show a message when a macro is blocked by the cooldown = Tell me when it is too early
+say: §b<You>§f good game!|§b<You>§f one more?
+
+[Instant Replay]
+Saves the last minute as a video when you press a key.
+say: §aClip saved|§7The last 1:30, as a video
+
+[Nick Hider]
+Shows another name instead of yours, only for you.
+say: §b<You>§f nobody sees my name|§7You killed §fSteve
+
+[Tab List]
+The player list with real ping numbers.
+front: Ping as number; Tint rows by ping; Highlight my row; List background; Row borders; Text shadow; Auto scale
+Ping limits: Good ping; Bad ping
+Colours: Highlight color
+
+[Cheater Alerts]
+Tells you when a player looks like a cheater. It can be wrong.
+front: Warn me; Show as; Report button; Alert sound; Mark in player list; Skip my team; Skip friends; Tell my party
+What it looks for: Kill aura; Autoblock; Reach; Less knockback; Keep sprint; No slowdown; Scaffold; Bridge assist; Silent aim; Aim lock; Fast mining; Mines through players; Speed; Fly
+Known players: Remember players; Forget everyone
+say: §5[luka] §cSteve §fmay be cheating:|§cKill aura §7[§bReport§7]
+
+[Client Tags]
+Shows which client other players use.
+front: On nametags; In the tab list
+Which clients: Lunar; Badlion; Dawn; Essential; LabyMod; NoRisk; Axolotl; PolyPlus
+say: §9L §fSteve|§bB §fAlex
+
+[Team Pings]
+Marks a spot for your team with one key.
+
+[Snap Tap]
+Pressing A while you hold D moves you left at once.
+say: §7Holding §fD§7, moving right|§7Press §fA§7: §fleft at once
+
+[Snaplook]
+Look behind you while you hold a key.
+
+[Colour Correction]
+Brighter, warmer or stronger colours for the whole game.
+front: Preset; Saturation (%); Contrast (%); Brightness (%)
+More: Vibrance (%); Gamma; Tint colour; Tint strength (%)
+
+[Screen Tweaks]
+Sizes and backgrounds of inventories and bars.
+front: Inventory size; Hotbar size; Background opacity (%); Texture opacity (%); Hide hunger bar; Hide armor bar
+Behaviour: Keep screens open; Keep open when warped; Keep cursor when reopening; Click outside to close
+Colours: Title colour; Inventory label colour
+
+[Hypixel Utilities]
+AutoGG, tips and cleaner chat on Hypixel.
+front: AutoGG; AutoGL; AutoTip; AutoFriend; Reply delay (s); Bed destroyed notes; Booster notes; Quest notes
+Hide in chat: Hide lobby join messages; Hide chat ads; Hide Mystery Box finds; Hide messages with
+Keys: Hypixel menu key; Party warp key; Party list key
+say: §6You won!|§b<You>§f gg
+
+[Bed Wars HUD]
+Your resources, generators and this game's numbers.
+
+[Build Height]
+How many blocks you can still build up.
+front: Blocks left; Number only; Warning note; Limit layer; Warn within (blocks); Set the limit myself
+Colours and servers: Near limit color; Layer color; CompMC limit (Y)
+
+[Bed Wars Stats]
+What you won and lost since you started.
+
+[Hypixel Notifications]
+Friend, party and quest messages as small notes.
+
+[Now Playing]
+The song you listen to, with buttons.
+front: Show cover; Show artist; Show album; Show progress bar; Show times; Hide when paused; Text width
+Keys: Music panel key; Play or pause key; Next song key; Previous song key
+Colours: Artist color; Bar color; Bar background
+More: Buttons while chatting; Spotify first
+
+[Session]
+Kills, deaths and time since you joined.
+
+[Kill Effects]
+A small effect where you kill somebody.
+
+[Techniques]
+Counts block-ins, clutches, bridges and combos.
+front: Block-ins; Block clutches; Tellies; Bridges; Stairs and towers; Combos; Combos from; Clear after
+Clips and numbers: Save a clip; Show in chat; Start over
+
+[Pack Maker]
+Makes a texture pack out of the ones you have.
+
+[Schematics]
+Shows a build as a ghost to copy.
+
+[Luka Online]
+Friends, capes and icons of other luka players.
+say: §aAlex is online|§b<Alex>§f want to play?

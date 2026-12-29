@@ -20,12 +20,12 @@ public final class CooldownState {
             this.name = name; this.durationMillis = durationMillis; this.icon = icon;
             this.circleStartArgb = circleStartArgb; this.circleEndArgb = circleEndArgb;
             this.circleEdgeArgb = circleEdgeArgb; this.textArgb = textArgb;
-            this.startMillis = System.currentTimeMillis();
-            this.deadlineNanos = System.nanoTime() + durationMillis * 1000000L;
+            this.startMillis = dev.envoy.net.ReplayFeed.millis();
+            this.deadlineNanos = dev.envoy.net.ReplayFeed.nanos() + durationMillis * 1000000L;
         }
 
         public long remainingMillis() {
-            long nanos = deadlineNanos - System.nanoTime();
+            long nanos = deadlineNanos - dev.envoy.net.ReplayFeed.nanos();
             return nanos <= 0 ? 0 : (nanos + 999999L) / 1000000L;
         }
         public float remainingFraction() {
@@ -33,7 +33,7 @@ public final class CooldownState {
             float ratio = remainingMillis() / (float) durationMillis;
             return ratio < 0 ? 0 : ratio > 1 ? 1 : ratio;
         }
-        public boolean isExpired() { return System.nanoTime() >= deadlineNanos; }
+        public boolean isExpired() { return dev.envoy.net.ReplayFeed.nanos() >= deadlineNanos; }
     }
 
     private static final Object LOCK = new Object();

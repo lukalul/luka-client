@@ -37,6 +37,7 @@ public final class VideoOptions {
 
     add(list, "Quality", slider("Mipmap levels", g.mipmapLevels, 0, 4, 1, "Smooths distant textures. 0 is sharpest and fastest"));
     for (Setting<?> row : dev.cbui.feature.renderscale.RenderScaleModule.videoRows()) add(list, "Quality", row);
+    add(list, "Quality", toggle("Item stitching", GlobalOptions.animationEnabled(SiblingLimits.STITCHING), true, "Closes the tiny see-through lines between the pixels of held and dropped items"));
     add(list, "Quality", choice("Clear glass", GlobalOptions.clearGlass, new String[] {"Off", "Regular", "All"}, 0, "Glass is not drawn, frame included, so you see straight through it. Regular: normal glass and panes. All: stained glass too"));
     if (PACK_ROWS)
       for (String[] feature : PACK_FEATURES) add(list, "Quality", toggle(feature[0], !"false".equals(System.getProperty(feature[1])), true, feature[2]));
@@ -198,6 +199,7 @@ public final class VideoOptions {
   /** Once the game is up: the texture code reads these at resource load, which ran before the settings were known. */
   public static void startup() {
     FpsLimit.install();
+    OptionSteps.install();
     LowLatency.load();
     dev.cbui.render.WeakGpu.log();
     OptimalPreset.firstLaunch();

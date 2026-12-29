@@ -119,6 +119,15 @@ final class Recorder {
             r.manager = nm;
             r.audio = AudioCapture.start(dir, r.t0);
             active = r;
+            EnvoyBridge.whenForgotten(new Runnable() {
+                @Override
+                public void run() {
+                    Recorder now = active;
+                    if (now != null) {
+                        now.mark(EnvoyBridge.FORGET, new byte[0]);
+                    }
+                }
+            });
             SubFrameMod.LOG.info("SubFrame is listening (not recording). Press the start key to record.");
         } catch (Exception e) {
             SubFrameMod.LOG.error("Could not start the packet spool", e);
@@ -843,6 +852,31 @@ final class Recorder {
         }
     }
 
+    /** The player's own waypoints as last written into the recording. */
+    private String liveWaypoints;
+
+    /** The player's own waypoints are drawn from a file the recording does not have: they are written when they change. */
+    private void trackWaypoints() {
+        String now = EnvoyBridge.ownWaypoints();
+        if (now == null || now == liveWaypoints) {
+            return;
+        }
+        boolean none = liveWaypoints == null && now.equals("[]");
+        liveWaypoints = now;
+        if (!none) {
+            mark(EnvoyBridge.OWN, now.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+    }
+
+    /** A message of the recorder's own among the packets; the game ignores its channel. */
+    private void mark(String channel, byte[] data) {
+        try {
+            packet(new net.minecraft.network.play.server.S3FPacketCustomPayload(channel, new PacketBuffer(Unpooled.wrappedBuffer(data))));
+        } catch (Throwable t) {
+            SubFrameMod.LOG.error("Recording " + channel + " failed", t);
+        }
+    }
+
     /** The player's inventory slots (crafting grid left out) as last written into the recording. */
     private final net.minecraft.item.ItemStack[] liveSlots = new net.minecraft.item.ItemStack[45];
     private boolean slotsSeen;
@@ -990,6 +1024,7 @@ final class Recorder {
         }
         if (p != null) {
             trackScreens(mc, p);
+            trackWaypoints();
             trackContainer(p);
             trackInventory(p);
             trackPointer(mc);

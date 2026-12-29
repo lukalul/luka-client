@@ -168,8 +168,11 @@ public final class ChatModule extends FeatureModule implements Features.Synced {
       if (color >>> 24 != 0) dev.cbui.render.Draw.rounded(x1, y1, x2, y2, r, color);
     }
     if (boxBorder.get()) {
-      int color = faded(boxChroma.get() ? chroma(boxBorderColor.get(), 0, 0) : boxBorderColor.get(), fade);
-      if (color >>> 24 != 0) dev.cbui.render.Shapes.roundedOutline(x1, y1, x2, y2, r, 1, color);
+      final int color = faded(boxBorderColor.get(), fade);
+      if (color >>> 24 != 0) {
+        if (boxChroma.get()) dev.cbui.render.Shapes.roundedOutline(x1, y1, x2, y2, r, 1, (x, y) -> chroma(color, x - x1, y - y1));
+        else dev.cbui.render.Shapes.roundedOutline(x1, y1, x2, y2, r, 1, color);
+      }
     }
   }
 

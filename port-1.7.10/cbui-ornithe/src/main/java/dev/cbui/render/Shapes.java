@@ -62,6 +62,50 @@ public final class Shapes {
     if (cull) GlStateManager.enableCull();
   }
 
+  /** The same border with a colour that changes along it (chroma): long sides are cut into short pieces so the colours stay clean. */
+  public static void roundedOutline(
+      float left, float top, float right, float bottom, float radius, float thickness, Chroma.Paint paint) {
+    if (right - left <= 0 || bottom - top <= 0 || thickness <= 0) return;
+    float r = Math.max(0, Math.min(radius, Math.min((right - left) / 2, (bottom - top) / 2)));
+    int n = ring(OUTER, left, top, right, bottom, r);
+    ring(INNER, left + thickness, top + thickness, right - thickness, bottom - thickness, Math.max(0, r - thickness));
+    if (overlayStale) {
+      overlayStale = false;
+      overlayCull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
+    }
+    boolean cull = overlayCull;
+    GlStateManager.disableCull();
+    GlStateManager.disableTexture2D();
+    GlStateManager.enableBlend();
+    GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
+    GL11.glShadeModel(GL11.GL_SMOOTH);
+    GL11.glBegin(GL11.GL_QUADS);
+    for (int i = 0; i < n; i += 2) {
+      int j = (i + 2) % n;
+      float ox = OUTER[j] - OUTER[i], oy = OUTER[j + 1] - OUTER[i + 1], ix = INNER[j] - INNER[i], iy = INNER[j + 1] - INNER[i + 1];
+      int parts = Math.max(1, (int) Math.ceil(Math.max(Math.abs(ox), Math.abs(oy)) / 8f));
+      for (int k = 0; k < parts; k++) {
+        float a = k / (float) parts, b = (k + 1) / (float) parts;
+        colour(paint.at(OUTER[i] + ox * a, OUTER[i + 1] + oy * a));
+        GL11.glVertex2f(OUTER[i] + ox * a, OUTER[i + 1] + oy * a);
+        GL11.glVertex2f(INNER[i] + ix * a, INNER[i + 1] + iy * a);
+        colour(paint.at(OUTER[i] + ox * b, OUTER[i + 1] + oy * b));
+        GL11.glVertex2f(INNER[i] + ix * b, INNER[i + 1] + iy * b);
+        GL11.glVertex2f(OUTER[i] + ox * b, OUTER[i + 1] + oy * b);
+      }
+    }
+    GL11.glEnd();
+    GL11.glShadeModel(GL11.GL_FLAT);
+    GL11.glColor4f(1, 1, 1, 1); // the state manager did not see the colours above
+    GlStateManager.color(1, 1, 1, 1);
+    GlStateManager.enableTexture2D();
+    if (cull) GlStateManager.enableCull();
+  }
+
+  private static void colour(int argb) {
+    GL11.glColor4f((argb >>> 16 & 255) / 255f, (argb >>> 8 & 255) / 255f, (argb & 255) / 255f, (argb >>> 24) / 255f);
+  }
+
   /** Clockwise ring of a rounded box starting at the left end of the top-left corner. */
   private static int ring(float[] out, float l, float t, float r, float b, float rad) {
     int n = 0;

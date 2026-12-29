@@ -215,18 +215,20 @@ public final class HitboxPass {
     if (look.edges.get()) {
       int c = look.pick(look.edgeColour.get(), look.edgeAimed.get(), look.edgeHit.get(), look.edgeRange.get(), state);
       float w = look.edgeWidth.get();
-      line(x0, y0, z0, x1, y0, z0, w, c, dashed, dash);
-      line(x1, y0, z0, x1, y0, z1, w, c, dashed, dash);
-      line(x1, y0, z1, x0, y0, z1, w, c, dashed, dash);
-      line(x0, y0, z1, x0, y0, z0, w, c, dashed, dash);
-      line(x0, y1, z0, x1, y1, z0, w, c, dashed, dash);
-      line(x1, y1, z0, x1, y1, z1, w, c, dashed, dash);
-      line(x1, y1, z1, x0, y1, z1, w, c, dashed, dash);
-      line(x0, y1, z1, x0, y1, z0, w, c, dashed, dash);
-      line(x0, y0, z0, x0, y1, z0, w, c, dashed, dash);
-      line(x1, y0, z0, x1, y1, z0, w, c, dashed, dash);
-      line(x1, y0, z1, x1, y1, z1, w, c, dashed, dash);
-      line(x0, y0, z1, x0, y1, z1, w, c, dashed, dash);
+      chroma = module.chroma.get() && state == 0 ? module : null;
+      cx = x0; cy = y1; cz = z0;
+      edge(x0, y0, z0, x1, y0, z0, w, c, dashed, dash);
+      edge(x1, y0, z0, x1, y0, z1, w, c, dashed, dash);
+      edge(x1, y0, z1, x0, y0, z1, w, c, dashed, dash);
+      edge(x0, y0, z1, x0, y0, z0, w, c, dashed, dash);
+      edge(x0, y1, z0, x1, y1, z0, w, c, dashed, dash);
+      edge(x1, y1, z0, x1, y1, z1, w, c, dashed, dash);
+      edge(x1, y1, z1, x0, y1, z1, w, c, dashed, dash);
+      edge(x0, y1, z1, x0, y1, z0, w, c, dashed, dash);
+      edge(x0, y0, z0, x0, y1, z0, w, c, dashed, dash);
+      edge(x1, y0, z0, x1, y1, z0, w, c, dashed, dash);
+      edge(x1, y0, z1, x1, y1, z1, w, c, dashed, dash);
+      edge(x0, y0, z1, x0, y1, z1, w, c, dashed, dash);
     }
     if (look.eye.get()) {
       int c = look.pick(look.eyeColour.get(), look.eyeAimed.get(), look.eyeHit.get(), look.eyeRange.get(), state);
@@ -243,6 +245,18 @@ public final class HitboxPass {
       line(eyeX, eyeY, eyeZ, eyeX + dir.xCoord * LOOK_LENGTH, eyeY + dir.yCoord * LOOK_LENGTH,
           eyeZ + dir.zCoord * LOOK_LENGTH, look.lookWidth.get(), c, dashed, dash);
     }
+  }
+
+  /** The card while this box's edges are in chroma, else null; and the box's near top corner. */
+  private HitboxesModule chroma;
+  private double cx, cy, cz;
+
+  private void edge(double ax, double ay, double az, double bx, double by, double bz, float w, int c, boolean dashed, float dash) {
+    if (chroma != null) {
+      double along = ((ax + bx) / 2 - cx + (az + bz) / 2 - cz) * 45, down = (cy - (ay + by) / 2) * 25;
+      c = dev.cbui.render.Chroma.color(chroma.chromaStyle.get(), 12000F / chroma.chromaSpeed.get(), c, (float) along, (float) down, 0.8F);
+    }
+    line(ax, ay, az, bx, by, bz, w, c, dashed, dash);
   }
 
   /**

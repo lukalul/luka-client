@@ -2,6 +2,7 @@ package dev.cbui.feature.blockoverlay;
 
 import dev.cbui.feature.FeatureModule;
 import dev.cbui.hud.Setting;
+import dev.cbui.render.Chroma;
 
 /**
  * Block Overlay: the box drawn around the block you look at, replacing vanilla's thin black outline. An outline and a translucent fill,
@@ -16,6 +17,7 @@ public final class BlockOverlayModule extends FeatureModule {
   public final Setting.Color fillColor = grouped("Fill", add(new Setting.Color("Fill color", 0x33FFFFFF, "")));
 
   public final Setting.Toggle chroma = grouped("Colours", add(new Setting.Toggle("Chroma", false, "")));
+  public final Setting.Choice chromaStyle = grouped("Colours", add(Setting.tip(new Setting.Choice("Chroma style", Chroma.STYLES[0], Chroma.STYLES), Chroma.HINT)));
   public final Setting.Slider chromaSpeed = grouped("Colours", add(new Setting.Slider("Chroma speed", 3f, 1f, 10f, 0.5f, "")));
 
   public final Setting.Toggle throughWalls = grouped("Options", add(new Setting.Toggle("Show through blocks", false, "")));
@@ -25,17 +27,16 @@ public final class BlockOverlayModule extends FeatureModule {
 
   @Override public String category() { return "VISUALS"; }
 
-  /** The colour to draw with: the chosen one, or the rainbow at the same opacity. */
-  public int resolve(int argb) {
-    if (!chroma.get()) return argb;
-    double hue = (dev.cbui.render.ReplayClock.hudMillis() * chromaSpeed.get() / 4000.0) % 1.0;
-    return (argb & 0xFF000000) | (java.awt.Color.HSBtoRGB((float) hue, 0.8f, 1f) & 0xFFFFFF);
+  /** The colour to draw with: the chosen one, or chroma at the same opacity. {@code along} and {@code down}: the corner's place on the box, in blocks. */
+  public int resolve(int argb, double along, double down) {
+    if (!chroma.get() || argb >>> 24 == 0) return argb;
+    return Chroma.color(chromaStyle.get(), 12000f / chromaSpeed.get(), argb, (float) along * 30, (float) down * 25, 0.8f);
   }
 
   // the menu shows the main rows first, the rest folded (2026-12-09)
   {
     shownWith("Outline", "Outline color", "Outline width");
     shownWith("Fill", "Fill color");
-    shownWith("Chroma", "Chroma speed");
+    shownWith("Chroma", "Chroma style", "Chroma speed");
   }
 }

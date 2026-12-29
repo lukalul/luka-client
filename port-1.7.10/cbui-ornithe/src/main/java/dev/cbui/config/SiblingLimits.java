@@ -15,10 +15,29 @@ public final class SiblingLimits {
   private static boolean hcfoptGone, bakeplusGone;
   private static int pushedTile = Integer.MIN_VALUE, pushedItem = Integer.MIN_VALUE;
 
+  /** Video Settings > Item stitching: hcfopt keeps the shapes of held and dropped items. */
+  public static final String STITCHING = "item_stitching";
+  private static boolean pushedStitching = true, stitchingGone;
+
   private SiblingLimits() {}
+
+  private static void syncStitching() {
+    boolean on = GlobalOptions.animationEnabled(STITCHING);
+    if (stitchingGone || on == pushedStitching) return;
+    pushedStitching = on;
+    try {
+      find(HCFOPT).getMethod("itemStitching", boolean.class).invoke(null, on);
+    } catch (ClassNotFoundException absent) {
+      stitchingGone = true;
+    } catch (Throwable error) {
+      stitchingGone = true;
+      dev.cbui.Cbui.reportOnce("item stitching", error);
+    }
+  }
 
   /** Called every client tick; does nothing unless a value changed since the last push. */
   public static void sync() {
+    syncStitching();
     int tile = GlobalOptions.tileDistance, item = GlobalOptions.itemDistance;
     if (tile == pushedTile && item == pushedItem) return;
     pushedTile = tile;

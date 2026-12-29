@@ -242,7 +242,7 @@ public final class BlurRenderer {
                 lastBlendNanos = System.nanoTime();
             } else if (action == BlurState.Action.BLEND) {
                 long now = System.nanoTime();
-                int ref = MotionBlurSettings.referenceFps;
+                int ref = fixedDt > 0 ? MotionBlurSettings.referenceFps : trail(now);
                 int skip = AlphaMath.clamp(MotionBlurSettings.frameSkip, 1, 10);
                 // a blend stands for every frame since the last one: with "Blend every Nth frame" that is N frames, also
                 // for offline renders, where fixedDt is the time of one rendered frame
@@ -271,6 +271,32 @@ public final class BlurRenderer {
             gpu(false);
             MotionBlur.report("render", t);
         }
+    }
+
+    /** Seconds a frame took lately, evened out over about two seconds so the trail never jumps with one slow frame. */
+    private static double frameTime = 1.0 / AlphaMath.DEFAULT_REFERENCE_FPS;
+    private static long lastFrameNanos, hzRead;
+    private static int hz;
+
+    /** The reference for this frame, worked out from the frame rate and the monitor. */
+    private static int trail(long now) {
+        double dt = (now - lastFrameNanos) / 1_000_000_000.0;
+        lastFrameNanos = now;
+        if (dt > 0 && dt < AlphaMath.MAX_DT) frameTime += (dt - frameTime) * Math.min(1.0, dt / 2.0);
+        if (now - hzRead > 5_000_000_000L || hzRead == 0L) {
+            hzRead = now;
+            try {
+                hz = org.lwjgl.opengl.Display.getDesktopDisplayMode().getFrequency();
+            } catch (Throwable unknown) {
+                hz = 0;
+            }
+        }
+        return AlphaMath.autoReference(1.0 / frameTime, hz);
+    }
+
+    /** What the trail follows now, for the test rig. */
+    public static String trailInfo() {
+        return String.format(java.util.Locale.ROOT, "fps %.0f, monitor %d Hz, reference %d", 1.0 / frameTime, hz, AlphaMath.autoReference(1.0 / frameTime, hz));
     }
 
     /**

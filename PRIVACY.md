@@ -9,6 +9,7 @@ luka has no analytics or tracking. It connects to these places, and only for the
 | Mojang (minecraft.net, mojang.com) | Minecraft itself, its assets, and joining online-mode servers |
 | Microsoft (microsoft.com, xboxlive.com) | Signing in, only if you choose a Microsoft account |
 | OptiFine (s.optifine.net) | Capes of players who have an OptiFine cape. It is asked with the names of the players you see, over an unencrypted connection. Switch it off with **Show OptiFine capes** on the Luka Online card |
+| ClientTag server (clienttags.fluffykiwi.net, run by ooTruffle, the author of the ClientTag mod) | Only with the **Client Tags** card on (it is off by default), while you are on a multiplayer server: your Minecraft name, that you play on luka, and the UUIDs of the players in the player list, to show which client they use. The server checks with Mojang that the account is yours; your login token goes only to Mojang. It tells others who ask about you that you play on luka, for up to 90 seconds after you leave, and keeps your name, UUID, when you first and last signed in and which clients you used |
 | Modrinth | Mods by other authors, and Argentum |
 | Adoptium (its downloads are hosted on GitHub), or Amazon Corretto as a backup | Java |
 | Minecraft servers | The ones you join, and the ones listed on the launcher's Servers page, which it pings to show player counts |

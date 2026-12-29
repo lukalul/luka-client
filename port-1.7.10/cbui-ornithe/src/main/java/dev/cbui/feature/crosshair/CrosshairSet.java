@@ -22,6 +22,7 @@ final class CrosshairSet {
   Setting.Toggle on;
   Setting.Choice shape;
   Setting.Color colour;
+  Setting.Toggle chroma;
   Setting.Slider reach;
   Setting.Slider lineWidth;
   Setting.Slider gap;
@@ -70,7 +71,7 @@ final class CrosshairSet {
   /** The painted canvas as a picture in the profile colour; rebuilt only when the text or colour changes. */
   CrosshairArt.Picture drawn() {
     String text = drawing.get();
-    int colour = this.colour.get();
+    int colour = base();
     if (drawnPicture == null || !text.equals(drawnText) || colour != drawnColour) {
       CrosshairCanvas canvas = CrosshairCanvas.decode(text);
       drawnPicture = new CrosshairArt.Picture(canvas.size, canvas.argb(colour));
@@ -78,6 +79,11 @@ final class CrosshairSet {
       drawnColour = colour;
     }
     return drawnPicture;
+  }
+
+  /** The colour its picture is made with: white in chroma, which colours it while drawing. */
+  int base() {
+    return chroma.get() ? 0xFFFFFFFF : colour.get();
   }
 
   private String shapeKey, shapeText;

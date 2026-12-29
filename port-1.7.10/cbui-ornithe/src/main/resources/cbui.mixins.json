@@ -71,6 +71,7 @@
     "ParticleMultiplierMixin",
     "FpsLimitMixin",
     "FpsLimitOptionsMixin",
+    "OptionSliderMixin",
     "TooltipScrollMixin",
     "EntityCullFlagMixin",
     "EmoteModelMixin",

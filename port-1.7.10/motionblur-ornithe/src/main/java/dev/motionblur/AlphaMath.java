@@ -5,7 +5,7 @@ public final class AlphaMath {
     /**
      * The frame rate at which a level's weight is applied as it is, once per frame. The reference client applies
      * the weights once per frame with no time scaling and is played at about 240 FPS, so 240 matches its look. Other frame
-     * rates scale the weight so the fade takes the same real time. config/motionblur.json "referenceFps" (no menu entry).
+     * rates scale the weight so the fade takes the same real time, except below it: see {@link #autoReference}.
      */
     public static final int DEFAULT_REFERENCE_FPS = 240;
     public static final int MIN_REFERENCE_FPS = 60;
@@ -52,6 +52,18 @@ public final class AlphaMath {
     /** The reference frame rate clamped to 60..1000. */
     public static int referenceFps(int fps) {
         return clamp(fps, MIN_REFERENCE_FPS, MAX_REFERENCE_FPS);
+    }
+
+    /**
+     * The reference that fits what the player sees: the pictures that really reach the screen each second (the frame rate,
+     * at most the monitor's), up to 240. A trail that lasts as long as at 240 FPS is gone before the next picture on a 60 Hz
+     * monitor or at 80 FPS; with this each picture shows as much of the one before as a level does at 240.
+     *
+     * @param hz the monitor's refresh rate, 0 when unknown
+     */
+    public static int autoReference(double fps, int hz) {
+        double seen = hz > 0 ? Math.min(fps, hz) : fps;
+        return clamp((int) Math.round(Double.isNaN(seen) ? DEFAULT_REFERENCE_FPS : Math.min(seen, 10000)), MIN_REFERENCE_FPS, DEFAULT_REFERENCE_FPS);
     }
 
     /** The seconds one blended frame stands for when no real time is known: one frame (or one frame-skip interval) at the reference. */

@@ -112,7 +112,7 @@ public final class FontChoiceScreen extends GuiScreen {
     } catch (Throwable failure) {
       Cbui.reportOnce("font choice save", failure);
     }
-    mc.displayGuiScreen(parent);
+    mc.displayGuiScreen(dev.cbui.config.OptimalPreset.setupDue() ? FirstImportScreen.next(parent) : parent);
   }
 
   @Override

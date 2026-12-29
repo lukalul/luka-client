@@ -46,7 +46,9 @@ final class LabelMesh {
 
   // passes, drawn in this order
   private static final int BOX_THROUGH = 0, BOX = 1, FAINT_THROUGH = 2, FAINT = 3, ICON_THROUGH = 4, ICON_FAINT = 5,
-      SOLID_BARS = 6, SOLID = 7, ICON_SOLID = 8, PASSES = 9;
+      SOLID_BARS = 6, SOLID = 7, ICON_SOLID = 8, DRAWN = 9,
+      // depth only, after every layer: the letters, bars and icons of tags without a solid box (see LabelPainter)
+      MARK_BARS = 9, MARK_TEXT = 10, MARK_ICONS = 11, PASSES = 12;
   /** Per corner: x, y, z, u, v, colour (argb bits), light (bits). */
   private static final int STRIDE = 7;
   private static final int[][] buffers = new int[PASSES][STRIDE * 4 * 256];
@@ -136,11 +138,17 @@ final class LabelMesh {
   static void draw(ArrayList<LabelBatch.Entry> entries, ArrayList<LabelBatch.Entry> rest) {
     Minecraft mc = Minecraft.getMinecraft();
     int last = layers(entries);
+    for (int p = DRAWN; p < PASSES; p++) counts[p] = 0;
     for (int layer = 0; layer <= last; layer++) {
       drawLayer(mc, entries, layer, rest);
       if (!rest.isEmpty()) LabelBatch.paintEach(rest);
     }
     rest.clear();
+    GlStateManager.colorMask(false, false, false, false);
+    GlStateManager.depthMask(true);
+    flush(mc, DRAWN, PASSES);
+    GlStateManager.depthMask(false);
+    GlStateManager.colorMask(true, true, true, true);
   }
 
   /**
@@ -191,7 +199,7 @@ final class LabelMesh {
   }
 
   private static void drawLayer(Minecraft mc, ArrayList<LabelBatch.Entry> entries, int layer, ArrayList<LabelBatch.Entry> rest) {
-    for (int p = 0; p < PASSES; p++) counts[p] = 0;
+    for (int p = 0; p < DRAWN; p++) counts[p] = 0;
     rest.clear();
     for (int i = 0, n = entries.size(); i < n; i++) {
       LabelBatch.Entry e = entries.get(i);
@@ -205,7 +213,7 @@ final class LabelMesh {
       }
       if (!drawn) rest.add(e);
     }
-    flush(mc);
+    flush(mc, 0, DRAWN);
   }
 
   private static boolean add(LabelsModule card, FontRenderer font, float pitch, float yaw, Entity owner, String raw,
@@ -244,9 +252,11 @@ final class LabelMesh {
     int packed = owner.getBrightnessForRender(1f);
     light = packed;
 
+    boolean letterMarks = !sneaking && !LabelPainter.solidBox(card);
     if (!lod) {
       place(throughWalls ? FAINT_THROUGH : FAINT, letters.through);
       if (!sneaking) place(SOLID, letters.solid);
+      if (letterMarks) place(MARK_TEXT, letters.solid);
     }
     int boxPass = throughWalls ? BOX_THROUGH : BOX;
     if (box) {
@@ -257,13 +267,15 @@ final class LabelMesh {
     if (lod) {
       bar(boxPass, textX, textY, width, faint);
       if (!sneaking) bar(SOLID_BARS, textX, textY, width, colour);
+      if (letterMarks) bar(MARK_BARS, textX, textY, width, colour);
     }
     if (!scoreLine && !lod && RankIcon.colorFor(owner) >= 0) {
       float iconX = textX - (box ? card.padSides.get() : 0f); // just left of the box, as LabelPainter
       icon(throughWalls ? ICON_THROUGH : ICON_FAINT, iconX, textY, 0.35f);
       if (!sneaking) icon(ICON_SOLID, iconX, textY, 1f);
+      if (letterMarks) icon(MARK_ICONS, iconX, textY, 1f);
     }
-    if (!sneaking) {
+    if (!sneaking && !letterMarks) {
       float padX = box ? card.padSides.get() : 0f, padY = box ? card.padEnds.get() : 0f;
       LabelBatch.mark(x, baseY, z, yaw, pitch, scale, (float) -card.shift.get(),
           -half - 1 - padX, -1 + textY - padY, half + 1 + padX, 8 + textY + padY);
@@ -423,19 +435,19 @@ final class LabelMesh {
 
   // ---- drawing ----
 
-  private static void flush(Minecraft mc) {
+  private static void flush(Minecraft mc, int first, int end) {
     boolean any = false;
-    for (int p = 0; p < PASSES; p++) any |= counts[p] > 0;
+    for (int p = first; p < end; p++) any |= counts[p] > 0;
     if (!any) return;
-    for (int p = 0; p < PASSES; p++) {
+    for (int p = first; p < end; p++) {
       if (counts[p] == 0) continue;
-      boolean textured = p != BOX_THROUGH && p != BOX && p != SOLID_BARS;
+      boolean textured = p != BOX_THROUGH && p != BOX && p != SOLID_BARS && p != MARK_BARS;
       boolean depth = p != BOX_THROUGH && p != FAINT_THROUGH && p != ICON_THROUGH;
       if (depth) GlStateManager.enableDepth();
       else GlStateManager.disableDepth();
       if (textured) {
         GlStateManager.enableTexture2D();
-        mc.getTextureManager().bindTexture(p == ICON_THROUGH || p == ICON_FAINT || p == ICON_SOLID ? ICON : FONT);
+        mc.getTextureManager().bindTexture(p == ICON_THROUGH || p == ICON_FAINT || p == ICON_SOLID || p == MARK_ICONS ? ICON : FONT);
       } else {
         GlStateManager.disableTexture2D();
       }

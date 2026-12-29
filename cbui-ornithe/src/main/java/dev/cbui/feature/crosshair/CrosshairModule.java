@@ -49,8 +49,18 @@ public final class CrosshairModule extends FeatureModule implements Features.Syn
   final CrosshairSet ally = profile(1, "Ally", false);
   final CrosshairSet foe = profile(2, "Foe", false);
 
+  /** One style for the three profiles. */
+  public final Setting.Choice chromaStyle = Setting.showWhen(grouped("Chroma", add(Setting.tip(new Setting.Choice("Chroma style",
+      dev.cbui.render.Chroma.STYLES[0], dev.cbui.render.Chroma.STYLES), dev.cbui.render.Chroma.HINT))), this::anyChroma);
+  public final Setting.Slider chromaSpeed = Setting.showWhen(grouped("Chroma", add(new Setting.Slider("Chroma speed", 4F, 1F, 10F, 1F, ""))),
+      this::anyChroma);
+
+  private boolean anyChroma() {
+    return normal.chroma.get() || ally.on.get() && ally.chroma.get() || foe.on.get() && foe.chroma.get();
+  }
+
   private final CrosshairArt art = new CrosshairArt(mc.mcDataDir);
-  private final CrosshairPainter painter = new CrosshairPainter(art);
+  private final CrosshairPainter painter = new CrosshairPainter(art, this);
   /** Set when drawing failed once; luka leaves the crosshair to the game until the next launch. */
   private static volatile boolean broken;
 
@@ -106,6 +116,7 @@ public final class CrosshairModule extends FeatureModule implements Features.Syn
     p.drawing = Setting.widget(mainIf(title, live, new Setting.Text(x + "canvas drawing", CrosshairCanvas.DEFAULT,
         "")), new CrosshairCanvasRow(p, () -> drew(p)));
     p.colour = mainIf(title, live, new Setting.Color(x + "colour", 0xFFFFFFFF, ""));
+    p.chroma = mainIf(title, live, new Setting.Toggle(x + "chroma", false, "Moving rainbow colours; style and speed are below"));
     p.reach = moreIf(title, builtIn, new Setting.Slider(x + "reach", 4F, 1F, 31F, 1F, "Distance from the centre, in cells"));
     p.lineWidth = moreIf(title, builtIn, new Setting.Slider(x + "line width", 1F, 1F, 7F, 1F,
         "In cells; even values draw like the next odd one"));
@@ -263,6 +274,14 @@ public final class CrosshairModule extends FeatureModule implements Features.Syn
     if (always == null || !always.get() || !player.isSpectator()) return false;
     boolean debugScreen = mc.gameSettings.showDebugInfo && !player.hasReducedDebug() && !mc.gameSettings.reducedDebugInfo;
     return !debugScreen;
+  }
+
+  /** Draws a profile ("Default", "Ally" or "Foe") with its middle at 0, 0 in GUI units, for the menu's preview. */
+  public void sample(String which) {
+    CrosshairSet p = "Ally".equals(which) ? ally : "Foe".equals(which) ? foe : normal;
+    float f = 2F * new net.minecraft.client.gui.ScaledResolution(mc).getScaleFactor();
+    org.lwjgl.opengl.GL11.glTranslatef(-mc.displayWidth / f, -mc.displayHeight / f, 0F);
+    painter.drawProfile(p, false, 1F);
   }
 
   /** The profile for the aimed-at entity, falling back to Default; null when Default is off too. */

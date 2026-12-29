@@ -31,7 +31,7 @@ public final class TeamState {
     private static volatile MemberList snapshot = MemberList.EMPTY;
     private TeamState() { }
     public static void update(List<Member> members) {
-        long now = System.currentTimeMillis();
+        long now = dev.envoy.net.ReplayFeed.millis();
         MemberList before = snapshot;
         Member[] next = members.toArray(new Member[members.size()]);
         for (int i = 0; i < next.length; i++) {

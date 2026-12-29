@@ -65,6 +65,10 @@ public final class MotionBlurChecks {
         require(Math.abs(AlphaMath.retention(0.5, 1.0 / 60, 60) - 0.5) < 1e-12, "a 60 FPS reference keeps the weight at 60 FPS");
         require(AlphaMath.referenceFps(10) == 60 && AlphaMath.referenceFps(5000) == 1000 && AlphaMath.referenceFps(240) == 240, "reference clamp");
         require(Math.abs(AlphaMath.retention(0.5, 1.0 / 240, 5000) - AlphaMath.retention(0.5, 1.0 / 240, 1000)) < 1e-12, "reference clamped in retention");
+        // the automatic trail: what reaches the screen, 60 to 240
+        require(AlphaMath.autoReference(600, 240) == 240 && AlphaMath.autoReference(600, 144) == 144 && AlphaMath.autoReference(80, 240) == 80, "trail follows the slower of game and monitor");
+        require(AlphaMath.autoReference(30, 60) == 60 && AlphaMath.autoReference(900, 360) == 240 && AlphaMath.autoReference(900, 0) == 240 && AlphaMath.autoReference(Double.NaN, 0) == 240, "trail limits");
+        require(Math.abs(AlphaMath.retention(AlphaMath.frameWeight(5, 2), 1.0 / 80, AlphaMath.autoReference(80, 240)) - AlphaMath.frameWeight(5, 2)) < 1e-9, "at 80 FPS each frame keeps the level's weight");
         // the first blend and frame skip: one frame (or N frames) at the reference
         require(Math.abs(AlphaMath.referenceDt(240, 1) - 1.0 / 240) < 1e-15 && Math.abs(AlphaMath.referenceDt(240, 3) - 3.0 / 240) < 1e-15, "reference dt");
         require(AlphaMath.retention(0.9, 1.0 / 1000, ref) > 0.97, "at 1000 FPS a strong blur keeps almost all of the previous frame");
@@ -110,32 +114,21 @@ public final class MotionBlurChecks {
         try {
             MotionBlurConfig.Data fresh = MotionBlurConfig.load(file);
             require(fresh.level == 5, "a new config starts at level 5");
-            require(fresh.referenceFps == 240, "a new config uses the 240 FPS reference");
             MotionBlurConfig.Data written = new MotionBlurConfig.Data();
             written.enabled = true;
             written.level = 7;
             written.blurMenus = true;
-            written.frameSkip = 4;
             written.toggleKey = 48;
             MotionBlurConfig.save(file, written);
             MotionBlurConfig.Data read = MotionBlurConfig.load(file);
             require(read.enabled == written.enabled, "config enabled");
             require(read.level == written.level, "config level");
             require(read.blurMenus == written.blurMenus, "config menus");
-            require(read.frameSkip == written.frameSkip, "config frame skip");
             require(read.toggleKey == written.toggleKey, "config key");
-            require(read.referenceFps == 240, "config reference FPS");
-            written.referenceFps = 144;
-            MotionBlurConfig.save(file, written);
-            require(MotionBlurConfig.load(file).referenceFps == 144, "config reference FPS round trip");
-            // a config saved before this change: no referenceFps key, its own level
-            Files.write(file.toPath(), "{ \"enabled\": true, \"level\": 3, \"mode\": 2 }".getBytes("UTF-8"));
+            // an older file with the two rows that are gone keeps everything else
+            Files.write(file.toPath(), "{ \"enabled\": true, \"level\": 3, \"frameSkip\": 4, \"mode\": 1, \"referenceFps\": 90 }".getBytes("UTF-8"));
             MotionBlurConfig.Data old = MotionBlurConfig.load(file);
-            require(old.level == 3 && old.referenceFps == 240, "an existing config keeps its level and gets the 240 FPS reference");
-            Files.write(file.toPath(), "{ \"referenceFps\": 20 }".getBytes("UTF-8"));
-            require(MotionBlurConfig.load(file).referenceFps == 60, "reference FPS clamped to 60");
-            Files.write(file.toPath(), "{ \"referenceFps\": 4000 }".getBytes("UTF-8"));
-            require(MotionBlurConfig.load(file).referenceFps == 1000, "reference FPS clamped to 1000");
+            require(old.enabled && old.level == 3 && old.mode == 1, "an older config keeps its values");
             System.out.println("config: JSON round trip passed");
         } finally {
             if (file.exists() && !file.delete()) file.deleteOnExit();

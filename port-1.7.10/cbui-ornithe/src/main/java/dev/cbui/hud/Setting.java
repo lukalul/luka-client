@@ -63,6 +63,34 @@ public abstract class Setting<T> {
     public final String group() { return group; }
     public final void setGroup(String group) { this.group = group == null ? "" : group; }
 
+    /**
+     * Which rows belong to which switch: {@code parent[i]} is the switch that hides row i while it is off (or -1), {@code could[i]}
+     * whether the row is listed at all with every switch on. The switches are tried by value only, nothing is told about it.
+     */
+    public static void relations(List<Setting<?>> rows, int[] parent, boolean[] could) {
+        int n = rows.size();
+        Object[] was = new Object[n];
+        Arrays.fill(parent, -1);
+        try {
+            for (int i = 0; i < n; i++) { was[i] = rows.get(i).value; if (isSwitch(rows.get(i))) raw(rows.get(i), true); }
+            for (int i = 0; i < n; i++) could[i] = rows.get(i).shown();
+            for (int t = 0; t < n; t++) {
+                if (!isSwitch(rows.get(t))) continue;
+                raw(rows.get(t), false);
+                for (int i = 0; i < n; i++)
+                    if (i != t && could[i] && (parent[i] < 0 || t < i) && !rows.get(i).shown()) parent[i] = t;
+                raw(rows.get(t), true);
+            }
+        } finally {
+            for (int i = 0; i < n; i++) if (isSwitch(rows.get(i))) raw(rows.get(i), was[i]);
+        }
+    }
+
+    private static boolean isSwitch(Setting<?> s) { return s instanceof Toggle && ((Toggle) s).button() == null; }
+
+    @SuppressWarnings("unchecked")
+    private static void raw(Setting<?> s, Object value) { ((Setting<Object>) s).value = value; }
+
     /** A key the game itself saves in options.txt, edited from a mod's card. It is not stored in luka's config. */
     public static final class Key extends Setting<Integer> {
         public interface Binding {
@@ -94,7 +122,7 @@ public abstract class Setting<T> {
         @Override public void set(String value) { super.set(value == null ? "" : value); }
     }
 
-    public static final class Slider extends Setting<Float> {
+    public static class Slider extends Setting<Float> {
         private final float min, max, step;
         /** How many of the finest typed steps make 1: whole numbers for whole steps, else 0.01 or as fine as the step is. */
         private final double parts;

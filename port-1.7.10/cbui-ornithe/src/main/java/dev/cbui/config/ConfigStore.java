@@ -320,7 +320,7 @@ public final class ConfigStore {
 
   private static final java.util.Set<String> SHARED_LOOK = new java.util.HashSet<>(java.util.Arrays.asList("Hold to show",
       "Background", "Background color", "Corner radius", "Padding", "Border", "Border color", "Chroma border", "Text color",
-      "Chroma text", "Chroma speed", "Text shadow", "Minecraft font", "Brackets"));
+      "Chroma text", "Chroma style", "Chroma speed", "Text shadow", "Minecraft font", "Brackets"));
 
   private static void resetRewrittenCards(JsonObject root, JsonObject modules) {
     int version = root.has("version") && root.get("version").isJsonPrimitive() ? root.get("version").getAsInt() : 0;

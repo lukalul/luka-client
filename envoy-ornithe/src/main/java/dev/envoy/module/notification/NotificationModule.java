@@ -40,7 +40,7 @@ public final class NotificationModule {
             && !packet.textureName.isEmpty() ? new ResourceLocation(packet.textureName) : null;
         long duration = packet.duration > 0L ? packet.duration : DEFAULT_DISPLAY_MILLIS;
         NotificationState.add(new NotificationState.Notification(
-            headings, body, packet.item, texture, System.currentTimeMillis(), duration));
+            headings, body, packet.item, texture, dev.envoy.net.ReplayFeed.millis(), duration));
         String loggedTitle = packet.plainTitle != null ? packet.plainTitle
             : packet.richTitles.isEmpty() ? "" : packet.richTitles.get(0);
         Envoy.LOGGER.info("[Notification] display title='{}' ({}ms)", loggedTitle, duration);

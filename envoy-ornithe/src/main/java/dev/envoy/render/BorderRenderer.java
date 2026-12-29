@@ -22,7 +22,7 @@ public final class BorderRenderer {
         if (BorderState.isEmpty() || game.theWorld == null || game.getRenderViewEntity() == null) return;
         RenderManager camera = game.getRenderManager();
         double reach = game.gameSettings.renderDistanceChunks * 16D;
-        float drift = (Minecraft.getSystemTime() % 3000L) / 3000F;
+        float drift = (dev.envoy.net.ReplayFeed.millis() % 3000L) / 3000F;
         enter(game);
         Tessellator tessellator = Tessellator.getInstance();
         WorldRenderer out = tessellator.getWorldRenderer();

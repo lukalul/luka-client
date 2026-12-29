@@ -33,7 +33,7 @@ public final class NotificationRenderer {
         FontRenderer font = mc.fontRendererObj;
         ScaledResolution resolution = new ScaledResolution(mc);
         int screenWidth = resolution.getScaledWidth();
-        long now = System.currentTimeMillis();
+        long now = dev.envoy.net.ReplayFeed.millis();
 
         int y = MARGIN;
         for (NotificationState.Notification notification : NotificationState.all()) {

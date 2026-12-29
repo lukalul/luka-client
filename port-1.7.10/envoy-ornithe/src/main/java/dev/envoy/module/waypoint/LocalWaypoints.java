@@ -188,19 +188,24 @@ public final class LocalWaypoints {
 
     /** The visible ones here as the renderer draws them: asked for every frame, so made only after a change. */
     public static synchronized List<WaypointState.Waypoint> shown() {
+        if (dev.envoy.net.ReplayFeed.active()) return dev.envoy.net.ReplayFeed.own();
         Minecraft minecraft = Minecraft.getMinecraft();
         Object here = minecraft.isSingleplayer() ? minecraft.getIntegratedServer() : minecraft.getCurrentServerData();
         int dimension = currentDimension();
         if (here != null && here == shownIn && dimension == shownDimension) return shown;
         List<WaypointState.Waypoint> made = new ArrayList<WaypointState.Waypoint>();
         for (Waypoint local : listForCurrentContext(false)) {
-            if (local.visible) made.add(new WaypointState.Waypoint(local.name, local.x, local.y, local.z,
-                local.colorArgb, true, false, 2.0F, true, true, false, false));
+            if (local.visible) made.add(drawn(local.name, local.x, local.y, local.z, local.colorArgb));
         }
         shown = made;
         shownIn = here;
         shownDimension = dimension;
         return made;
+    }
+
+    /** One of the player's own waypoints as the renderer draws it. */
+    public static WaypointState.Waypoint drawn(String name, int x, int y, int z, int colorArgb) {
+        return new WaypointState.Waypoint(name, x, y, z, colorArgb, true, false, 2.0F, true, true, false, false);
     }
 
     public static synchronized void trimDeaths(int keep) {

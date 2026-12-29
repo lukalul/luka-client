@@ -23,6 +23,12 @@ notice are `LICENSE-luka.txt` and `NOTICE-luka.txt` in every jar.
 
 Ideas only (no code): FastPacks / McPacks (MIT) for the fast resource-pack browser.
 
+### Import from other clients
+Reading the settings of Lunar, Badlion, Feather and NoRisk is based on client-importer by ooTruffle (https://github.com/ooTruffle/client-importer), used with the author's permission.
+
+### Client Tags and Cheater Alerts
+Client Tags was written for luka after the idea of ClientTag by ooTruffle (https://github.com/ooTruffle/ClientTag) and uses that mod's server, with permission. Cheater Alerts was written for luka with ideas from Iustitia (https://github.com/ThoriaDevelopment/Iustitia), LocalAnticheat (https://github.com/freezato/LocalAnticheat-1.8.9) and Cheatclip (https://github.com/Vedkoch/Cheatclip), all MIT. No code of these four is in luka.
+
 ## 1a. Rewritten clean-room (no longer licensed code)
 
 These luka features began as ports of copyleft mods. A first "rewrite" (2026-11-07/08) only edited the ports and did not

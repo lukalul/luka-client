@@ -96,15 +96,31 @@ final class LabelPainter {
       // the luka mark sits just left of the box (its padding included), not over the box's end
       float iconX = textX - (card.box.get() ? card.padSides.get() : 0f);
       if (!scoreLine && !lod) RankIcon.draw(owner, iconX, lift, false);
+      int tags = scoreLine || lod ? 0 : dev.cbui.feature.clienttags.ClientTags.onNametag(owner);
+      float tagX = textX + width + 3 + (card.box.get() ? card.padSides.get() : 0f);
+      if (tags != 0) dev.cbui.feature.clienttags.ClientTags.draw(tags, tagX, lift, 0.35f);
       if (!sneaking) {
         GlStateManager.enableDepth();
         // still without depth writes: the shadow and the letters share one plane and must not fight over it
         if (lod) bar(textX, lift, width, colour);
         else font.drawString(text, textX, lift, colour, card.shadow.get());
         if (!scoreLine && !lod) RankIcon.draw(owner, iconX, lift, true);
+        if (tags != 0) dev.cbui.feature.clienttags.ClientTags.draw(tags, tagX, lift, 1f);
         // Ice, stained glass and water are drawn after entities and their labels; without depth here they were blended
-        // over a label standing in front of them. Mark the label's area in the depth buffer, drawing
-        // nothing: what lies behind it stays behind it, what is in front still covers it.
+        // over a label standing in front of them. Mark the label in the depth buffer, drawing nothing: what lies behind
+        // it stays behind it, what is in front still covers it. Only the letters and icons, or the whole area when the
+        // box is mostly solid: marking a clear box cut a hole into the glass behind it.
+        if (!solidBox(card)) {
+          GlStateManager.colorMask(false, false, false, false);
+          GlStateManager.depthMask(true);
+          if (lod) bar(textX, lift, width, colour);
+          else font.drawString(text, textX, lift, colour, card.shadow.get());
+          if (!scoreLine && !lod) RankIcon.draw(owner, iconX, lift, true);
+          if (tags != 0) dev.cbui.feature.clienttags.ClientTags.draw(tags, tagX, lift, 1f);
+          GlStateManager.depthMask(false);
+          GlStateManager.colorMask(true, true, true, true);
+          return;
+        }
         float padX = card.box.get() ? card.padSides.get() : 0f, padY = card.box.get() ? card.padEnds.get() : 0f;
         if (batched) {
           LabelBatch.mark(x, y + owner.height + 0.5, z, viewYaw, viewPitch, scale, -card.shift.get(),
@@ -135,7 +151,8 @@ final class LabelPainter {
    * height and the field of view, each text pass is one bar as wide as the text, in its colour at about the share of a
    * cell a letter covers. -Dcbui.labelLodPx=0 turns it off.
    */
-  private static final float LOD_PIXELS = Float.parseFloat(System.getProperty("cbui.labelLodPx", "2.5"));
+  // paused: 0 draws the letters at any distance; 2.5 brings the bars back
+  private static final float LOD_PIXELS = Float.parseFloat(System.getProperty("cbui.labelLodPx", "0"));
 
   /** True when the tag at (x, y, z) is far enough to be drawn as bars (see LOD_PIXELS). */
   static boolean lod(double x, double y, double z, float scale) {
@@ -147,6 +164,11 @@ final class LabelPainter {
     double distance = Math.max(0.5, Math.sqrt(x * x + y * y + z * z));
     double fov = Math.max(1.0, Math.min(170.0, mc.gameSettings.fovSetting));
     return 8.0 * scale * mc.displayHeight / (2.0 * Math.tan(Math.toRadians(fov) / 2.0) * distance);
+  }
+
+  /** True when the box behind the name hides most of what is behind it. */
+  static boolean solidBox(LabelsModule card) {
+    return card.box.get() && card.boxColour.get() >>> 24 >= 0x80;
   }
 
   /** A text pass as one bar: the text's width, a letter's height, the colour at the coverage of a letter. */

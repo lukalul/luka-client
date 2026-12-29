@@ -26,7 +26,7 @@ public final class BorderState {
             if (animationLength == 0L) {
                 return destination.clone();
             }
-            double progress = (System.currentTimeMillis() - animationStart) / (double) animationLength;
+            double progress = (dev.envoy.net.ReplayFeed.millis() - animationStart) / (double) animationLength;
             progress = Math.max(0.0D, Math.min(1.0D, progress));
             double[] current = new double[destination.length];
             for (int i = 0; i < current.length; i++) {
@@ -51,7 +51,7 @@ public final class BorderState {
             double[] start = transition ? previous.bounds() : target.clone();
             long duration = transition ? durationTicks * 50L : 0L;
             Map<String, Border> changed = new HashMap<String, Border>(visible);
-            changed.put(id, new Border(start, target, transition ? System.currentTimeMillis() : 0L, duration, argb));
+            changed.put(id, new Border(start, target, transition ? dev.envoy.net.ReplayFeed.millis() : 0L, duration, argb));
             visible = Collections.unmodifiableMap(changed);
         }
     }

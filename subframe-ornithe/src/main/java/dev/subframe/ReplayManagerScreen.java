@@ -510,12 +510,14 @@ final class ReplayManagerScreen extends GuiScreen {
         }
         private GuiButton videosButton;
         /** Set by the folder picker thread, read on the game thread. */
-        private static final String NO_CHOOSER = "\0";
+        private static final String NO_CHOOSER = "\0", CANCELLED = "";
         private volatile String picked;
         private volatile boolean picking;
         private final GuiScreen back;
         private GuiButton autoButton, indicatorButton, crosshairButton, findButton;
         private GuiTextField pathField;
+        /** In the videos button's place when there is no folder window (some Linux desktops): the folder is typed or pasted. */
+        private GuiTextField folderField;
         private int top, fieldX, fieldY;
         private static final int FIELD_W = 136;
         private String status = "";
@@ -558,10 +560,14 @@ final class ReplayManagerScreen extends GuiScreen {
             pathField.setMaxStringLength(400);
             pathField.setText(text);
             pathField.setCursorPositionZero();
+            if (folderField != null) {
+                typeFolder(folderField.getText());
+            }
             labels();
         }
 
         private void labels() {
+            videosButton.visible = folderField == null;
             autoButton.displayString = "Record automatically: " + (SubFrameMod.autoRecord ? "ON" : "OFF");
             indicatorButton.displayString = "Recording indicator: " + (SubFrameMod.showIndicator ? "ON" : "OFF");
             crosshairButton.displayString = "Crosshair in videos: " + (SubFrameMod.crosshairOverlay ? "ON" : "OFF");
@@ -569,6 +575,64 @@ final class ReplayManagerScreen extends GuiScreen {
             micButton.displayString = trimTo("Mic: " + AudioTracks.micName(SubFrameMod.micDevice), 92);
             String d = SubFrameMod.videoDir == null ? "" : SubFrameMod.videoDir.trim();
             videosButton.displayString = picking ? "Choosing..." : trimTo("Videos: " + (d.isEmpty() ? "replay folder" : new File(d).getName()), 142);
+        }
+
+        private void typeFolder(String text) {
+            folderField = new GuiTextField(6, fontRendererObj, width / 2 - 100, top + 72, 150, 20);
+            folderField.setMaxStringLength(400);
+            folderField.setText(text);
+            for (int i = 0; i < 6; i++) {
+                folderField.setCursorPositionEnd(); // the game scrolls a long text in steps; until its end shows
+            }
+            folderField.setFocused(true);
+        }
+
+        /** Takes the typed folder; false when it cannot be used (the field stays open and the reason is shown). */
+        private boolean commitFolder() {
+            if (folderField == null) {
+                return true;
+            }
+            String path = folderField.getText().trim();
+            if (path.length() > 1 && (path.startsWith("\"") && path.endsWith("\"") || path.startsWith("'") && path.endsWith("'"))) {
+                path = path.substring(1, path.length() - 1).trim();
+            }
+            String problem = null;
+            if (path.startsWith("file:")) { // copied in a file manager
+                try {
+                    path = new File(new java.net.URI(path)).getPath();
+                } catch (Exception e) {
+                    problem = "That is not a folder.";
+                }
+            }
+            if (path.equals("~") || path.startsWith("~/")) {
+                path = System.getProperty("user.home", "") + path.substring(1);
+            }
+            File f = new File(path);
+            if (problem == null && !path.isEmpty()) {
+                if (!f.isAbsolute()) {
+                    problem = "Type the whole path, like " + System.getProperty("user.home", "/home/you") + File.separator + "Videos";
+                } else if (!f.isDirectory() && !f.mkdir()) {
+                    problem = f.exists() ? "That is a file, not a folder." : "That folder does not exist and could not be made.";
+                } else if (!java.nio.file.Files.isWritable(f.toPath())) {
+                    problem = "The game may not write to that folder.";
+                }
+            }
+            if (problem != null) {
+                status = problem;
+                statusColor = 0xFF7777;
+                return false;
+            }
+            folderField = null;
+            useFolder(path);
+            return true;
+        }
+
+        private void useFolder(String path) {
+            SubFrameMod.videoDir = path;
+            SubFrameMod.saveConfig();
+            status = path.isEmpty() ? "Videos go next to the replays" : "Videos go to " + path;
+            statusColor = 0x77DD77;
+            labels();
         }
 
         /** Takes the typed ffmpeg path (empty = "ffmpeg" from PATH); a new one is checked again on the next render. */
@@ -670,9 +734,14 @@ final class ReplayManagerScreen extends GuiScreen {
                     labels();
                     return;
                 case VIDEOS_RESET:
+                    folderField = null;
+                    status = "";
                     SubFrameMod.videoDir = "";
                     break;
                 case BACK:
+                    if (!commitFolder()) {
+                        return;
+                    }
                     commitPath();
                     mc.displayGuiScreen(back);
                     return;
@@ -685,6 +754,20 @@ final class ReplayManagerScreen extends GuiScreen {
 
         @Override
         protected void keyTyped(char c, int key) {
+            if (folderField != null && key == Keyboard.KEY_ESCAPE) {
+                folderField = null;
+                status = "";
+                labels();
+                return;
+            }
+            if (folderField != null && folderField.isFocused()) {
+                if (key == Keyboard.KEY_RETURN || key == Keyboard.KEY_NUMPADENTER) {
+                    commitFolder();
+                    return;
+                }
+                folderField.textboxKeyTyped(c == 0 ? RenameScreen.charFor(key) : c, key);
+                return;
+            }
             if (key == Keyboard.KEY_ESCAPE) {
                 commitPath();
                 mc.displayGuiScreen(back);
@@ -709,12 +792,18 @@ final class ReplayManagerScreen extends GuiScreen {
             super.mouseClicked(x, y, button);
             if (mc.currentScreen == this) {
                 pathField.mouseClicked(x, y, button);
+                if (folderField != null) {
+                    folderField.mouseClicked(x, y, button);
+                }
             }
         }
 
         @Override
         public void updateScreen() {
             pathField.updateCursorCounter();
+            if (folderField != null) {
+                folderField.updateCursorCounter();
+            }
         }
 
         @Override
@@ -735,9 +824,13 @@ final class ReplayManagerScreen extends GuiScreen {
                     String out = null;
                     javax.swing.JFrame owner = null;
                     try {
+                        if (Boolean.getBoolean("subframe.noChooser")) { // test helper
+                            out = NO_CHOOSER;
+                            return;
+                        }
                         String desktop = desktopPick(start);
                         if (desktop != null) {
-                            out = desktop.isEmpty() ? null : desktop;
+                            out = desktop.equals(CANCELLED) ? null : desktop;
                             return;
                         }
                         if (java.awt.GraphicsEnvironment.isHeadless()) {
@@ -778,8 +871,8 @@ final class ReplayManagerScreen extends GuiScreen {
         }
 
         /**
-         * Linux: the desktop's own folder dialog (zenity, else kdialog). The chosen folder, "" when cancelled, or null when
-         * neither is installed (then the Swing chooser is used).
+         * Linux: the desktop's own folder dialog (zenity, else kdialog). The chosen folder, CANCELLED, or null when
+         * neither works here (then the Swing chooser is used).
          */
         private String desktopPick(String start) {
             if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("linux")) {
@@ -798,11 +891,14 @@ final class ReplayManagerScreen extends GuiScreen {
                     if (code == 0 && line != null && !line.trim().isEmpty()) {
                         return line.trim();
                     }
-                    return "";
+                    if (code == 0 || code == 1) {
+                        return CANCELLED;
+                    }
+                    // it is installed but could not open its window: the next one
                 } catch (java.io.IOException notInstalled) {
                     // try the next one
                 } catch (Throwable e) {
-                    return "";
+                    return CANCELLED;
                 }
             }
             return null;
@@ -821,17 +917,13 @@ final class ReplayManagerScreen extends GuiScreen {
                 return;
             }
             picked = null;
-            if (NO_CHOOSER.equals(p)) {
-                status = "No folder chooser here: install zenity or kdialog, then try again.";
-                statusColor = 0xFF7777;
-            } else if (p.isEmpty()) {
-                status = "The folder chooser could not open; see the game log.";
-                statusColor = 0xFF7777;
+            if (NO_CHOOSER.equals(p) || p.isEmpty()) {
+                // no folder window on this desktop, or it failed: type it instead
+                typeFolder(SubFrameMod.videoDirFor(new File(dir(), "x.sfr")).getAbsolutePath());
+                status = "Type or paste the folder, then press Enter";
+                statusColor = 0xA0A0A0;
             } else {
-                SubFrameMod.videoDir = p;
-                SubFrameMod.saveConfig();
-                status = "Videos go to " + p;
-                statusColor = 0x77DD77;
+                useFolder(p);
             }
             labels();
         }
@@ -850,6 +942,9 @@ final class ReplayManagerScreen extends GuiScreen {
                 drawCenteredString(fontRendererObj, "Desktop sound and mic: Instant Replay card", width / 2, top + 102, 0xA0A0A0);
             }
             pathField.drawTextBox();
+            if (folderField != null) {
+                folderField.drawTextBox();
+            }
             super.drawScreen(mouseX, mouseY, partialTicks);
             String hint = null;
             int x = width / 2 - 100;
@@ -859,7 +954,7 @@ final class ReplayManagerScreen extends GuiScreen {
                 hint = "The red REC in the top left corner while recording";
             } else if (over(x, top + 48, 200, mouseX, mouseY)) {
                 hint = "Draw the crosshair on rendered videos";
-            } else if (over(x, top + 72, 200, mouseX, mouseY)) {
+            } else if (folderField == null && status.isEmpty() && over(x, top + 72, 200, mouseX, mouseY)) {
                 hint = "Where rendered videos are saved. Reset: next to the replays";
             } else if (!LUKA_CARD && over(x, top + 96, 98, mouseX, mouseY)) {
                 hint = AudioTracks.SUPPORTED ? "Record the sound of other programs (Discord, music) as its own track" : "Desktop audio is recorded on Windows and Linux only";

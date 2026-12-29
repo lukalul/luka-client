@@ -15,7 +15,7 @@ public final class TntCountdownRenderer {
     public void onRenderWorld(RenderWorldLastEvent event) {
         Minecraft game = Minecraft.getMinecraft();
         if (TntCountdownState.isEmpty() || game.theWorld == null || game.getRenderViewEntity() == null) return;
-        long clock = System.currentTimeMillis();
+        long clock = dev.envoy.net.ReplayFeed.millis();
         for (TntCountdownState.Countdown timer : TntCountdownState.all()) process(game, event.partialTicks, timer, clock);
     }
 

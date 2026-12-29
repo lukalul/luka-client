@@ -41,5 +41,7 @@ Third-party parts and credits
   the luka UI mod's jar (META-INF/LICENSE.roboto-apache-2.0).
 - Protocol Buffers for Java (protobuf-java 3.25.5), copyright 2008 Google Inc., under the BSD 3-Clause licence, bundled
   unchanged in the luka Envoy mod's jar; its licence text is kept there (META-INF/LICENSE.protobuf).
+- Import of other clients' settings (Lunar, Badlion, Feather, NoRisk): based on client-importer by ooTruffle
+  (https://github.com/ooTruffle/client-importer), used with permission.
 
 The full list of third-party parts and their licences is in THIRD_PARTY_NOTICES.md in the source repository.

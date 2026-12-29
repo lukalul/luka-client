@@ -27,6 +27,8 @@ public final class MessagePopups {
     final LukaNet.Person from;
     String name, text;
     int count;
+    /** Not a friend's message: shown whatever the message settings say. */
+    boolean notice;
     final long born = System.currentTimeMillis();
     long until = born + SHOW;
     Popup(LukaNet.Person from, String name, String text, int count) {
@@ -64,6 +66,13 @@ public final class MessagePopups {
     if (m.messageSound() && limit.sound(now)) sound = true;
   }
 
+  /** A short notice of luka's own in the same place. */
+  public static synchronized void notice(String title, String text) {
+    Popup p = new Popup(null, title, text, 1);
+    p.notice = true;
+    add(p);
+  }
+
   private static void add(Popup p) {
     popups.add(p);
     while (popups.size() > MOST) popups.remove(0);
@@ -89,7 +98,12 @@ public final class MessagePopups {
   public static synchronized void tick() {
     LukaOnlineModule m = module();
     if (m == null) {
-      if (!popups.isEmpty() || !lines.isEmpty()) clear();
+      if (!popups.isEmpty() || !lines.isEmpty()) {
+        List<Popup> notices = new ArrayList<>();
+        for (Popup p : popups) if (p.notice) notices.add(p);
+        clear();
+        popups.addAll(notices);
+      }
       return;
     }
     Minecraft mc = Minecraft.getMinecraft();

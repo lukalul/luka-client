@@ -30,7 +30,9 @@ public final class ViewAngleModule extends FeatureModule {
 
   private final Setting.Slider keepSpeed = share("Speed change strength",
       "Share of vanilla's FOV change from speed and slowness effects that is kept");
-  private final Setting.Slider keepSprint = share("Sprint change strength", "Share of the sprinting FOV change that is kept");
+  private final Setting.Slider keepSprint = grouped("Strength of each change", Setting.showWhen(add(new Setting.Slider(
+      "Sprint FOV increase", 100, 0, 300, 5, "How much your view widens when you sprint, in percent. 100 is Minecraft's own, 0 is none, 300 is three times as much")),
+      () -> scaled()));
   private final Setting.Slider keepBow = share("Bow draw strength", "Share of the bow zoom-in that is kept");
   private final Setting.Slider keepFlight = share("Flight change strength", "Share of the flying FOV change that is kept");
   private final Setting.Slider keepWater = share("Underwater change strength", "Share of the underwater narrowing that is kept");
@@ -51,8 +53,12 @@ public final class ViewAngleModule extends FeatureModule {
   }
 
   private Setting.Slider angle(String label, float value, String tip) {
-    return Setting.showWhen(grouped("Fixed angles", add(new Setting.Slider(label, value, 30, 110, 1, tip))),
+    return Setting.showWhen(grouped("Fixed angles", add(new Setting.Slider(label, value, 30, dev.cbui.config.OptionSteps.MAX_FOV, 1, tip))),
         () -> dynamic.get() && exact.get());
+  }
+
+  private boolean scaled() {
+    return dynamic.get() && !exact.get();
   }
 
   @Override

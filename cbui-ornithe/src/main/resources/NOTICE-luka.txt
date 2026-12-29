@@ -41,5 +41,12 @@ Third-party parts and credits
   the luka UI mod's jar (META-INF/LICENSE.roboto-apache-2.0).
 - Protocol Buffers for Java (protobuf-java 3.25.5), copyright 2008 Google Inc., under the BSD 3-Clause licence, bundled
   unchanged in the luka Envoy mod's jar; its licence text is kept there (META-INF/LICENSE.protobuf).
+- Cheater Alerts: written for luka. Ideas came from Iustitia (https://github.com/ThoriaDevelopment/Iustitia),
+  LocalAnticheat (https://github.com/freezato/LocalAnticheat-1.8.9) and Cheatclip (https://github.com/Vedkoch/Cheatclip),
+  all MIT; none of their code is in it.
+- Import of other clients' settings (Lunar, Badlion, Feather, NoRisk): based on client-importer by ooTruffle
+  (https://github.com/ooTruffle/client-importer), used with permission.
+- Client Tags: the idea came from ClientTag by ooTruffle (https://github.com/ooTruffle/ClientTag), and it uses that
+  mod's server, with permission; written for luka, none of its code is in it.
 
 The full list of third-party parts and their licences is in THIRD_PARTY_NOTICES.md in the source repository.

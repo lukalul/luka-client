@@ -27,6 +27,21 @@ public final class ItemShapes {
     /** Leave out the slices of the shine that lie on no slice of the item. */
     public static boolean thinShine = true;
 
+    /**
+     * No slits between the picture and the rims. The picture's place on the sheet is 0.01 pixel smaller on each side, so its
+     * pixels end up to that much before or behind the rims, and with the slices inside left out one sees through there.
+     * A rim stands INSIDE its pixel, under the picture, and ends where the next rim starts: further on in an inner corner,
+     * short of the end at an outer one. Its colours are read EDGE inside its own pixels.
+     */
+    private static boolean stitched = !"false".equalsIgnoreCase(System.getProperty("luka.itemStitching"));
+    private static final float INSIDE = 0.02F, EDGE = 0.015F;
+
+    public static void stitched(boolean on) {
+        if (stitched == on) return;
+        stitched = on;
+        clear();
+    }
+
     /** Draw the rims only. */
     public static boolean outline = !"false".equalsIgnoreCase(System.getProperty("luka.itemoutline"));
 
@@ -201,13 +216,17 @@ public final class ItemShapes {
 
         /** The slices of build, each only as long as the row of pixels whose side shows. */
         private void buildRims(Tessellator t, float back, float halfU, float halfV) {
-            float across = rims.width, up = rims.height;
-            for (int run : rims.runs) {
+            float across = rims.width, up = rims.height, inside = stitched ? INSIDE : 0.0F, edge = stitched ? EDGE : 0.0F;
+            for (int k = 0; k < rims.runs.length; k++) {
+                int run = rims.runs[k];
+                boolean innerLow = (rims.inner[k] & 1) != 0, innerHigh = (rims.inner[k] & 2) != 0;
                 int side = run >>> 30, slice = run >>> 20 & 1023;
-                float from = run >>> 10 & 1023, to = (run & 1023) + 1;
+                float first = run >>> 10 & 1023, end = (run & 1023) + 1;
+                float from = innerLow ? first - inside : first + inside, to = innerHigh ? end + inside : end - inside;
+                float colourFrom = innerLow ? first + edge : from, colourTo = innerHigh ? end - edge : to;
                 if (side < 2) {
-                    float at = slice / across, u = u1 + (u2 - u1) * at - halfU, x = (slice + side) / across;
-                    float low = from / up, high = to / up, vLow = v2 + (v1 - v2) * low, vHigh = v2 + (v1 - v2) * high;
+                    float at = slice / across, u = u1 + (u2 - u1) * at - halfU, x = (slice + side + (side == 0 ? inside : -inside)) / across;
+                    float low = from / up, high = to / up, vLow = v2 + (v1 - v2) * (colourFrom / up), vHigh = v2 + (v1 - v2) * (colourTo / up);
                     if (side == 0) {
                         t.setNormal(-1.0F, 0.0F, 0.0F);
                         t.addVertexWithUV(x, low, back, u, vLow);
@@ -222,8 +241,8 @@ public final class ItemShapes {
                         t.addVertexWithUV(x, low, back, u, vLow);
                     }
                 } else {
-                    float at = slice / up, v = v2 + (v1 - v2) * at - halfV, y = (slice + side - 2) / up;
-                    float left = from / across, right = to / across, uLeft = u1 + (u2 - u1) * left, uRight = u1 + (u2 - u1) * right;
+                    float at = slice / up, v = v2 + (v1 - v2) * at - halfV, y = (slice + side - 2 + (side == 2 ? inside : -inside)) / up;
+                    float left = from / across, right = to / across, uLeft = u1 + (u2 - u1) * (colourFrom / across), uRight = u1 + (u2 - u1) * (colourTo / across);
                     if (side == 3) {
                         t.setNormal(0.0F, 1.0F, 0.0F);
                         t.addVertexWithUV(left, y, 0.0D, uLeft, v);

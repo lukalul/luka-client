@@ -12,6 +12,7 @@ import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.item.ItemBow;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
+import org.lwjgl.opengl.GL11;
 
 /**
  * Turns a profile into a picture at the screen's own resolution and draws it at the screen centre, in whatever 2D
@@ -43,7 +44,10 @@ final class CrosshairPainter {
     float centreY;
   }
 
-  CrosshairPainter(CrosshairArt art) {
+  private final CrosshairModule module;
+
+  CrosshairPainter(CrosshairArt art, CrosshairModule module) {
+    this.module = module;
     this.art = art;
   }
 
@@ -89,11 +93,11 @@ final class CrosshairPainter {
       GlStateManager.tryBlendFuncSeparate(SRC_ALPHA, ONE_MINUS_SRC_ALPHA, 1, 0);
       GlStateManager.color(1F, 1F, 1F, 1F);
     }
-    texturedPieces(cached, cached.shape, left, top, apart, scale);
+    texturedPieces(cached, cached.shape, left, top, apart, scale, p.chroma.get());
     if (cached.outline != null) {
       GlStateManager.tryBlendFuncSeparate(SRC_ALPHA, ONE_MINUS_SRC_ALPHA, 1, 0);
       GlStateManager.color(1F, 1F, 1F, 1F);
-      texturedPieces(cached, cached.outline, left, top, apart, scale);
+      texturedPieces(cached, cached.outline, left, top, apart, scale, false);
     }
     restore();
   }
@@ -110,9 +114,13 @@ final class CrosshairPainter {
   }
 
   /** Draws the texture whole, or as four quarters split at the canvas centre and pushed apart diagonally. */
-  private void texturedPieces(Cached pic, ResourceLocation texture, int left, int top, float apart, int scale) {
+  private void texturedPieces(Cached pic, ResourceLocation texture, int left, int top, float apart, int scale, boolean chroma) {
     mc.getTextureManager().bindTexture(texture);
     float side = pic.side;
+    if (chroma) {
+      rainbow(pic, left, top, apart, scale);
+      return;
+    }
     Tessellator tessellator = Tessellator.getInstance();
     WorldRenderer buffer = tessellator.getWorldRenderer();
     buffer.begin(QUADS, DefaultVertexFormats.POSITION_TEX);
@@ -127,6 +135,44 @@ final class CrosshairPainter {
       quad(buffer, left + cx + apart, top + cy + apart, left + side + apart, top + side + apart, u, v, 1F, 1F, scale);
     }
     tessellator.draw();
+  }
+
+  /** The picture in small squares, each corner with its own colour; pushed apart like the plain one. */
+  private void rainbow(Cached pic, int left, int top, float apart, int scale) {
+    final int parts = 8;
+    String style = module.chromaStyle.get();
+    float period = 12000F / module.chromaSpeed.get();
+    GL11.glShadeModel(GL11.GL_SMOOTH);
+    GL11.glBegin(GL11.GL_QUADS);
+    float[] xs = cuts(pic.centreX, pic.side, parts), ys = cuts(pic.centreY, pic.side, parts);
+    for (int i = 0; i < parts; i++) {
+      for (int j = 0; j < parts; j++) {
+        float dx = i < parts / 2 ? -apart : apart, dy = j < parts / 2 ? -apart : apart;
+        corner(pic, style, period, xs[i], ys[j + 1], left + dx, top + dy, scale);
+        corner(pic, style, period, xs[i + 1], ys[j + 1], left + dx, top + dy, scale);
+        corner(pic, style, period, xs[i + 1], ys[j], left + dx, top + dy, scale);
+        corner(pic, style, period, xs[i], ys[j], left + dx, top + dy, scale);
+      }
+    }
+    GL11.glEnd();
+    GL11.glShadeModel(GL11.GL_FLAT);
+    GL11.glColor4f(1F, 1F, 1F, 1F); // the state manager did not see the colours above
+    GlStateManager.color(1F, 1F, 1F, 1F);
+  }
+
+  /** Cuts 0..side into even parts on both sides of the centre. */
+  private static float[] cuts(float centre, float side, int parts) {
+    float[] at = new float[parts + 1];
+    int half = parts / 2;
+    for (int i = 0; i <= parts; i++) at[i] = i <= half ? centre * i / half : centre + (side - centre) * (i - half) / half;
+    return at;
+  }
+
+  private static void corner(Cached pic, String style, float period, float x, float y, float left, float top, int scale) {
+    int c = dev.cbui.render.Chroma.color(style, period, 0xFFFFFFFF, x * 1.5F, y * 1.5F, .8F);
+    GL11.glColor4f((c >> 16 & 255) / 255F, (c >> 8 & 255) / 255F, (c & 255) / 255F, 1F);
+    GL11.glTexCoord2f(x / pic.side, y / pic.side);
+    GL11.glVertex2f((left + x) / scale, (top + y) / scale);
   }
 
   /** A textured rectangle given in screen pixels, written in GUI units. */
@@ -212,7 +258,7 @@ final class CrosshairPainter {
     h = mix(h, Float.floatToIntBits(cell));
     h = mix(h, Float.floatToIntBits(fracX));
     h = mix(h, Float.floatToIntBits(fracY));
-    h = mix(h, p.colour.get());
+    h = mix(h, p.base());
     h = mix(h, Float.floatToIntBits(p.reach.get()));
     h = mix(h, Float.floatToIntBits(p.lineWidth.get()));
     h = mix(h, Float.floatToIntBits(p.gap.get()));

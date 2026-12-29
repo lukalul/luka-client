@@ -95,6 +95,13 @@ public final class CardRenames {
     byCard.add("Sky Shader", moved);
   }
 
+  /** 2026-12-29: FOVChanger's sprint row got a clearer name and goes past 100. */
+  private static void sprintRow(JsonObject byCard) {
+    JsonObject card = card(byCard, "FOVChanger"), rows = card == null ? null : card(card, card.has("s") ? "s" : "settings");
+    if (rows != null && rows.has("Sprint change strength") && !rows.has("Sprint FOV increase"))
+      rows.add("Sprint FOV increase", rows.remove("Sprint change strength"));
+  }
+
   private static String text(JsonObject in, String name, String usual) {
     return in == null || !in.has(name) || !in.get(name).isJsonPrimitive() ? usual : in.get(name).getAsString();
   }
@@ -112,6 +119,7 @@ public final class CardRenames {
     if (byCard == null) return;
     joinGlint(byCard);
     moveSky(byCard);
+    sprintRow(byCard);
     for (String[] rename : REPLACING)
       if (byCard.has(rename[0])) {
         byCard.remove(rename[1]);

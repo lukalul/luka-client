@@ -77,6 +77,11 @@ public final class HcfOptApi {
         itemDistance = droppedItemDistance > 0 && droppedItemDistance < 64 ? droppedItemDistance : 0;
     }
 
+    /** luka's "Item stitching": no see-through lines between the pixels of held and dropped items. On without luka. */
+    public static void itemStitching(boolean on) {
+        ItemShapes.stitched(on);
+    }
+
     static double tileScale() {
         return tileScale;
     }

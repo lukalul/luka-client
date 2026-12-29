@@ -20,6 +20,8 @@ public final class OptimalPreset {
       EnumParticleTypes.SPELL, EnumParticleTypes.SPELL_INSTANT, EnumParticleTypes.SPELL_MOB, EnumParticleTypes.SPELL_MOB_AMBIENT);
 
   private static Boolean hadConfig;
+  /** luka was played before, in this game folder or in the other version's beside it: no first-start pages. */
+  private static boolean played;
   private static boolean decided;
 
   private OptimalPreset() {}
@@ -33,8 +35,13 @@ public final class OptimalPreset {
     if (hadConfig != null) return;
     try {
       hadConfig = configFile().isFile();
+      File game = Minecraft.getMinecraft().mcDataDir.getCanonicalFile(), root = game.getParentFile();
+      played = hadConfig || new File(game, "config/cbui/onyx.json").isFile()
+          || root != null && (new File(root, "1.7.10/game/config/cbui.json").isFile()
+              || root.getParentFile() != null && root.getName().equals("1.7.10") && new File(root.getParentFile(), "game/config/cbui.json").isFile());
     } catch (Throwable error) {
       hadConfig = Boolean.TRUE;
+      played = true;
       Cbui.reportOnce("optimal settings", error);
     }
   }
@@ -45,6 +52,12 @@ public final class OptimalPreset {
     noticeConfig();
     decided = true;
     if (hadConfig) return;
+    if (!played) dev.cbui.gui.onyx.OnyxOptions.set("firstSetup", "due");
+    else if (GlobalOptions.uiFont < 0) {
+      GlobalOptions.uiFont = 0;
+      GlobalOptions.applyFont();
+      GlobalOptions.fontChosenForHud();
+    }
     try {
       apply();
       System.out.println("[CBUI] new player: optimal video settings applied");
@@ -52,6 +65,15 @@ public final class OptimalPreset {
     } catch (Throwable error) {
       Cbui.reportOnce("optimal settings", error);
     }
+  }
+
+  /** A new player who has not been through gui/FirstSetupScreen yet, also when the game was closed before it. */
+  public static boolean setupDue() {
+    return "due".equals(dev.cbui.gui.onyx.OnyxOptions.text("firstSetup", ""));
+  }
+
+  public static void setupDone() {
+    dev.cbui.gui.onyx.OnyxOptions.set("firstSetup", "done");
   }
 
   /**
