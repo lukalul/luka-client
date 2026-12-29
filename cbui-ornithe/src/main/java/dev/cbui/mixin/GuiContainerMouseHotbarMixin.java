@@ -8,6 +8,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
@@ -16,6 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * The middle button always sends the game's middle click (servers' shop menus take it as a click that moves no item),
  * also when Pick Block was moved to another key; the game only sends it while Pick Block is on the middle button.
  * Left and right clicks are left alone.
+ * Keys without a number work here too: the game knows them in the world by what they type, but not in these screens.
  */
 @Mixin(GuiContainer.class)
 public abstract class GuiContainerMouseHotbarMixin {
@@ -26,6 +28,11 @@ public abstract class GuiContainerMouseHotbarMixin {
 
   @Shadow
   protected abstract void handleMouseClick(Slot slot, int slotId, int button, int mode);
+
+  @ModifyVariable(method = {"keyTyped", "checkHotbarKeys"}, at = @At("HEAD"), argsOnly = true, ordinal = 0, require = 0)
+  private int cbui$keyWithoutNumber(int keyCode) {
+    return dev.cbui.input.Keys.inScreen(keyCode);
+  }
 
   @Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true, require = 0)
   private void cbui$mouseHotbarKey(int mouseX, int mouseY, int button, CallbackInfo ci) {

@@ -30,6 +30,7 @@ public abstract class SharedKeysMixin implements Keys.Control {
   @Inject(method = "onTick", at = @At("HEAD"), require = 0)
   private static void cbui$press(int code, CallbackInfo ci) {
     try {
+      Keys.settle(code, keybindArray);
       Keys.pressed(code, (KeyBinding) hash.lookup(code), keybindArray);
     } catch (Throwable error) {
       dev.cbui.Cbui.reportOnce("shared keys", error);
@@ -40,6 +41,7 @@ public abstract class SharedKeysMixin implements Keys.Control {
   @Inject(method = "setKeyBindState", at = @At("HEAD"), require = 0)
   private static void cbui$state(int code, boolean down, CallbackInfo ci) {
     try {
+      if (down) Keys.settle(code, keybindArray);
       Keys.state(code, down, (KeyBinding) hash.lookup(code), keybindArray);
     } catch (Throwable error) {
       dev.cbui.Cbui.reportOnce("shared keys", error);

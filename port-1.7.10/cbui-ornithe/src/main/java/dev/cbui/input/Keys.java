@@ -88,6 +88,44 @@ public final class Keys {
     return !numbered() ? typed(Keyboard.getEventCharacter(), 0) : 0;
   }
 
+  /** Whether a code past the usual end is a real number of the keyboard in use, not a character. */
+  private static boolean named(int code) {
+    try {
+      String known = narrow ? null : Keyboard.getKeyName(code);
+      return known != null && !known.isEmpty();
+    } catch (Throwable none) {
+      return false; // the game's own keyboard
+    }
+  }
+
+  /**
+   * Controls taken over from a game where this key had no number were saved by what it types (the number row of some
+   * layouts on Linux). Here the key has one, so they would be dead: they get the number, unless something is on it.
+   */
+  public static void settle(int told, List<KeyBinding> all) {
+    if (told <= 0 || told >= TYPED || Keyboard.getEventKey() != told || !Keyboard.getEventKeyState()) return;
+    int typed = typed(Keyboard.getEventCharacter(), 0);
+    if (typed == 0) return;
+    boolean found = false;
+    for (int i = 0, n = all.size(); i < n; i++) {
+      int code = ((Control) all.get(i)).cbui$code();
+      if (code == told) return;
+      found |= code == typed;
+    }
+    if (!found || named(typed)) return;
+    for (int i = 0, n = all.size(); i < n; i++) if (((Control) all.get(i)).cbui$code() == typed) all.get(i).setKeyCode(told);
+    KeyBinding.resetKeyBindingArrayAndHash();
+    net.minecraft.client.Minecraft.getMinecraft().gameSettings.saveOptions();
+  }
+
+  /** The code of a key pressed in an inventory: the game says 0 there for a key without a number. */
+  public static int inScreen(int told) {
+    if (told != 0 && told != NONE) settle(told, java.util.Arrays.asList(net.minecraft.client.Minecraft.getMinecraft().gameSettings.keyBindings));
+    if (told != 0 && told != NONE || !Keyboard.getEventKeyState() || numbered()) return told;
+    int typed = typed(Keyboard.getEventCharacter(), 0);
+    return typed != 0 ? typed : told;
+  }
+
   /** Whether this comes from the keyboard or the mouse, not from a mod that holds a control down. */
   private static boolean real(int code, boolean down) {
     if (code < 0) return Mouse.getEventButton() == code + 100 && Mouse.getEventButtonState() == down;

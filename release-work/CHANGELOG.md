@@ -3,6 +3,11 @@
 The launcher shows the notes below on its News page, and https://client.luka.wtf/changelog/ shows all of them. Add a new `## version`
 heading at the top for each release. A picture line right above a note belongs to that note.
 
+## 5.0.2
+- Fixed: with some texture packs, swords and other held or dropped items looked flat on 1.8.9.
+- Fixed: on some keyboard layouts the number keys did nothing in the inventory, mostly on Linux. Drop and the other inventory keys had the same problem.
+- Replays: Keystrokes now shows every key. Extra keys and keys from a custom layout stayed dark before, and quick right clicks ran together.
+
 ## 5.0.1
 - Motion blur: the trail is as long as it was before 5.0 again. 5.0 made it longer on most monitors, and that looked like ghosting. "Trail tuned for (fps)" and "Blend every Nth frame" are back as well.
 - Motion blur: turn on "Separate hand blur" and your hand gets its own strength, from 0 to 10. With a shader pack, hand and world share one strength.

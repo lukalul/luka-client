@@ -92,6 +92,7 @@ public final class KeystrokesModule extends AbstractHudModule {
   /** The extra keys' codes (keyboard codes, mouse buttons as -100 + button), parsed from the "Extra keys" text when it changes. */
   private final int[] extraCodes = new int[EXTRA];
   private int extraCount;
+  private final int[] watchCodes = new int[MAX_CUSTOM + EXTRA];
   private String extraSource;
   private String lastStyle;
   private static final String[] CPS_TEXT = new String[100], CPS_NUMBER = new String[100];
@@ -196,8 +197,10 @@ public final class KeystrokesModule extends AbstractHudModule {
     rightCps = dev.cbui.input.InputTrack.right().count(now);
     if (custom()) {
       tickCustom();
+      watchKeys();
       return;
     }
+    watchKeys();
     float g = gap(), h = 2 * row() + g;
     if (mouseButtons.get()) h += g + mouseRow();
     if (extraCount > 0) h += g + row();
@@ -278,9 +281,25 @@ public final class KeystrokesModule extends AbstractHudModule {
     return code > 0 && code < Keyboard.KEYBOARD_SIZE ? code : 0;
   }
 
-  /** An extra key held: live input only (replays do not record these keys), and not while typing in a screen. */
+  /** Tells the recorder which keys are shown by their code: the actions and mouse buttons are recorded anyway. */
+  private void watchKeys() {
+    int n = 0;
+    if (custom()) {
+      for (int c = 0; c < custom.size(); c++) {
+        int code = custom.get(c).code();
+        if (code != 0 && code != -100 && code != -99) watchCodes[n++] = code;
+      }
+    } else {
+      for (int k = 0; k < extraCount; k++) watchCodes[n++] = extraCodes[k];
+    }
+    dev.cbui.input.InputTrack.watch(watchCodes, n);
+  }
+
+  /** An extra key held: from the recording while a replay plays, else live and not while typing in a screen. */
   private boolean extraDown(int code, boolean editor) {
-    if (code == 0 || dev.cbui.input.InputTrack.replaying() || (mc.currentScreen != null && !editor)) return false;
+    if (code == 0) return false;
+    if (dev.cbui.input.InputTrack.replaying()) return dev.cbui.input.InputTrack.replayedKey(code);
+    if (mc.currentScreen != null && !editor) return false;
     return dev.cbui.input.Keys.down(code);
   }
 
@@ -729,7 +748,7 @@ public final class KeystrokesModule extends AbstractHudModule {
     }
   }
 
-  /** A custom key held: game actions go through InputTrack (so replays show them), other keys are read live. */
+  /** A custom key held: through InputTrack, so replays show it too. */
   private boolean customDown(CustomKey k, boolean editor) {
     KeyBinding b = k.binding;
     GameSettings gs = mc.gameSettings;

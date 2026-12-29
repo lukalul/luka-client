@@ -24,6 +24,8 @@ public final class ItemStitching {
   public static final String KEY = "item_stitching";
   /** How far under the picture the walls stand, and how far from a pixel's edge its colour is read; in pixels of the item. */
   private static final float INSIDE = 0.02F, EDGE = 0.015F;
+  /** Alpha a pixel needs to be drawn (the alpha test is 0.1). Some packs save their empty pixels with alpha 1. */
+  private static final int SOLID = 26;
 
   private ItemStitching() {}
 
@@ -97,6 +99,6 @@ public final class ItemStitching {
 
   private static boolean solid(int[] pixels, int width, int height, boolean flat, int along, int slice) {
     int x = flat ? along : slice, y = flat ? slice : along;
-    return x >= 0 && y >= 0 && x < width && y < height && pixels[y * width + x] >>> 24 != 0;
+    return x >= 0 && y >= 0 && x < width && y < height && pixels[y * width + x] >>> 24 >= SOLID;
   }
 }

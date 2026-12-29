@@ -20,6 +20,14 @@ public final class InputTrack {
   public static final int VERSION = 1;
   public static final int FORWARD = 1, LEFT = 2, BACK = 4, RIGHT = 8, JUMP = 16, SNEAK = 32, ATTACK = 64, USE = 128;
 
+  /** Index 10 of an entry: the mouse buttons as they are, and whether a list of shown keys was being kept. */
+  private static final int MOUSE_LEFT = 1, MOUSE_RIGHT = 2, WATCHING = 4;
+  /** The keys the HUD shows besides the game's actions (at most 64), while something shows them. */
+  private static int[] watched = new int[0];
+  private static long watchedNs;
+  private static long capHeld;
+  private static int capRaw = -1;
+
   // live counters (game thread)
   private static long liveLeft, liveRight, liveMouseX, liveMouseY;
   // what the last capture already handed out
@@ -31,6 +39,10 @@ public final class InputTrack {
   /** The replay carries luka input entries (recorded with this version or later); older recordings do not. */
   private static boolean replayHasInput;
   private static long replayMs;
+  /** What the recording says about the real keys: {@link #MOUSE_LEFT}..., or -1 when it was made before they were recorded. */
+  private static int replayRaw = -1;
+  private static final int[] NO_KEYS = new int[0];
+  private static int[] replayHeld = NO_KEYS;
   private static int replayKeys, replayBx, replayBy, replayBz, replayProg = -1;
   private static CpsCounter replayLeft = new CpsCounter(64), replayRight = new CpsCounter(64);
 
@@ -100,8 +112,47 @@ public final class InputTrack {
 
   /** A mouse button held (0 left, 1 right): the recorded attack/use keys while a replay plays. */
   public static boolean mouseDown(int button) {
-    if (replaying) return (replayKeys & (button == 0 ? ATTACK : USE)) != 0;
+    if (replaying) return replayRaw >= 0 ? (replayRaw & (button == 0 ? MOUSE_LEFT : MOUSE_RIGHT)) != 0
+        : (replayKeys & (button == 0 ? ATTACK : USE)) != 0;
     return org.lwjgl.input.Mouse.isButtonDown(button);
+  }
+
+  /** The keys a HUD box shows by their code, told again every tick: only these are recorded, never what is typed. */
+  public static void watch(int[] codes, int count) {
+    int n = Math.min(count, 64);
+    boolean same = watched.length == n;
+    for (int i = 0; same && i < n; i++) same = watched[i] == codes[i];
+    if (!same) watched = java.util.Arrays.copyOf(codes, n);
+    watchedNs = System.nanoTime();
+  }
+
+  /**
+   * While a replay plays: whether the key with this code was held. A recording without a list of shown keys still knows
+   * the game's own actions, so a key that one of them is bound to follows that action.
+   */
+  public static boolean replayedKey(int code) {
+    for (int held : replayHeld) if (held == code) return true;
+    if (replayRaw >= 0 && (replayRaw & WATCHING) != 0) return false;
+    net.minecraft.client.settings.GameSettings gs = Minecraft.getMinecraft().gameSettings;
+    if (gs == null) return false;
+    return bound(FORWARD, gs.keyBindForward, code) || bound(LEFT, gs.keyBindLeft, code) || bound(BACK, gs.keyBindBack, code)
+        || bound(RIGHT, gs.keyBindRight, code) || bound(JUMP, gs.keyBindJump, code) || bound(SNEAK, gs.keyBindSneak, code)
+        || bound(ATTACK, gs.keyBindAttack, code) || bound(USE, gs.keyBindUseItem, code);
+  }
+
+  private static boolean bound(int bit, KeyBinding binding, int code) {
+    return (replayKeys & bit) != 0 && binding.getKeyCode() == code;
+  }
+
+  private static int liveRaw(boolean watching) {
+    int raw = watching ? WATCHING : 0;
+    try {
+      if (org.lwjgl.input.Mouse.isButtonDown(0)) raw |= MOUSE_LEFT;
+      if (org.lwjgl.input.Mouse.isButtonDown(1)) raw |= MOUSE_RIGHT;
+    } catch (Throwable notReady) {
+      // no mouse yet
+    }
+    return raw;
   }
 
   /** The block being broken: x, y, z, progress 0..1 (progress below 0: none). Fills the given array. */
@@ -159,6 +210,11 @@ public final class InputTrack {
       if (mc.gameSettings.keyBindAttack.getIsKeyPressed()) keys |= ATTACK;
       if (mc.gameSettings.keyBindUseItem.getIsKeyPressed()) keys |= USE;
     }
+    boolean watching = watched.length > 0 && System.nanoTime() - watchedNs < 1_000_000_000L;
+    int raw = liveRaw(watching);
+    long held = 0;
+    if (watching && mc.currentScreen == null)
+      for (int i = 0; i < watched.length; i++) if (Keys.down(watched[i])) held |= 1L << i;
     readLiveBreak(LIVE_BREAK);
     int bx = (int) LIVE_BREAK[0], by = (int) LIVE_BREAK[1], bz = (int) LIVE_BREAK[2];
     int prog = LIVE_BREAK[3] < 0 ? -1 : Math.round(Math.min(1, LIVE_BREAK[3]) * 1000);
@@ -169,10 +225,12 @@ public final class InputTrack {
       capMouseY = liveMouseY;
     }
     long dl = liveLeft - capLeft, dr = liveRight - capRight, dx = liveMouseX - capMouseX, dy = liveMouseY - capMouseY;
-    boolean other = keys != capKeys || dl != 0 || dr != 0 || prog != capProg || prog >= 0 && (bx != capBx || by != capBy || bz != capBz);
+    boolean other = keys != capKeys || raw != capRaw || held != capHeld || dl != 0 || dr != 0 || prog != capProg || prog >= 0 && (bx != capBx || by != capBy || bz != capBz);
     boolean moved = dx != 0 || dy != 0;
     if (!other && (!moved || nowNs - capNs < 4_000_000L)) return null;
     capKeys = keys;
+    capRaw = raw;
+    capHeld = held;
     capLeft = liveLeft;
     capRight = liveRight;
     capMouseX = liveMouseX;
@@ -182,7 +240,22 @@ public final class InputTrack {
     capBy = by;
     capBz = bz;
     capNs = nowNs;
-    return new int[] {VERSION, keys, (int) dl, (int) dr, (int) dx, (int) dy, bx, by, bz, prog};
+    // from index 10 on: added later, versions that do not know it read only what is before it
+    int[] out = new int[11 + Long.bitCount(held)];
+    out[0] = VERSION;
+    out[1] = keys;
+    out[2] = (int) dl;
+    out[3] = (int) dr;
+    out[4] = (int) dx;
+    out[5] = (int) dy;
+    out[6] = bx;
+    out[7] = by;
+    out[8] = bz;
+    out[9] = prog;
+    out[10] = raw;
+    int n = 11;
+    for (int i = 0; i < watched.length && n < out.length; i++) if ((held >> i & 1) != 0) out[n++] = watched[i];
+    return out;
   }
 
   // ---------------------------------------------------------------- playback (SubFrame)
@@ -199,6 +272,8 @@ public final class InputTrack {
     replaying = true;
     replayHasInput = true;
     replayKeys = d[1];
+    replayRaw = d.length > 10 ? d[10] : -1;
+    replayHeld = d.length > 11 ? java.util.Arrays.copyOfRange(d, 11, d.length) : NO_KEYS;
     for (int i = 0; i < Math.min(d[2], 64); i++) replayLeft.click(replayMs);
     for (int i = 0; i < Math.min(d[3], 64); i++) replayRight.click(replayMs);
     if (d[4] != 0 || d[5] != 0) dev.cbui.hud.module.MouseMovementModule.feed(d[4], d[5]);
@@ -213,6 +288,8 @@ public final class InputTrack {
     replayLeft = new CpsCounter(64);
     replayRight = new CpsCounter(64);
     replayKeys = 0;
+    replayRaw = -1;
+    replayHeld = NO_KEYS;
     replayProg = -1;
     dev.cbui.hud.module.MouseMovementModule.clearTrail();
   }
