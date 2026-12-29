@@ -285,10 +285,11 @@ No waiting after a missed hit on a block.
 say: §7Missed and hit a block?|§fYou can hit again at once
 
 [Motion Blur]
-A trail behind moving things. It fits itself to your FPS and monitor.
+A trail behind moving things.
 key: Toggle Motion Blur = On/off key
-front: Level; Mode; On/off key; Hand only; Blur while in menus
-Smoother hand: Smooth swings; Smooth FOV; Smooth hand sway
+front: Level; Mode; On/off key; Separate hand blur; Hand strength; Hand only; Blur while in menus
+Fine tuning: Trail tuned for (fps); Blend every Nth frame
+Smoother hand: Smooth swings; Smooth block-hits; Smooth hand sway; Smooth FOV
 Level = Strength
 Mode = Kind of blur
 

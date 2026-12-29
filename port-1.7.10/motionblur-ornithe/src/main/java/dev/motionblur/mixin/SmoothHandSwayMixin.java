@@ -27,7 +27,7 @@ public abstract class SmoothHandSwayMixin {
     }
 
     private static float framejob$curved(float previous, float current, float tickDelta) {
-        if (!MotionBlurSettings.smoothHandSway || tickDelta <= 0.0F) return current;
+        if (!MotionBlurSettings.smoothHandSway && !MotionBlurSettings.replay || tickDelta <= 0.0F) return current;
         return previous + (current - previous) * (Smoothing.exponentialTickDelta(tickDelta, 0.5F) / tickDelta);
     }
 }

@@ -172,6 +172,23 @@ final class PlayerState {
         }
     }
 
+    /**
+     * A right click puts the hand down at once: its height at the start of this tick is then not where the last tick left
+     * it, and the hand would jump. It goes down during this tick instead and comes up from there in the next.
+     */
+    void smoothHand(PlayerState before, PlayerState earlier) {
+        if (!hasHand || before == null || !before.hasHand) {
+            return;
+        }
+        ItemRendererAccessor items = (ItemRendererAccessor) Minecraft.getMinecraft().entityRenderer.itemRenderer;
+        items.subframe$setPrevEquipped(before.raisedAfter(earlier));
+        items.subframe$setEquipped(raisedAfter(before));
+    }
+
+    private float raisedAfter(PlayerState before) {
+        return before != null && before.hasHand && phand < before.hand - 0.01f ? phand : hand;
+    }
+
     void write(DataOutput o) throws IOException {
         o.writeDouble(x); o.writeDouble(y); o.writeDouble(z);
         o.writeDouble(px); o.writeDouble(py); o.writeDouble(pz);

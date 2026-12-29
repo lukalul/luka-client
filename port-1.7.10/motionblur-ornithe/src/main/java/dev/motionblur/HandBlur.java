@@ -1,6 +1,8 @@
 package dev.motionblur;
 
 import java.nio.ByteBuffer;
+import java.nio.IntBuffer;
+import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL30;
@@ -10,6 +12,9 @@ import org.lwjgl.opengl.GL30;
  * turning, the item use pose). The hand is drawn into its own transparent layer instead of the screen; that layer is mixed
  * into a float history ({@code history = history * keep + hand * (1 - keep)}, colours premultiplied by their coverage)
  * and the history is laid over the finished world.
+ * <p>
+ * "Separate hand blur" uses the same layer: the world gets its own blur first, then the hand's is laid over it. It stays one
+ * blur for both where the hand cannot be taken out of the picture (a shader pack, Render Scale) or memory is short.
  */
 public final class HandBlur {
     private static int handTexture, handFbo, handDepth;
@@ -20,19 +25,68 @@ public final class HandBlur {
     private static boolean drawn;
     private static boolean inHand;
     private static int screenFbo;
+    /** The hand of the last frame that drew one went into the layer next to a blurred world. */
+    private static boolean apart;
+    /** The history holds the hand of the frames before; not after a frame that did not use it. */
+    private static boolean kept;
+    /** Memory ran short: the hand shares the world's blur until the blur is switched on again. */
+    static boolean shared;
+    private static final IntBuffer VIEWPORT = BufferUtils.createIntBuffer(16);
+    private static java.lang.invoke.MethodHandle shaderPack;
+    private static boolean shaderPackLooked;
 
     private HandBlur() { }
 
     /** True when this frame's hand should go into the hand layer. */
     public static boolean wanted() {
-        return MotionBlurSettings.enabled && MotionBlurSettings.handOnly && MotionBlurSettings.level > 0 && !failed;
+        return MotionBlurSettings.enabled && MotionBlurSettings.handOnly && MotionBlurSettings.levelOfHand() > 0 && !failed;
+    }
+
+    /** True when the hand has a strength of its own next to a blurred world. */
+    public static boolean wantedApart() {
+        return MotionBlurSettings.enabled && !MotionBlurSettings.handOnly && MotionBlurSettings.handSeparate
+            && MotionBlurSettings.handLevel != MotionBlurSettings.level && !failed && !shared;
+    }
+
+    /** True when this frame's picture is a world without the hand, which {@link #composite} or {@link #between} adds. */
+    static boolean isApart() {
+        return apart && wantedApart();
+    }
+
+    /** The hand can be taken out of the picture: no shader pack draws it, and the world is drawn at the window's size. */
+    private static boolean separable(int screenWidth, int screenHeight) {
+        if (shaderPackActive()) return false;
+        VIEWPORT.clear();
+        GL11.glGetInteger(GL11.GL_VIEWPORT, VIEWPORT);
+        return VIEWPORT.get(2) == screenWidth && VIEWPORT.get(3) == screenHeight;
+    }
+
+    private static boolean shaderPackActive() {
+        try {
+            if (!shaderPackLooked) {
+                shaderPackLooked = true;
+                shaderPack = java.lang.invoke.MethodHandles.publicLookup().findStatic(Class.forName("yt.ren.astatine.shaderpack.Shaderpacks"),
+                    "isActive", java.lang.invoke.MethodType.methodType(boolean.class));
+            }
+            return shaderPack != null && (boolean) shaderPack.invokeExact();
+        } catch (Throwable none) {
+            shaderPack = null; // OpenGL, or a renderer without shader packs
+            return false;
+        }
     }
 
     /** renderHand starts: draw into the hand layer, cleared to transparent. */
     public static void beginHand(int screenWidth, int screenHeight) {
-        if (!wanted() || inHand) return;
+        if (inHand) return;
+        boolean alone = wanted();
+        if (!alone && !wantedApart()) return;
         try {
-            if (!ensure(screenWidth, screenHeight)) return;
+            apart = !alone && separable(screenWidth, screenHeight);
+            if (!alone && !apart) return;
+            if (!ensure(screenWidth, screenHeight)) {
+                apart = false;
+                return;
+            }
             screenFbo = GL11.glGetInteger(GL30.GL_FRAMEBUFFER_BINDING);
             GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, handFbo);
             GL11.glPushAttrib(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT);
@@ -75,6 +129,8 @@ public final class HandBlur {
                 GL11.glPopAttrib();
             }
             drawn = false;
+            first |= !kept;
+            kept = true;
             pass.begin();
             begun = true;
             GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, historyFbo);
@@ -113,7 +169,7 @@ public final class HandBlur {
      * laid over the world in one pass. False when there is no history to use or no shader.
      */
     static boolean between(int screenWidth, int screenHeight, float keep, BlurRenderer.Pass pass) {
-        if (failed || historyTexture == 0 || screenWidth != width || screenHeight != height || !BlurProgram.ready()) return false;
+        if (!ready(screenWidth, screenHeight)) return false;
         try {
             pass.begin();
             GL11.glViewport(0, 0, width, height);
@@ -126,6 +182,32 @@ public final class HandBlur {
             pass.end();
         }
         return true;
+    }
+
+    /** {@link #between} can lay the history over a frame of this size. */
+    static boolean ready(int screenWidth, int screenHeight) {
+        return !failed && kept && historyTexture != 0 && screenWidth == width && screenHeight == height && BlurProgram.ready();
+    }
+
+    /** This frame did not use the layer: the next one that does starts without an old trail. */
+    static void forget() {
+        kept = false;
+    }
+
+    /** The end of a frame: a hand in the layer that no blur took is laid over the world as it is, so it never goes missing. */
+    static void finish(BlurRenderer.Pass pass) {
+        if (!drawn) return;
+        drawn = false;
+        if (failed || handTexture == 0) return;
+        pass.begin();
+        try {
+            GL11.glViewport(0, 0, width, height);
+            GL11.glEnable(GL11.GL_BLEND);
+            GL11.glBlendFunc(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
+            pass.quad(handTexture, 1f, 1f);
+        } finally {
+            pass.end();
+        }
     }
 
     private static boolean ensure(int w, int h) {
@@ -189,13 +271,15 @@ public final class HandBlur {
         handFbo = historyFbo = handDepth = handTexture = historyTexture = 0;
         width = height = -1;
         drawn = false;
+        kept = false;
+        apart = false;
     }
 
     private static void fail(String where, Throwable t) {
         // the hand is then drawn on the screen as usual (no blur on it) instead of disappearing
         failed = true;
         inHand = false;
-        MotionBlur.LOG.error("MotionBlur hand-only mode failed in {}; the hand is drawn without blur", where, t);
+        MotionBlur.LOG.error("MotionBlur hand layer failed in {}; the hand is drawn without blur", where, t);
         release();
     }
 }

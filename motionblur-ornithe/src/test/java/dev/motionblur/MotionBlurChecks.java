@@ -12,6 +12,7 @@ public final class MotionBlurChecks {
         checkFrameRateIndependentMode();
         checkClamping();
         checkStateMachine();
+        checkBlockHits();
         checkConfigRoundTrip();
         System.out.println("MotionBlur plain-Java checks: ALL PASSED");
     }
@@ -65,10 +66,6 @@ public final class MotionBlurChecks {
         require(Math.abs(AlphaMath.retention(0.5, 1.0 / 60, 60) - 0.5) < 1e-12, "a 60 FPS reference keeps the weight at 60 FPS");
         require(AlphaMath.referenceFps(10) == 60 && AlphaMath.referenceFps(5000) == 1000 && AlphaMath.referenceFps(240) == 240, "reference clamp");
         require(Math.abs(AlphaMath.retention(0.5, 1.0 / 240, 5000) - AlphaMath.retention(0.5, 1.0 / 240, 1000)) < 1e-12, "reference clamped in retention");
-        // the automatic trail: what reaches the screen, 60 to 240
-        require(AlphaMath.autoReference(600, 240) == 240 && AlphaMath.autoReference(600, 144) == 144 && AlphaMath.autoReference(80, 240) == 80, "trail follows the slower of game and monitor");
-        require(AlphaMath.autoReference(30, 60) == 60 && AlphaMath.autoReference(900, 360) == 240 && AlphaMath.autoReference(900, 0) == 240 && AlphaMath.autoReference(Double.NaN, 0) == 240, "trail limits");
-        require(Math.abs(AlphaMath.retention(AlphaMath.frameWeight(5, 2), 1.0 / 80, AlphaMath.autoReference(80, 240)) - AlphaMath.frameWeight(5, 2)) < 1e-9, "at 80 FPS each frame keeps the level's weight");
         // the first blend and frame skip: one frame (or N frames) at the reference
         require(Math.abs(AlphaMath.referenceDt(240, 1) - 1.0 / 240) < 1e-15 && Math.abs(AlphaMath.referenceDt(240, 3) - 3.0 / 240) < 1e-15, "reference dt");
         require(AlphaMath.retention(0.9, 1.0 / 1000, ref) > 0.97, "at 1000 FPS a strong blur keeps almost all of the previous frame");
@@ -108,27 +105,64 @@ public final class MotionBlurChecks {
         System.out.println("state: off/on/history/menu/world-change/resize/frame-skip passed");
     }
 
+    /** The item glides from one place to the other, keeps its size and right angles, and never lags after a jump. */
+    private static void checkBlockHits() {
+        float[] rest = {0.4F, 0, 0, 0, 0, 0.4F, 0, 0, 0, 0, 0.4F, 0, 0.5F, -0.5F, -0.7F, 1};
+        float c = (float) Math.cos(1.2) * 0.4F, s = (float) Math.sin(1.2) * 0.4F;
+        float[] block = {c, s, 0, 0, -s, c, 0, 0, 0, 0, 0.4F, 0, 0.1F, -0.3F, -0.7F, 1};
+        PoseEase ease = new PoseEase();
+        require(java.util.Arrays.equals(ease.shownFor(rest, false, 10.0), rest), "at rest the item is where the game puts it");
+        float[] first = ease.shownFor(block, true, 10.1);
+        require(Math.abs(first[12] - 0.5F) < 1e-4 && Math.abs(first[0] - 0.4F) < 1e-4, "the first blocking frame starts at the old place: " + first[12]);
+        float last = first[12];
+        for (double t = 10.2; t < 11.05; t += 0.1) {
+            float[] m = ease.shownFor(block, true, t);
+            require(m[12] < last && m[12] > 0.1F, "it moves on every frame");
+            require(Math.abs(Math.sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2]) - 0.4) < 1e-3 && Math.abs(m[0] * m[4] + m[1] * m[5] + m[2] * m[6]) < 1e-4, "no shear on the way");
+            last = m[12];
+        }
+        require(Math.abs(last - 0.1F) < 0.03F, "a tick later it is nearly there: " + last);
+        require(java.util.Arrays.equals(ease.shownFor(block, true, 13.6), block), "then it is exactly there");
+        require(java.util.Arrays.equals(ease.shownFor(rest, false, 40.0), rest), "after a jump in time nothing glides");
+        ease.shownFor(rest, false, 40.1);
+        ease.forget();
+        require(java.util.Arrays.equals(ease.shownFor(block, true, 40.2), block), "a new item starts at its own place");
+        System.out.println("block-hits: glide, size, right angles, jumps passed");
+    }
+
     private static void checkConfigRoundTrip() throws Exception {
         File directory = Files.createTempDirectory("motionblur-check-").toFile();
         File file = new File(directory, "motionblur.json");
         try {
             MotionBlurConfig.Data fresh = MotionBlurConfig.load(file);
             require(fresh.level == 5, "a new config starts at level 5");
+            require(fresh.referenceFps == 240 && fresh.frameSkip == 1 && !fresh.handSeparate, "a new config: 240 FPS trail, every frame, one blur for hand and world");
             MotionBlurConfig.Data written = new MotionBlurConfig.Data();
             written.enabled = true;
             written.level = 7;
             written.blurMenus = true;
             written.toggleKey = 48;
+            written.frameSkip = 4;
+            written.referenceFps = 144;
+            written.handSeparate = true;
+            written.handLevel = 0;
             MotionBlurConfig.save(file, written);
             MotionBlurConfig.Data read = MotionBlurConfig.load(file);
             require(read.enabled == written.enabled, "config enabled");
             require(read.level == written.level, "config level");
             require(read.blurMenus == written.blurMenus, "config menus");
             require(read.toggleKey == written.toggleKey, "config key");
-            // an older file with the two rows that are gone keeps everything else
+            require(read.frameSkip == 4 && read.referenceFps == 144 && read.handSeparate && read.handLevel == 0, "config trail, frame skip and hand");
+            // files of 4.x and of 5.0.0 (without the trail rows)
             Files.write(file.toPath(), "{ \"enabled\": true, \"level\": 3, \"frameSkip\": 4, \"mode\": 1, \"referenceFps\": 90 }".getBytes("UTF-8"));
             MotionBlurConfig.Data old = MotionBlurConfig.load(file);
-            require(old.enabled && old.level == 3 && old.mode == 1, "an older config keeps its values");
+            require(old.enabled && old.level == 3 && old.mode == 1 && old.frameSkip == 4 && old.referenceFps == 90, "an older config keeps its values");
+            Files.write(file.toPath(), "{ \"enabled\": true, \"level\": 3, \"mode\": 2 }".getBytes("UTF-8"));
+            old = MotionBlurConfig.load(file);
+            require(old.level == 3 && old.referenceFps == 240 && old.frameSkip == 1 && !old.handSeparate, "a 5.0.0 config gets the 240 FPS trail");
+            Files.write(file.toPath(), "{ \"referenceFps\": 20, \"handLevel\": 40 }".getBytes("UTF-8"));
+            old = MotionBlurConfig.load(file);
+            require(old.referenceFps == 60 && old.handLevel == 10, "values out of range are clamped");
             System.out.println("config: JSON round trip passed");
         } finally {
             if (file.exists() && !file.delete()) file.deleteOnExit();

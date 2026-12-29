@@ -492,6 +492,7 @@ final class Replay {
         } catch (Throwable t) {
             SubFrameMod.LOG.error("Could not start replay", t);
             active = null;
+            HandBridge.end();
             DynamicFps.resume();
             if (r != null) {
                 r.restoreSession();
@@ -1313,6 +1314,8 @@ final class Replay {
         if (p != null && s != null) {
             handRecorded = s.hasHand;
             s.applyTo(p);
+            s.smoothHand(rec.stateAt(ticksRun - 1), rec.stateAt(ticksRun - 2));
+            HandBridge.tick(p, quiet);
             applyClientView(s);
             if (s.hasPose) {
                 return;
@@ -3044,6 +3047,7 @@ final class Replay {
         }
         finished = true;
         active = null;
+        HandBridge.end();
         RenderLook.weatherGone();
         keepPointerVisible();
         lastFinish = why;

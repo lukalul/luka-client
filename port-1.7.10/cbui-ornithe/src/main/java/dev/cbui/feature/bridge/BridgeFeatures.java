@@ -173,11 +173,16 @@ public final class BridgeFeatures {
         .after(mb, "settingsChanged").after(mb, "save")
         .choice("Mode", null, "mode", 2, "V1: bright things leave fading ghosts. V2: even smear, gets long at high levels. V3: even smear with a limit, never mushy", "V1 Phosphor", "V2 Blend", "V3 Capped blend")
         .slider("Level", "level", 5, 1, 10, 1, "How long the trail lasts. 1 is faint, 10 is a long smear")
+        .slider("Trail tuned for (fps)", "referenceFps", 240, 60, 360, 15, "The frame rate the strength is measured at. Higher makes the trail shorter, lower makes it longer")
         .toggle("Hand only", "handOnly", false, "Only your hand and held item get the blur (swings, sway when turning); the world stays sharp")
+        .toggle("Separate hand blur", "handSeparate", false, "Your hand and held item get a strength of their own. With a shader pack or Render Scale on, hand and world share one blur")
+        .slider("Hand strength", "handLevel", 5, 0, 10, 1, "How strongly your hand and held item are blurred. 0 keeps them sharp").under("Separate hand blur")
         .toggle("Blur while in menus", "blurMenus", true, "Keeps the world-background blur running while a menu is open")
+        .slider("Blend every Nth frame", "frameSkip", 1, 1, 10, 1, "1 blends every frame; higher trades smoothness for less GPU work")
         .group("Smoothing")
         .toggle("Smooth swings", "smoothSwings", true, "Eases the start and restarts of the arm swing")
         .toggle("Smooth FOV", "smoothFov", true, "Eases sprint, speed and bow FOV changes between ticks")
-        .toggle("Smooth hand sway", "smoothHandSway", true, "Eases the held item sway when turning");
+        .toggle("Smooth hand sway", "smoothHandSway", true, "Eases the held item sway when turning")
+        .toggle("Smooth block-hits", "smoothBlocks", true, "The sword glides into and out of blocking instead of jumping there");
   }
 }

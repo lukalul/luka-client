@@ -3,6 +3,13 @@
 The launcher shows the notes below on its News page, and https://client.luka.wtf/changelog/ shows all of them. Add a new `## version`
 heading at the top for each release. A picture line right above a note belongs to that note.
 
+## 5.0.1
+- Motion blur: the trail is as long as it was before 5.0 again. 5.0 made it longer on most monitors, and that looked like ghosting. "Trail tuned for (fps)" and "Blend every Nth frame" are back as well.
+- Motion blur: turn on "Separate hand blur" and your hand gets its own strength, from 0 to 10. With a shader pack, hand and world share one strength.
+- Block-hits are smooth now: your sword glides into the block and back instead of jumping there. It works with Old Animations too. Turn it off with "Smooth block-hits" in Motion Blur.
+- Replays: your own hand is always smooth, whatever you hold and also when you swap items. This includes videos you render.
+- Fixed: with "Hand only" motion blur, the item in your hand could disappear while a menu was open.
+
 ## 5.0.0
 ![The new mod menu with a star on every mod, a sorting row and the favourites on top](https://client.luka.wtf/changelog/5.0.0/mod-menu.jpg)
 - New mod menu: every mod has a star. Click it and the mod moves to the top of the list. There is a new row to sort and filter, and every mod has a new page with a preview and its settings in clear groups.

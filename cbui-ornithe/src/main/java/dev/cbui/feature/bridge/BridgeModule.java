@@ -138,6 +138,14 @@ public final class BridgeModule extends FeatureModule implements Features.Synced
     return bind(Kind.SLIDER, new Setting.Slider(label, def, min, max, step, tip), settingsClass, field, 0);
   }
 
+  /** The row added last only shows while the switch {@code toggle} of this card is on. */
+  public BridgeModule under(String toggle) {
+    Setting<?> row = binds.get(binds.size() - 1).setting;
+    for (Bind b : binds)
+      if (b.kind == Kind.TOGGLE && b.setting.name().equals(toggle)) Setting.showWhen(row, ((Setting.Toggle) b.setting)::get);
+    return this;
+  }
+
   public BridgeModule sliderIn(String owner, String label, String field, float def, float min, float max, float step, String tip) {
     return bind(Kind.SLIDER, new Setting.Slider(label, def, min, max, step, tip), owner, field, 0);
   }

@@ -172,15 +172,26 @@ public final class BlurRenderer {
      * there is nothing lighter left (already 8-bit, or Hand only, which has no 8-bit form).
      */
     private static boolean lighten(Minecraft mc) {
-        if (MotionBlurSettings.handOnly || (fboTried && !fboOk)) return false;
+        if (MotionBlurSettings.handOnly) return false;
+        if (HandBlur.isApart()) {
+            // the hand's own pictures go first: one blur for hand and world
+            HandBlur.shared = true;
+            HandBlur.release();
+            return lighter(mc, "one blur for hand and world");
+        }
+        if (fboTried && !fboOk) return false;
         deleteFbo();
         fboTried = true;
         fboOk = false;
         textureWidth = -1;
         textureHeight = -1;
+        return lighter(mc, "using the 8-bit history");
+    }
+
+    private static boolean lighter(Minecraft mc, String how) {
         STATE.clearHistory();
         acceptSkipped();
-        MotionBlur.LOG.warn("MotionBlur: the PC is low on memory for the blur pictures; using the 8-bit history");
+        MotionBlur.LOG.warn("MotionBlur: the PC is low on memory for the blur pictures; {}", how);
         try {
             if (mc.thePlayer != null) {
                 mc.ingameGUI.getChatGUI().printChatMessage(new net.minecraft.util.ChatComponentText(
@@ -207,96 +218,80 @@ public final class BlurRenderer {
     public static void render(Minecraft mc) {
         if (!MotionBlurSettings.enabled) return; // required zero-cost disabled fast path
         try {
-            // The settings flag can be switched on without enabledChanged() ever running (a config that loads as
-            // enabled): then BlurState stayed off and no frame was ever blended. Keep the two in step here.
-            STATE.setEnabled(true);
-            if (outOfMemory()) {
-                if (!lighten(mc)) giveUp(mc);
-                return;
-            }
-            if (selfTest != null) {
-                runSelfTest(mc);
-                return;
-            }
-            if (MotionBlurSettings.level <= 0) {
-                STATE.clearHistory();
-                return;
-            }
-            EntityPlayerSP player = mc.thePlayer;
-            if (player != lastPlayer || (player != null && player.dimension != lastDimension)) {
-                STATE.clearHistory();
-                lastPlayer = player;
-                lastDimension = player == null ? Integer.MIN_VALUE : player.dimension;
-            }
-            boolean allowed = mc.currentScreen == null || MotionBlurSettings.blurMenus
-                || mc.currentScreen.getClass().getName().equals("dev.subframe.ReplayScreen"); // the replay viewer is only a timeline over the picture
-            BlurState.Action action = STATE.next(
-                mc.displayWidth, mc.displayHeight, mc.theWorld, allowed, MotionBlurSettings.frameSkip);
-            dbgFrames++;
-            int mode = MotionBlurSettings.mode;
-            gpu(true);
-            if (action == BlurState.Action.CAPTURE) {
-                dbgCaptures++;
-                if (MotionBlurSettings.handOnly) HandBlur.composite(mc.displayWidth, mc.displayHeight, 0f, true, PASS);
-                else process(mc.displayWidth, mc.displayHeight, 0f, true, mode);
-                lastBlendNanos = System.nanoTime();
-            } else if (action == BlurState.Action.BLEND) {
-                long now = System.nanoTime();
-                int ref = fixedDt > 0 ? MotionBlurSettings.referenceFps : trail(now);
-                int skip = AlphaMath.clamp(MotionBlurSettings.frameSkip, 1, 10);
-                // a blend stands for every frame since the last one: with "Blend every Nth frame" that is N frames, also
-                // for offline renders, where fixedDt is the time of one rendered frame
-                double dt = fixedDt > 0 ? fixedDt * skip
-                    : lastBlendNanos == 0L ? AlphaMath.referenceDt(ref, skip) : (now - lastBlendNanos) / 1_000_000_000.0;
-                float keep = (float) AlphaMath.retention(AlphaMath.frameWeight(MotionBlurSettings.level, mode), dt, ref);
-                int updates = updatesPerSecond;
-                if (updates > 0 && fixedDt <= 0 && skip == 1 && lastBlendNanos != 0L && dt * updates < 1.0
-                    && (MotionBlurSettings.handOnly ? HandBlur.between(mc.displayWidth, mc.displayHeight, keep, PASS)
-                        : between(mc.displayWidth, mc.displayHeight, keep, mode))) {
-                    framesBetween++;
-                    gpu(false);
-                    if (dbgFrames >= 600) debugReport(mc);
-                    return;
-                }
-                lastBlendNanos = now;
-                dbgBlends++;
-                dbgWeight += keep;
-                if (MotionBlurSettings.handOnly) HandBlur.composite(mc.displayWidth, mc.displayHeight, keep, false, PASS);
-                else process(mc.displayWidth, mc.displayHeight, keep, false, mode);
-                framesBetween = 0;
-            }
-            gpu(false);
-            if (dbgFrames >= 600) debugReport(mc);
+            blur(mc);
+            HandBlur.finish(PASS);
         } catch (Throwable t) {
             gpu(false);
             MotionBlur.report("render", t);
         }
     }
 
-    /** Seconds a frame took lately, evened out over about two seconds so the trail never jumps with one slow frame. */
-    private static double frameTime = 1.0 / AlphaMath.DEFAULT_REFERENCE_FPS;
-    private static long lastFrameNanos, hzRead;
-    private static int hz;
-
-    /** The reference for this frame, worked out from the frame rate and the monitor. */
-    private static int trail(long now) {
-        double dt = (now - lastFrameNanos) / 1_000_000_000.0;
-        lastFrameNanos = now;
-        if (dt > 0 && dt < AlphaMath.MAX_DT) frameTime += (dt - frameTime) * Math.min(1.0, dt / 2.0);
-        if (now - hzRead > 5_000_000_000L || hzRead == 0L) {
-            hzRead = now;
-            try {
-                hz = org.lwjgl.opengl.Display.getDesktopDisplayMode().getFrequency();
-            } catch (Throwable unknown) {
-                hz = 0;
-            }
+    private static void blur(Minecraft mc) {
+        // The settings flag can be switched on without enabledChanged() ever running (a config that loads as
+        // enabled): then BlurState stayed off and no frame was ever blended. Keep the two in step here.
+        STATE.setEnabled(true);
+        if (outOfMemory()) {
+            if (!lighten(mc)) giveUp(mc);
+            return;
         }
-        return AlphaMath.autoReference(1.0 / frameTime, hz);
-    }
-
-    /** What the trail follows now, for the test rig. */
-    public static String trailInfo() {
-        return String.format(java.util.Locale.ROOT, "fps %.0f, monitor %d Hz, reference %d", 1.0 / frameTime, hz, AlphaMath.autoReference(1.0 / frameTime, hz));
+        if (selfTest != null) {
+            runSelfTest(mc);
+            return;
+        }
+        boolean handOnly = MotionBlurSettings.handOnly, hand = handOnly || HandBlur.isApart();
+        boolean world = !handOnly && MotionBlurSettings.level > 0;
+        if (!hand) HandBlur.forget();
+        if (!world && (!hand || MotionBlurSettings.levelOfHand() <= 0)) {
+            STATE.clearHistory();
+            return;
+        }
+        EntityPlayerSP player = mc.thePlayer;
+        if (player != lastPlayer || (player != null && player.dimension != lastDimension)) {
+            STATE.clearHistory();
+            lastPlayer = player;
+            lastDimension = player == null ? Integer.MIN_VALUE : player.dimension;
+        }
+        boolean allowed = mc.currentScreen == null || MotionBlurSettings.blurMenus
+            || mc.currentScreen.getClass().getName().equals("dev.subframe.ReplayScreen"); // the replay viewer is only a timeline over the picture
+        BlurState.Action action = STATE.next(
+            mc.displayWidth, mc.displayHeight, mc.theWorld, allowed, MotionBlurSettings.frameSkip);
+        dbgFrames++;
+        int mode = MotionBlurSettings.mode;
+        gpu(true);
+        if (action == BlurState.Action.CAPTURE) {
+            dbgCaptures++;
+            if (world) process(mc.displayWidth, mc.displayHeight, 0f, true, mode);
+            if (hand) HandBlur.composite(mc.displayWidth, mc.displayHeight, 0f, true, PASS);
+            lastBlendNanos = System.nanoTime();
+        } else if (action == BlurState.Action.BLEND) {
+            long now = System.nanoTime();
+            int ref = MotionBlurSettings.referenceFps;
+            int skip = AlphaMath.clamp(MotionBlurSettings.frameSkip, 1, 10);
+            // a blend stands for every frame since the last one: with "Blend every Nth frame" that is N frames, also
+            // for offline renders, where fixedDt is the time of one rendered frame
+            double dt = fixedDt > 0 ? fixedDt * skip
+                : lastBlendNanos == 0L ? AlphaMath.referenceDt(ref, skip) : (now - lastBlendNanos) / 1_000_000_000.0;
+            float keep = (float) AlphaMath.retention(AlphaMath.frameWeight(MotionBlurSettings.level, mode), dt, ref);
+            float handKeep = hand ? (float) AlphaMath.retention(AlphaMath.frameWeight(MotionBlurSettings.levelOfHand(), mode), dt, ref) : 0f;
+            int updates = updatesPerSecond;
+            if (updates > 0 && fixedDt <= 0 && skip == 1 && lastBlendNanos != 0L && dt * updates < 1.0
+                && (!hand || HandBlur.ready(mc.displayWidth, mc.displayHeight))
+                && (!world || between(mc.displayWidth, mc.displayHeight, keep, mode))) {
+                if (hand) HandBlur.between(mc.displayWidth, mc.displayHeight, handKeep, PASS);
+                framesBetween++;
+                gpu(false);
+                if (dbgFrames >= 600) debugReport(mc);
+                return;
+            }
+            lastBlendNanos = now;
+            dbgBlends++;
+            dbgWeight += keep;
+            if (world) process(mc.displayWidth, mc.displayHeight, keep, false, mode);
+            if (hand) HandBlur.composite(mc.displayWidth, mc.displayHeight, handKeep, false, PASS);
+            framesBetween = 0;
+        }
+        gpu(false);
+        if (dbgFrames >= 600) debugReport(mc);
     }
 
     /**
@@ -388,6 +383,7 @@ public final class BlurRenderer {
         STATE.setEnabled(enabled);
         // pictures skipped before this switch-on do not count; read now, before Hand only makes its layer in renderHand
         skippedBaseline = enabled ? skippedPictures() : -1;
+        HandBlur.shared = false;
         lastBlendNanos = 0L;
         lastPlayer = null;
         lastDimension = Integer.MIN_VALUE;

@@ -16,24 +16,40 @@ public final class MotionBlurSettings {
     public static volatile boolean smoothSwings = true;
     public static volatile boolean smoothFov = true;
     public static volatile boolean smoothHandSway = true;
+    public static volatile boolean smoothBlocks = true;
+    /** A replay is playing: the hand is smoothed whatever the switches say (set by the replay mod). */
+    public static volatile boolean replay;
     /** Only the first-person hand and held item are blurred; the world stays sharp (see HandBlur). */
     public static volatile boolean handOnly;
-    /** The frame rate at which a level's weight applies unscaled (config file only, 60..1000, see AlphaMath). */
+    /** The hand gets a level of its own: 0 leaves it sharp, 1 to 10 as {@link #level}. */
+    public static volatile boolean handSeparate;
+    public static volatile int handLevel = 5;
+    /** The frame rate at which a level's weight applies unscaled (60..1000, see AlphaMath). */
     public static volatile int referenceFps = AlphaMath.DEFAULT_REFERENCE_FPS;
 
     private MotionBlurSettings() { }
+
+    /** The level the hand is blurred with. */
+    static int levelOfHand() {
+        return handSeparate ? handLevel : level;
+    }
 
     public static MotionBlurConfig.Data snapshot() {
         MotionBlurConfig.Data data = new MotionBlurConfig.Data();
         data.enabled = enabled;
         data.level = level;
         data.blurMenus = blurMenus;
+        data.frameSkip = frameSkip;
         data.toggleKey = toggleKey;
         data.mode = mode;
         data.smoothSwings = smoothSwings;
         data.smoothFov = smoothFov;
         data.smoothHandSway = smoothHandSway;
+        data.smoothBlocks = smoothBlocks;
         data.handOnly = handOnly;
+        data.handSeparate = handSeparate;
+        data.handLevel = handLevel;
+        data.referenceFps = referenceFps;
         data.sanitize();
         return data;
     }
@@ -42,12 +58,17 @@ public final class MotionBlurSettings {
         data.sanitize();
         level = data.level;
         blurMenus = data.blurMenus;
+        frameSkip = data.frameSkip;
         toggleKey = data.toggleKey;
         mode = data.mode;
         smoothSwings = data.smoothSwings;
         smoothFov = data.smoothFov;
         smoothHandSway = data.smoothHandSway;
+        smoothBlocks = data.smoothBlocks;
         handOnly = data.handOnly;
+        handSeparate = data.handSeparate;
+        handLevel = data.handLevel;
+        referenceFps = data.referenceFps;
         MotionBlur.setEnabled(data.enabled);
     }
 }

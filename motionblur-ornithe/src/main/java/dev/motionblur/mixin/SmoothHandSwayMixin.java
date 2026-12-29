@@ -16,6 +16,6 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 public abstract class SmoothHandSwayMixin {
     @ModifyVariable(method = "rotateWithPlayerRotations", at = @At("HEAD"), argsOnly = true, ordinal = 0, require = 0)
     private float framejob$smoothHandSway(float partialTicks) {
-        return MotionBlurSettings.smoothHandSway ? Smoothing.exponentialTickDelta(partialTicks, 0.5F) : partialTicks;
+        return MotionBlurSettings.smoothHandSway || MotionBlurSettings.replay ? Smoothing.exponentialTickDelta(partialTicks, 0.5F) : partialTicks;
     }
 }

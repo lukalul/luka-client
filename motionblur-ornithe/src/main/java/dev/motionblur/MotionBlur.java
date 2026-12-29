@@ -19,7 +19,7 @@ public final class MotionBlur implements ClientModInitializer {
     private static File configFile;
     private static boolean keyRegistered;
     private static boolean reported;
-    private static boolean lastHandOnly = MotionBlurSettings.handOnly;
+    private static boolean lastHandOnly = MotionBlurSettings.handOnly, lastHandSeparate = MotionBlurSettings.handSeparate;
 
     @Override
     public void onInitializeClient() {
@@ -76,9 +76,12 @@ public final class MotionBlur implements ClientModInitializer {
         try {
             MotionBlurSettings.level = AlphaMath.clamp(MotionBlurSettings.level, 0, 10);
             MotionBlurSettings.frameSkip = AlphaMath.clamp(MotionBlurSettings.frameSkip, 1, 10);
-            if (MotionBlurSettings.handOnly != lastHandOnly) {
+            MotionBlurSettings.handLevel = AlphaMath.clamp(MotionBlurSettings.handLevel, 0, 10);
+            MotionBlurSettings.referenceFps = AlphaMath.referenceFps(MotionBlurSettings.referenceFps);
+            if (MotionBlurSettings.handOnly != lastHandOnly || MotionBlurSettings.handSeparate != lastHandSeparate) {
                 // the other mode's history would show for a frame: start both afresh
                 lastHandOnly = MotionBlurSettings.handOnly;
+                lastHandSeparate = MotionBlurSettings.handSeparate;
                 BlurRenderer.reset();
             }
             save();
