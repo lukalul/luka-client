@@ -1393,7 +1393,7 @@ public class ModuleMenu extends GuiScreen {
     java.util.Map<String, PageGroup> groups = new java.util.LinkedHashMap<>();
     groups.put("", new PageGroup()); // the ungrouped rows (hold key) stay at the top, under SCALE
     // the box look every HUD module shares (background, border, text colour...) is one closed LOOK dropdown at the end
-    // (2026-12-09): Settings > Style sets it for every box at once, so most players never open it per box
+    // (2026-12-09): Settings > HUD look sets it for every box at once, so most players never open it per box
     PageGroup look = new PageGroup();
     for (Setting<?> s : module.basicSettings()) {
       if (module.isCommon(s) && !s.group().isEmpty()) look.more.add(s);
@@ -2220,12 +2220,13 @@ public class ModuleMenu extends GuiScreen {
       if (!visible) Onyx.round(x, y, w, h, 4, 0xA0080709);
       if (hot && !chosen) Onyx.round(x, y, w, h, 4, 0x1CFFFFFF);
       Onyx.outline(x, y, w, h, 4, chosen ? 2 : 1, chosen ? 0xFFFFFFFF : hot ? 0xD0FFFFFF : e.locked() ? 0x408A93A3 : home ? 0x30FFFFFF : visible ? 0x70FFFFFF : 0x38FFFFFF);
-      if (chosen && !e.locked()) {
-        for (int corner = 0; corner < 4; corner++) {
-          float cx = (corner & 1) == 0 ? x : x + w, cy = corner < 2 ? y : y + h;
-          Onyx.circle(cx, cy, 6, 0xFF0B0B0D);
-          Onyx.circle(cx, cy, 4.5f, 0xFFFFFFFF);
-        }
+    }
+    if (hudSelected != null && hudSelected.module() != null && !hudSelected.locked() && hudSelected.width() > 0 && elements.contains(hudSelected)) {
+      float r = handleRadius(hudSelected);
+      for (int corner = 0; corner < 4; corner++) {
+        float[] at = handleAt(hudSelected, corner);
+        Onyx.circle(at[0] / u, at[1] / u, r, 0xFF0B0B0D);
+        Onyx.circle(at[0] / u, at[1] / u, r * 0.75f, 0xFFFFFFFF);
       }
     }
     // the strip and the name go over every frame, so a neighbour's line never runs through them
@@ -2395,7 +2396,49 @@ public class ModuleMenu extends GuiScreen {
   private float[] cornerRect(HudElement e, int corner) {
     float x = e.x() * sf, y = e.y() * sf, w = e.width() * sf, h = e.height() * sf;
     float cx = (corner & 1) == 0 ? x : x + w, cy = corner < 2 ? y : y + h, u = ui();
-    return new float[] {cx - 7 * u, cy - 7 * u, 14 * u, 14 * u};
+    // outside the box always easy to hit; inside only its very corner, so a small box can still be grabbed
+    float out = (7 + handleOut(e)) * u, in = Math.min(7, shortSide(e) * 0.2f) * u;
+    return new float[] {(corner & 1) == 0 ? cx - out : cx - in, corner < 2 ? cy - out : cy - in, out + in, out + in};
+  }
+
+  /** The shorter side of a box, in units of the menus. */
+  private float shortSide(HudElement e) {
+    return Math.min(e.width(), e.height()) * sf / ui();
+  }
+
+  /** The corner handles follow the box: small on a small one, where they also stand a little outside it. */
+  private float handleRadius(HudElement e) {
+    return Math.max(2.4f, Math.min(6, shortSide(e) * 0.2f));
+  }
+
+  private float handleOut(HudElement e) {
+    float r = handleRadius(e);
+    return r < 6 ? r * 0.7f : 0;
+  }
+
+  /** The middle of a corner handle, framebuffer pixels. */
+  private float[] handleAt(HudElement e, int corner) {
+    float out = handleOut(e) * ui();
+    float x = e.x() * sf, y = e.y() * sf, w = e.width() * sf, h = e.height() * sf;
+    return new float[] {(corner & 1) == 0 ? x - out : x + w + out, corner < 2 ? y - out : y + h + out};
+  }
+
+  /** How big the buttons above a box are: three quarters on a small one. */
+  private float stripSize(HudElement e) {
+    return Math.max(0.75f, Math.min(1, shortSide(e) / 34));
+  }
+
+  private boolean onBox(HudElement e, int mx, int my) {
+    return e.width() > 0 && Draw.inside(mx, my, e.x() * sf, e.y() * sf, e.width() * sf, e.height() * sf);
+  }
+
+  /** Whether a press near a handle is meant for another box: it is on that one, not on the selected one and beside the handle's dot. */
+  private boolean onAnother(List<HudElement> elements, HudElement selected, int corner, int mx, int my) {
+    if (onBox(selected, mx, my)) return false;
+    float[] dot = handleAt(selected, corner);
+    if (Math.hypot(mx - dot[0], my - dot[1]) <= (handleRadius(selected) + 1) * ui()) return false;
+    for (HudElement e : elements) if (e != selected && onBox(e, mx, my)) return true;
+    return false;
   }
 
   private int cornerAt(HudElement e, int mx, int my) {
@@ -2529,10 +2572,10 @@ public class ModuleMenu extends GuiScreen {
 
   /** The buttons above a box's top-right corner (below it when the box is at the top edge): 0 = cog (settings), 1 = eye (hide), 2 = red X (turn off). */
   private float[] hudButton(HudElement e, int index) {
-    float u = ui();
+    float u = ui(), s = stripSize(e) * u;
     float x = e.x() * sf, y = e.y() * sf, w = e.width() * sf, h = e.height() * sf;
-    float bx = Math.max(4 * u, x + w - 80 * u) + index * 28 * u, by = y >= 30 * u ? y - 28 * u : y + h + 4 * u;
-    return new float[] {bx, by, 24 * u, 24 * u};
+    float bx = Math.max(4 * u, x + w - 80 * s) + index * 28 * s, by = y >= 30 * u ? y - 24 * s - 5 * u : y + h + 5 * u;
+    return new float[] {bx, by, 24 * s, 24 * s};
   }
 
   /** Draws a box's settings, hide and turn-off buttons; returns what the one under the mouse does, or null. */
@@ -2543,13 +2586,13 @@ public class ModuleMenu extends GuiScreen {
     for (int b = e.module() == null ? 1 : 0; b < 3; b++) {
       float[] r = hudButton(e, b);
       boolean over = Draw.inside(mx, my, r[0], r[1], r[2], r[3]);
-      float x = r[0] / u, y = r[1] / u;
-      Onyx.round(x, y, 24, 24, 7, over ? b == 2 ? 0xFFC42B2B : th.primary : plate);
+      float x = r[0] / u, y = r[1] / u, s = stripSize(e);
+      Onyx.round(x, y, 24 * s, 24 * s, 7 * s, over ? b == 2 ? 0xFFC42B2B : th.primary : plate);
       int ink = over ? b == 2 ? 0xFFFFFFFF : th.primaryText : b == 2 ? REMOVE_RED : th.text;
       if (b == 2) {
-        Onyx.line(x + 8, y + 8, x + 16, y + 16, 1.8f, ink);
-        Onyx.line(x + 16, y + 8, x + 8, y + 16, 1.8f, ink);
-      } else Onyx.image(b == 0 ? COG_ICON : visible ? EYE_ICON : EYE_OFF_ICON, x + 5, y + 5, 14, 14, 0, 0, 1, 1, ink);
+        Onyx.line(x + 8 * s, y + 8 * s, x + 16 * s, y + 16 * s, 1.8f * s, ink);
+        Onyx.line(x + 16 * s, y + 8 * s, x + 8 * s, y + 16 * s, 1.8f * s, ink);
+      } else Onyx.image(b == 0 ? COG_ICON : visible ? EYE_ICON : EYE_OFF_ICON, x + 5 * s, y + 5 * s, 14 * s, 14 * s, 0, 0, 1, 1, ink);
       if (over) action = b == 0 ? "Settings" : b == 1 ? visible ? "Hide from the HUD" : "Show on the HUD"
           : "Scoreboard".equals(e.name()) ? "Turn off (hides the scoreboard)" : "Turn off";
     }
@@ -2617,13 +2660,13 @@ public class ModuleMenu extends GuiScreen {
     return null;
   }
 
-  /** The box and its button strip as one area (with the gap between them), framebuffer pixels. */
+  /** On the box, or on its button strip and the gap between the two (never beside the box: that is a neighbour's place). */
   private boolean inStripZone(HudElement e, int mx, int my) {
-    float x = e.x() * sf, y = e.y() * sf, w = e.width() * sf, h = e.height() * sf;
+    if (onBox(e, mx, my)) return true;
+    float y = e.y() * sf, h = e.height() * sf;
     float[] first = hudButton(e, 0), last = hudButton(e, 2);
-    float left = Math.min(x, first[0]), right = Math.max(x + w, last[0] + last[2]);
-    float top = Math.min(y, first[1]), bottom = Math.max(y + h, first[1] + first[3]);
-    return Draw.inside(mx, my, left, top, right - left, bottom - top);
+    float top = first[1] < y ? first[1] : y + h, bottom = first[1] < y ? y : first[1] + first[3];
+    return Draw.inside(mx, my, first[0], top, last[0] + last[2] - first[0], bottom - top);
   }
 
   /** Topmost box under the mouse, or the one whose buttons the mouse is on (drawn last = on top). */
@@ -3411,7 +3454,7 @@ public class ModuleMenu extends GuiScreen {
     // a corner handle of the selected box starts a resize (the opposite corner stays where it is)
     if (hudSelected != null && hudSelected.module() != null) {
       int corner = cornerAt(hudSelected, mx, my);
-      if (corner >= 0) {
+      if (corner >= 0 && !onAnother(elements, hudSelected, corner, mx, my)) {
         resizing = hudSelected;
         resizeS0 = resizing.scale();
         int opposite = 3 - corner;

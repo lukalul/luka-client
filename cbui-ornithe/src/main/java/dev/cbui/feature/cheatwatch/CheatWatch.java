@@ -20,7 +20,9 @@ public final class CheatWatch {
     KILL_AURA("Kill aura", 4), AUTOBLOCK("Autoblock", 5), REACH("Reach", 3), KNOCKBACK("Less knockback", 5),
     KEEP_SPRINT("Keep sprint", 4), NO_SLOW("No slowdown", 3), SCAFFOLD("Scaffold", 2), BRIDGE_ASSIST("Bridge assist", 9),
     SILENT_AIM("Silent aim", 4), AIM_LOCK("Aim lock", 3), FAST_MINING("Fast mining", 4), MINE_THROUGH("Mines through players", 4),
-    SPEED("Speed", 3), FLY("Fly", 2);
+    SPEED("Speed", 3), FLY("Fly", 2),
+    // judged in MoreChecks, which counts in its own way
+    HOP("Bunny hop", 0), SAFE_WALK("Safewalk", 0), NUKER("Bed breaker", 0), AUTO_POTION("Auto potion", 0), FAKE_LAG("Fake lag", 0);
 
     public final String label;
     final double need;
@@ -31,7 +33,7 @@ public final class CheatWatch {
     }
   }
 
-  public enum Item { SWORD, BLOCK, USABLE, THROWN, OTHER }
+  public enum Item { SWORD, BLOCK, USABLE, THROWN, POTION, OTHER, NONE }
 
   public interface Blocks {
     /** A full block that stops players and sight. */
@@ -40,6 +42,8 @@ public final class CheatWatch {
     boolean solid(int x, int y, int z);
     /** Water, webs, ladders, ice, slime and the like: movement here is not judged. */
     boolean special(int x, int y, int z);
+    /** Half of a bed. */
+    default boolean bed(int x, int y, int z) { return false; }
   }
 
   public interface Alerts { void alert(Player who, Check check, String why); }
@@ -49,11 +53,13 @@ public final class CheatWatch {
   private static final int PING = 12;
   private static final int AIM_DELAYS = 8;
 
-  private static final class State {
+  static final class State {
     double x, y, z;
     float yaw, pitch;
     boolean ground, sprint, sneak, use;
     Item item = Item.OTHER;
+    /** The last tick a new position arrived. */
+    int moved;
     /** Potion, fire, vehicle, water, ice ...: nothing about movement is judged. */
     boolean odd;
   }
@@ -66,7 +72,9 @@ public final class CheatWatch {
     private final State[] states = new State[KEPT];
     private final double[] score = new double[Check.values().length];
     private final int[] scoredAt = new int[Check.values().length], alertedAt = new int[Check.values().length];
-    private int since = -1, swung = -1000, hurt = -1000, jumped = -1000, fought = -100000, using, sneakSince, seen;
+    int swung = -1000, hurt = -1000, jumped = -1000, seen;
+    private int since = -1, fought = -100000, using, sneakSince;
+    final MoreChecks.Track more = new MoreChecks.Track();
     private int slowWindow, speedWindow, flyWindow, scaffoldWindow, climbWindow, sprintWindow, viewWindow, placedAt = -1000;
     /** The player last fought with, and the last player hit. */
     private Player rival, struck;
@@ -90,8 +98,9 @@ public final class CheatWatch {
       java.util.Arrays.fill(alertedAt, -100000);
     }
 
-    private State at(int tick) { return states[tick & KEPT - 1]; }
-    private boolean has(int tick) { return since >= 0 && tick >= since; }
+    State at(int tick) { return states[tick & KEPT - 1]; }
+    /** Only the last 64 ticks are kept. */
+    boolean has(int tick) { return since >= 0 && tick >= since && tick > seen - KEPT; }
   }
 
   private static final class Hit {
@@ -101,9 +110,9 @@ public final class CheatWatch {
     boolean sure;
   }
 
-  private final Blocks blocks;
+  final Blocks blocks;
   private final Alerts alerts;
-  private final Map<Integer, Player> players = new HashMap<>();
+  final Map<Integer, Player> players = new HashMap<>();
   private final List<Player> hurtNow = new ArrayList<>();
   private final List<Hit> hits = new ArrayList<>();
   /** Hurt players and whose swing came directly before. */
@@ -114,7 +123,11 @@ public final class CheatWatch {
   /** Blocks placed under the feet, waiting for {@link #lookedDown}. */
   private final List<Object[]> looks = new ArrayList<>();
   private final Set<Player> pushed = new HashSet<>(), unmoved = new HashSet<>();
-  private int tick, quietUntil, exploded = -1000;
+  int tick, exploded = -1000;
+  private int quietUntil;
+  private final MoreChecks more = new MoreChecks(this);
+  /** Splash potions that nobody has thrown yet: the place and the tick. */
+  private final List<double[]> potions = new ArrayList<>();
   /** For tests: how often each check said yes and no, and the alerts. */
   private final int[] yes = new int[Check.values().length], no = new int[Check.values().length], told = new int[Check.values().length];
   private int hurts, attributed;
@@ -135,6 +148,7 @@ public final class CheatWatch {
   }
 
   public void clear() {
+    potions.clear();
     players.clear();
     looks.clear();
     hurtNow.clear();
@@ -151,6 +165,9 @@ public final class CheatWatch {
 
   public void explosion() { exploded = tick; }
 
+  /** A splash potion began to fly. */
+  public void potion(double x, double y, double z) { if (potions.size() < 40) potions.add(new double[] {x, y, z, tick}); }
+
   /** Something else about players or mobs arrived: a swing before it has nothing to do with a hurt after it. */
   public void other() { lastSwing = null; }
 
@@ -162,7 +179,7 @@ public final class CheatWatch {
     State before = p.at(tick - 1);
     // the 1.8 client cannot swing while an item is in use: a legit block-hit lets go for at least one tick
     boolean digging = p.digMost >= 0 && p.digEnded < 0; // older games can mine while they eat or block
-    if (!p.self && !quiet() && !digging && p.has(tick - 6) && p.using >= 4 && before.use && before.item != Item.THROWN)
+    if (!p.self && !quiet() && !digging && p.has(tick - 6) && p.using >= 4 && before.use && before.item != Item.THROWN && before.item != Item.POTION)
       blockSwings.add(new Object[] {p, tick, before.item == Item.USABLE ? Check.KILL_AURA : Check.AUTOBLOCK});
   }
 
@@ -191,6 +208,7 @@ public final class CheatWatch {
     int below = floor(s.y) - y;
     if (below < 1 || below > 2 || Math.abs(s.x - x - 0.5) > 1.3 || Math.abs(s.z - z - 0.5) > 1.3) return;
     by.placedAt = tick;
+    more.placedUnder(by);
     if (quiet() || tick - by.jumped < 20 || tick - by.hurt < 20 || s.odd) return;
     looks.add(new Object[] {by, tick});
   }
@@ -219,12 +237,13 @@ public final class CheatWatch {
   public void mining(int id, int x, int y, int z, int stage) {
     Player p = players.get(id);
     if (p == null || p.self) return;
-    boolean same = p.digMost >= 0 && p.digX == x && p.digY == y && p.digZ == z;
+    boolean there = p.digX == x && p.digY == y && p.digZ == z, same = p.digMost >= 0 && there;
     if (stage < 0 || stage > 10) {
       if (same && p.digEnded < 0) p.digEnded = tick;
       return;
     }
     if (!same || p.digEnded >= 0) {
+      more.blow(p, x, y, z, !there, true);
       p.digX = x; p.digY = y; p.digZ = z;
       p.digFrom = tick;
       p.digMost = stage;
@@ -232,6 +251,7 @@ public final class CheatWatch {
       return;
     }
     if (stage <= p.digMost) return;
+    more.blow(p, x, y, z, false, false);
     p.digMost = stage;
     if (stage < 2 || quiet() || tick - p.jumped < 20 || !p.has(tick - PING - 2)) return;
     if (hidden(p.at(tick - 1), p, null, x + 0.5, y, z + 0.5, 0.45, 1, tick - 1)) bad(p, Check.MINE_THROUGH, 1, "mines a block behind another player");
@@ -271,6 +291,8 @@ public final class CheatWatch {
     s.x = x; s.y = y; s.z = z; s.yaw = yaw; s.pitch = pitch;
     s.ground = ground; s.sprint = sprint; s.sneak = sneak; s.use = use; s.item = item;
     s.odd = odd || special(x, y, z);
+    State last = p.at(tick - 1);
+    s.moved = !p.has(tick - 1) || last.x != x || last.y != y || last.z != z ? tick : last.moved;
     p.using = use ? p.using + 1 : 0;
     if (p.has(tick - 1)) {
       State b = p.at(tick - 1);
@@ -283,12 +305,14 @@ public final class CheatWatch {
     return blocks.special(bx, floor(y - 0.2), bz) || blocks.special(bx, floor(y + 0.1), bz) || blocks.special(bx, floor(y + 1.1), bz);
   }
 
-  private boolean quiet() { return tick < quietUntil; }
+  boolean quiet() { return tick < quietUntil; }
 
   /** After every player's {@link #sample}. */
   public void endTick() {
     for (Iterator<Player> it = players.values().iterator(); it.hasNext(); ) if (it.next().seen < tick - 200) it.remove();
     attribute();
+    for (Player p : players.values()) if (!p.self && p.seen == tick) more.hand(p);
+    potions.removeIf(q -> tick - q[3] > 3 || more.potion(q[0], q[1], q[2]));
     if (!quiet()) {
       for (Iterator<Object[]> it = blockSwings.iterator(); it.hasNext(); ) {
         Object[] s = it.next();
@@ -305,10 +329,12 @@ public final class CheatWatch {
       for (Player p : players.values()) if (!p.self && p.seen == tick) {
         movement(p);
         tracking(p);
+        more.tick(p);
         if (instant) first(p);
       }
       lookedDown();
     } else {
+      for (Player p : players.values()) more.pause(p);
       blockSwings.clear();
       looks.clear();
     }
@@ -369,6 +395,7 @@ public final class CheatWatch {
         bad(by, Check.KILL_AURA, sure ? 1 : 0.5, "hits players on different sides at the same time");
       by.struck = v;
       by.struckAt = tick;
+      more.landedHit(by);
       if (!by.self) victims.merge(by, 1, Integer::sum);
     }
     for (Map.Entry<Player, Integer> e : victims.entrySet())
@@ -384,7 +411,7 @@ public final class CheatWatch {
   }
 
   private boolean thrown(Player a) {
-    for (int t = tick - 20; t <= tick; t++) if (a.has(t) && a.at(t).item == Item.THROWN) return true;
+    for (int t = tick - 20; t <= tick; t++) if (a.has(t) && (a.at(t).item == Item.THROWN || a.at(t).item == Item.POTION)) return true;
     return false;
   }
 
@@ -406,10 +433,17 @@ public final class CheatWatch {
     return Math.sqrt(best);
   }
 
+  /** Nothing came from them for a while and then all of it at once: what they did meanwhile belongs to an older moment. */
+  boolean caughtUp(Player p, int from) {
+    for (int i = Math.max(from, tick - KEPT + 2); i <= tick; i++)
+      if (p.has(i - 1) && p.at(i).moved == i && i - p.at(i - 1).moved >= 5 && flat(p, i - 1, i) > 0.5) return true;
+    return false;
+  }
+
   /** Reach, looking away, walls and snapping, three ticks after the hit. */
   private void aim(Hit h) {
     Player a = h.attacker, v = h.victim;
-    if (a.self || tick - a.jumped < 20 || tick - v.jumped < 20) return;
+    if (a.self || tick - a.jumped < 20 || tick - v.jumped < 20 || caughtUp(a, tick - 12)) return;
     int now = tick;
     tick = h.tick;
     double far = distance(a, v);
@@ -451,7 +485,7 @@ public final class CheatWatch {
   private void snap(Hit h) {
     Player a = h.attacker, v = h.victim;
     int t = h.tick;
-    if (a.self || tick - a.jumped < 20 || tick - v.jumped < 20 || flat(a, v) < 1) return;
+    if (a.self || tick - a.jumped < 20 || tick - v.jumped < 20 || flat(a, v) < 1 || caughtUp(a, tick - 14)) return;
     float before = a.at(t - 4).yaw, after = a.at(tick).yaw;
     double turn = 0;
     for (int i = t - 1; i <= t + 1; i++) turn = Math.max(turn, Math.abs(wrap(a.at(i).yaw - before)));
@@ -503,7 +537,7 @@ public final class CheatWatch {
     p.round = 0;
   }
 
-  private static double bearing(State from, State to) { return Math.toDegrees(Math.atan2(to.z - from.z, to.x - from.x)) - 90; }
+  static double bearing(State from, State to) { return Math.toDegrees(Math.atan2(to.z - from.z, to.x - from.x)) - 90; }
 
   private double flat(Player a, Player b) { return Math.sqrt(sq(a.at(tick).x - b.at(tick).x) + sq(a.at(tick).z - b.at(tick).z)); }
 
@@ -659,7 +693,7 @@ public final class CheatWatch {
     if (!p.has(tick - 45)) return;
     if (s.sneak != b.sneak) {
       if (s.sneak) p.sneakSince = tick;
-      else if (s.item == Item.BLOCK && s.pitch > 60 && tick - p.placedAt <= 12 && bridging(p)) {
+      else if (s.item == Item.BLOCK && s.pitch > 60 && tick - p.placedAt <= 12 && bridging(p) && !caughtUp(p, tick - 12)) {
         if (tick - p.sneakSince <= 2) bad(p, Check.BRIDGE_ASSIST, 1, "sneaks for an instant at every edge");
         else good(p, Check.BRIDGE_ASSIST, 2);
       }
@@ -673,7 +707,7 @@ public final class CheatWatch {
       if (sprint && flat(p, tick - 8, tick) > 0.2) bad(p, Check.KEEP_SPRINT, 1, "keeps sprinting while using an item");
       else if (!s.sprint) good(p, Check.KEEP_SPRINT, 1);
     }
-    if (p.using >= 20 && p.using <= 200 && s.item != Item.OTHER && tick - p.slowWindow >= 10) {
+    if (p.using >= 20 && p.using <= 200 && s.item != Item.OTHER && s.item != Item.NONE && tick - p.slowWindow >= 10) {
       p.slowWindow = tick;
       double speed = flat(p, tick - 10, tick) / 10;
       if (!odd(p, 20)) {
@@ -686,15 +720,15 @@ public final class CheatWatch {
       p.climbWindow = tick;
       bad(p, Check.SCAFFOLD, 1, "climbs on blocks faster than anyone can jump");
     }
-    if (s.item == Item.BLOCK && tick - p.scaffoldWindow >= 12 && !odd(p, 14) && bridging(p) && tick - p.placedAt <= 12) {
+    if (s.item == Item.BLOCK && tick - p.scaffoldWindow >= 12 && !odd(p, 26) && bridging(p) && tick - p.placedAt <= 12 && !caughtUp(p, tick - 26)) {
       boolean ground = true;
-      for (int i = tick - 13; i <= tick; i++) ground &= p.at(i).ground;
-      State o = p.at(tick - 12);
-      double speed = flat(p, tick - 12, tick) / 12, way = Math.toDegrees(Math.atan2(s.z - o.z, s.x - o.x)) - 90;
+      for (int i = tick - 25; i <= tick; i++) ground &= p.at(i).ground;
+      State o = p.at(tick - 24); // a position that comes a few ticks late must not look like speed
+      double speed = flat(p, tick - 24, tick) / 26, way = Math.toDegrees(Math.atan2(s.z - o.z, s.x - o.x)) - 90;
       if (ground && speed > 0.1) {
         p.scaffoldWindow = tick;
         double turned = 180;
-        for (int i = tick - 12; i <= tick; i++) turned = Math.min(turned, Math.abs(wrap(way - p.at(i).yaw)));
+        for (int i = tick - 24; i <= tick; i++) turned = Math.min(turned, Math.abs(wrap(way - p.at(i).yaw)));
         if (speed > 0.245 && turned > 70) bad(p, Check.SCAFFOLD, 1, "bridges backwards at sprint speed");
         else good(p, Check.SCAFFOLD, 0.5);
       }
@@ -720,7 +754,7 @@ public final class CheatWatch {
       double speed = flat(p, tick - 20, tick) / 20;
       boolean low = false;
       for (int i = tick - 20; i <= tick; i += 2) low |= blocks.solid(floor(p.at(i).x), floor(p.at(i).y + 2.6), floor(p.at(i).z));
-      if (speed > 0.46 && !low) bad(p, Check.SPEED, 1, String.format(java.util.Locale.ROOT, "moves %.1f blocks a second", speed * 20));
+      if (speed > 0.46 && !low && !caughtUp(p, tick - 20)) bad(p, Check.SPEED, 1, String.format(java.util.Locale.ROOT, "moves %.1f blocks a second", speed * 20));
       else good(p, Check.SPEED, 0.34);
     }
     if (tick - p.flyWindow >= 30) {
@@ -740,13 +774,13 @@ public final class CheatWatch {
     }
   }
 
-  private boolean odd(Player p, int ticks) {
+  boolean odd(Player p, int ticks) {
     for (int i = tick - ticks; i <= tick; i++) if (p.at(i).odd) return true;
     return false;
   }
 
   /** Something to stand on, and nothing for three blocks below it on at least one side of the way. */
-  private boolean bridging(Player p) {
+  boolean bridging(Player p) {
     int open = 0;
     for (int i = tick - 12; i <= tick; i += 4) {
       State o = p.at(i);
@@ -775,7 +809,9 @@ public final class CheatWatch {
     if (p.score[i] >= check.need * care) tell(p, check, why, 2400);
   }
 
-  private void tell(Player p, Check check, String why, int pause) {
+  void count(Check check) { yes[check.ordinal()]++; }
+
+  void tell(Player p, Check check, String why, int pause) {
     int i = check.ordinal();
     if (tick - p.alertedAt[i] < pause) return;
     p.score[i] = 0;
@@ -801,7 +837,7 @@ public final class CheatWatch {
 
   private static int floor(double v) { return (int) Math.floor(v); }
 
-  private static double wrap(double angle) {
+  static double wrap(double angle) {
     angle %= 360;
     return angle >= 180 ? angle - 360 : angle < -180 ? angle + 360 : angle;
   }

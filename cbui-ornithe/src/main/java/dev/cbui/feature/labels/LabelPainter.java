@@ -64,6 +64,9 @@ final class LabelPainter {
     float lift = "deadmau5".equals(raw) ? -10f : 0f;
     boolean throughWalls = !card.walls.get() && !sneaking;
     int colour = card.nameColour.get();
+    // far away the letters are a smudge: one bar per pass instead of a quad per letter
+    boolean lod = glyphPixels(x, y + owner.height + 0.5, z, scale) < LOD_PIXELS;
+    float logo = !scoreLine && !lod && RankIcon.colorFor(owner) >= 0 ? RankIcon.ROOM : 0f; // the box goes behind the mark too
 
     GlStateManager.pushMatrix();
     try {
@@ -85,17 +88,13 @@ final class LabelPainter {
       if (card.box.get()) {
         float padX = card.padSides.get(), padY = card.padEnds.get();
         float radius = card.rounded.get() ? card.roundness.get() : 0f;
-        box(-half - 1 - padX, -1 + lift - padY, half + 1 + padX, 8 + lift + padY, radius, card.boxColour.get());
+        box(-half - 1 - padX - logo, -1 + lift - padY, half + 1 + padX, 8 + lift + padY, radius, card.boxColour.get());
       }
 
-      // far away the letters are a smudge: one bar per pass instead of a quad per letter (2026-12-02, see lodPixels)
-      boolean lod = glyphPixels(x, y + owner.height + 0.5, z, scale) < LOD_PIXELS;
       // faint copy first (seen through blocks unless they block labels), then the solid text on top
       if (lod) bar(textX, lift, width, faint(colour, card.box.get()));
       else font.drawString(text, textX, lift, faint(colour, card.box.get()), false);
-      // the luka mark sits just left of the box (its padding included), not over the box's end
-      float iconX = textX - (card.box.get() ? card.padSides.get() : 0f);
-      if (!scoreLine && !lod) RankIcon.draw(owner, iconX, lift, false);
+      if (!scoreLine && !lod) RankIcon.draw(owner, textX, lift, false);
       int tags = scoreLine || lod ? 0 : dev.cbui.feature.clienttags.ClientTags.onNametag(owner);
       float tagX = textX + width + 3 + (card.box.get() ? card.padSides.get() : 0f);
       if (tags != 0) dev.cbui.feature.clienttags.ClientTags.draw(tags, tagX, lift, 0.35f);
@@ -104,7 +103,7 @@ final class LabelPainter {
         // still without depth writes: the shadow and the letters share one plane and must not fight over it
         if (lod) bar(textX, lift, width, colour);
         else font.drawString(text, textX, lift, colour, card.shadow.get());
-        if (!scoreLine && !lod) RankIcon.draw(owner, iconX, lift, true);
+        if (!scoreLine && !lod) RankIcon.draw(owner, textX, lift, true);
         if (tags != 0) dev.cbui.feature.clienttags.ClientTags.draw(tags, tagX, lift, 1f);
         // Ice, stained glass and water are drawn after entities and their labels; without depth here they were blended
         // over a label standing in front of them. Mark the label in the depth buffer, drawing nothing: what lies behind
@@ -115,7 +114,7 @@ final class LabelPainter {
           GlStateManager.depthMask(true);
           if (lod) bar(textX, lift, width, colour);
           else font.drawString(text, textX, lift, colour, card.shadow.get());
-          if (!scoreLine && !lod) RankIcon.draw(owner, iconX, lift, true);
+          if (!scoreLine && !lod) RankIcon.draw(owner, textX, lift, true);
           if (tags != 0) dev.cbui.feature.clienttags.ClientTags.draw(tags, tagX, lift, 1f);
           GlStateManager.depthMask(false);
           GlStateManager.colorMask(true, true, true, true);
@@ -124,12 +123,12 @@ final class LabelPainter {
         float padX = card.box.get() ? card.padSides.get() : 0f, padY = card.box.get() ? card.padEnds.get() : 0f;
         if (batched) {
           LabelBatch.mark(x, y + owner.height + 0.5, z, viewYaw, viewPitch, scale, -card.shift.get(),
-              -half - 1 - padX, -1 + lift - padY, half + 1 + padX, 8 + lift + padY);
+              -half - 1 - padX - logo, -1 + lift - padY, half + 1 + padX, 8 + lift + padY);
           return;
         }
         GlStateManager.colorMask(false, false, false, false);
         GlStateManager.depthMask(true);
-        box(-half - 1 - padX, -1 + lift - padY, half + 1 + padX, 8 + lift + padY, 0f, 0xFFFFFFFF);
+        box(-half - 1 - padX - logo, -1 + lift - padY, half + 1 + padX, 8 + lift + padY, 0f, 0xFFFFFFFF);
         GlStateManager.depthMask(false);
         GlStateManager.colorMask(true, true, true, true);
       }

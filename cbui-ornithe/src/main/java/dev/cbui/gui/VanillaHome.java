@@ -14,7 +14,7 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.util.ResourceLocation;
 
 /**
- * Settings > Appearance > Title screen > "Home screen: Minecraft": the game's own title screen, untouched but for luka's mark
+ * Settings > Menus > Title screen > "Home screen: Minecraft": the game's own title screen, untouched but for luka's mark
  * in the corner. The mark opens a short list of what luka's title screen has and the game's does not.
  */
 public final class VanillaHome {

@@ -27,7 +27,7 @@ Ideas only (no code): FastPacks / McPacks (MIT) for the fast resource-pack brows
 Reading the settings of Lunar, Badlion, Feather and NoRisk is based on client-importer by ooTruffle (https://github.com/ooTruffle/client-importer), used with the author's permission.
 
 ### Client Tags and Cheater Alerts
-Client Tags was written for luka after the idea of ClientTag by ooTruffle (https://github.com/ooTruffle/ClientTag) and uses that mod's server, with permission. Cheater Alerts was written for luka with ideas from Iustitia (https://github.com/ThoriaDevelopment/Iustitia), LocalAnticheat (https://github.com/freezato/LocalAnticheat-1.8.9) and Cheatclip (https://github.com/Vedkoch/Cheatclip), all MIT. No code of these four is in luka.
+Client Tags was written for luka after the idea of ClientTag by ooTruffle (https://github.com/ooTruffle/ClientTag) and uses that mod's server, with permission. Cheater Alerts was written for luka with ideas from Iustitia (https://github.com/ThoriaDevelopment/Iustitia), LocalAnticheat (https://github.com/freezato/LocalAnticheat-1.8.9) and Cheatclip (https://github.com/Vedkoch/Cheatclip), all MIT. No code of these four is in luka. Since 5.1.0 five of its checks (Bunny hop, Safewalk, Bed breaker, Auto potion, Fake lag) and some signs of Less knockback, Autoblock, Scaffold and Bridge assist are based on the code of Vigil (https://github.com/HungerNet/Vigil), copyright the HungerNet contributors, under the GNU General Public License version 3 with its additional permission for Minecraft, changed for luka in 2026 (`MoreChecks.java`).
 
 ## 1a. Rewritten clean-room (no longer licensed code)
 

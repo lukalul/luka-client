@@ -76,10 +76,11 @@ public final class RankIcon {
     GlStateManager.color(1f, 1f, 1f, 1f);
   }
 
-  /**
-   * Draws the icon in nametag space: its box ends 1 unit left of where the name text starts. {@code solid} is the depth-tested second pass of
-   * the label (full colour); the first pass is the faint see-through one.
-   */
+  /** The mark beside a name: as tall as the name's letters, so it stays inside the name's box (9 high, from -1 to 8). */
+  public static final float SIZE = 8, LEFT = 10, TOP = -0.5f;
+  /** How much further left the box behind a name reaches when the mark is on it. */
+  public static final float ROOM = 10;
+
   /**
    * True for the line a server's below-name objective puts under a player's name ("20 ❤", the score, a space and the
    * objective's display name): vanilla draws it through the same label routine as the name, and the luka icon belongs on
@@ -103,10 +104,32 @@ public final class RankIcon {
     }
   }
 
+  /** The game's own box behind a name, carried on to the left so the mark stands on it too. */
+  public static void box(Entity owner, float textX, float textY) {
+    if (colorFor(owner) < 0) return;
+    float right = textX - 1, left = right - ROOM, top = textY - 1, bottom = textY + 8;
+    GlStateManager.disableTexture2D();
+    GlStateManager.enableBlend();
+    GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
+    Tessellator tess = Tessellator.getInstance();
+    WorldRenderer wr = tess.getWorldRenderer();
+    wr.begin(7, DefaultVertexFormats.POSITION_COLOR);
+    wr.pos(left, bottom, 0).color(0f, 0f, 0f, 0.25f).endVertex();
+    wr.pos(right, bottom, 0).color(0f, 0f, 0f, 0.25f).endVertex();
+    wr.pos(right, top, 0).color(0f, 0f, 0f, 0.25f).endVertex();
+    wr.pos(left, top, 0).color(0f, 0f, 0f, 0.25f).endVertex();
+    tess.draw();
+    GlStateManager.enableTexture2D();
+  }
+
+  /**
+   * Draws the icon in nametag space, just left of where the name text starts. {@code solid} is the depth-tested second
+   * pass of the label (full colour); the first pass is the faint see-through one.
+   */
   public static void draw(Entity owner, float textX, float textY, boolean solid) {
     int rgb = colorFor(owner);
     if (rgb < 0) return;
-    float x0 = textX - 11f, y0 = textY - 1f;
+    float x0 = textX - LEFT, y0 = textY + TOP;
     float fill = solid ? 1f : 0.35f;
     GlStateManager.enableBlend();
     GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
@@ -117,9 +140,9 @@ public final class RankIcon {
     Minecraft.getMinecraft().getTextureManager().bindTexture(SMALL_LOGO);
     GlStateManager.color((rgb >> 16 & 255) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f, fill);
     wr.begin(7, DefaultVertexFormats.POSITION_TEX);
-    wr.pos(x0, y0 + 10, 0).tex(0, 1).endVertex();
-    wr.pos(x0 + 10, y0 + 10, 0).tex(1, 1).endVertex();
-    wr.pos(x0 + 10, y0, 0).tex(1, 0).endVertex();
+    wr.pos(x0, y0 + SIZE, 0).tex(0, 1).endVertex();
+    wr.pos(x0 + SIZE, y0 + SIZE, 0).tex(1, 1).endVertex();
+    wr.pos(x0 + SIZE, y0, 0).tex(1, 0).endVertex();
     wr.pos(x0, y0, 0).tex(0, 0).endVertex();
     tess.draw();
     GlStateManager.color(1f, 1f, 1f, 1f);

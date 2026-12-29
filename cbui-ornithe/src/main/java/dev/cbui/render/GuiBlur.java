@@ -22,7 +22,7 @@ import org.lwjgl.opengl.GL11;
  */
 public final class GuiBlur {
     private static final ResourceLocation BLUR = new ResourceLocation("shaders/post/blur.json");
-    /** Lighter blurs (radius 8 and 14 instead of 20) for Settings > Appearance > Background blur. */
+    /** Lighter blurs (radius 8 and 14 instead of 20) for Settings > Menus > Background blur. */
     private static final ResourceLocation BLUR_LIGHT = new ResourceLocation("cbui", "shaders/post/blur_light.json");
     private static final ResourceLocation BLUR_MEDIUM = new ResourceLocation("cbui", "shaders/post/blur_medium.json");
     private static final int STEPS = 4;
@@ -38,7 +38,7 @@ public final class GuiBlur {
 
     private GuiBlur() { }
 
-    /** The blur strength chosen under Settings > Appearance ({@code menuBlur} in config/cbui/onyx.json: 2, 3 or 4; 4 when unset). */
+    /** The blur strength chosen under Settings > Menus ({@code menuBlur} in config/cbui/onyx.json: 2, 3 or 4; 4 when unset). */
     public static int level() {
         int n = Math.round(dev.cbui.gui.onyx.OnyxOptions.number("menuBlur", 4));
         return Math.max(2, Math.min(4, n));

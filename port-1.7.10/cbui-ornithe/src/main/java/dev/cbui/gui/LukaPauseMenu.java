@@ -10,7 +10,7 @@ import net.minecraft.client.gui.GuiIngameMenu;
 import net.minecraft.client.gui.GuiScreen;
 
 /**
- * The normal pause screen with one extra button, Mods, in the free row between the statistics and the options. Settings > Appearance > "Pause menu" turns it into luka's own:
+ * The normal pause screen with one extra button, Mods, in the free row between the statistics and the options. Settings > Menus > "Pause menu" turns it into luka's own:
  * Mods & HUD, Friends, Rejoin, the logo and the server. The game's buttons stay the game's, so the confirm-disconnect feature and other mods hooking the screen keep working.
  */
 public final class LukaPauseMenu extends GuiIngameMenu {
@@ -41,12 +41,12 @@ public final class LukaPauseMenu extends GuiIngameMenu {
         catch (Throwable error) { Cbui.reportOnce("pause menu layout", error); }
     }
 
-    /** Settings > Appearance > "Pause menu": Minecraft's own pause menu, unless luka's is chosen. */
+    /** Settings > Menus > "Pause menu": Minecraft's own pause menu, unless luka's is chosen. */
     public static boolean plain() {
         return !"luka".equalsIgnoreCase(OnyxOptions.text("pauseMenu", "minecraft"));
     }
 
-    /** Settings > Appearance > "Pause menu buttons": the buttons where the game puts them, instead of luka's column. */
+    /** Settings > Menus > "Pause menu buttons": the buttons where the game puts them, instead of luka's column. */
     private static boolean gamePlaces() {
         return "minecraft".equalsIgnoreCase(OnyxOptions.text("pauseButtons", "luka"));
     }

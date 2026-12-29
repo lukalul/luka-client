@@ -111,6 +111,6 @@ final class ValueBox {
     Onyx.outline(x, y, w, H, 8, 1, hover ? Onyx.fade(th.accent, 0.6f) : th.line);
     float size = 13.5f;
     while (size > 9 && Onyx.width(text, size, false) > w - 8) size -= 0.5f;
-    Onyx.centred(text, x + w / 2, y + (H - size * 1.17f) / 2, size, false, th.text);
+    Onyx.centred(text, x + w / 2, Onyx.middle(y + H / 2, size), size, false, th.text);
   }
 }

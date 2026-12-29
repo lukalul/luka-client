@@ -8,10 +8,12 @@ import dev.cbui.feature.Features;
  * make room for its effect list on the left (InventoryEffectRenderer); with luka's effect boxes that just looks
  * off-centre. Lives on the settings GENERAL tab (ModuleMenu SETTINGS_HOME), on by default.
  */
-public final class CenterInventoryModule extends FeatureModule {
+public final class CenterInventoryModule extends FeatureModule implements dev.cbui.hud.SearchWords {
   public CenterInventoryModule() { super("Auto Center Inventory", true); }
 
   @Override public String category() { return "UTILITY"; }
+
+  @Override public String searchWords() { return "centre inventory, centered inventory, potion effects move the inventory, container position"; }
 
   /** True when the inventory should stay centred. */
   public static boolean on() {

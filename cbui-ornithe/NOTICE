@@ -43,7 +43,10 @@ Third-party parts and credits
   unchanged in the luka Envoy mod's jar; its licence text is kept there (META-INF/LICENSE.protobuf).
 - Cheater Alerts: written for luka. Ideas came from Iustitia (https://github.com/ThoriaDevelopment/Iustitia),
   LocalAnticheat (https://github.com/freezato/LocalAnticheat-1.8.9) and Cheatclip (https://github.com/Vedkoch/Cheatclip),
-  all MIT; none of their code is in it.
+  all MIT; none of their code is in it. Bunny hop, Safewalk, Bed breaker, Auto potion, Fake lag and some of the signs for
+  Less knockback, Autoblock, Scaffold and Bridge assist are based on the code of Vigil, copyright the HungerNet
+  contributors (https://github.com/HungerNet/Vigil), under the GNU General Public License version 3 with its additional
+  permission for Minecraft; changed for luka in 2026 (MoreChecks.java).
 - Import of other clients' settings (Lunar, Badlion, Feather, NoRisk): based on client-importer by ooTruffle
   (https://github.com/ooTruffle/client-importer), used with permission.
 - Client Tags: the idea came from ClientTag by ooTruffle (https://github.com/ooTruffle/ClientTag), and it uses that

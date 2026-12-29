@@ -517,7 +517,9 @@ public final class OnyxCosmetics extends GuiScreen {
         : store() ? (e.owned ? "Owned" : e.note) : on ? "Wearing" : forSale(e) ? "Not owned \u00b7 in the store" : e.note;
     Onyx.text(Onyx.fit(note + (e.animated ? "  ·  animated" : ""), 11, false, w - 20), x + 10, y + CARD_H - 21, 11, false,
         on && !store() ? th.accent : th.muted);
-    hit(x, y, w, CARD_H, () -> pick(e));
+    // only the part inside the list takes a press: a card scrolled out of it lies under the tabs and the filter
+    float y0 = Math.max(y, grid[1]), y1 = Math.min(y + CARD_H, grid[1] + grid[3]);
+    if (y1 > y0) hit(x, y0, w, y1 - y0, () -> pick(e));
     return budget;
   }
 
@@ -668,8 +670,6 @@ public final class OnyxCosmetics extends GuiScreen {
       }
       focus = false;
       if (h == null || h.action == null) return;
-      // cards outside the visible grid cannot be clicked
-      if (h.h == CARD_H && !Onyx.inside(px, py, grid[0], grid[1], grid[2], grid[3])) return;
       mc.getSoundHandler().playSound(net.minecraft.client.audio.PositionedSoundRecord.createPositionedSoundRecord(new ResourceLocation("gui.button.press"), 1.0f));
       h.action.run();
     } catch (Throwable error) {

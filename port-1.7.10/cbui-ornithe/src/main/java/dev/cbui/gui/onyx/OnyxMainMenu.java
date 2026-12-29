@@ -31,7 +31,7 @@ import net.minecraft.util.ResourceLocation;
 
 /**
  * The title screen: a valley turning slowly behind the logo and one block of buttons (in the middle, or at the left), the
- * servers at the top of the list as a row under it, the account and its skin top right. Settings > Appearance > "Title
+ * servers at the top of the list as a row under it, the account and its skin top right. Settings > Menus > "Title
  * screen" moves the buttons, hides the servers and changes the picture. The picture and every action are
  * {@link LukaMainMenu}'s.
  */

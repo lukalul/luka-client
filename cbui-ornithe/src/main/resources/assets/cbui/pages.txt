@@ -296,6 +296,10 @@ Mode = Kind of blur
 [Containers]
 Small helpers for chests and shops.
 
+[Auto Center Inventory]
+Keeps the inventory in the middle while you have potion effects.
+Auto Center Inventory = Centred inventory
+
 [Zoom]
 Zooms in while you hold a key.
 key: Zoom: magnify = Zoom key
@@ -353,7 +357,7 @@ Colours: Highlight color
 [Cheater Alerts]
 Tells you when a player looks like a cheater. It can be wrong.
 front: Warn me; Show as; Report button; Alert sound; Mark in player list; Skip my team; Skip friends; Tell my party
-What it looks for: Kill aura; Autoblock; Reach; Less knockback; Keep sprint; No slowdown; Scaffold; Bridge assist; Silent aim; Aim lock; Fast mining; Mines through players; Speed; Fly
+What it looks for: Kill aura; Autoblock; Reach; Less knockback; Keep sprint; No slowdown; Scaffold; Bridge assist; Silent aim; Aim lock; Fast mining; Mines through players; Bed breaker; Speed; Fly; Bunny hop; Safewalk; Auto potion; Fake lag
 Known players: Remember players; Forget everyone
 say: §5[luka] §cSteve §fmay be cheating:|§cKill aura §7[§bReport§7]
 

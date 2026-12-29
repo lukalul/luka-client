@@ -296,6 +296,10 @@ Mode = Kind of blur
 [Containers]
 Small helpers for chests and shops.
 
+[Auto Center Inventory]
+Keeps the inventory in the middle while you have potion effects.
+Auto Center Inventory = Centred inventory
+
 [Zoom]
 Zooms in while you hold a key.
 key: Zoom: magnify = Zoom key

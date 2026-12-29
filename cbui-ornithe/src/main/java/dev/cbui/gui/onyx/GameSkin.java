@@ -12,7 +12,7 @@ import org.lwjgl.opengl.GL11;
 
 /**
  * The game's own menus (pause, options, controls, server screens, other mods' buttons) drawn like luka's: the same
- * buttons at the same places with the same clicks, only the paint is ours. Settings > Appearance > "Game menus" switches
+ * buttons at the same places with the same clicks, only the paint is ours. Settings > Menus > "Game menus" switches
  * back to the resource pack's buttons.
  */
 public final class GameSkin {

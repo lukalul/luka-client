@@ -263,27 +263,28 @@ final class LabelMesh {
       if (!sneaking) place(SOLID, letters.solid);
       if (letterMarks) place(MARK_TEXT, letters.solid);
     }
+    boolean mark = !scoreLine && !lod && RankIcon.colorFor(owner) >= 0;
+    float logo = mark ? RankIcon.ROOM : 0f; // the box goes behind the mark too
     int boxPass = throughWalls ? BOX_THROUGH : BOX;
     if (box) {
       float padX = card.padSides.get(), padY = card.padEnds.get();
       float radius = card.rounded.get() ? card.roundness.get() : 0f;
-      box(boxPass, -half - 1 - padX, -1 + textY - padY, half + 1 + padX, 8 + textY + padY, radius, card.boxColour.get());
+      box(boxPass, -half - 1 - padX - logo, -1 + textY - padY, half + 1 + padX, 8 + textY + padY, radius, card.boxColour.get());
     }
     if (lod) {
       bar(boxPass, textX, textY, width, faint);
       if (!sneaking) bar(SOLID_BARS, textX, textY, width, colour);
       if (letterMarks) bar(MARK_BARS, textX, textY, width, colour);
     }
-    if (!scoreLine && !lod && RankIcon.colorFor(owner) >= 0) {
-      float iconX = textX - (box ? card.padSides.get() : 0f); // just left of the box, as LabelPainter
-      icon(throughWalls ? ICON_THROUGH : ICON_FAINT, iconX, textY, 0.35f);
-      if (!sneaking) icon(ICON_SOLID, iconX, textY, 1f);
-      if (letterMarks) icon(MARK_ICONS, iconX, textY, 1f);
+    if (mark) {
+      icon(throughWalls ? ICON_THROUGH : ICON_FAINT, textX, textY, 0.35f);
+      if (!sneaking) icon(ICON_SOLID, textX, textY, 1f);
+      if (letterMarks) icon(MARK_ICONS, textX, textY, 1f);
     }
     if (!sneaking && !letterMarks) {
       float padX = box ? card.padSides.get() : 0f, padY = box ? card.padEnds.get() : 0f;
       LabelBatch.mark(x, baseY, z, yaw, pitch, scale, (float) -card.shift.get(),
-          -half - 1 - padX, -1 + textY - padY, half + 1 + padX, 8 + textY + padY);
+          -half - 1 - padX - logo, -1 + textY - padY, half + 1 + padX, 8 + textY + padY);
     }
     return true;
   }
@@ -376,11 +377,11 @@ final class LabelMesh {
   }
 
   private static void icon(int pass, float textX, float textY, float fill) {
-    float x0 = textX - 11f, y0 = textY - 1f;
+    float x0 = textX - RankIcon.LEFT, y0 = textY + RankIcon.TOP;
     int argb = Math.round(fill * 255) << 24 | ICON_RGB;
-    corner(pass, x0, y0 + 10, 0, 1, argb);
-    corner(pass, x0 + 10, y0 + 10, 1, 1, argb);
-    corner(pass, x0 + 10, y0, 1, 0, argb);
+    corner(pass, x0, y0 + RankIcon.SIZE, 0, 1, argb);
+    corner(pass, x0 + RankIcon.SIZE, y0 + RankIcon.SIZE, 1, 1, argb);
+    corner(pass, x0 + RankIcon.SIZE, y0, 1, 0, argb);
     corner(pass, x0, y0, 0, 0, argb);
   }
 

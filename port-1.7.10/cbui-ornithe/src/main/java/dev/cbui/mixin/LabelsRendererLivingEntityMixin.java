@@ -64,6 +64,7 @@ public abstract class LabelsRendererLivingEntityMixin {
       FontRenderer font = ((Render) (Object) this).getFontRendererFromRenderManager();
       if (font == null) return;
       String name = entity.getFormattedCommandSenderName().getFormattedText();
+      RankIcon.box(entity, -font.getStringWidth(name) / 2, 0);
       RankIcon.draw(entity, -font.getStringWidth(name) / 2, 0, false);
     } catch (Throwable error) {
       Cbui.reportOnce("nametag rank icon", error);

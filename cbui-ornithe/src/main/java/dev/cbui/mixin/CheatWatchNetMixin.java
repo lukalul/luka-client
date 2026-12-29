@@ -7,6 +7,7 @@ import net.minecraft.entity.Entity;
 import net.minecraft.network.play.server.S03PacketTimeUpdate;
 import net.minecraft.network.play.server.S0BPacketAnimation;
 import net.minecraft.network.play.server.S0CPacketSpawnPlayer;
+import net.minecraft.network.play.server.S0EPacketSpawnObject;
 import net.minecraft.network.play.server.S14PacketEntity;
 import net.minecraft.network.play.server.S18PacketEntityTeleport;
 import net.minecraft.network.play.server.S19PacketEntityStatus;
@@ -78,6 +79,12 @@ public abstract class CheatWatchNetMixin {
     CheatWatchModule card = CheatWatchModule.active();
     if (card == null || packet.getChangedBlocks().length > 64) return; // whole builds, not players
     for (S22PacketMultiBlockChange.BlockUpdateData block : packet.getChangedBlocks()) card.changed(block.getPos(), block.getBlockState());
+  }
+
+  @Inject(method = "handleSpawnObject", at = @At("TAIL"), require = 0)
+  private void cbui$watchPotion(S0EPacketSpawnObject packet, CallbackInfo ci) {
+    CheatWatchModule card = CheatWatchModule.active();
+    if (card != null && packet.getType() == 73) card.potion(packet.getX() / 32.0, packet.getY() / 32.0, packet.getZ() / 32.0);
   }
 
   @Inject(method = "handleTimeUpdate", at = @At("TAIL"), require = 0)

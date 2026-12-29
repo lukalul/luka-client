@@ -20,7 +20,9 @@ import org.lwjgl.opengl.GL11;
 final class ModPreviews {
   private static final Map<String, ResourceLocation> PICTURES = new HashMap<>();
   /** Where the split stands now, 0 to 1. */
-  private static float split = 0.5f;
+  private static float split = 0.5f, splitTo = 0.5f;
+  /** The picture the split was set on; another one starts in the middle again. */
+  private static ResourceLocation splitOn;
 
   private ModPreviews() {}
 
@@ -57,13 +59,31 @@ final class ModPreviews {
     Minecraft.getMinecraft().getTextureManager().bindTexture(pic);
     GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
     GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
-    boolean on = Onyx.inside(px, py, x, y, w, h);
-    split += ((on ? Math.max(0, Math.min(1, (px - x) / w)) : 0.5f) - split) * 0.2f;
+    if (!pic.equals(splitOn)) {
+      splitOn = pic;
+      split = splitTo = 0.5f;
+    }
+    // it stays where the pointer left it; a little past the edge still counts, so a quick move reaches the end
+    if (Onyx.inside(px, py, x - 24, y, w + 48, h)) {
+      float to = (px - x) / w;
+      splitTo = to < 0.04f ? 0 : to > 0.96f ? 1 : to;
+    }
+    split += (splitTo - split) * 0.2f;
+    if (Math.abs(splitTo - split) < 0.002f) split = splitTo;
     float at = w * split;
     // a hair inside each half, so the other one never shows at the edge
-    Onyx.image(pic, x, y, at, h, 0, 0.002f, split, 0.498f);
-    Onyx.image(pic, x + at, y, w - at, h, split, 0.502f, 1, 0.998f);
-    Onyx.rect(x + at - 1, y, 2, h, 0xFFFFFFFF);
+    if (at > 0) {
+      Onyx.clip(x, y, at, h);
+      Onyx.imageRound(pic, x, y, w, h, 0, 0.002f, 1, 0.498f, th.rs);
+      Onyx.unclip();
+    }
+    if (at < w) {
+      Onyx.clip(x + at, y, w - at, h);
+      Onyx.imageRound(pic, x, y, w, h, 0, 0.502f, 1, 0.998f, th.rs);
+      Onyx.unclip();
+    }
+    float side = Math.min(at, w - at), in = side >= th.rs ? 0 : th.rs - (float) Math.sqrt(Math.max(0, side * (2 * th.rs - side)));
+    if (side > 1) Onyx.rect(x + at - 1, y + in, 2, h - 2 * in, 0xFFFFFFFF);
     if (at > 44) tag("Off", x + 6, y + h - 24);
     if (w - at > 44) tag("On", x + w - 12 - Onyx.width("On", 11.5f, true) - 4, y + h - 24);
   }

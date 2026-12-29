@@ -20,7 +20,7 @@ import org.lwjgl.input.Mouse;
  * Between {@link #begin()} and {@link #end()} one unit is {@link #k()} screen pixels.
  *
  * Two looks: Glass (see-through panels over the blurred game) and Solid (opaque black panels), read from the
- * {@code menuLook} option the first-start screen sets ("glass" or "solid"; Glass when not set). Settings > Appearance
+ * {@code menuLook} option the first-start screen sets ("glass" or "solid"; Glass when not set). Settings > Menus
  * changes the rest, as in idek: a colour theme ({@code menuTheme}), an own accent colour ({@code menuOwnAccent},
  * {@code menuAccent}), panel opacity ({@code menuOpacity}), corner roundness ({@code menuRadius}) and the menus' size
  * ({@code menuScale}); see {@link #theme()} and {@link #scaleFor(int, int)}.
@@ -58,7 +58,7 @@ public final class Onyx {
   public static final Theme GLASS = new Theme(true, 0x40000000, 0xC4080808, 0x26FFFFFF, 0xFFF5F5F5, 0xFFA0A0A0, 0xFFFFFFFF,
       0x14FFFFFF, 0xF2FFFFFF, 0xFF000000, 0x22FFFFFF, 0x38FFFFFF, 0x14FFFFFF, 0x10FFFFFF, 0x80FFFFFF, 14, 10);
 
-  /** The colour themes of Settings > Appearance (idek's {@code THEMES}); "luka" is the violet one, "onyx" the looks' own black and white. */
+  /** The colour themes of Settings > Menus (idek's {@code THEMES}); "luka" is the violet one, "onyx" the looks' own black and white. */
   public static final String[] THEMES = {"luka", "onyx", "midnight", "ocean", "rose", "forest", "sunset", "paper"};
   /** The accent colour offered when the own accent is first switched on (idek's default). */
   public static final int DEFAULT_ACCENT = 0xFF6EA8FF;
@@ -158,7 +158,7 @@ public final class Onyx {
     return blur != null && blur.userEnabled();
   }
 
-  /** The menus' size from Settings > Appearance (1 is the normal size). */
+  /** The menus' size from Settings > Menus (1 is the normal size). */
   public static float menuScale() {
     return Math.max(0.7f, Math.min(1.5f, OnyxOptions.number("menuScale", 100) / 100f));
   }
@@ -297,6 +297,40 @@ public final class Onyx {
     GlStateManager.color(1, 1, 1, 1);
   }
 
+  /** As {@link #image}, the four corners cut round by {@code r}. */
+  public static void imageRound(ResourceLocation texture, float x, float y, float w, float h, float u0, float v0, float u1, float v1, float r) {
+    r = Math.min(r, Math.min(w, h) / 2);
+    if (r < 1) {
+      image(texture, x, y, w, h, u0, v0, u1, v1);
+      return;
+    }
+    int steps = 10, n = 4 * (steps + 1);
+    float[] p = new float[n * 2];
+    for (int i = 0; i < n; i++) {
+      int corner = i / (steps + 1);
+      double a = Math.toRadians(180 + corner * 90 + i % (steps + 1) * 90.0 / steps);
+      p[i * 2] = (corner == 0 || corner == 3 ? x + r : x + w - r) + (float) Math.cos(a) * r;
+      p[i * 2 + 1] = (corner < 2 ? y + r : y + h - r) + (float) Math.sin(a) * r;
+    }
+    Minecraft.getMinecraft().getTextureManager().bindTexture(texture);
+    GlStateManager.enableTexture2D();
+    GlStateManager.enableBlend();
+    GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
+    GlStateManager.color(1, 1, 1, 1);
+    Tessellator t = Tessellator.getInstance();
+    WorldRenderer wr = t.getWorldRenderer();
+    wr.begin(7, DefaultVertexFormats.POSITION_TEX);
+    for (int i = 0; i < n; i++) {
+      int j = (i + 1) % n;
+      wr.pos(x + w / 2, y + h / 2, 0).tex((u0 + u1) / 2, (v0 + v1) / 2).endVertex();
+      for (int at : new int[] {j, i, i}) {
+        float ax = p[at * 2], ay = p[at * 2 + 1];
+        wr.pos(ax, ay, 0).tex(u0 + (u1 - u0) * (ax - x) / w, v0 + (v1 - v0) * (ay - y) / h).endVertex();
+      }
+    }
+    t.draw();
+  }
+
   private static final java.util.ArrayDeque<int[]> CLIPS = new java.util.ArrayDeque<>();
 
   /** Draws only inside the box (units, cut to any clip already set) until {@link #unclip()}. */
@@ -347,10 +381,63 @@ public final class Onyx {
     GlStateManager.enableTexture2D();
   }
 
+  /** Strokes through the points (x, y pairs) whose edges fade over a screen pixel, for small shapes with slanted lines. */
+  public static void softLine(float t, int argb, float... p) {
+    float half = t / 2, fade = 1 / k;
+    int a = argb >>> 24, r = argb >>> 16 & 255, g = argb >>> 8 & 255, b = argb & 255;
+    GlStateManager.disableTexture2D();
+    GlStateManager.enableBlend();
+    GlStateManager.disableAlpha();
+    GlStateManager.shadeModel(7425);
+    GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
+    Tessellator tess = Tessellator.getInstance();
+    WorldRenderer wr = tess.getWorldRenderer();
+    wr.begin(7, DefaultVertexFormats.POSITION_COLOR);
+    float[] at = {-half - fade / 2, -half + fade / 2, half - fade / 2, half + fade / 2};
+    for (int i = 0; i + 3 < p.length; i += 2) {
+      float dx = p[i + 2] - p[i], dy = p[i + 3] - p[i + 1], len = (float) Math.sqrt(dx * dx + dy * dy);
+      if (len < 1e-4f) continue;
+      float nx = -dy / len, ny = dx / len;
+      for (int band = 0; band < 3; band++) {
+        float in = at[band], out = at[band + 1];
+        int ai = band == 0 ? 0 : a, ao = band == 2 ? 0 : a;
+        wr.pos(p[i] + nx * out, p[i + 1] + ny * out, 0).color(r, g, b, ao).endVertex();
+        wr.pos(p[i + 2] + nx * out, p[i + 3] + ny * out, 0).color(r, g, b, ao).endVertex();
+        wr.pos(p[i + 2] + nx * in, p[i + 3] + ny * in, 0).color(r, g, b, ai).endVertex();
+        wr.pos(p[i] + nx * in, p[i + 1] + ny * in, 0).color(r, g, b, ai).endVertex();
+      }
+    }
+    tess.draw();
+    GlStateManager.shadeModel(7424);
+    GlStateManager.enableAlpha();
+    GlStateManager.enableTexture2D();
+  }
+
   /** Joined strokes through the points (x, y pairs), with round joints. */
   public static void polyline(float t, int argb, float... p) {
     for (int i = 0; i + 3 < p.length; i += 2) line(p[i], p[i + 1], p[i + 2], p[i + 3], t, argb);
     for (int i = 2; i + 3 < p.length; i += 2) circle(p[i], p[i + 1], t / 2, argb);
+  }
+
+  /** A filled shape: triangles from (cx, cy) to its outline (x, y pairs clockwise, the last point the first again). */
+  public static void fan(float cx, float cy, int argb, float... p) {
+    GlStateManager.disableTexture2D();
+    GlStateManager.enableBlend();
+    GlStateManager.disableAlpha();
+    GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
+    Tessellator tess = Tessellator.getInstance();
+    WorldRenderer wr = tess.getWorldRenderer();
+    int a = argb >>> 24, r = argb >>> 16 & 255, g = argb >>> 8 & 255, b = argb & 255;
+    wr.begin(7, DefaultVertexFormats.POSITION_COLOR);
+    for (int i = 0; i + 3 < p.length; i += 2) {
+      wr.pos(cx, cy, 0).color(r, g, b, a).endVertex();
+      wr.pos(p[i + 2], p[i + 3], 0).color(r, g, b, a).endVertex();
+      wr.pos(p[i], p[i + 1], 0).color(r, g, b, a).endVertex();
+      wr.pos(p[i], p[i + 1], 0).color(r, g, b, a).endVertex();
+    }
+    tess.draw();
+    GlStateManager.enableAlpha();
+    GlStateManager.enableTexture2D();
   }
 
   public static void circle(float cx, float cy, float r, int argb) {
@@ -374,15 +461,6 @@ public final class Onyx {
 
   public static void backArrow(float cx, float cy, int argb) {
     polyline(1.8f, argb, cx + 2.5f, cy - 5, cx - 2.5f, cy, cx + 2.5f, cy + 5);
-  }
-
-  public static void gear(float cx, float cy, int argb) {
-    for (int i = 0; i < 8; i++) {
-      double a = Math.toRadians(i * 45 + 22.5);
-      float s = (float) Math.sin(a), c = (float) Math.cos(a);
-      line(cx + c * 4.6f, cy + s * 4.6f, cx + c * 6.2f, cy + s * 6.2f, 2.4f, argb);
-    }
-    ring(cx, cy, 4.7f, 2.2f, argb);
   }
 
   public static int fade(int argb, float f) {
@@ -415,7 +493,7 @@ public final class Onyx {
     if (str == null || str.isEmpty()) return;
     float room = minecraftFont() ? w - 12 : w;
     while (size > 9 && width(str, size, bold) > room) size -= 0.5f;
-    centred(fit(str, size, bold, room), x + w / 2, y + (h - size * 1.17f) / 2, size, bold, argb);
+    centred(fit(str, size, bold, room), x + w / 2, middle(y + h / 2, size), size, bold, argb);
   }
 
   public static void slider(Theme th, float x, float y, float w, float f, boolean hover) {
@@ -442,7 +520,7 @@ public final class Onyx {
   public static void field(Theme th, float x, float y, float w, float h, String text, String hint, boolean focused, boolean blink, boolean all) {
     round(x, y, w, h, th.rs, th.field);
     outline(x, y, w, h, th.rs, 1, focused ? fade(th.accent, 0.6f) : th.line);
-    float size = 14, ty = y + (h - size * 1.17f) / 2;
+    float size = 14, ty = middle(y + h / 2, size);
     clip(x + 6, y, w - 12, h);
     if (text.isEmpty()) {
       text(fit(hint, size, false, w - 28), x + 14, ty, size, false, th.muted);
@@ -571,6 +649,11 @@ public final class Onyx {
       GlStateManager.enableBlend();
     }
     return mcWidth(str, bold) * u;
+  }
+
+  /** The top of a line whose capitals stand in the middle of {@code cy}, in either font. */
+  public static float middle(float cy, float size) {
+    return cy + (minecraftFont() ? MC_CAP * mcUnit(size) : CAP * size) / 2 - size * BASELINE;
   }
 
   /** Text with its top at {@code y}; returns its width. */

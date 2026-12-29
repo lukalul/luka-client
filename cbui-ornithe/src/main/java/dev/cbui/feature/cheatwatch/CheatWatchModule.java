@@ -49,12 +49,15 @@ public final class CheatWatchModule extends FeatureModule implements Features.Sy
   private final Setting.Toggle[] checks = new Setting.Toggle[CheatWatch.Check.values().length];
 
   private static final String[] ABOUT = {
-      "Hits without looking, through walls or players, while eating, or many players at once.", "Swings while blocking with a sword.",
-      "Hits from too far away.", "Takes no knockback.", "Does not slow down when hitting or using an item.",
+      "Hits without looking, through walls or players, while eating, or many players at once.", "Swings while blocking, or blocks right before every hit.",
+      "Hits from too far away.", "Takes no knockback, or stops halfway.", "Does not slow down when hitting or using an item.",
       "Runs while blocking, eating or drawing a bow.", "Bridges or climbs faster than anyone can, or without looking.",
-      "Sneaks for an instant at every edge. Very good players can look like this.",
+      "Sneaks for an instant, or at the same spot, at every edge. Very good players can look like this.",
       "The view jumps to a player and back, or does not match the way they run.", "The view follows a player without ever being off.",
-      "Blocks break too early.", "Mines blocks behind other players. Some servers allow this.", "Moves faster than anyone can.", "Stays in the air."};
+      "Blocks break too early.", "Mines blocks behind other players. Some servers allow this.", "Moves faster than anyone can.", "Stays in the air.",
+      "Hops faster, lands earlier or turns harder in the air than the game allows.", "Stops at every edge without sneaking, where anyone else falls.",
+      "Breaks beds and blocks through other blocks, or without looking at them.", "Throws potions nobody ever sees in their hand, each in the same time.",
+      "Freezes or lags in fights only. A bad connection can look like this."};
 
   /** The last angles and ground state the server sent, by entity id. */
   private final Map<Integer, Object[]> looks = new HashMap<>();
@@ -62,6 +65,7 @@ public final class CheatWatchModule extends FeatureModule implements Features.Sy
   private final Map<java.util.UUID, Integer> alerted = new HashMap<>();
   private final CheatWatch watch = new CheatWatch(new CheatWatch.Blocks() {
     @Override public boolean full(int x, int y, int z) { Block b = block(x, y, z); return b != null && b.isFullCube() && b.isOpaqueCube(); }
+    @Override public boolean bed(int x, int y, int z) { return block(x, y, z) instanceof net.minecraft.block.BlockBed; }
     @Override public boolean solid(int x, int y, int z) { Block b = block(x, y, z); return b != null && b.getMaterial().blocksMovement(); }
     @Override public boolean special(int x, int y, int z) {
       Block b = block(x, y, z);
@@ -81,7 +85,7 @@ public final class CheatWatchModule extends FeatureModule implements Features.Sy
   public CheatWatchModule() {
     super("Cheater Alerts", true);
     for (CheatWatch.Check c : CheatWatch.Check.values())
-      checks[c.ordinal()] = add(new Setting.Toggle(c.label, c != CheatWatch.Check.MINE_THROUGH, ABOUT[c.ordinal()]));
+      checks[c.ordinal()] = add(new Setting.Toggle(c.label, c != CheatWatch.Check.MINE_THROUGH && c != CheatWatch.Check.FAKE_LAG, ABOUT[c.ordinal()]));
   }
 
   @Override public String category() { return "UTILITY"; }
@@ -128,6 +132,7 @@ public final class CheatWatchModule extends FeatureModule implements Features.Sy
   public void swing(int id) { watch.swing(id); }
   public void hurt(int id) { watch.hurt(id); }
   public void explosion() { watch.explosion(); }
+  public void potion(double x, double y, double z) { watch.potion(x, y, z); }
 
   /** The server sends the time once a second: more or fewer ticks in between mean lag. */
   public void time() {
@@ -192,11 +197,13 @@ public final class CheatWatchModule extends FeatureModule implements Features.Sy
   }
 
   private static CheatWatch.Item item(ItemStack stack) {
-    Item item = stack == null ? null : stack.getItem();
+    if (stack == null) return CheatWatch.Item.NONE;
+    Item item = stack.getItem();
     if (item instanceof ItemSword) return CheatWatch.Item.SWORD;
     if (item instanceof ItemBlock) return CheatWatch.Item.BLOCK;
     if (item instanceof ItemBow || item instanceof ItemFishingRod || item instanceof ItemSnowball || item instanceof ItemEgg
-        || item instanceof ItemEnderPearl || item instanceof ItemPotion && ItemPotion.isSplash(stack.getMetadata())) return CheatWatch.Item.THROWN;
+        || item instanceof ItemEnderPearl) return CheatWatch.Item.THROWN;
+    if (item instanceof ItemPotion && ItemPotion.isSplash(stack.getMetadata())) return CheatWatch.Item.POTION;
     return item instanceof ItemFood || item instanceof ItemPotion || item instanceof net.minecraft.item.ItemBucketMilk ? CheatWatch.Item.USABLE : CheatWatch.Item.OTHER;
   }
 

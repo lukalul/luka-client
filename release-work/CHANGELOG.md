@@ -3,6 +3,18 @@
 The launcher shows the notes below on its News page, and https://client.luka.wtf/changelog/ shows all of them. Add a new `## version`
 heading at the top for each release. A picture line right above a note belongs to that note.
 
+## 5.1.0
+![The Settings page with its tabs at the top and dropdown lists](https://client.luka.wtf/changelog/5.1.0/settings.jpg)
+- Settings page: more fits on it. The tabs sit beside the title and the side column is gone. "Style" is now called "HUD look" and "Appearance" is now "Menus". Settings with more than three choices open as a list instead of arrows.
+![The mod list with the new star on every card](https://client.luka.wtf/changelog/5.1.0/mods.jpg)
+- Mod cards: a slimmer star at the right that is always there, and no gear. Click a card to open its settings. The search text no longer runs into the star, and the search also finds mods that live on the Settings page, like Centred inventory.
+- HUD editor: the corner dots shrink with small items and no longer cover them. With items side by side you can grab the one next to the selected one.
+- Cheater Alerts (1.8.9) has five new checks: Bunny hop, Safewalk, Bed breaker, Auto potion and Fake lag. Fake lag is off until you turn it on, because a bad connection can look the same. Autoblock, Less knockback, Scaffold and Bridge assist notice more signs. It can still be wrong, so treat it as a hint. Thanks to Vigil by HungerNet, an open source mod these are based on.
+- The before and after picture on a mod's page stays where you slide it, also all the way to one side, and has round corners.
+- Fixed: in Cosmetics the tabs and All, Animated and Still did not react while you were scrolled down.
+- Fixed: with the Minecraft font, text in the boxes of the menu sat too low.
+- Fixed: the luka logo on name tags hung out below the name's box. It is inside the box now.
+
 ## 5.0.2
 - Fixed: with some texture packs, swords and other held or dropped items looked flat on 1.8.9.
 - Fixed: on some keyboard layouts the number keys did nothing in the inventory, mostly on Linux. Drop and the other inventory keys had the same problem.
