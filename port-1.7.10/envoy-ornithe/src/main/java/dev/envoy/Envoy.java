@@ -34,7 +34,6 @@ import dev.envoy.render.LightmapGuard;
 import dev.envoy.render.NametagRenderer;
 import dev.envoy.render.NotificationRenderer;
 import dev.envoy.render.Projection;
-import dev.envoy.render.TeamRenderer;
 import dev.envoy.render.TitleRenderer;
 import dev.envoy.render.TntCountdownRenderer;
 import dev.envoy.render.WaypointRenderer;
@@ -71,7 +70,6 @@ public final class Envoy implements ClientModInitializer {
     private static final TntCountdownRenderer TNT_RENDERER = new TntCountdownRenderer();
     private static final NametagRenderer NAMETAG_RENDERER = new NametagRenderer();
     private static final NotificationRenderer NOTIFICATION_RENDERER = new NotificationRenderer();
-    private static final TeamRenderer TEAM_RENDERER = new TeamRenderer();
     private static final TitleRenderer TITLE_RENDERER = new TitleRenderer();
     private static final WaypointRenderer WAYPOINT_RENDERER = new WaypointRenderer();
 
@@ -134,7 +132,6 @@ public final class Envoy implements ClientModInitializer {
             when(() -> EnvoySettings.holograms, "hologram render", () -> HOLOGRAM_RENDERER.onRenderWorld(event));
             when(() -> EnvoySettings.nametags, "nametag render", () -> NAMETAG_RENDERER.renderQueued(event.partialTicks));
             when(() -> EnvoySettings.tntCountdown, "tnt countdown render", () -> TNT_RENDERER.onRenderWorld(event));
-            when(() -> EnvoySettings.teamView, "team render", () -> TEAM_RENDERER.onRenderWorld(event));
             when(() -> EnvoySettings.waypoints, "waypoint render", () -> WAYPOINT_RENDERER.onRenderWorld(event));
         } finally {
             LightmapGuard.end();

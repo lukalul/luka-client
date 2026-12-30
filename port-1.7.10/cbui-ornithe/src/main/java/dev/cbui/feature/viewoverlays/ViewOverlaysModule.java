@@ -31,10 +31,14 @@ public final class ViewOverlaysModule extends FeatureModule {
       "Invisible arm visibility", 0, 0, 100, 1, "0 is vanilla (hidden).")));
   private final Setting.Toggle clearWater = grouped(WATER, add(new Setting.Toggle(
       "Clear underwater view", false, "Drops the rippling texture over the screen underwater.")));
+  private final Setting.Toggle noWaterTop = grouped(WATER, add(new Setting.Toggle(
+      "Clear water", false, "Does not draw the top of water, so you see what is below. The fog stays when you are in it.")));
   private final Setting.Toggle clearWaterFog = grouped(WATER, add(new Setting.Toggle(
-      "Clear water", false, "No blue fog or short view underwater. The water itself still shows.")));
+      "No fog underwater", false, "No blue fog or short view underwater.")));
+  private final Setting.Toggle noLavaTop = grouped(LAVA, add(new Setting.Toggle(
+      "Clear lava", false, "Does not draw the top of lava, so you see what is below. The fog stays when you are in it. Careful: a lava pool looks like an empty hole.")));
   private final Setting.Toggle clearLava = grouped(LAVA, add(new Setting.Toggle(
-      "Clear lava", false, "No red fog or short view in lava. The lava itself still shows.")));
+      "No fog in lava", false, "No red fog or short view in lava.")));
   private final Setting.Toggle fireproofNoFlames = grouped(FIRE, add(new Setting.Toggle(
       "No flames when fireproof", false, "In creative mode or with fire resistance.")));
   private final Setting.Slider flameStrength = grouped(FIRE, add(new Setting.Slider(
@@ -122,7 +126,7 @@ public final class ViewOverlaysModule extends FeatureModule {
   // ---- clear water and lava ----
 
   /**
-   * The block fog and fog colour should treat the camera as being in: air when Clear water or Clear lava covers the liquid the
+   * The block fog and fog colour should treat the camera as being in: air when "No fog underwater" or "No fog in lava" covers the liquid the
    * camera is in, so the game fogs as in the open (vanilla's own air fog, which also follows luka's fog options). The
    * liquid blocks themselves are drawn as always.
    */
@@ -134,6 +138,12 @@ public final class ViewOverlaysModule extends FeatureModule {
     if (module == null) return block;
     if (material == Material.water ? module.clearWaterFog.get() : module.clearLava.get()) return Blocks.air;
     return block;
+  }
+
+  /** Whether the top of water, or of lava, is left out of the world. */
+  public static boolean topless(boolean lava) {
+    ViewOverlaysModule module = active();
+    return module != null && (lava ? module.noLavaTop : module.noWaterTop).get();
   }
 
   // ---- fire ----

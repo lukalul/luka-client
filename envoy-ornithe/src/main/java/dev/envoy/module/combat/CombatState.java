@@ -1,9 +1,8 @@
 package dev.envoy.module.combat;
 
 import dev.envoy.Envoy;
-import dev.envoy.EnvoySettings;
 
-/** Combines server combat policy with the user's local preferences. */
+/** The server's combat policy together with the launcher's "No hit delay" switch. Nothing here is chosen in the game. */
 public final class CombatState {
     private static volatile ServerPolicy serverPolicy = ServerPolicy.NONE;
     private static int reportedValues;
@@ -11,10 +10,9 @@ public final class CombatState {
     private CombatState() { }
 
     /**
-     * No hit delay is chosen only in the launcher or by the server's API, never in game:
-     * the miss penalty goes only when the launcher's "No hit delay" switch
-     * is on (the launcher passes -Dluka.noHitDelay=true at start) or the server's Apollo settings say so. The old in-game
-     * switch (EnvoySettings.disableMissPenalty, still in old config files) is ignored.
+     * The click delay after a miss goes only when the launcher's "No hit delay" switch is on (the launcher passes
+     * -Dluka.noHitDelay=true at start) or the server's Apollo settings say so. Using an item while digging is up to
+     * the server alone. The old in-game switches (EnvoySettings, still in old config files) are ignored.
      */
     static final boolean LAUNCHER_NO_HIT_DELAY = Boolean.getBoolean("luka.noHitDelay");
 
@@ -23,11 +21,11 @@ public final class CombatState {
     }
 
     public static boolean disableBlockMissPenalty() {
-        return serverPolicy.blockMissPenalty || EnvoySettings.disableBlockMissPenalty;
+        return serverPolicy.blockMissPenalty || LAUNCHER_NO_HIT_DELAY;
     }
 
     public static boolean allowDigAndUse() {
-        return serverPolicy.digAndUse || EnvoySettings.allowDigAndUse;
+        return serverPolicy.digAndUse;
     }
 
     static void setServerDisableMissPenalty(boolean enabled) {
@@ -71,7 +69,7 @@ public final class CombatState {
     private static void reportBit(int bit, String key, int effective, boolean suppliedByServer) {
         if ((reportedValues & bit) == (effective & bit)) return;
         boolean enabled = (effective & bit) != 0;
-        String origin = suppliedByServer ? "server" : (enabled ? (bit == 1 ? "launcher" : "local") : "default");
+        String origin = suppliedByServer ? "server" : (enabled ? "launcher" : "default");
         Envoy.LOGGER.info("[Combat] {}={} ({})", key, enabled, origin);
     }
 

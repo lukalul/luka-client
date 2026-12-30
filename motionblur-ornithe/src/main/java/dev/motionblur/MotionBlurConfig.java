@@ -22,7 +22,7 @@ public final class MotionBlurConfig {
         public boolean smoothSwings = true;
         public boolean smoothFov = true;
         public boolean smoothHandSway = true;
-        public boolean smoothBlocks = true;
+        public boolean smoothBlocks;
         public boolean handOnly;
         public boolean handSeparate;
         public int handLevel = 5;
@@ -57,7 +57,7 @@ public final class MotionBlurConfig {
         data.smoothSwings = readBoolean(json, "smoothSwings", data.smoothSwings);
         data.smoothFov = readBoolean(json, "smoothFov", data.smoothFov);
         data.smoothHandSway = readBoolean(json, "smoothHandSway", data.smoothHandSway);
-        data.smoothBlocks = readBoolean(json, "smoothBlocks", data.smoothBlocks);
+        data.smoothBlocks = readBoolean(json, "blockGlide", data.smoothBlocks); // the old "smoothBlocks" key was on for everybody: not read
         data.handOnly = readBoolean(json, "handOnly", data.handOnly);
         data.handSeparate = readBoolean(json, "handSeparate", data.handSeparate);
         data.handLevel = readInt(json, "handLevel", data.handLevel);
@@ -82,7 +82,7 @@ public final class MotionBlurConfig {
             + "  \"smoothSwings\": " + data.smoothSwings + ",\n"
             + "  \"smoothFov\": " + data.smoothFov + ",\n"
             + "  \"smoothHandSway\": " + data.smoothHandSway + ",\n"
-            + "  \"smoothBlocks\": " + data.smoothBlocks + ",\n"
+            + "  \"blockGlide\": " + data.smoothBlocks + ",\n"
             + "  \"handOnly\": " + data.handOnly + ",\n"
             + "  \"handSeparate\": " + data.handSeparate + ",\n"
             + "  \"handLevel\": " + data.handLevel + ",\n"

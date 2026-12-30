@@ -22,6 +22,8 @@ final class FlaggedPlayers {
     String name;
     long since;
     List<String> reasons = new ArrayList<>();
+    /** Never looked at, by the wish of the one playing. */
+    boolean ignored;
   }
 
   private static final int MOST = 2000;
@@ -46,7 +48,31 @@ final class FlaggedPlayers {
     return known;
   }
 
-  static Entry get(UUID id) { return known().get(id.toString()); }
+  static Entry get(UUID id) {
+    Entry e = known().get(id.toString());
+    return e == null || e.reasons.isEmpty() ? null : e;
+  }
+
+  static void ignore(UUID id, String name, boolean on) {
+    Entry e = known().get(id.toString());
+    if (e == null) {
+      if (!on) return;
+      e = new Entry();
+      e.since = System.currentTimeMillis();
+      known().put(id.toString(), e);
+    }
+    e.name = name;
+    e.ignored = on;
+    if (!on && e.reasons.isEmpty()) known().remove(id.toString());
+    save();
+  }
+
+  static Map<UUID, String> ignored() {
+    Map<UUID, String> all = new LinkedHashMap<>();
+    for (Map.Entry<String, Entry> e : known().entrySet()) if (e.getValue().ignored)
+      try { all.put(UUID.fromString(e.getKey()), e.getValue().name); } catch (IllegalArgumentException broken) { /* a file changed by hand */ }
+    return all;
+  }
 
   static void add(UUID id, String name, String reason) {
     Entry e = known().get(id.toString());
@@ -55,10 +81,10 @@ final class FlaggedPlayers {
       e = new Entry();
       e.since = System.currentTimeMillis();
       known().put(id.toString(), e);
-      Iterator<String> oldest = known().keySet().iterator();
-      while (known().size() > MOST) {
-        oldest.next();
+      Iterator<Entry> oldest = known().values().iterator();
+      for (int over = known().size() - MOST; over > 0 && oldest.hasNext(); ) if (!oldest.next().ignored) {
         oldest.remove();
+        over--;
       }
     }
     e.name = name;
@@ -68,14 +94,21 @@ final class FlaggedPlayers {
 
   /** The name of the one forgotten, or null. */
   static String forget(String id) {
-    Entry gone = known().remove(id);
-    if (gone != null) save();
+    Entry gone = known().get(id);
+    if (gone != null) {
+      if (gone.ignored) gone.reasons.clear(); else known().remove(id);
+      save();
+    }
     return gone == null ? null : gone.name;
   }
 
   static int forgetAll() {
-    int n = known().size();
-    known().clear();
+    int n = 0;
+    for (Entry e : known().values()) if (!e.reasons.isEmpty()) {
+      n++;
+      e.reasons.clear();
+    }
+    known().values().removeIf(e -> !e.ignored);
     save();
     return n;
   }

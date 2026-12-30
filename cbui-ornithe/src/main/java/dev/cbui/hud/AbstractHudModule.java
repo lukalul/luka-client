@@ -62,6 +62,8 @@ public abstract class AbstractHudModule {
       grouped("Background", adv(new Setting.Slider("Padding", 4, 0, 10, .5f, "")));
   protected final Setting.Toggle border = grouped("Border", adv(new Setting.Toggle("Border", false, "")));
   protected final Setting.Color borderColor = grouped("Border", adv(new Setting.Color("Border color", 0x9F8641D5, "")));
+  protected final Setting.Slider borderWidth =
+      grouped("Border", adv(new Setting.Slider("Border width", 1, .5f, 4, .5f, "")));
   protected final Setting.Toggle chromaBorder =
       grouped("Border", adv(new Setting.Toggle("Chroma border", false, "")));
   protected final Setting.Color textColor = grouped("Text", add(new Setting.Color("Text color", 0xFFFFFFFF, "")));
@@ -225,7 +227,7 @@ public abstract class AbstractHudModule {
     GlStateManager.color(1, 1, 1, 1);
     GlStateManager.enableBlend();
     if (background.get()) Draw.rounded(0, 0, w, h, radius.get(), backgroundColor.get());
-    if (border.get()) edge(0, 0, w, h, radius.get(), 1);
+    if (border.get() && framed()) edge(0, 0, w, h, radius.get(), 1);
     float p = pad();
     GlStateManager.pushMatrix();
     try {
@@ -252,6 +254,11 @@ public abstract class AbstractHudModule {
 
   /** False for modules whose own artwork fills the box edge to edge (keystrokes, scoreboard). */
   protected boolean padded() {
+    return true;
+  }
+
+  /** Whether the border goes around the whole box, not only around the parts the module frames itself. */
+  protected boolean framed() {
     return true;
   }
 
@@ -420,8 +427,8 @@ public abstract class AbstractHudModule {
     c = Math.round((c >>> 24) * alpha) << 24 | c & 0xFFFFFF;
     if (c >>> 24 == 0) return;
     final int argb = c;
-    if (chromaBorder.get()) Shapes.roundedOutline(x1, y1, x2, y2, r, 1, (px, py) -> chroma(argb, px, py));
-    else Shapes.roundedOutline(x1, y1, x2, y2, r, 1, argb);
+    if (chromaBorder.get()) Shapes.roundedOutline(x1, y1, x2, y2, r, borderWidth.get(), (px, py) -> chroma(argb, px, py));
+    else Shapes.roundedOutline(x1, y1, x2, y2, r, borderWidth.get(), argb);
   }
 
   /** Whether anything on the box is in chroma, so the style and speed rows mean something. */
@@ -443,10 +450,14 @@ public abstract class AbstractHudModule {
         continue;
       }
       String letter = format + c;
-      if (c != ' ') plain(letter, x, y, own ? color : chroma(color, x, y));
-      x += textWidth(letter);
+      x = next(letter, x, plain(letter, x, y, own ? color : chroma(color, x, y)));
     }
     return x;
+  }
+
+  /** Where the text after this piece starts. The smooth font's own end is exact, its width is rounded up. */
+  protected final float next(String piece, float x, float end) {
+    return useVanilla() ? x + textWidth(piece) : end;
   }
 
   protected final float text(String text, float x, float y, int color) {
@@ -457,7 +468,8 @@ public abstract class AbstractHudModule {
     return plain(text, x, y, color);
   }
 
-  private float plain(String text, float x, float y, int color) {
+  /** Text in one colour, never in chroma. */
+  protected final float plain(String text, float x, float y, int color) {
     if (useVanilla()) {
       FontRenderer font = mc.fontRendererObj;
       return textShadow.get() ? font.drawStringWithShadow(text, x, y, color) : font.drawString(text, x, y, color, false);

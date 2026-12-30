@@ -53,6 +53,8 @@ final class PageLayout {
   }
 
   /** More rows than this under one switch are not tucked under it. */
+  /** Rows of a text box that stand with the box's own. */
+  private static final Set<String> TEXT_ROWS = new HashSet<>(java.util.Arrays.asList("Brackets", "Format", "Own number colour", "Text position", "Smallest width"));
   private static final int MOST_KIDS = 9;
   private static final Plan NONE = new Plan();
   private static Map<String, Plan> plans;
@@ -142,7 +144,7 @@ final class PageLayout {
       for (int i = 0; i < parent.length; i++) {
         String name = rows.get(i).name(), on = null;
         if (common[i] && (name.equals("Background color") || name.equals("Corner radius") || name.equals("Padding"))) on = "Background";
-        else if (common[i] && (name.equals("Border color") || name.equals("Chroma border"))) on = "Border";
+        else if (common[i] && (name.equals("Border color") || name.equals("Border width") || name.equals("Chroma border"))) on = "Border";
         else if (groups.get(i).equals("Color by value") && !name.equals("Color by value")) on = "Color by value";
         if (on != null) for (int j = 0; j < parent.length; j++) if (j != i && rows.get(j).name().equals(on) && common[j] == common[i]) parent[i] = j;
       }
@@ -224,7 +226,7 @@ final class PageLayout {
         String group = groups.get(i);
         if (!could[i] && !rows.get(i).shown()) to = section(out, "More", false);
         else if (group.equals("Hide")) to = section(out, "Hide at a value", false);
-        else if (group.equals("Text") && (rows.get(i).name().equals("Brackets") || rows.get(i).name().equals("Format"))) to = section(out, "Box and text", false);
+        else if (group.equals("Text") && TEXT_ROWS.contains(rows.get(i).name())) to = section(out, "Box and text", false);
         else if (folded[i]) to = section(out, plan.planned() || group.isEmpty() ? "More" : group, false);
         else if (plan.planned()) to = section(out, "More", false);
         else to = plain <= 12 || group.isEmpty() ? front : section(out, group, true);

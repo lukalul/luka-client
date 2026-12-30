@@ -30,7 +30,7 @@ import org.lwjgl.input.Mouse;
 /**
  * Luka Online's friends as an overlay in the Onyx look (as idek draws it): a panel sliding in at the right over the game,
  * opened and closed with Shift+Tab. Adding by name at the top; requests, then online and offline friends, each row a skin
- * face, the name and where they are. A row's buttons show on hover: Message, Join their server, Remove (a second click).
+ * face, the name and where they are. A row's buttons show on hover: Join their server, Remove (a second click).
  * A click on a friend opens the conversation in the same panel (200 characters, friends only), with a count of unread
  * messages on the row. A click beside the panel, Esc or Shift+Tab again closes it (Esc in a conversation goes back).
  */
@@ -55,6 +55,8 @@ public final class OnyxFriends extends GuiScreen {
   private float px, py;
   private long opened;
   private float scroll;
+  /** The mouse is on a friend whose conversation a click opens. */
+  private boolean hint;
   private String name = "";
   private boolean focus;
   private final TwoStep removeConfirm = new TwoStep();
@@ -314,6 +316,7 @@ public final class OnyxFriends extends GuiScreen {
     bandTop = ly;
     bandBottom = ly + lh;
     boolean inList = over(lx, ly, lw2, lh);
+    hint = false;
     float ry = ly - scroll;
     for (int s = 0; s < sections.size(); s++) {
       Onyx.text(titles.get(s), lx + 10, ry + 8, 11, true, th.muted);
@@ -329,7 +332,7 @@ public final class OnyxFriends extends GuiScreen {
 
     // the last action's outcome, and the key
     String note = LukaNet.lastAction();
-    String foot = note == null || note.isEmpty() || note.equals("...") ? "Shift+Tab to close" : note;
+    String foot = note == null || note.isEmpty() || note.equals("...") ? hint ? "Click to chat" : "Shift+Tab to close" : note;
     Onyx.text(Onyx.fit(foot, 12, false, w - 36), x + 18, y + h - 28, 12, false, th.muted);
   }
 
@@ -344,8 +347,6 @@ public final class OnyxFriends extends GuiScreen {
     boolean dim = row.kind == 3;
     head(f, lx + 10, ry + 9, 28, dim);
     Ranks.Rank r = Ranks.get(f.rank);
-    Onyx.text(Onyx.fit(f.name, 13.5f, true, lw2 - 140), lx + 48, ry + 8, 13.5f, true, dim ? th.muted : th.text);
-    if (!"member".equals(r.id)) Onyx.text(r.label, lx + 54 + Onyx.width(f.name, 13.5f, true), ry + 9.5f, 11, false, 0xFF000000 | r.color);
     String line;
     int col;
     switch (row.kind) {
@@ -355,38 +356,37 @@ public final class OnyxFriends extends GuiScreen {
       default: line = "Offline"; col = th.muted; break;
     }
     // buttons from the right: always for requests, on hover for friends
-    float bx = lx + lw2 - 8, used = 0;
-    if (unread > 0 && !(friend && hover)) {
+    float bx = lx + lw2 - 8;
+    if (unread > 0) {
       String n = unread > 99 ? "99+" : Integer.toString(unread);
       float bw = Onyx.width(n, 11, true) + 14;
       bx -= bw;
       Onyx.round(bx, ry + 14, bw, 18, 9, UNREAD);
       Onyx.centred(n, bx + bw / 2, ry + 16, 11, true, 0xFFFFFFFF);
-      used += bw + 6;
+      bx -= 6;
     }
     if (row.kind == 0) {
       bx = rowButton(th, "Decline", 64, bx, ry, false, false, () -> LukaNet.decline(f));
       bx = rowButton(th, "Accept", 60, bx, ry, true, false, () -> LukaNet.accept(f));
-      used += 64 + 60 + 12;
     } else if (row.kind == 1) {
       bx = rowButton(th, "Cancel", 60, bx, ry, false, false, () -> LukaNet.decline(f));
-      used += 60 + 6;
     } else if (hover) {
-      if (messages) {
-        bx = rowButton(th, unread > 0 ? "Read" : "Message", 76, bx, ry, unread > 0, false, () -> openChat(f));
-        used += 76 + 6;
-      }
+      if (messages) hint = true; // a click on the row opens the conversation
       final String key = "remove:" + f.uuid;
       boolean sure = removeConfirm.armed(key);
       bx = rowButton(th, sure ? "Remove?" : "Remove", 70, bx, ry, false, sure, () -> { if (removeConfirm.click(key)) LukaNet.remove(f); });
-      used += 70 + 6;
       if (f.online && !f.server.isEmpty()) {
         final String server = f.server;
         bx = rowButton(th, "Join", 48, bx, ry, true, false, () -> join(server));
-        used += 48 + 6;
       }
     }
-    Onyx.text(Onyx.fit(line, 12, false, lw2 - 58 - used), lx + 48, ry + 25, 12, false, col);
+    // the text ends before the buttons; the rank only shows where the whole of it has room
+    float room = bx - 4 - (lx + 48);
+    String who = Onyx.fit(f.name, 13.5f, true, room);
+    float wide = Onyx.width(who, 13.5f, true);
+    Onyx.text(who, lx + 48, ry + 8, 13.5f, true, dim ? th.muted : th.text);
+    if (!"member".equals(r.id) && wide + 6 + Onyx.width(r.label, 11, false) <= room) Onyx.text(r.label, lx + 54 + wide, ry + 9.5f, 11, false, 0xFF000000 | r.color);
+    Onyx.text(Onyx.fit(line, 12, false, room), lx + 48, ry + 25, 12, false, col);
   }
 
   /** A button ending at {@code right}; returns where the next one (to its left) ends. */

@@ -89,14 +89,6 @@ final class PingGame {
   private static Method members;
   private static Field memberId;
 
-  /** The members the server names itself. */
-  static Set<UUID> sentMembers() { return sent(); }
-
-  /** The server's own entries, for {@link TeamBar}. */
-  static List<?> sentList() throws Exception { return members == null ? Collections.emptyList() : (List<?>) members.invoke(null); }
-
-  static UUID sentId(Object member) throws Exception { return (UUID) memberId.get(member); }
-
   private static Set<UUID> sent() {
     if (!tried) {
       tried = true;

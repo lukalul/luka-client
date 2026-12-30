@@ -87,6 +87,7 @@
     "AnimationsStarsMixin",
     "AnimationsFogMixin",
     "ClearLiquidFogMixin",
+    "ClearLiquidTopMixin",
     "CustomWeatherMixin",
     "FogControlColourMixin",
     "GuiNewChatMixin",

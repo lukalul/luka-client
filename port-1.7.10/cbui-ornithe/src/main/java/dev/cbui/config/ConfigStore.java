@@ -282,6 +282,8 @@ public final class ConfigStore {
     migrateSprintSneak(modules);
     CardRenames.moveCards(modules);
     CardRenames.splitSetting(modules, "Mouse Movement", "Background", "Pad background");
+    CardRenames.keysBackground(modules);
+    CardRenames.liquidFog(modules);
     resetRewrittenCards(root, modules);
     for (AbstractHudModule module : manager.modules()) {
       JsonObject data = modules.getAsJsonObject(module.name());

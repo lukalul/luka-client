@@ -56,6 +56,8 @@ public final class KeystrokesModule extends AbstractHudModule {
   private final Setting.Toggle spaceBar = Setting.showWhen(grouped("Keys shown", add(new Setting.Toggle("Show space bar", false, ""))), () -> !custom());
   private final Setting.Choice style = grouped("Style", add(Setting.tip(new Setting.Choice("Key style", CLASSIC, CLASSIC, ROUNDED, OUTLINE, GLASS, SMOOTH),
       "Outline fills when pressed. Smooth: close, soft keys with small CPS text")));
+  private final Setting.Toggle keyBackground = Setting.showWhen(grouped("Style", add(new Setting.Toggle("Key background", true,
+      "Off: only the letters, and a key lights up while you hold it"))), () -> !OUTLINE.equals(style.get()));
   private final Setting.Toggle shadow = grouped("Style", add(new Setting.Toggle("Key shadow", false, "")));
   private final Setting.Color pressedColor = grouped("Pressed keys", add(new Setting.Color("Pressed color", 0xD0FFFFFF, "Key face while held; otherwise Background color")));
   private final Setting.Color pressedText = grouped("Pressed keys", add(new Setting.Color("Pressed text color", 0xFF000000, "")));
@@ -124,6 +126,9 @@ public final class KeystrokesModule extends AbstractHudModule {
   }
 
   @Override protected boolean padded() { return false; }
+
+  /** Every key has its own border; the outer one belongs to the box behind them. */
+  @Override protected boolean framed() { return background.get(); }
 
   private float key() { return keySize.get(); }
   private float gap() { return keyGap.get(); }
@@ -455,10 +460,10 @@ public final class KeystrokesModule extends AbstractHudModule {
       text(label, textX(label, x, w, align), top, color);
       float sw = textWidth(second) / 2f;
       GlStateManager.pushMatrix();
-      if (align == CustomKey.CENTRE) GlStateManager.translate(Math.round(x + w / 2f), top + lineHeight() + 1, 0);
+      if (align == CustomKey.CENTRE) GlStateManager.translate(place(x + w / 2f), top + lineHeight() + 1, 0);
       else GlStateManager.translate(Math.round(align == CustomKey.LEFT ? x + 2 : x + w - 2 - sw), top + lineHeight() + 1, 0);
       GlStateManager.scale(.5f, .5f, 1);
-      text(second, align == CustomKey.CENTRE ? -Math.round(textWidth(second) / 2f) : 0, 0, color);
+      text(second, align == CustomKey.CENTRE ? -place(textWidth(second) / 2f) : 0, 0, color);
       GlStateManager.popMatrix();
     } else {
       float top = (float) Math.floor(y + (area - linesHeight(2)) / 2f + 1);
@@ -467,11 +472,16 @@ public final class KeystrokesModule extends AbstractHudModule {
     }
   }
 
-  /** Where a line of text starts in a key, on a whole pixel. */
+  /** The game's font needs whole units; the smooth one finds its screen pixel itself. */
+  private float place(float x) {
+    return minecraftFont.get() ? Math.round(x) : x;
+  }
+
+  /** Where a line of text starts in a key. */
   private float textX(String s, float x, float w, int align) {
     if (align == CustomKey.LEFT) return Math.round(x + 2);
     if (align == CustomKey.RIGHT) return Math.round(x + w - 2 - textWidth(s));
-    return Math.round(x + (w - textWidth(s)) / 2f);
+    return place(x + (w - textWidth(s)) / 2f);
   }
 
   /** The key's box in the chosen style, with its shadow, ripples and CPS bar; {@code t} is the press amount. */
@@ -491,7 +501,10 @@ public final class KeystrokesModule extends AbstractHudModule {
       GlStateManager.scale(1 + 2 * grow / w, 1 + 2 * grow / h, 1);
       GlStateManager.translate(-cx, -cy, 0);
     }
-    if (shadow.get()) {
+    // without a background a key is only its letter, until it is held
+    int rest = keyBackground.get() ? backgroundColor.get() : backgroundColor.get() & 0x00FFFFFF;
+    boolean bare = !keyBackground.get() && styleIndex != S_OUTLINE;
+    if (shadow.get() && !bare) {
       Draw.rounded(x - .5f, y + .5f, x + w + .5f, y + h + 2, r + .5f, 0x1E000000);
       Draw.rounded(x, y + 1, x + w, y + h + 1, r, 0x30000000);
     }
@@ -501,14 +514,14 @@ public final class KeystrokesModule extends AbstractHudModule {
         int fill = Draw.lerpColor(pressed & 0x00FFFFFF, pressed, t);
         if (fill >>> 24 != 0) Draw.rounded(x, y, x + w, y + h, r, fill);
         int line = border.get() ? borderColor.get() : (textColor.get() & 0x00FFFFFF) | 0x8C000000;
-        Shapes.roundedOutline(x, y, x + w, y + h, r, 1, Draw.lerpColor(line, pressedOutline.get() ? pressedOutlineColor.get() : pressed | 0xFF000000, t));
+        Shapes.roundedOutline(x, y, x + w, y + h, r, borderWidth.get(), Draw.lerpColor(line, pressedOutline.get() ? pressedOutlineColor.get() : pressed | 0xFF000000, t));
         break;
       }
       case S_GLASS: {
-        int bg = backgroundColor.get();
-        int glass = (int) ((bg >>> 24) * .6f) << 24 | (bg & 0x00FFFFFF);
+        int glass = (int) ((rest >>> 24) * .6f) << 24 | (rest & 0x00FFFFFF);
         Draw.rounded(x, y, x + w, y + h, r, Draw.lerpColor(glass, pressed, t));
-        Shapes.roundedOutline(x, y, x + w, y + h, r, 1, outline(border.get() ? borderColor.get() : 0x28FFFFFF, t));
+        if (!bare || border.get()) Shapes.roundedOutline(x, y, x + w, y + h, r, borderWidth.get(), outline(border.get() ? borderColor.get() : 0x28FFFFFF, t));
+        if (bare) break;
         // light along the top edge, like the menu's glass panels
         float inset = Math.max(1, r);
         Draw.rect(x + inset, y, x + w - inset, y + 1, Draw.lerpColor(0x48FFFFFF, 0x90FFFFFF, t));
@@ -517,12 +530,12 @@ public final class KeystrokesModule extends AbstractHudModule {
       case S_SMOOTH: {
         // the held fill is a lighter see-through version of the pressed colour, so the game still shows through
         int soft = (int) ((pressed >>> 24) * .5f) << 24 | (pressed & 0x00FFFFFF);
-        Draw.rounded(x, y, x + w, y + h, r, Draw.lerpColor(backgroundColor.get(), soft, t));
+        Draw.rounded(x, y, x + w, y + h, r, Draw.lerpColor(rest, soft, t));
         if (border.get()) keyEdge(x, y, w, h, r, t);
         break;
       }
       default:
-        Draw.rounded(x, y, x + w, y + h, r, Draw.lerpColor(backgroundColor.get(), pressed, t));
+        Draw.rounded(x, y, x + w, y + h, r, Draw.lerpColor(rest, pressed, t));
         if (border.get()) keyEdge(x, y, w, h, r, t);
     }
     int b = button(i);
@@ -536,7 +549,7 @@ public final class KeystrokesModule extends AbstractHudModule {
   /** A key's border; in chroma while it is not pressed with an outline colour of its own. */
   private void keyEdge(float x, float y, float w, float h, float r, float t) {
     if (chromaBorder.get() && !(pressedOutline.get() && t > 0)) edge(x, y, x + w, y + h, r, 1);
-    else Shapes.roundedOutline(x, y, x + w, y + h, r, 1, outline(borderColor.get(), t));
+    else Shapes.roundedOutline(x, y, x + w, y + h, r, borderWidth.get(), outline(borderColor.get(), t));
   }
 
   @Override protected boolean chromaOn() {

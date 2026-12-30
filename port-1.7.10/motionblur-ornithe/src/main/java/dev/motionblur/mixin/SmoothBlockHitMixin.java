@@ -66,7 +66,7 @@ public abstract class SmoothBlockHitMixin {
         target = "Lnet/minecraft/client/renderer/ItemRenderer;renderItem(Lnet/minecraft/entity/EntityLivingBase;Lnet/minecraft/item/ItemStack;I)V"), require = 0)
     private void framejob$easeBlocking(ItemRenderer renderer, EntityLivingBase entity, ItemStack stack, int type, Operation<Void> original,
                                        @Local(argsOnly = true) float partialTicks) {
-        if ((MotionBlurSettings.smoothBlocks || MotionBlurSettings.replay) && this.framejob$canBlock())
+        if (MotionBlurSettings.smoothBlocks && this.framejob$canBlock())
             this.framejob$pose.apply(this.mc.thePlayer != null && this.mc.thePlayer.getItemInUseCount() > 0, this.framejob$ticks + (double) partialTicks);
         original.call(renderer, entity, stack, type);
     }

@@ -45,7 +45,6 @@ final class LabelMesh {
   private static final float SNEAK_DROP = 9.374999f;
   private static final int FAINT_ALPHA = 0x20;
   private static final int ROUND_STEPS = 6;
-  private static final int ICON_RGB = 150 << 16 | 85 << 8 | 245;
 
   // passes, drawn in this order
   private static final int BOX_THROUGH = 0, BOX = 1, FAINT_THROUGH = 2, FAINT = 3, ICON_THROUGH = 4, ICON_FAINT = 5,
@@ -263,7 +262,8 @@ final class LabelMesh {
       if (!sneaking) place(SOLID, letters.solid);
       if (letterMarks) place(MARK_TEXT, letters.solid);
     }
-    boolean mark = !scoreLine && !lod && RankIcon.colorFor(owner) >= 0;
+    int markRgb = scoreLine || lod ? -1 : RankIcon.colorFor(owner);
+    boolean mark = markRgb >= 0;
     float logo = mark ? RankIcon.ROOM : 0f; // the box goes behind the mark too
     int boxPass = throughWalls ? BOX_THROUGH : BOX;
     if (box) {
@@ -277,9 +277,9 @@ final class LabelMesh {
       if (letterMarks) bar(MARK_BARS, textX, textY, width, colour);
     }
     if (mark) {
-      icon(throughWalls ? ICON_THROUGH : ICON_FAINT, textX, textY, 0.35f);
-      if (!sneaking) icon(ICON_SOLID, textX, textY, 1f);
-      if (letterMarks) icon(MARK_ICONS, textX, textY, 1f);
+      icon(throughWalls ? ICON_THROUGH : ICON_FAINT, textX, textY, 0.35f, markRgb);
+      if (!sneaking) icon(ICON_SOLID, textX, textY, 1f, markRgb);
+      if (letterMarks) icon(MARK_ICONS, textX, textY, 1f, markRgb);
     }
     if (!sneaking && !letterMarks) {
       float padX = box ? card.padSides.get() : 0f, padY = box ? card.padEnds.get() : 0f;
@@ -376,9 +376,9 @@ final class LabelMesh {
     rect(pass, x, y + 1, x + width, y + 7, alpha << 24 | argb & 0xFFFFFF);
   }
 
-  private static void icon(int pass, float textX, float textY, float fill) {
+  private static void icon(int pass, float textX, float textY, float fill, int rgb) {
     float x0 = textX - RankIcon.LEFT, y0 = textY + RankIcon.TOP;
-    int argb = Math.round(fill * 255) << 24 | ICON_RGB;
+    int argb = Math.round(fill * 255) << 24 | rgb & 0xFFFFFF;
     corner(pass, x0, y0 + RankIcon.SIZE, 0, 1, argb);
     corner(pass, x0 + RankIcon.SIZE, y0 + RankIcon.SIZE, 1, 1, argb);
     corner(pass, x0 + RankIcon.SIZE, y0, 1, 0, argb);

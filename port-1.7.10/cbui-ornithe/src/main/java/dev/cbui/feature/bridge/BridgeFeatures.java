@@ -16,7 +16,6 @@ public final class BridgeFeatures {
     out.add(nametags());
     out.add(staffTags());
     out.add(waypoints());
-    out.add(simple("Team View", "teamView", "Shows your team's members through walls with the server's colours."));
     out.add(simple("Holograms", "holograms", "Floating text the server places in the world."));
     out.add(simple("Beams", "beams", "Light beams the server places in the world."));
     out.add(simple("World Border", "border", "Server-drawn borders and claim outlines."));
@@ -27,7 +26,6 @@ public final class BridgeFeatures {
     // was only in config/envoy.properties (2026-12-02 audit)
     out.add(simple("Colored Fire", "coloredFire", "Burning players show the fire colour the server sends (for example team colours)."));
     out.add(cooldowns());
-    // no "Combat 1.7 Feel" card here: this is 1.7.10, its combat is already the 1.7 combat
     out.add(motionBlur());
   }
 
@@ -87,8 +85,6 @@ public final class BridgeFeatures {
   public static void mergeHud(List<AbstractHudModule> all) {
     embed(all, dev.cbui.hud.module.BossBarModule.class, "Boss Bars", "Server boss bars",
         "Show the server's boss bars", "Boss bars the server sends (Apollo), besides the vanilla one this box moves");
-    embed(all, dev.cbui.hud.module.TeamHudModule.class, "Team View", "Team View",
-        "Show teammates through walls", "Your team's members are marked through walls with the server's colours (Apollo)");
   }
 
   private static void embed(List<AbstractHudModule> all, Class<?> hostType, String bridgeName, String prefix, String toggle, String tip) {
@@ -159,13 +155,6 @@ public final class BridgeFeatures {
         .choice("Direction", AC, "cooldownDirection", 0, "Which way the timers stack", "Right", "Left", "Down", "Up");
   }
 
-  private static BridgeModule combat() {
-    return new BridgeModule("Combat 1.7 Feel", "UTILITY", false, A, "disableMissPenalty")
-        .after("dev.envoy.module.combat.CombatState", "localSettingsChanged").after(SAVE_CLASS, "save")
-        .toggle("Disable block miss penalty", "disableBlockMissPenalty", false, "Removes the delay after hitting an air-like block. Servers may treat this as unfair")
-        .toggle("Allow dig and use", "allowDigAndUse", false, "Use an item while digging, as in 1.7. May conflict with server anti-cheat");
-  }
-
   private static BridgeModule motionBlur() {
     String s = "dev.motionblur.MotionBlurSettings";
     String mb = "dev.motionblur.MotionBlur";
@@ -183,6 +172,7 @@ public final class BridgeFeatures {
         .toggle("Smooth swings", "smoothSwings", true, "Eases the start and restarts of the arm swing")
         .toggle("Smooth FOV", "smoothFov", true, "Eases sprint, speed and bow FOV changes between ticks")
         .toggle("Smooth hand sway", "smoothHandSway", true, "Eases the held item sway when turning")
-        .toggle("Smooth block-hits", "smoothBlocks", true, "The sword glides into and out of blocking instead of jumping there");
+        // saved under a new name: "Smooth block-hits" was on for everybody
+        .toggle("Glide into blocking", "smoothBlocks", false, "The sword glides into and out of blocking instead of jumping there. Works with the blur off too");
   }
 }

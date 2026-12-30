@@ -24,11 +24,20 @@ abstract class LabelModule extends AbstractHudModule {
    * Null on modules whose text the player writes in full (toggle sprint).
    */
   protected final Setting.Choice brackets;
+  private static final String CENTRE = "Centre", LEFT = "Left", RIGHT = "Right";
+  private final Setting.Toggle ownNumbers = grouped("Text", adv(new Setting.Toggle("Own number colour", false,
+      "The digits in a colour of their own, also when the rest is in chroma")));
+  private final Setting.Color numberColor = Setting.showWhen(grouped("Text", adv(new Setting.Color("Number colour", 0xFFFFFFFF, ""))), ownNumbers::get);
+  private final Setting.Choice position = grouped("Text", adv(Setting.tip(new Setting.Choice("Text position", CENTRE, CENTRE, LEFT, RIGHT),
+      "Where the text stands when the box is wider than it")));
+  private final Setting.Slider smallest = grouped("Text", adv(new Setting.Slider("Smallest width", 0, 0, 200, 1,
+      "Give several boxes the same number and they line up")));
   private String sample, label;
   /** What is drawn for the sample and the label: with brackets when the look asks for them. */
   private String sampleShown, labelShown;
   private int sampleWidth = -1, labelWidth = -1;
   /** The look the strings above were built for. */
+  private float widest;
   private boolean styled, bracketed, fitText, vanillaFont, noShadow;
 
   LabelModule(String name, boolean enabled, Anchor anchor, float x, float y, String sample, boolean bracketOption) {
@@ -79,11 +88,12 @@ abstract class LabelModule extends AbstractHudModule {
     boolean fit = auto && !box;
     boolean font = minecraftFont.get();
     noShadow = auto && box;
-    if (styled && b == bracketed && fit == fitText && font == vanillaFont) return false;
+    if (styled && b == bracketed && fit == fitText && font == vanillaFont && widest == smallest.get()) return false;
     styled = true;
     bracketed = b;
     fitText = fit;
     vanillaFont = font;
+    widest = smallest.get();
     sampleWidth = labelWidth = -1;
     return true;
   }
@@ -103,7 +113,7 @@ abstract class LabelModule extends AbstractHudModule {
       labelWidth = measure(labelShown);
     }
     // without a box the text is the module; with one, the sample keeps the box from jittering
-    size(fitText ? labelWidth : Math.max(labelWidth, sampleWidth), lineHeight());
+    size(Math.max(smallest.get(), fitText ? labelWidth : Math.max(labelWidth, sampleWidth)), lineHeight());
   }
 
   /** Colour of the text this frame: the module's text colour unless a subclass colours by value. */
@@ -117,7 +127,7 @@ abstract class LabelModule extends AbstractHudModule {
     // the editor shows the sample, except when the box is sized to the live text
     boolean sampled = editor && !fitText || label == null;
     String text = sampled ? sampleShown : labelShown;
-    float x = (contentWidth() - (sampled ? sampleWidth : labelWidth)) / 2f;
+    float x = (contentWidth() - (sampled ? sampleWidth : labelWidth)) * (LEFT.equals(position.get()) ? 0 : RIGHT.equals(position.get()) ? 1 : .5f);
     int color = labelColor();
     if (noShadow && textShadow.get()) {
       // plain text in its box: no shadow for this one line, the setting itself stays as the player set it
@@ -140,11 +150,11 @@ abstract class LabelModule extends AbstractHudModule {
   private void write(String text, float x, int color) {
     int at = text.indexOf(LINE);
     if (at < 0) {
-      text(text, x, 0, color);
+      part(text, x, color);
       return;
     }
     String left = text.substring(0, at);
-    text(left, x, 0, color);
+    part(left, x, color);
     // the game's digits end one pixel before their width, so the line sits in the middle of what is seen
     float lx = x + textWidth(left) + LINE_GAP - (minecraftFont.get() ? 1 : 0.5f), bottom = minecraftFont.get() ? 7 : lineHeight() - 2;
     int c = chromaText.get() && color == textColor.get() ? chroma(color, lx, 0) : color;
@@ -153,6 +163,27 @@ abstract class LabelModule extends AbstractHudModule {
     if (textShadow.get()) dev.cbui.render.Draw.rect(1, 1, 2, bottom + 1, c & 0xFF000000 | (c & 0xFCFCFC) >> 2);
     dev.cbui.render.Draw.rect(0, 0, 1, bottom, c);
     org.lwjgl.opengl.GL11.glPopMatrix();
-    text(text.substring(at + 1), x + textWidth(left) + LINE_GAP * 2, 0, color);
+    part(text.substring(at + 1), x + textWidth(left) + LINE_GAP * 2, color);
+  }
+
+  /** Text whose digits may have their own colour. A text with colours of its own, or coloured by its value, keeps them. */
+  private void part(String text, float x, int color) {
+    if (!ownNumbers.get() || color != textColor.get() || text.indexOf('\u00a7') >= 0) {
+      text(text, x, 0, color);
+      return;
+    }
+    for (int from = 0, to; from < text.length(); from = to) {
+      boolean number = digit(text, from);
+      for (to = from + 1; to < text.length() && digit(text, to) == number; ) to++;
+      String run = text.substring(from, to);
+      x = next(run, x, number ? plain(run, x, 0, numberColor.get()) : text(run, x, 0, color));
+    }
+  }
+
+  /** A digit, or a point, comma or colon between two. */
+  private static boolean digit(String s, int i) {
+    char c = s.charAt(i);
+    if (c == '.' || c == ',' || c == ':') return i > 0 && i + 1 < s.length() && Character.isDigit(s.charAt(i - 1)) && Character.isDigit(s.charAt(i + 1));
+    return Character.isDigit(c);
   }
 }

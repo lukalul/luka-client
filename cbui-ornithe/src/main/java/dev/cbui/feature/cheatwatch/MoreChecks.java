@@ -21,7 +21,10 @@ final class MoreChecks {
   enum Sign {
     HOP(Check.HOP, 2.2, 3, 600), JUMP_SCAFFOLD(Check.SCAFFOLD, 3, 3, 600), FLAT(Check.SCAFFOLD, 2, 3, 600), EDGE(Check.BRIDGE_ASSIST, 2, 2, 1200),
     HELD(Check.SAFE_WALK, 2.2, 3, 2400), NUKER(Check.NUKER, 2.2, 3, 6000), LAG(Check.FAKE_LAG, 2, 3, 6000), POTION(Check.AUTO_POTION, 1.6, 2, 6000),
-    CUT(Check.KNOCKBACK, 1.7, 3, 900), TIMED(Check.AUTOBLOCK, 2, 3, 800), LENGTH(Check.AUTOBLOCK, 2, 3, 800);
+    CUT(Check.KNOCKBACK, 1.7, 3, 900), TIMED(Check.AUTOBLOCK, 2, 3, 800), LENGTH(Check.AUTOBLOCK, 2, 3, 800),
+    // judged in MoveChecks
+    NO_FALL(Check.NO_FALL, 2, 3, 2400), STEP(Check.STEP, 2.2, 3, 2400), PHASE(Check.PHASE, 1.7, 2, 2400), WATER(Check.WATER, 1.7, 2, 1200),
+    VIEW(Check.VIEW, 2.5, 3, 600);
 
     final Check check;
     final double need;
@@ -40,7 +43,7 @@ final class MoreChecks {
   /** What is remembered of one player. */
   static final class Track {
     private final double[] score = new double[Sign.values().length];
-    private final int[] times = new int[Sign.values().length], at = new int[Sign.values().length];
+    private final int[] times = new int[Sign.values().length], at = new int[Sign.values().length], since = new int[Sign.values().length];
 
     // the jump going on
     private boolean air, clean, jumped, ceiling, away;
@@ -102,19 +105,38 @@ final class MoreChecks {
 
   MoreChecks(CheatWatch w) { this.w = w; }
 
-  private void proof(Player p, Sign sign, double weight, String why) {
+  void proof(Player p, Sign sign, double weight, String why) {
     Track t = p.more;
     int i = sign.ordinal();
     if (t.times[i] > 0) t.score[i] *= Math.pow(0.5, (w.tick - t.at[i]) / (double) sign.half);
     if (t.score[i] < 0.05) t.times[i] = 0;
+    if (t.times[i] == 0) t.since[i] = w.tick;
     t.at[i] = w.tick;
     t.score[i] += weight;
     t.times[i]++;
     w.count(sign.check);
     if (t.times[i] < sign.times || t.score[i] < sign.need * w.care) return;
+    int times = t.times[i];
     t.score[i] = 0;
     t.times[i] = 0;
-    w.tell(p, sign.check, why, 2400);
+    w.tell(p, sign.check, CheatWatch.counted(why, times, w.tick - t.since[i]), 2400);
+  }
+
+  /** How much of the needed evidence there is for a check, 0 to 1. */
+  double share(Player p, Check check) {
+    double most = 0;
+    for (Sign s : Sign.values()) {
+      int i = s.ordinal();
+      if (s.check != check || p.more.times[i] == 0) continue;
+      double score = p.more.score[i] * Math.pow(0.5, (w.tick - p.more.at[i]) / (double) s.half);
+      most = Math.max(most, Math.min(score / (s.need * w.care), p.more.times[i] / (double) s.times));
+    }
+    return Math.min(1, most);
+  }
+
+  void forget(Player p) {
+    java.util.Arrays.fill(p.more.score, 0);
+    java.util.Arrays.fill(p.more.times, 0);
   }
 
   /** Nothing can be judged now, and what goes on is not known to its end. */

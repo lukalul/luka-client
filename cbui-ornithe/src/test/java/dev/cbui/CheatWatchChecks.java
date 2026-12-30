@@ -19,7 +19,9 @@ import java.util.UUID;
 public final class CheatWatchChecks {
   private static final class Kind {
     double reach = 3;
-    boolean noKnockback, block, keepSprint, blind, noSlow, blockHit, prey, lock, snap, eats, cut, timed, even, freezes, fightLag;
+    boolean noKnockback, block, keepSprint, blind, noSlow, blockHit, prey, modern, near, lock, snap, eats, cut, timed, even, freezes, fightLag;
+    /** Honest meals: now and then; clicking the ground meanwhile, as 1.7 players can; or broken off without the server knowing. */
+    boolean meals, punches, ghosts;
     /** A bad connection: now and then nothing arrives for a while. One in so many ticks; 0 never. */
     int stutter;
   }
@@ -33,15 +35,21 @@ public final class CheatWatchChecks {
     double x, y = 64, z, vx, vy, vz, sentX, sentY = 64, sentZ, seenX, seenY = 64, seenZ;
     float yaw, pitch, sentYaw, sentPitch, seenYaw, seenPitch;
     boolean ground = true, sprint, sneak, use, seenGround = true, seenSprint, seenSneak, seenUse, slowed;
-    int hurt = -100, swung = -100, useLeft, nextClick, strafe = 1;
+    int hurt = -100, swung = -100, clicked = -100, useLeft, nextClick, strafe = 1;
     Item item = Item.SWORD;
     /** Ticks for which nothing more arrives from them, and since when they are in the air after a hit. */
     int held, flying = -1, liftAt = -1;
+    /** Ticks left of an honest meal, when it breaks off, and whether only the server still believes in it. */
+    int meal, mealBreaks, nextMeal = 60;
+    boolean ghost;
     double shownX, shownY = 64, shownZ;
     float shownYaw, shownPitch;
     boolean shownGround = true, shownSprint, shownSneak, shownUse, owed;
     Item shownItem = Item.SWORD;
     java.util.function.DoubleUnaryOperator floor = at -> 64;
+    /** How high they step up without a jump, and whether they claim to stand while they fall. */
+    double climbs = 0.6;
+    boolean claims;
 
     Body(int id, Kind kind, double x, double z) {
       this.id = id;
@@ -67,6 +75,7 @@ public final class CheatWatchChecks {
       y += vy;
       z += vz;
       double low = floor.applyAsDouble(x);
+      if (ground && vy <= 0 && low > y && low - (y - vy) <= climbs) y = low; // stairs and slabs
       if (y < low - 0.01 && y - vy < low - 0.01) { x -= vx; vx = 0; low = floor.applyAsDouble(x); } // against a step
       if (y <= low) { y = low; vy = 0; ground = true; } else ground = false;
       double friction = ground ? 0.546 : 0.91; // braked by what they stand on after the step
@@ -93,14 +102,21 @@ public final class CheatWatchChecks {
   private int time;
   private boolean deep;
   private final java.util.Set<String> cover = new java.util.HashSet<>();
-  private boolean roofed;
+  private boolean roofed, pool;
+  /** The height of the land by x; nothing: flat. */
+  private java.util.function.DoubleUnaryOperator land;
 
   private CheatWatchChecks(long seed) {
     random = new Random(seed);
     watch = new CheatWatch(new CheatWatch.Blocks() {
-      @Override public boolean full(int x, int y, int z) { return solid(x, y, z); }
-      @Override public boolean solid(int x, int y, int z) { return roofed && y == 66 || cover.contains(x + " " + y + " " + z) || (deep ? y == 63 : y <= 63); }
-      @Override public boolean special(int x, int y, int z) { return false; }
+      @Override public boolean full(int x, int y, int z) { return land == null ? solid(x, y, z) : y + 1 <= land.applyAsDouble(x + 0.5); }
+      @Override public boolean liquid(int x, int y, int z) { return pool && y <= 63 && y > 58; }
+      @Override public boolean solid(int x, int y, int z) {
+        if (pool) return y <= 58;
+        if (land != null) return y < land.applyAsDouble(x + 0.5);
+        return roofed && y == 66 || cover.contains(x + " " + y + " " + z) || (deep ? y == 63 : y <= 63);
+      }
+      @Override public boolean special(int x, int y, int z) { return liquid(x, y, z); }
     }, (p, check, why) -> { found.merge(check, 1, Integer::sum); who.add(p.name + " " + check + " " + why); });
   }
 
@@ -109,7 +125,7 @@ public final class CheatWatchChecks {
     for (Body b : bodies) {
       if (b.held > 0) b.held--;
       else if (b.kind.stutter > 0 && random.nextInt(b.kind.stutter) == 0) b.held = 3 + random.nextInt(14);
-      if (b.held == 0) { b.shownX = b.x; b.shownY = b.y; b.shownZ = b.z; b.shownYaw = b.yaw; b.shownPitch = b.pitch; b.shownGround = b.ground; b.shownSprint = b.sprint; b.shownSneak = b.sneak; b.shownUse = b.use; b.shownItem = b.item; }
+      if (b.held == 0) { b.shownX = b.x; b.shownY = b.y; b.shownZ = b.z; b.shownYaw = b.yaw; b.shownPitch = b.pitch; b.shownGround = b.ground || b.claims && b.vy < -0.3; b.shownSprint = b.sprint; b.shownSneak = b.sneak; b.shownUse = b.use || b.ghost; b.shownItem = b.item; }
       b.past.addFirst(new double[] {b.shownX, b.shownY, b.shownZ}); // where the others see them
       if (b.past.size() > 20) b.past.removeLast();
     }
@@ -172,17 +188,21 @@ public final class CheatWatchChecks {
     if (a.ground) a.flying = -1;
     boolean could = !a.use || a.kind.block || a.kind.eats;
     if (a.kind.eats) { a.use = time % 45 < 32; a.item = a.use ? Item.USABLE : Item.SWORD; }
+    if (a.kind.meals) meal(a, events);
     if (a.kind.timed) { if (v.nextClick - time <= 1 && time - a.hurt >= 9) { if (!a.use) a.useLeft = 4; a.use = true; } }
     if (a.kind.block) a.use = true;
     else if (a.useLeft > 0 && --a.useLeft == 0) a.use = false;
-    a.sprint = !a.slowed && (!a.use || a.kind.noSlow);
+    if (a.meal > 0) could = !a.use;
+    a.sprint = !a.slowed && (!a.use || a.kind.noSlow || a.kind.modern && a.sprint);
     a.slowed = false;
     // what they did while the line was dead arrives now, wherever everybody is by then
     boolean owed = a.owed && a.held == 0 && gap(a, v.ago(0)) < 6;
     if (a.held == 0) a.owed = false;
-    if (owed || could && !a.kind.prey && time >= a.nextClick) {
+    if (owed || could && !a.kind.prey && time >= a.nextClick && (!a.kind.near || gap(a, target) < 4)) {
       a.nextClick = time + 1 + random.nextInt(3);
       swing(a, events);
+      boolean charged = !a.kind.modern || time - a.clicked >= 11; // the attack cooldown of 1.9 and newer
+      a.clicked = time;
       boolean aimed = a.kind.blind || (a.kind.snap ? time % 12 < 2 : Math.abs(diff) < 25);
       if (a.held > 0) a.owed |= aimed && gap(a, target) <= a.kind.reach;
       else if (owed || aimed && gap(a, target) <= a.kind.reach) {
@@ -193,7 +213,7 @@ public final class CheatWatchChecks {
           double sin = -Math.sin(Math.toRadians(a.yaw)), cos = Math.cos(Math.toRadians(a.yaw));
           v.knock.add(new double[] {ping, v.vx / 2 + dx / d * 0.4 + sin * more, 0.4 + (more > 0 ? 0.1 : 0) - (v.ground ? 0 : 0.1), v.vz / 2 + dz / d * 0.4 + cos * more});
         }
-        if (a.sprint && !a.kind.keepSprint) { a.vx *= 0.6; a.vz *= 0.6; a.sprint = false; a.slowed = random.nextBoolean(); }
+        if (a.sprint && !a.kind.keepSprint && charged) { a.vx *= 0.6; a.vz *= 0.6; a.sprint = false; a.slowed = random.nextBoolean(); }
         if (a.kind.blockHit && a.useLeft == 0) { a.use = true; a.useLeft = a.kind.even ? 4 : 1 + random.nextInt(4); }
       }
     }
@@ -201,11 +221,63 @@ public final class CheatWatchChecks {
     a.move(1, a.strafe * 0.98, random.nextInt(a.kind.blockHit ? 30 : 12) == 0);
   }
 
+  private void meal(Body a, List<Event> events) {
+    if (a.meal == 0) {
+      if (time < a.nextMeal || a.use) return;
+      a.meal = 32;
+      a.mealBreaks = a.kind.ghosts && random.nextInt(6) == 0 ? 4 + random.nextInt(20) : -1;
+      a.use = true;
+      a.useLeft = 0;
+      a.item = Item.USABLE;
+      return;
+    }
+    if (32 - a.meal == a.mealBreaks) { a.use = false; a.ghost = true; }
+    if (a.use && a.kind.punches) {
+      a.pitch = 28 + (float) (random.nextGaussian() * 6);
+      swing(a, events);
+    }
+    if (--a.meal > 0) return;
+    a.use = a.ghost = false;
+    a.item = Item.SWORD;
+    a.nextMeal = time + 60 + random.nextInt(160);
+  }
+
+  /** Two against one, all of them eating; now and then an arrow or a fall hurts the one, which is nobody's hit. */
+  private static CheatWatchChecks dinner(long seed, Kind kind, int ticks, boolean instant) {
+    CheatWatchChecks c = new CheatWatchChecks(seed);
+    c.watch.instant = instant;
+    if (instant) c.watch.care = 0.7;
+    Body a = new Body(1, kind, 0, 0), v = new Body(2, kind, 6, 0), mate = new Body(3, kind, 0, 4);
+    c.bodies.add(mate);
+    c.bodies.add(a);
+    c.bodies.add(v);
+    int ping = 1 + (int) (seed % 5);
+    for (int t = 0; t < ticks; t++) {
+      List<Event> events = new ArrayList<>();
+      c.fight(mate, v, ping, events);
+      c.fight(a, v, ping, events);
+      if (c.random.nextInt(400) == 0 && t - v.hurt >= 10) { v.hurt = t; events.add(w -> w.hurt(v.id)); }
+      c.fight(v, a, ping, events);
+      c.send(events);
+    }
+    return c;
+  }
+
+  /** Keep sprint is off unless somebody wants it: it cannot tell these players from cheaters. */
+  private static CheatWatchChecks newer(CheatWatchChecks c) {
+    c.who.removeIf(s -> s.contains(" KEEP_SPRINT "));
+    return c;
+  }
+
   private static CheatWatchChecks duel(long seed, Kind cheat, int ticks) { return duel(seed, cheat, ticks, false); }
 
   /** {@code prey}: the other one never hits back. */
-  private static CheatWatchChecks duel(long seed, Kind cheat, int ticks, boolean prey) {
+  private static CheatWatchChecks duel(long seed, Kind cheat, int ticks, boolean prey) { return duel(seed, cheat, ticks, prey, false); }
+
+  private static CheatWatchChecks duel(long seed, Kind cheat, int ticks, boolean prey, boolean instant) {
     CheatWatchChecks c = new CheatWatchChecks(seed);
+    c.watch.instant = instant;
+    if (instant) c.watch.care = 0.7;
     Kind legit = new Kind();
     legit.prey = prey;
     legit.blockHit = seed % 2 == 0;
@@ -311,6 +383,55 @@ public final class CheatWatchChecks {
       if (how == 3 && still == 0) { b.x -= Math.sin(Math.toRadians(b.yaw)) * 0.09; b.z += Math.cos(Math.toRadians(b.yaw)) * 0.09; }
       if (how == 4 && !b.ground && b.vy < 0.1) b.vy = -0.6;
       if (c.roofed && b.y > 64.2) { b.y = 64.2; b.vy = Math.min(0, b.vy); }
+      c.send(events);
+    }
+    return c;
+  }
+
+  /** Steps, slabs, stairs, a drop of three and one of ten, and the way up again. */
+  private static double hills(double x) {
+    double at = Math.floorMod((int) Math.floor(x * 2), 160) / 2.0;
+    double h = at < 7 ? 0 : at < 14 ? 1 : at < 21 ? 2 : at < 22 ? 2.5 : at < 29 ? 3 : at < 36 ? 0 : at < 40 ? Math.floor((at - 36) * 2) / 2 : at < 47 ? 4 : at < 54 ? -6 : at < 78 ? -5 + Math.floor((at - 54) / 4) : 0;
+    return 64 + h;
+  }
+
+  /**
+   * Over land: 0 by the rules, 1 claims to stand while falling, 2 steps up whole blocks, 3 walks through hills, 4 walks on
+   * water, 5 swims, 6 bends the head too far, 7 rises.
+   */
+  private static CheatWatchChecks hike(long seed, int how, int ticks, int stutter) {
+    CheatWatchChecks c = new CheatWatchChecks(seed);
+    Kind k = new Kind();
+    k.stutter = stutter;
+    Body b = new Body(1, k, 0.5, 0.5);
+    b.yaw = -90;
+    if (how == 4 || how == 5) c.pool = true;
+    else {
+      c.land = CheatWatchChecks::hills;
+      if (how != 3) b.floor = x -> Math.max(hills(x - 0.3), hills(x + 0.3));
+    }
+    if (how == 2) b.climbs = 1.1;
+    b.claims = how == 1;
+    c.bodies.add(b);
+    c.bodies.add(new Body(2, new Kind(), 0.5, 40));
+    for (int t = 0; t < ticks; t++) {
+      List<Event> events = new ArrayList<>();
+      if (t % 200 == 0) events.add(w -> w.hurt(2));
+      if (t % 400 == 10) events.add(w -> w.hurt(1)); // only who fought lately is looked at for speed and flying
+      b.sprint = how != 5 && c.random.nextInt(400) > t % 400;
+      if (how == 6) b.pitch = 120 + c.random.nextInt(50);
+      if (how == 5) {
+        b.x += 0.1;
+        b.y = 63.45 + 0.13 * Math.sin(t * 0.5 + seed) + c.random.nextGaussian() * 0.03;
+        b.ground = false;
+      } else if (how == 7) {
+        b.x += 0.02;
+        b.y = 90 + t % 400 * 0.15;
+        b.ground = false;
+      } else {
+        boolean ahead = how != 2 && how != 3 && hills(b.x + 1.1) > b.y + 0.6;
+        b.move(1, 0, ahead || how != 4 && c.random.nextInt(25) == 0);
+      }
       c.send(events);
     }
     return c;
@@ -502,11 +623,25 @@ public final class CheatWatchChecks {
     bad += count("reach 4.5", Check.REACH, runs, s -> duel(s, kind(k -> k.reach = 4.5), two * 2));
     count("reach 3.5 (not required)", Check.REACH, runs, s -> duel(s, kind(k -> k.reach = 3.5), two));
     bad += count("keep sprint", Check.KEEP_SPRINT, runs, s -> duel(s, kind(k -> k.keepSprint = true), two * 2, true));
+    for (int mode = 0; mode < 4; mode++) { // 1.9 and newer: only a charged hit slows, sprinting goes on while an item is in use
+      final boolean near = mode % 2 == 1, instant = mode > 1;
+      String on = ", newer version" + (near ? ", clicks when near" : "") + (instant ? ", instant" : "");
+      bad += count("legit combos" + on, null, runs, s -> newer(duel(s, kind(k -> { k.modern = true; k.near = near; k.blockHit = s % 3 == 0; }), 12000, true, instant)));
+      bad += count("legit fights" + on, null, runs, s -> newer(duel(s, kind(k -> { k.modern = true; k.near = near; k.blockHit = s % 3 == 0; }), 12000, false, instant)));
+      bad += count("legit meals" + on, null, runs, s -> newer(dinner(s, kind(k -> { k.meals = k.modern = true; k.near = near; }), 12000, instant)));
+    }
     bad += count("aura without aim", Check.KILL_AURA, runs, s -> duel(s, kind(k -> k.blind = true), two * 2));
     bad += count("no slowdown", Check.NO_SLOW, runs, s -> duel(s, kind(k -> { k.block = true; k.noSlow = true; }), two));
     bad += count("aim lock", Check.AIM_LOCK, runs, s -> duel(s, kind(k -> k.lock = true), two * 2));
     bad += count("silent aim", Check.SILENT_AIM, runs, s -> duel(s, kind(k -> k.snap = true), two * 2));
     bad += count("aura while eating", Check.KILL_AURA, runs, s -> duel(s, kind(k -> k.eats = true), two * 2));
+    for (int mode = 0; mode < 2; mode++) {
+      final boolean instant = mode == 1;
+      String on = instant ? ", instant" : "";
+      bad += count("legit meals" + on, null, runs * 2, s -> dinner(s, kind(k -> k.meals = true), 12000, instant));
+      bad += count("legit meals, clicking the ground" + on, null, runs * 2, s -> dinner(s, kind(k -> k.meals = k.punches = true), 12000, instant));
+      bad += count("legit meals, some broken off" + on, null, runs * 2, s -> dinner(s, kind(k -> k.meals = k.ghosts = true), 12000, instant));
+    }
     bad += count("legit mining", null, runs, s -> mine(s, 9, two));
     bad += count("fast mining", Check.FAST_MINING, runs, s -> mine(s, 7, two));
     bad += count("bridge assist", Check.BRIDGE_ASSIST, runs, s -> bridge(s, 3, two));
@@ -520,6 +655,17 @@ public final class CheatWatchChecks {
       for (int how : new int[] {0, 1, 5}) { final int h = how; bad2 += count("legit straight bridge " + how + on, null, runs * 2, s -> along(s, h, 12000, l)); }
       bad2 += count("legit meetings" + on, null, runs, s -> meetings(s, kind(k -> { k.blockHit = s % 2 == 0; k.stutter = l; }), 20));
     }
+    for (int line : new int[] {0, 150, 40}) {
+      final int l = line;
+      bad2 += count("legit hills" + (l == 0 ? "" : ", bad line " + l), null, runs * 3, s -> hike(s, 0, 12000, l));
+      bad2 += count("legit swimming" + (l == 0 ? "" : ", bad line " + l), null, runs, s -> hike(s, 5, 6000, l));
+    }
+    bad2 += count("stands while falling", Check.NO_FALL, runs, s -> hike(s, 1, two, 0));
+    bad2 += count("steps up blocks", Check.STEP, runs, s -> hike(s, 2, two, 0));
+    bad2 += count("walks through hills", Check.PHASE, runs, s -> hike(s, 3, two, 0));
+    bad2 += count("walks on water", Check.WATER, runs, s -> hike(s, 4, two, 0));
+    bad2 += count("head too far", Check.VIEW, runs, s -> hike(s, 6, two, 0));
+    bad2 += count("rises", Check.FLY, runs, s -> hike(s, 7, two, 0));
     for (int how : new int[] {0, 3}) { final int h = how; bad2 += count("legit beds " + how, null, runs, s -> beds(s, h, 30)); }
     for (int how = 0; how < 2; how++) { final int h = how; bad2 += count("legit potions " + how, null, runs * 2, s -> potions(s, h, 100)); }
     bad2 += count("hops too fast", Check.HOP, runs, s -> run(s, 3, two, 0));

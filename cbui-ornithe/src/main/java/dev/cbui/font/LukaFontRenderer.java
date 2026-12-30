@@ -206,8 +206,8 @@ public final class LukaFontRenderer {
         float cursor=x;int color=baseColor;int a=color>>>24&255;if(a==0)a=255;int r=color>>>16&255,gr=color>>>8&255,b=color&255;
         for(int i=0,n=text.length();i<n;i++){
             char c=text.charAt(i);if(c=='§'&&i+1<n){i++;if(!flat&&"klmnoKLMNO".indexOf(text.charAt(i))<0){color=formatColor(text.charAt(i),baseColor);a=color>>>24&255;if(a==0)a=255;r=color>>>16&255;gr=color>>>8&255;b=color&255;}continue;}if(c>=COUNT)c='?';Glyph q=glyphs[c];if(q==null)continue;
-            float x2=cursor+q.w2,y2=y+q.h2;
-            wr.pos(cursor,y,0).tex(q.u,q.v).color(r,gr,b,a).endVertex();wr.pos(cursor,y2,0).tex(q.u,q.v2).color(r,gr,b,a).endVertex();wr.pos(x2,y2,0).tex(q.u2,q.v2).color(r,gr,b,a).endVertex();wr.pos(x2,y,0).tex(q.u2,q.v).color(r,gr,b,a).endVertex();cursor+=q.adv2;
+            float left=cursor-q.pad,x2=left+q.w2,y2=y+q.h2;
+            wr.pos(left,y,0).tex(q.u,q.v).color(r,gr,b,a).endVertex();wr.pos(left,y2,0).tex(q.u,q.v2).color(r,gr,b,a).endVertex();wr.pos(x2,y2,0).tex(q.u2,q.v2).color(r,gr,b,a).endVertex();wr.pos(x2,y,0).tex(q.u2,q.v).color(r,gr,b,a).endVertex();cursor+=q.adv2;
         }
         return cursor;
     }
@@ -220,5 +220,5 @@ public final class LukaFontRenderer {
     private int measure(String text){Integer cached=widthCache.get(text);if(cached!=null)return cached;ensure();int width=0;for(int i=0;i<text.length();i++){char c=text.charAt(i);if(c=='\u00a7'&&i+1<text.length()){i++;continue;}if(c>=COUNT)c='?';Glyph g=glyphs[c];if(g!=null)width+=g.advance;}width=(int)Math.ceil(width/(float)built);if(widthCache.size()>1024)widthCache.clear();widthCache.put(text,width);return width;}
     public int lineHeight(){if(vanilla())return Minecraft.getMinecraft().fontRendererObj.FONT_HEIGHT*vanillaScale();ensure();return lineHeight;}
     private static int formatColor(char c,int fallback){int i="0123456789abcdef".indexOf(Character.toLowerCase(c));if(i<0)return c=='r'?fallback:fallback;int dark=(i>>3)*85,r=(i>>2&1)*170+dark,g=(i>>1&1)*170+dark,b=(i&1)*170+dark;if(i==6)r+=85;return (fallback&0xFF000000)|(r<<16)|(g<<8)|b;}
-    private static final class Glyph{final int x,y,w,h,advance;final float u,v,u2,v2,w2,h2,adv2;Glyph(int x,int y,int w,int h,int advance,int atlas,int m){this.x=x;this.y=y;this.w=w;this.h=h;this.advance=advance;u=x/(float)atlas;v=y/(float)atlas;u2=(x+w)/(float)atlas;v2=(y+h)/(float)atlas;w2=w/(float)m;h2=h/(float)m;adv2=advance/(float)m;}}
+    private static final class Glyph{final int x,y,w,h,advance;final float u,v,u2,v2,w2,h2,adv2,/** The empty pixel left of the letter in the atlas. */pad;Glyph(int x,int y,int w,int h,int advance,int atlas,int m){this.x=x;this.y=y;this.w=w;this.h=h;this.advance=advance;u=x/(float)atlas;v=y/(float)atlas;u2=(x+w)/(float)atlas;v2=(y+h)/(float)atlas;w2=w/(float)m;h2=h/(float)m;adv2=advance/(float)m;pad=1f/m;}}
 }

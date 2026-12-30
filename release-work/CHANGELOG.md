@@ -3,6 +3,20 @@
 The launcher shows the notes below on its News page, and https://client.luka.wtf/changelog/ shows all of them. Add a new `## version`
 heading at the top for each release. A picture line right above a note belongs to that note.
 
+## 5.1.1
+- Team HUD is gone: the list, the marks on the XP bar and the marks through walls. It showed how far away players are, and that gave away invisible ones.
+- The Combat 1.7 Feel card is gone (1.8.9). In the game only the server can switch these things on or off. Your own choice is in the launcher: Settings > Game > No hit delay, which now also covers "Disable block miss penalty". Using an item while digging works only where the server allows it.
+- Clear water and Clear lava (Overlay Tweaks) now hide the top of water and lava, so you can look into it. The fog stays. What they did before is now called "No fog underwater" and "No fog in lava", and your old choice moves there.
+- The luka logo also shows on servers that put players' names on armor stands (1.8.9), and it has the right colour for every rank.
+- Friends list: the buttons no longer cover names and ranks. Click a friend to chat.
+- Smooth block-hits are off until you turn them on in Motion Blur.
+- Keystrokes: "Background" is now the background of the keys. The box behind all of them is a switch of its own and off by default.
+- HUD boxes: new options for border width, number colour, text position and smallest width.
+- Cheater Alerts (1.8.9): five new checks (No fall, Step, Phase, Water walk and Impossible view), the number of signs in each alert and a list of suspicious players. It can still be wrong, so treat it as a hint.
+- Fixed: Cheater Alerts warned about kill aura when someone ate or blocked while hitting. "Keep sprint" is off by default now, because players on newer Minecraft versions looked like cheaters.
+- Fixed: with some texture packs the letters of the Minecraft font stood too far apart.
+- Fixed: smooth text sat slightly too far right in its box.
+
 ## 5.1.0
 ![The Settings page with its tabs at the top and dropdown lists](https://client.luka.wtf/changelog/5.1.0/settings.jpg)
 - Settings page: more fits on it. The tabs sit beside the title and the side column is gone. "Style" is now called "HUD look" and "Appearance" is now "Menus". Settings with more than three choices open as a list instead of arrows.

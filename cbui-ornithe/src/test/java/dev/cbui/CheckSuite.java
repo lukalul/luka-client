@@ -256,6 +256,27 @@ public final class CheckSuite {
     modules.add("Shake Tweaks", shake);
     dev.cbui.config.CardRenames.moveCards(modules);
     truth(!modules.has("Shake Tweaks") && !modules.getAsJsonObject("Camera").get("enabled").getAsBoolean(), "Shake Tweaks moves to Camera");
+    for (int i = 0; i < 2; i++) { // a look from before "Key background" loses the box behind the keys, a newer one keeps it
+      JsonObject card = new JsonObject(), look = new JsonObject(), cards = new JsonObject();
+      look.addProperty("Background", true);
+      if (i == 1) look.addProperty("Key background", false);
+      card.add("settings", look);
+      cards.add("Keystrokes", card);
+      dev.cbui.config.CardRenames.keysBackground(cards);
+      truth(look.get("Background").getAsBoolean() == (i == 1), "the box behind the keys starts off once");
+    }
+    for (int i = 0; i < 2; i++) { // "Clear water" from before it hid the top was about the fog
+      JsonObject card = new JsonObject(), saved = new JsonObject(), cards = new JsonObject();
+      saved.addProperty("Clear water", true);
+      if (i == 1) saved.addProperty("No fog underwater", false);
+      card.add("settings", saved);
+      cards.add("Overlay Tweaks", card);
+      dev.cbui.config.CardRenames.liquidFog(cards);
+      truth(saved.get("Clear water").getAsBoolean() == (i == 1) && saved.get("No fog underwater").getAsBoolean() == (i == 0), "clear water moves to the fog switch once");
+    }
+    // the name over a head on an armor stand: the whole name only
+    for (String s : new String[] {"[Member] Kira_9", "Kira_9", "* Kira_9 [12]"}) truth(dev.cbui.social.RankIcon.holdsName(s, "Kira_9"), s);
+    for (String s : new String[] {"xKira_9", "Kira_99 1. Kira_9x", "Kira", ""}) truth(!dev.cbui.social.RankIcon.holdsName(s, "Kira_9"), s);
     // No Glint and 1.7 Glint became one card: hidden stays hidden, the 1.7 one stays the 1.7 one
     JsonObject on = new JsonObject(), off = new JsonObject(), part = new JsonObject(), rows = new JsonObject();
     on.addProperty("enabled", true);

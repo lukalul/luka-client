@@ -57,7 +57,7 @@ public final class ClientImport {
       "POTION_EFFECTS", "Potion status", "DIRECTION_HUD", "Direction", "TOGGLE_SNEAK", "Toggle sprint",
       "POTION_COUNTER", "Potion counter", "ITEM_COUNTER", "Item counter", "PING", "Ping", "MEMORY", "Memory",
       "CLOCK", "Clock", "COMBO", "Combo", "REACH_DISPLAY", "Reach", "COOLDOWNS", "Cooldowns",
-      "SERVER_ADDRESS", "Server address", "SCOREBOARD", "Scoreboard", "TEAM_VIEW", "Team HUD",
+      "SERVER_ADDRESS", "Server address", "SCOREBOARD", "Scoreboard",
       "PACK_DISPLAY", "Resource packs", "MEDIA_PLAYER", "Now Playing", "HEIGHT_LIMIT", "Build Height",
       "SATURATION", "Saturation", "BOSSBAR", "Boss bar", "TAB", "Tab List", "MENU_BLUR", "Menu Blur",
       "FREELOOK", "Freelook", "ZOOM", "Zoom", "FOV", "FOVChanger", "HURT_CAM", "BetterHurtCam",
@@ -1076,6 +1076,7 @@ public final class ClientImport {
   /** Sets an option by its name when the card has it and the kind of value fits; null means the other client said nothing. */
   private void set(AbstractHudModule card, String name, Object value) {
     if (value == null) return;
+    name = dev.cbui.hud.GlobalStyle.nameIn(card, name);
     for (Setting<?> s : card.settings()) {
       if (!s.name().equals(name)) continue;
       if (s instanceof Setting.Toggle && value instanceof Boolean) ((Setting.Toggle) s).set((Boolean) value);

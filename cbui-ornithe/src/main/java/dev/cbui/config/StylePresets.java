@@ -167,6 +167,7 @@ public final class StylePresets {
     v.addProperty("Padding", 4f);
     v.addProperty("Border", false);
     v.addProperty("Border color", 0x9F8641D5);
+    v.addProperty("Border width", 1f);
     v.addProperty("Chroma border", false);
     v.addProperty("Text color", 0xFFFFFFFF);
     v.addProperty("Chroma text", false);
@@ -186,6 +187,7 @@ public final class StylePresets {
     v.addProperty("Padding", 4f);
     v.addProperty("Border", true);
     v.addProperty("Border color", 0x60FFFFFF);
+    v.addProperty("Border width", 1f);
     v.addProperty("Chroma border", false);
     v.addProperty("Text color", 0xFF1C1A22);
     v.addProperty("Chroma text", false);

@@ -10,7 +10,7 @@ import java.util.List;
  */
 public final class GlobalStyle {
   private static final String[] NAMES = {
-    "Background", "Background color", "Corner radius", "Padding", "Border", "Border color", "Chroma border",
+    "Background", "Background color", "Corner radius", "Padding", "Border", "Border color", "Border width", "Chroma border",
     "Text color", "Chroma text", "Chroma style", "Chroma speed", "Minecraft font", "Brackets"
   };
 
@@ -67,18 +67,31 @@ public final class GlobalStyle {
   /** Writes a changed global setting to every module that has a setting of the same name and kind. */
   @SuppressWarnings("unchecked")
   public static void apply(Setting<?> global, List<AbstractHudModule> modules) {
-    for (AbstractHudModule m : modules)
+    for (AbstractHudModule m : modules) {
+      String name = nameIn(m, global.name());
       for (Setting<?> s : m.settings())
-        if (s.name().equals(global.name()) && s.getClass() == global.getClass())
+        if ((s.name().equals(name) || s.name().equals(global.name()) && Boolean.FALSE.equals(global.get())) && s.getClass() == global.getClass())
           ((Setting<Object>) s).set(global.get());
+    }
+  }
+
+  /**
+   * What a style row is called on a module: the background of Keystrokes is the one of its keys and that of Mouse Movement its
+   * pad, not the box behind them. "Background" off still takes that box away too.
+   */
+  public static String nameIn(AbstractHudModule module, String name) {
+    if (!name.equals("Background")) return name;
+    return module.name().equals("Keystrokes") ? "Key background" : module.name().equals("Mouse Movement") ? "Pad background" : name;
   }
 
   /** The client-wide value of a style row: the value most modules that have it share (ties: the earlier one), or null. */
   public static Object value(String name, List<AbstractHudModule> modules) {
     java.util.Map<Object, Integer> counts = new java.util.LinkedHashMap<>();
-    for (AbstractHudModule m : modules)
+    for (AbstractHudModule m : modules) {
+      String own = nameIn(m, name);
       for (Setting<?> s : m.settings())
-        if (s.name().equals(name)) { counts.merge(s.get(), 1, Integer::sum); break; }
+        if (s.name().equals(own)) { counts.merge(s.get(), 1, Integer::sum); break; }
+    }
     Object best = null;
     int bestCount = 0;
     for (java.util.Map.Entry<Object, Integer> e : counts.entrySet())

@@ -3,8 +3,10 @@ package dev.cbui.feature.hideblocks;
 import dev.cbui.Cbui;
 import dev.cbui.feature.FeatureModule;
 import dev.cbui.feature.Features;
+import dev.cbui.feature.viewoverlays.ViewOverlaysModule;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockLiquid;
+import net.minecraft.block.material.Material;
 
 /**
  * Blocks that are not drawn, for the settings that hide some: "Hide foliage" (Performance) and "Clear glass" (Video Settings,
@@ -13,6 +15,7 @@ import net.minecraft.block.BlockLiquid;
  *
  * <p>This was the "Hide Blocks" mod; its card and its own block lists were removed on 2026-11-13 (Hide foliage covers them).
  * It has no card any more and only runs the two settings above. The name stays so the mixins and old configs keep working.
+ * It also tells the liquids whether to leave out their top ("Clear water" and "Clear lava" of Overlay Tweaks).
  */
 public final class HideBlocksModule extends FeatureModule implements Features.Synced {
   /** The in-game "Hide foliage" setting (Performance tab). */
@@ -21,6 +24,8 @@ public final class HideBlocksModule extends FeatureModule implements Features.Sy
   private static final String[] GLASS_ALL = {"glass", "glass_pane", "stained_glass", "stained_glass_pane"};
 
   private static volatile boolean[] hidden = new boolean[4096];
+  /** Overlay Tweaks' "Clear water" and "Clear lava": the top of the liquid is not drawn, its sides are. */
+  private static volatile boolean waterTop, lavaTop;
   private String applied = "";
 
   public HideBlocksModule() {
@@ -35,6 +40,11 @@ public final class HideBlocksModule extends FeatureModule implements Features.Sy
   public static boolean hides(Block block) {
     int id = Block.getIdFromBlock(block);
     return id >= 0 && id < 4096 && hidden[id];
+  }
+
+  /** Whether this liquid is drawn without its top. */
+  public static boolean topless(Block liquid) {
+    return waterTop && liquid.getMaterial() == Material.water || lavaTop && liquid.getMaterial() == Material.lava;
   }
 
   /** True when a full block may be hidden, so the faces next to it have to be drawn. Foliage and glass never are. */
@@ -54,7 +64,8 @@ public final class HideBlocksModule extends FeatureModule implements Features.Sy
       }
       boolean foliage = dev.cbui.config.GlobalOptions.hideFoliage;
       int glass = dev.cbui.config.GlobalOptions.clearGlass;
-      String signature = foliage + "," + glass;
+      boolean water = ViewOverlaysModule.topless(false), lava = ViewOverlaysModule.topless(true);
+      String signature = foliage + "," + glass + "," + water + "," + lava;
       if (signature.equals(applied)) return;
       boolean first = applied.isEmpty();
       applied = signature;
@@ -62,11 +73,13 @@ public final class HideBlocksModule extends FeatureModule implements Features.Sy
       if (foliage) for (String name : FOLIAGE) mark(table, Block.getBlockFromName("minecraft:" + name));
       // glass shows what is behind it anyway, so it may be hidden everywhere; it does not hide the faces next to it
       if (glass > 0) for (String name : glass > 1 ? GLASS_ALL : GLASS_REGULAR) mark(table, Block.getBlockFromName("minecraft:" + name));
-      boolean any = false;
+      boolean any = water || lava;
       for (boolean value : table) any |= value;
-      boolean wasAny = false;
+      boolean wasAny = waterTop || lavaTop;
       for (boolean value : hidden) wasAny |= value;
       hidden = table;
+      waterTop = water;
+      lavaTop = lava;
       if (!(first && !any) && (any || wasAny) && mc.renderGlobal != null && mc.theWorld != null) mc.renderGlobal.loadRenderers();
     } catch (Throwable error) {
       Cbui.reportOnce("hide blocks", error);

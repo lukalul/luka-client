@@ -7,9 +7,12 @@
 
 [Keystrokes]
 Shows the keys and mouse buttons you press.
-front: Layout; Custom keys; Key style; Show mouse buttons; Show CPS; Show space bar; Show sneak key; CPS bar; Small CPS text; Extra keys
+front: Layout; Custom keys; Key style; Key background; Background color; Show mouse buttons; Show CPS; Show space bar; Show sneak key; CPS bar; Small CPS text; Extra keys
 Pressed keys: Pressed color; Pressed text color; Chroma pressed keys; Pressed outline; Pop on press; Click ripple; Animation time; Accent color
-Key size and shadow: Key size; Key gap; Key shadow
+Key size and shadow: Key size; Key gap; Corner radius; Key shadow
+Box and text: Border; Background
+Key background = Background
+Background = Box behind all keys
 
 [Mouse Movement]
 Draws how your mouse moves, with speed and distance.
@@ -87,13 +90,6 @@ Moves and sizes the server's boss bars.
 [Menu Blur]
 Blurs the game behind menus.
 
-[Team HUD]
-Your teammates' health, armour and distance.
-front: Show armour; Show distance; Show arrow; Show teammates on the XP bar; Show teammates through walls; Max rows; Sort by
-Who counts: Scoreboard team; luka friends; Server team view; Extra names
-Marks on the XP bar: Show them as; Mark colours; Keep those behind you
-Colours: Low health color; Full health color
-
 [Alerts]
 Warns you about low health, armour and potions.
 front: Low health; Low health at; Armour breaking; Armour warning at; Potion ending; Potion warning at; Warning sound
@@ -158,7 +154,7 @@ Share this sky: Copy this sky as a code; Use a sky code you copied
 
 [Overlay Tweaks]
 Lowers fire, clears water and hides what covers your view.
-front: Lower the flames; Flame strength; Clear underwater view; Clear water; Clear lava; No flames when fireproof; Pumpkin mask strength
+front: Lower the flames; Flame strength; Clear underwater view; Clear water; No fog underwater; Clear lava; No fog in lava; No flames when fireproof; Pumpkin mask strength
 Fishing rod: Hide bobber and line; Line thickness; Line colour
 World border: Hide still border; Still border colour; Hide closing border; Closing border colour; Hide widening border; Widening border colour
 Portal, curse and blocks: Swirl strength; Curse flash strength; Curse flash size; Block view brightness
@@ -280,18 +276,15 @@ Label: Text size; Text shadow; Label background; Label background opacity; Marke
 Beam: Beam opacity; Beam width; Default new colour
 Create a waypoint on death = Waypoint where you died
 
-[Combat 1.7 Feel]
-No waiting after a missed hit on a block.
-say: §7Missed and hit a block?|§fYou can hit again at once
-
 [Motion Blur]
 A trail behind moving things.
 key: Toggle Motion Blur = On/off key
 front: Level; Mode; On/off key; Separate hand blur; Hand strength; Hand only; Blur while in menus
 Fine tuning: Trail tuned for (fps); Blend every Nth frame
-Smoother hand: Smooth swings; Smooth block-hits; Smooth hand sway; Smooth FOV
+Smoother hand: Smooth swings; Glide into blocking; Smooth hand sway; Smooth FOV
 Level = Strength
 Mode = Kind of blur
+Glide into blocking = Smooth block-hits
 
 [Containers]
 Small helpers for chests and shops.
@@ -357,8 +350,8 @@ Colours: Highlight color
 [Cheater Alerts]
 Tells you when a player looks like a cheater. It can be wrong.
 front: Warn me; Show as; Report button; Alert sound; Mark in player list; Skip my team; Skip friends; Tell my party
-What it looks for: Kill aura; Autoblock; Reach; Less knockback; Keep sprint; No slowdown; Scaffold; Bridge assist; Silent aim; Aim lock; Fast mining; Mines through players; Bed breaker; Speed; Fly; Bunny hop; Safewalk; Auto potion; Fake lag
-Known players: Remember players; Forget everyone
+What it looks for: Kill aura; Autoblock; Reach; Less knockback; No slowdown; Scaffold; Bridge assist; Silent aim; Aim lock; Fast mining; Mines through players; Bed breaker; Speed; Fly; Bunny hop; Safewalk; Auto potion; Fake lag; No fall; Step; Phase; Water walk; Impossible view; Keep sprint (1.8 servers only)
+Known players: Suspicious players; Remember players; Forget everyone
 say: §5[luka] §cSteve §fmay be cheating:|§cKill aura §7[§bReport§7]
 
 [Client Tags]

@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 /**
- * Overlay Tweaks' Clear water / Clear lava: fog and fog colour see the camera's block as air while the camera is in a liquid
+ * Overlay Tweaks' "No fog underwater" and "No fog in lava": fog and fog colour see the camera's block as air while the camera is in a liquid
  * the player cleared, so the view inside it is as far and as clear as in the open. Only the fog's idea of where the camera
  * is changes; the liquid blocks and their surface are drawn as usual.
  */

@@ -138,6 +138,35 @@ public final class CardRenames {
     if (settings.has(shared) && !settings.has(own)) settings.add(own, settings.get(shared));
   }
 
+  /**
+   * "Clear water" and "Clear lava" took away the fog until they took away the top of the liquid. What was saved before that
+   * goes to the switches for the fog, so nothing looks different until somebody wants it to.
+   */
+  public static void liquidFog(JsonObject byCard) {
+    String[][] moved = {{"Clear water", "No fog underwater"}, {"Clear lava", "No fog in lava"}};
+    if (!byCard.has("Overlay Tweaks") || !byCard.get("Overlay Tweaks").isJsonObject()) return;
+    JsonObject data = byCard.getAsJsonObject("Overlay Tweaks");
+    if (!data.has("settings") || !data.get("settings").isJsonObject()) return;
+    JsonObject settings = data.getAsJsonObject("settings");
+    for (String[] names : moved)
+      if (settings.has(names[0]) && !settings.has(names[1])) {
+        settings.add(names[1], settings.get(names[0]));
+        settings.addProperty(names[0], false);
+      }
+  }
+
+  /**
+   * Until Keystrokes had a "Key background", every HUD style also switched on the box behind all its keys. A look saved
+   * before that starts without the box; it shows again once somebody switches it on.
+   */
+  public static void keysBackground(JsonObject byCard) {
+    if (!byCard.has("Keystrokes") || !byCard.get("Keystrokes").isJsonObject()) return;
+    JsonObject data = byCard.getAsJsonObject("Keystrokes");
+    if (!data.has("settings") || !data.get("settings").isJsonObject()) return;
+    JsonObject settings = data.getAsJsonObject("settings");
+    if (settings.has("Background") && !settings.has("Key background")) settings.addProperty("Background", false);
+  }
+
   /** The same for a plain map keyed by card name (hold keys). */
   public static <V> void moveCards(Map<String, V> byCard) {
     if (byCard == null) return;

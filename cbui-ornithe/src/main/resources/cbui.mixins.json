@@ -91,6 +91,7 @@
     "AnimationsStarsMixin",
     "AnimationsFogMixin",
     "ClearLiquidFogMixin",
+    "ClearLiquidTopMixin",
     "CustomWeatherMixin",
     "CustomWeatherArgentumMixin",
     "FogControlColourMixin",

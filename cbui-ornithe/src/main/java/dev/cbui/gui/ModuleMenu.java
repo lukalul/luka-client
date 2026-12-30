@@ -268,7 +268,7 @@ public class ModuleMenu extends GuiScreen {
 
   /** Most useful first for HCF: timers and status, then movement, then info readouts, then looks. */
   private static final String[] USEFULNESS = {
-    "Instant Replay", "Cooldowns", "Potion status", "Armour status", "Alerts", "Team HUD", "Potion counter", "Scoreboard", "Coordinates",
+    "Instant Replay", "Cooldowns", "Potion status", "Armour status", "Alerts", "Potion counter", "Scoreboard", "Coordinates",
     "Toggle sprint", "Keystrokes", "CPS", "Combo", "Reach", "FPS", "Ping", "Menu Blur"
   };
 

@@ -16,8 +16,9 @@ public final class MotionBlurSettings {
     public static volatile boolean smoothSwings = true;
     public static volatile boolean smoothFov = true;
     public static volatile boolean smoothHandSway = true;
-    public static volatile boolean smoothBlocks = true;
-    /** A replay is playing: the hand is smoothed whatever the switches say (set by the replay mod). */
+    /** The sword glides into and out of blocking: off unless switched on, in replays too. */
+    public static volatile boolean smoothBlocks;
+    /** A replay is playing: swings and sway of the hand are smoothed whatever the switches say (set by the replay mod). */
     public static volatile boolean replay;
     /** Only the first-person hand and held item are blurred; the world stays sharp (see HandBlur). */
     public static volatile boolean handOnly;
