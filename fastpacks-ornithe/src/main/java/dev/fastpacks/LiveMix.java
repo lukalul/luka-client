@@ -138,6 +138,26 @@ public final class LiveMix {
         else change.run();
     }
 
+    /** Something else that must not run beside a change of the mix; {@link #free} ends it. Client thread only. */
+    static void alone(final Runnable change) {
+        whenFree(new Runnable() {
+            @Override public void run() {
+                swapping = true;
+                change.run();
+            }
+        });
+    }
+
+    static void free() {
+        swapping = false;
+        while (!swapping && !later.isEmpty()) later.poll().run();
+    }
+
+    /** The file of {@link #pack}. */
+    static File file() {
+        return entryFile;
+    }
+
     private static void swap(final File old, final IResourcePack before, final Runnable then) {
         Minecraft mc = Minecraft.getMinecraft();
         mc.getResourcePackRepository().getRepositoryEntries(); // opens the mix that is on now

@@ -140,6 +140,10 @@ public final class CustomSky implements IResourceManagerReloadListener {
             try {
                 java.awt.image.BufferedImage picture = picture(manager.getResource(layer.texture).getInputStream());
                 layer.bottomTexel = bottomTexel(picture);
+                if (picture != null) {
+                    layer.edgeU = 0.5 / picture.getWidth();
+                    layer.edgeV = 0.5 / picture.getHeight();
+                }
                 layer.colours = colours(picture);
                 LOG.debug("Sky layer {} ({}) bottom texel: {}", path, layer.blend, java.util.Arrays.toString(layer.bottomTexel));
                 layers.add(layer);
@@ -159,6 +163,18 @@ public final class CustomSky implements IResourceManagerReloadListener {
 
     public static boolean active() {
         return ShaderSky.strength() > 0.0F || !current().isEmpty();
+    }
+
+    /** Whether a layer shows this picture and none that does was drawn in the last half second. Asked by name by the pack animations. */
+    public static boolean hidden(ResourceLocation picture) {
+        boolean known = false;
+        long now = System.nanoTime();
+        for (List<SkyLayer> layers : LAYERS.values()) for (SkyLayer layer : layers) {
+            if (!layer.texture.equals(picture)) continue;
+            if (layer.drawn != 0L && now - layer.drawn < 500_000_000L) return false;
+            known = true;
+        }
+        return known;
     }
 
     /** Whether the resource pack brings a sky for the world the player is in. */
@@ -309,12 +325,15 @@ public final class CustomSky implements IResourceManagerReloadListener {
             float brightness = strengths[i];
             if (brightness < VISIBLE) continue;
             mc.getTextureManager().bindTexture(layer.texture);
+            layer.drawn = lastFrame;
             layer.blend.apply(brightness);
             GlStateManager.pushMatrix();
             // The cube is laid out in world directions. Layer rotation is defined in the frame the sun rotates in.
             GlStateManager.rotate(-90.0F, 0.0F, 1.0F, 0.0F);
             if (layer.rotate) GlStateManager.rotate(angle * layer.speed, layer.axisX, layer.axisY, layer.axisZ);
             GlStateManager.rotate(90.0F, 0.0F, 1.0F, 0.0F);
+            edgeU = layer.edgeU;
+            edgeV = layer.edgeV;
             drawCube(layer.bottomTexel);
             GlStateManager.popMatrix();
         }
@@ -469,6 +488,7 @@ public final class CustomSky implements IResourceManagerReloadListener {
      * without fog or depth writes, so the size does not change how it looks.
      */
     private static final double SCALE = 0.5;
+    private static double edgeU, edgeV;
 
     /**
      * A 3x2 texture grid: top row bottom, top, south; bottom row west, north, east. All six faces, the pack's own pictures,
@@ -494,7 +514,7 @@ public final class CustomSky implements IResourceManagerReloadListener {
 
     private static void face(Tessellator b, double ax, double ay, double az, double bx, double by, double bz, double cx, double cy,
                              double cz, double dx, double dy, double dz, int column, int row) {
-        double u0 = column / 3.0, u1 = (column + 1) / 3.0, v0 = row * 0.5, v1 = (row + 1) * 0.5;
+        double u0 = column / 3.0 + edgeU, u1 = (column + 1) / 3.0 - edgeU, v0 = row * 0.5 + edgeV, v1 = (row + 1) * 0.5 - edgeV;
         b.addVertexWithUV(ax * SCALE, ay * SCALE, az * SCALE, u0, v0);
         b.addVertexWithUV(bx * SCALE, by * SCALE, bz * SCALE, u0, v1);
         b.addVertexWithUV(cx * SCALE, cy * SCALE, cz * SCALE, u1, v1);

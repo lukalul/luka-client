@@ -9,7 +9,7 @@ import java.lang.reflect.Method;
  * too, or a row showing ON would still have nothing to draw. The switches it has that luka does not are Video Settings rows of their
  * own (ROWS); the rest are held neutral at every start (neutralize), so luka's own settings decide. Reflection, because the mod is optional and absent on the Vulkan renderer.
  */
-final class ArgentumExtrasBridge {
+public final class ArgentumExtrasBridge {
   private static boolean searched, dirty;
   private static Object config;
   private static Object storage;
@@ -86,6 +86,20 @@ final class ArgentumExtrasBridge {
       if (!show) densityBefore = -1;
     } catch (Throwable error) {
       Cbui.reportOnce("Argentum Extras settings", error);
+    }
+  }
+
+  private static Field weatherReach;
+
+  /** The "Weather distance" row in blocks; 0: the game's own distance, or no Argentum Extras. */
+  public static int weatherReach() {
+    if (!ready()) return 0;
+    try {
+      if (weatherReach == null) weatherReach = config.getClass().getField("weatherRenderDistance");
+      return weatherReach.getInt(config);
+    } catch (Throwable error) {
+      Cbui.reportOnce("Argentum Extras settings", error);
+      return 0;
     }
   }
 

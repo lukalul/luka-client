@@ -157,9 +157,9 @@ public final class Cast {
     private static volatile Cast active;
     /** The studio draws its own texts, which name people as recorded. */
     static boolean plainText;
-    /** Texts already looked at; game thread only. */
-    private static final Map<String, String> TEXTS = new HashMap<String, String>();
-    private static Map<String, String> names = new HashMap<String, String>();
+    /** Texts already looked at. The Vulkan renderer measures sign texts on its builder threads too. */
+    private static final Map<String, String> TEXTS = new java.util.concurrent.ConcurrentHashMap<String, String>();
+    private static volatile Map<String, String> names = new HashMap<String, String>();
 
     /** Shows the recording with these changes from the next frame on (null or an empty cast: as recorded). */
     static void use(Cast cast) {

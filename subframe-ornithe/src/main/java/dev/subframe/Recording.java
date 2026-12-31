@@ -182,8 +182,8 @@ final class Recording {
 
     static Recording load(File f) throws IOException {
         Recording r = new Recording();
-        DataInputStream in = new DataInputStream(new BufferedInputStream(
-                new GZIPInputStream(new FileInputStream(f), 1 << 16), 1 << 16));
+        RecordStream records = new RecordStream(f);
+        DataInputStream in = new DataInputStream(records);
         try {
             if (in.readInt() != Recorder.MAGIC) {
                 throw new IOException("Not a SubFrame recording: " + f);
@@ -199,10 +199,11 @@ final class Recording {
             r.renderDistance = in.readInt();
             r.viewBobbing = in.readBoolean();
             r.seed = in.readLong();
-            r.readRecords(in);
+            r.readRecords(records);
         } finally {
             in.close();
         }
+        r.foldBeforeTake();
         r.computeApplied();
         if (r.frameCount < 2) {
             throw new IOException("Recording has no rendered frames");
@@ -210,71 +211,55 @@ final class Recording {
         return r;
     }
 
-    private void readRecords(DataInputStream in) throws IOException {
+    /**
+     * Leaves out what the part before the take does not need any more (PacketFold). Clips are saved without it; a take
+     * of a whole session and recordings from before that carry it.
+     */
+    private void foldBeforeTake() {
+        if (ticks.isEmpty() || KEEP_ALL) {
+            return;
+        }
+        PacketFold fold = new PacketFold(ticks.firstKey(), PacketFold.TAIL, true);
+        int n = packets.size();
+        for (int i = 0; i < n; i++) {
+            Pkt p = packets.get(i);
+            if (!fold.scan(i, p.tick, p.id, p.data, 0, p.data.length)) {
+                break;
+            }
+        }
+        int kept = 0;
+        for (int i = 0; i < n; i++) {
+            Pkt p = packets.get(i);
+            if (!fold.drop(i, p.tick, p.id, p.data, 0, p.data.length)) {
+                packets.set(kept++, p);
+            }
+        }
+        packets.subList(kept, n).clear();
+        ((ArrayList<Pkt>) packets).trimToSize();
+    }
+
+    private void readRecords(RecordStream in) throws IOException {
         try {
-            while (true) {
-                int len = in.readInt();
-                if (len <= 0 || len > (64 << 20)) {
-                    SubFrameMod.LOG.warn("Recording has a broken record (" + len + " bytes) after " + frameCount + " frames: reading stops there");
-                    break;
+            int len;
+            while ((len = in.next()) >= 0) {
+                if (in.buf[in.off] == Recorder.REC_PACKET && len >= 21) {
+                    Pkt p = new Pkt();
+                    p.t = in.int64(1);
+                    p.tick = in.int32(9);
+                    p.id = in.int32(13);
+                    p.data = java.util.Arrays.copyOfRange(in.buf, in.off + 21, in.off + 21 + Math.min(len - 21, Math.max(0, in.int32(17))));
+                    packets.add(p);
+                    continue;
                 }
-                byte[] rec = new byte[len];
-                in.readFully(rec);
-                DataInputStream d = new DataInputStream(new java.io.ByteArrayInputStream(rec));
+                if (in.buf[in.off] == Recorder.REC_FRAME) {
+                    readFrame(in, len);
+                    continue;
+                }
+                DataInputStream d = new DataInputStream(new java.io.ByteArrayInputStream(in.buf, in.off, len));
                 switch (d.readByte()) {
-                    case Recorder.REC_PACKET: {
-                        Pkt p = new Pkt();
-                        p.t = d.readLong();
-                        p.tick = d.readInt();
-                        p.id = d.readInt();
-                        p.data = new byte[d.readInt()];
-                        d.readFully(p.data);
-                        packets.add(p);
-                        break;
-                    }
                     case Recorder.REC_TICK: {
                         int n = d.readInt();
                         ticks.put(n, PlayerState.read(d));
-                        break;
-                    }
-                    case Recorder.REC_FRAME: {
-                        long ft = d.readLong();
-                        double fg = d.readDouble();
-                        float fy = d.readFloat(), fp = d.readFloat(), fv = d.readFloat();
-                        long fs = d.readLong();
-                        // the player's own frame number when the record has it (37 fixed bytes, 8-byte probes, then an int):
-                        // instant replay keeps at most 4,000 frame records a second, so counting records alone capped the FPS
-                        int no;
-                        if ((rec.length - 37) % 8 == 4) {
-                            int c = ((rec[rec.length - 4] & 0xFF) << 24) | ((rec[rec.length - 3] & 0xFF) << 16)
-                                    | ((rec[rec.length - 2] & 0xFF) << 8) | (rec[rec.length - 1] & 0xFF);
-                            if (firstLiveNo == Integer.MIN_VALUE) firstLiveNo = c;
-                            no = c - firstLiveNo;
-                            liveFrames = Math.max(liveFrames, no + 1);
-                        } else {
-                            no = liveFrames++;
-                        }
-                        if (!KEEP_ALL && frameCount > 0 && ft - frameT[frameCount - 1] < MIN_FRAME_GAP_NS
-                                && Math.floor(fg) == Math.floor(frameG[frameCount - 1])) {
-                            droppedPending = true; // too close to the last kept frame: left out (see frameNo)
-                            dT = ft;
-                            dG = fg;
-                            dYaw = fy;
-                            dPitch = fp;
-                            dVig = fv;
-                            dStart = fs;
-                            dNo = no;
-                            break;
-                        }
-                        droppedPending = false;
-                        addFrame(ft, fg, fy, fp, fv);
-                        frameStart[frameCount - 1] = fs;
-                        frameNo[frameCount - 1] = no;
-                        if (KEEP_ALL) {
-                            for (int i = 0; i < Probe.SIZE; i++) {
-                                frameProbe[(frameCount - 1) * Probe.SIZE + i] = d.readDouble();
-                            }
-                        }
                         break;
                     }
                     case Recorder.REC_TICKSTART: {
@@ -282,75 +267,18 @@ final class Recording {
                         tickStart.put(n, d.readLong());
                         break;
                     }
-                    case Recorder.REC_PARTICLE: {
-                        int tk = d.readInt();
-                        String cls = d.readUTF();
-                        String key = tk + "|" + cls;
-                        int qx = d.readInt(), qy = d.readInt(), qz = d.readInt();
-                        long pseed = d.readLong();
-                        java.util.ArrayList<ParticleState.Rec> q = particles.get(key);
-                        if (q == null) {
-                            q = new java.util.ArrayList<ParticleState.Rec>();
-                            particles.put(key, q);
-                        }
-                        ParticleState.Rec pr = ParticleState.read(d, pseed);
-                        pr.cls = cls;
-                        pr.tick = tk;
-                        classSeen.add(cls);
-                        if (!pr.injectable) {
-                            nonInjectable.add(cls);
-                        }
-                        java.util.HashSet<String> ks = keysByTick.get(tk);
-                        if (ks == null) {
-                            ks = new java.util.HashSet<String>();
-                            keysByTick.put(tk, ks);
-                        }
-                        ks.add(key);
-                        pr.x = qx / 1024.0;
-                        pr.y = qy / 1024.0;
-                        pr.z = qz / 1024.0;
-                        q.add(pr);
-                        allParticles.add(pr);
+                    case Recorder.REC_PARTICLE:
+                        readParticle(d);
                         break;
-                    }
-                    case Recorder.REC_EMITTER: {
-                        int tk = d.readInt();
-                        java.util.List<int[]> l = emitters.get(tk);
-                        if (l == null) {
-                            l = new java.util.ArrayList<int[]>();
-                            emitters.put(tk, l);
-                        }
-                        l.add(new int[]{d.readInt(), d.readInt(), 0});
+                    case Recorder.REC_EMITTER:
+                        readEmitter(d);
                         break;
-                    }
-                    case Recorder.REC_INPUT: {
-                        long it = d.readLong();
-                        int n = d.readShort();
-                        int[] v = new int[Math.max(0, n)];
-                        for (int i = 0; i < v.length; i++) {
-                            v[i] = d.readInt();
-                        }
-                        if (inputCount == inputT.length) {
-                            inputT = java.util.Arrays.copyOf(inputT, Math.max(64, inputCount * 2));
-                            inputData = java.util.Arrays.copyOf(inputData, inputT.length);
-                        }
-                        inputT[inputCount] = it;
-                        inputData[inputCount] = v;
-                        inputCount++;
+                    case Recorder.REC_INPUT:
+                        readInput(d);
                         break;
-                    }
-                    case Recorder.REC_LUKA: {
-                        long lt = d.readLong();
-                        String json = d.readUTF();
-                        if (lukaCount == lukaT.length) {
-                            lukaT = java.util.Arrays.copyOf(lukaT, Math.max(16, lukaCount * 2));
-                            lukaData = java.util.Arrays.copyOf(lukaData, lukaT.length);
-                        }
-                        lukaT[lukaCount] = lt;
-                        lukaData[lukaCount] = json;
-                        lukaCount++;
+                    case Recorder.REC_LUKA:
+                        readLuka(d);
                         break;
-                    }
                     case Recorder.REC_JOIN:
                         joinTick = d.readInt();
                         break;
@@ -359,9 +287,10 @@ final class Recording {
                 }
             }
         } catch (EOFException end) {
-            // normal end of stream
-        } catch (ZipException truncated) {
-            SubFrameMod.LOG.warn("Recording ends abruptly: " + truncated.getMessage());
+            // a record shorter than it should be: reading stops there
+        }
+        if (in.broken != null) {
+            SubFrameMod.LOG.warn("Recording ends abruptly after " + frameCount + " frames: " + in.broken);
         }
         if (droppedPending) {
             addFrame(dT, dG, dYaw, dPitch, dVig); // the last frame always counts: it is where the recording ends
@@ -369,6 +298,122 @@ final class Recording {
             frameNo[frameCount - 1] = dNo;
             droppedPending = false;
         }
+    }
+
+    /** One frame of the player's game: when it was drawn and where they looked. Thousands of these per second, so read in place. */
+    private void readFrame(RecordStream in, int len) throws IOException {
+        if (len < 37) {
+            throw new EOFException();
+        }
+        long ft = in.int64(1);
+        double fg = Double.longBitsToDouble(in.int64(9));
+        float fy = Float.intBitsToFloat(in.int32(17)), fp = Float.intBitsToFloat(in.int32(21)), fv = Float.intBitsToFloat(in.int32(25));
+        long fs = in.int64(29);
+        // the player's own frame number when the record has it (37 fixed bytes, 8-byte probes, then an int):
+        // instant replay keeps at most 4,000 frame records a second, so counting records alone capped the FPS
+        int no;
+        if ((len - 37) % 8 == 4) {
+            int c = in.int32(len - 4);
+            if (firstLiveNo == Integer.MIN_VALUE) firstLiveNo = c;
+            no = c - firstLiveNo;
+            liveFrames = Math.max(liveFrames, no + 1);
+        } else {
+            no = liveFrames++;
+        }
+        if (!KEEP_ALL && frameCount > 0 && ft - frameT[frameCount - 1] < MIN_FRAME_GAP_NS
+                && Math.floor(fg) == Math.floor(frameG[frameCount - 1])) {
+            droppedPending = true; // too close to the last kept frame: left out (see frameNo)
+            dT = ft;
+            dG = fg;
+            dYaw = fy;
+            dPitch = fp;
+            dVig = fv;
+            dStart = fs;
+            dNo = no;
+            return;
+        }
+        droppedPending = false;
+        addFrame(ft, fg, fy, fp, fv);
+        frameStart[frameCount - 1] = fs;
+        frameNo[frameCount - 1] = no;
+        if (KEEP_ALL) {
+            for (int i = 0; i < Probe.SIZE; i++) {
+                frameProbe[(frameCount - 1) * Probe.SIZE + i] = Double.longBitsToDouble(in.int64(37 + 8 * i));
+            }
+        }
+    }
+
+    /** A particle as it was made, by the tick and class that made it. */
+    private void readParticle(DataInputStream d) throws IOException {
+        int tk = d.readInt();
+        String cls = d.readUTF();
+        String key = tk + "|" + cls;
+        int qx = d.readInt(), qy = d.readInt(), qz = d.readInt();
+        long pseed = d.readLong();
+        java.util.ArrayList<ParticleState.Rec> q = particles.get(key);
+        if (q == null) {
+            q = new java.util.ArrayList<ParticleState.Rec>();
+            particles.put(key, q);
+        }
+        ParticleState.Rec pr = ParticleState.read(d, pseed);
+        pr.cls = cls;
+        pr.tick = tk;
+        classSeen.add(cls);
+        if (!pr.injectable) {
+            nonInjectable.add(cls);
+        }
+        java.util.HashSet<String> ks = keysByTick.get(tk);
+        if (ks == null) {
+            ks = new java.util.HashSet<String>();
+            keysByTick.put(tk, ks);
+        }
+        ks.add(key);
+        pr.x = qx / 1024.0;
+        pr.y = qy / 1024.0;
+        pr.z = qz / 1024.0;
+        q.add(pr);
+        allParticles.add(pr);
+    }
+
+    /** A particle emitter on an entity. */
+    private void readEmitter(DataInputStream d) throws IOException {
+        int tk = d.readInt();
+        java.util.List<int[]> l = emitters.get(tk);
+        if (l == null) {
+            l = new java.util.ArrayList<int[]>();
+            emitters.put(tk, l);
+        }
+        l.add(new int[]{d.readInt(), d.readInt(), 0});
+    }
+
+    /** Keys and mouse at one moment. */
+    private void readInput(DataInputStream d) throws IOException {
+        long it = d.readLong();
+        int n = d.readShort();
+        int[] v = new int[Math.max(0, n)];
+        for (int i = 0; i < v.length; i++) {
+            v[i] = d.readInt();
+        }
+        if (inputCount == inputT.length) {
+            inputT = java.util.Arrays.copyOf(inputT, Math.max(64, inputCount * 2));
+            inputData = java.util.Arrays.copyOf(inputData, inputT.length);
+        }
+        inputT[inputCount] = it;
+        inputData[inputCount] = v;
+        inputCount++;
+    }
+
+    /** What luka's cards showed at one moment. */
+    private void readLuka(DataInputStream d) throws IOException {
+        long lt = d.readLong();
+        String json = d.readUTF();
+        if (lukaCount == lukaT.length) {
+            lukaT = java.util.Arrays.copyOf(lukaT, Math.max(16, lukaCount * 2));
+            lukaData = java.util.Arrays.copyOf(lukaData, lukaT.length);
+        }
+        lukaT[lukaCount] = lt;
+        lukaData[lukaCount] = json;
+        lukaCount++;
     }
 
     private void addFrame(long t, double g, float yaw, float pitch, float vignette) {

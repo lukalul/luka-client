@@ -106,8 +106,12 @@ final class CrosshairCanvasRow implements Setting.Widget {
       Onyx.Theme th = Onyx.theme();
       net.minecraft.client.renderer.GlStateManager.pushMatrix();
       net.minecraft.client.renderer.GlStateManager.scale(1 / u, 1 / u, 1);
-      Onyx.text(profile.shapeIndex() < CrosshairSet.CUSTOM_INDEX ? "Draw to edit: " + profile.shape.get() : "Draw your crosshair", x * u + 6, y * u + 4, 14, false, th.text);
-      Onyx.right("Left button draws, right button erases", (x + w) * u - 4, y * u + 5, 12.5f, false, th.muted);
+      String head = profile.shapeIndex() < CrosshairSet.CUSTOM_INDEX ? "Draw to edit: " + profile.shape.get() : "Draw your crosshair";
+      float left = x * u + 6, end = (x + w) * u - 4;
+      Onyx.text(Onyx.fit(head, 14, false, end - left), left, y * u + 4, 14, false, th.text);
+      float room = end - left - Onyx.width(head, 14, false) - 14;
+      for (String hint : new String[] {"Left button draws, right button erases", "Left draws, right erases", ""})
+        if (Onyx.width(hint, 12.5f, false) <= room || hint.isEmpty()) { Onyx.right(hint, end, y * u + 5, 12.5f, false, th.muted); break; }
       drawButtons(th, u, mx, my);
       net.minecraft.client.renderer.GlStateManager.popMatrix();
       drawGrid(mx, my);

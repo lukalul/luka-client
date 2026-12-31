@@ -64,6 +64,71 @@ public final class BlurRenderer {
     /** How often the history takes in a frame at most; 0 takes in every frame. */
     public static volatile int updatesPerSecond = 1000;
 
+    // ---- colour correction in the same pass ----
+    // luka's Colour Correction hands its shader function over instead of drawing a pass of its own, when it can
+    // (takesGrade): one picture taken and one quad for both instead of two each. Set by the card, through reflection.
+
+    /** GLSL 120: uniforms and {@code vec3 grade(vec3 colour)}. */
+    public static volatile String gradeSource;
+    /** Sets those uniforms on the program in use, whose name it is given. */
+    public static volatile java.util.function.IntConsumer gradeUniforms;
+    /** Corrects the screen in a pass of its own: for the frames the blur leaves alone after all. */
+    public static volatile Runnable gradeAlone;
+    private static boolean hooked, gradePending;
+    /** The function of this frame: the card's, or {@link #UNCHANGED} when the blur is on its own. */
+    static String source;
+    static java.util.function.IntConsumer uniforms;
+    private static final String UNCHANGED = "vec3 grade(vec3 c) { return c; }\n";
+    /** On its own the blur takes the same way when the picture is handed over without a copy: cheaper than blending. */
+    public static volatile boolean takeAlone = true;
+
+    /** Asked right before {@link #render}, once a frame: true when the blur corrects the colours of this frame too. */
+    public static boolean takesGrade() {
+        gradePending = hooked && gradeAlone != null && gradeUniforms != null && oneStep(gradeSource, gradeUniforms);
+        return gradePending;
+    }
+
+    private static boolean oneStep(String function, java.util.function.IntConsumer values) {
+        source = function;
+        uniforms = values;
+        return MotionBlurSettings.enabled && !MotionBlurSettings.handOnly && MotionBlurSettings.level > 0 && selfTest == null
+            && !HandBlur.isApart() && !(fboTried && !fboOk) && BlurProgram.canGrade(function);
+    }
+
+    private static void gradeNow() {
+        if (!gradePending) return;
+        gradePending = false;
+        if (source != UNCHANGED) gradeAlone.run();
+    }
+
+    // luka's Vulkan renderer can hand over the finished picture without copying it
+    private static java.lang.invoke.MethodHandle takePicture;
+    private static boolean takeLooked;
+
+    /** The screen so far into the bound texture. {@code elsewhere}: it is only read while drawing into another framebuffer. */
+    static void take(int width, int height, boolean elsewhere) {
+        if (canTake()) {
+            try {
+                takePicture.invokeExact(width, height, elsewhere);
+                return;
+            } catch (Throwable t) {
+                takePicture = null;
+            }
+        }
+        GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
+    }
+
+    private static boolean canTake() {
+        if (!takeLooked) {
+            takeLooked = true;
+            try {
+                takePicture = java.lang.invoke.MethodHandles.publicLookup().findStatic(Class.forName("yt.ren.astatine.compat.GLCompat"),
+                    "takePicture", java.lang.invoke.MethodType.methodType(void.class, int.class, int.class, boolean.class));
+            } catch (Throwable otherRenderer) { }
+        }
+        return takePicture != null;
+    }
+
     /** The full-screen pass setup and quad drawing, shared with {@link HandBlur}. */
     static final class Pass {
         private final boolean[] saved = new boolean[4];
@@ -217,12 +282,17 @@ public final class BlurRenderer {
     /** Called after all world/post processing and before vanilla starts its GUI profiler section. */
     public static void render(Minecraft mc) {
         if (!MotionBlurSettings.enabled) return; // required zero-cost disabled fast path
+        hooked = true;
         try {
+            if (!gradePending && takeAlone && fixedDt <= 0 && canTake()) gradePending = oneStep(UNCHANGED, program -> { });
             blur(mc);
+            gradeNow();
             HandBlur.finish(PASS);
         } catch (Throwable t) {
             gpu(false);
             MotionBlur.report("render", t);
+        } finally {
+            gradePending = false;
         }
     }
 
@@ -295,11 +365,12 @@ public final class BlurRenderer {
     }
 
     /**
-     * Decay check for the test rig: set to {@code "<mode 0-2>,<level>[,frames[,between]]"} (commas or spaces) while the blur is on. On the next frame the
+     * Decay check for the test rig: set to {@code "<mode 0-2>,<level>[,frames[,between or all[,taken]]]"} (commas or spaces) while the blur is on. On the next frame the
      * real pass is run on one white frame and then {@code frames} black ones (all within that frame), and the centre of the
      * screen after each pass is written to {@link #selfTestResult} as a percentage of white. Uses {@link #fixedDt} when set,
      * else one frame at the reference frame rate. With {@code between} the black frames only get the white history laid over
-     * them, as frames between two updates do: the numbers must be the same. The history then starts afresh.
+     * them, as frames between two updates do: the numbers must be the same. {@code taken} takes the way of {@link #takeAlone}. The
+     * history then starts afresh.
      */
     public static volatile String selfTest;
     public static volatile String selfTestResult = "";
@@ -314,6 +385,7 @@ public final class BlurRenderer {
             int level = AlphaMath.clamp(Integer.parseInt(p[1]), 1, 10);
             int frames = p.length > 2 ? AlphaMath.clamp(Integer.parseInt(p[2]), 1, 20) : 3;
             boolean between = p.length > 3 && p[3].equals("between");
+            boolean taken = p.length > 4 && oneStep(UNCHANGED, program -> { });
             int w = mc.displayWidth, h = mc.displayHeight;
             int ref = AlphaMath.referenceFps(MotionBlurSettings.referenceFps);
             double dt = fixedDt > 0 ? fixedDt : 1.0 / ref;
@@ -326,6 +398,7 @@ public final class BlurRenderer {
                 mode + 1, level, weight, dt, ref, keep, fboOk, w, h, centrePercent(w, h)));
             for (int i = 0; i < frames; i++) {
                 fillScreen(0f);
+                gradePending = taken;
                 if (!between) process(w, h, keep, false, mode);
                 else if (!between(w, h, (float) AlphaMath.retention(weight, dt * (i + 1), ref), mode)) out.append(" (none)");
                 out.append(String.format(java.util.Locale.ROOT, " %.1f", centrePercent(w, h)));
@@ -406,7 +479,10 @@ public final class BlurRenderer {
     private static void process(int width, int height, float keep, boolean first, int mode) {
         if (ensureFbo(width, height)) {
             mixPass(width, height, keep, first, mode == MotionBlurSettings.MODE_PHOSPHOR);
-        } else if (first) capture(width, height);
+            return;
+        }
+        gradeNow();
+        if (first) capture(width, height);
         else blendAndCapture(width, height, keep);
     }
 
@@ -486,23 +562,27 @@ public final class BlurRenderer {
      */
     private static void mixPass(int width, int height, float keep, boolean first, boolean phosphor) {
         int previousFbo = GL11.glGetInteger(GL30.GL_FRAMEBUFFER_BINDING);
-        boolean shaders = BlurProgram.ready();
+        boolean shaders = BlurProgram.ready(), grade = gradePending;
+        gradePending = false;
         boolean[] saved = new boolean[4];
         try {
             beginPass(saved);
-            int frame = shaders && framesBetween == 0 && fixedDt <= 0 ? screenPicture(previousFbo, width, height) : 0;
+            // the picture is taken in every frame, or in none but this one (then a copy: see the class comment)
+            boolean every = shaders && (grade || framesBetween == 0) && fixedDt <= 0;
+            int frame = every && !canTake() ? screenPicture(previousFbo, width, height) : 0;
             if (frame == 0) {
                 if (!shaders) forceOpaque();
                 if (sceneTexture == 0) sceneTexture = makeTexture(width, height, GL11.GL_RGBA8, GL11.GL_UNSIGNED_BYTE);
                 frame = sceneTexture;
                 GL11.glBindTexture(GL11.GL_TEXTURE_2D, frame);
-                GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
+                if (every) take(width, height, true);
+                else GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
             }
             GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, historyFbo);
             GL11.glViewport(0, 0, width, height);
             if (first) {
                 GL11.glDisable(GL11.GL_BLEND);
-                draw(shaders, frame, 1.0F);
+                drawFrame(shaders, grade, frame, 1.0F);
             } else if (phosphor) {
                 GL11.glEnable(GL11.GL_BLEND);
                 GL11.glDisable(GL11.GL_TEXTURE_2D);
@@ -511,12 +591,12 @@ public final class BlurRenderer {
                 GL11.glEnable(GL11.GL_TEXTURE_2D);
                 // the frame wins wherever it is brighter (the blend factors do not apply to GL_MAX)
                 GL14.glBlendEquation(GL14.GL_MAX);
-                draw(shaders, frame, 1.0F);
+                drawFrame(shaders, grade, frame, 1.0F);
                 GL14.glBlendEquation(GL14.GL_FUNC_ADD);
             } else {
                 GL11.glEnable(GL11.GL_BLEND);
                 GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
-                draw(shaders, frame, 1.0F - keep);
+                drawFrame(shaders, grade, frame, 1.0F - keep);
             }
             GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, previousFbo);
             GL11.glViewport(0, 0, width, height);
@@ -541,6 +621,15 @@ public final class BlurRenderer {
         try {
             beginPass(saved);
             GL11.glViewport(0, 0, width, height);
+            if (gradePending) {
+                gradePending = false;
+                if (sceneTexture == 0) sceneTexture = makeTexture(width, height, GL11.GL_RGBA8, GL11.GL_UNSIGNED_BYTE);
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, sceneTexture);
+                take(width, height, false);
+                GL11.glDisable(GL11.GL_BLEND);
+                BlurProgram.gradedQuad(PASS, sceneTexture, history, keep, phosphor);
+                return true;
+            }
             GL11.glEnable(GL11.GL_BLEND);
             if (phosphor) {
                 GL14.glBlendEquation(GL14.GL_MAX);
@@ -554,6 +643,11 @@ public final class BlurRenderer {
             endPass(saved);
         }
         return true;
+    }
+
+    private static void drawFrame(boolean shaders, boolean grade, int picture, float opacity) {
+        if (grade) BlurProgram.gradedQuad(PASS, picture, opacity);
+        else draw(shaders, picture, opacity);
     }
 
     private static void draw(boolean shaders, int picture, float opacity) {

@@ -60,10 +60,53 @@ public final class GameSkin {
   /** The menus' theme; a light one becomes the dark glass here, because these screens write in white and light grey. */
   private static Onyx.Theme theme() {
     Onyx.Theme th = Onyx.theme();
-    return th.light && !(Minecraft.getMinecraft().currentScreen instanceof dev.cbui.gui.LukaPauseMenu) ? Onyx.GLASS : th;
+    return th.light && !(Minecraft.getMinecraft().currentScreen instanceof dev.cbui.gui.LukaPauseMenu) ? Onyx.dark(true) : th;
   }
 
   // ---- buttons ----
+
+  /** The line picture of the next buttons (null: words alone). */
+  public static String glyph;
+
+  /** What a setting does, beside the mouse: its name and a few lines. False when it could not be drawn. */
+  public static boolean tip(String title, String text, int mouseX, int mouseY) {
+    try {
+      Onyx.begin(Onyx.SCREEN);
+      try {
+        Onyx.Theme th = theme();
+        float u = Onyx.unitsPerGui(), size = 14, line = 19, pad = 11, w = Onyx.width(title, size, true);
+        java.util.List<String> lines = new java.util.ArrayList<String>();
+        String now = "";
+        for (String word : text.split(" ")) {
+          String next = now.isEmpty() ? word : now + ' ' + word;
+          if (!now.isEmpty() && Onyx.width(next, size, false) > 400) {
+            lines.add(now);
+            next = word;
+          }
+          now = next;
+        }
+        if (!now.isEmpty()) lines.add(now);
+        for (String s : lines) w = Math.max(w, Onyx.width(s, size, false));
+        w += 2 * pad;
+        float h = 2 * pad + line * (1 + lines.size()) - (line - size) + 2;
+        float x = mouseX * u + 18, y = mouseY * u + 14;
+        if (x + w > Onyx.width() - 6) x = Math.max(6, mouseX * u - w - 12);
+        if (y + h > Onyx.height() - 6) y = Math.max(6, mouseY * u - h - 8);
+        Onyx.panel(th, x, y, w, h, th.rs);
+        Onyx.round(x + 1, y + 1, w - 2, h - 2, th.rs, 0xFF000000 | th.panel);
+        Onyx.text(title, x + pad, y + pad, size, true, th.text);
+        for (int i = 0; i < lines.size(); i++) Onyx.text(lines.get(i), x + pad, y + pad + 2 + line * (i + 1), size, false, th.muted);
+      } finally {
+        Onyx.end();
+      }
+      GlStateManager.enableBlend();
+      GlStateManager.enableTexture2D();
+      return true;
+    } catch (Throwable error) {
+      failed("tip", error);
+      return false;
+    }
+  }
 
   /**
    * A button at GUI position {@code gx, gy}. {@code knob} is the slider's handle (GUI units from the left), or negative.
@@ -72,17 +115,18 @@ public final class GameSkin {
   public static boolean button(String label, float gx, float gy, float gw, float gh, boolean enabled, float glow, float knob) {
     int pixel = 0;
     try {
-      Onyx.begin();
+      Onyx.begin(Onyx.SCREEN);
       try {
         float u = Onyx.unitsPerGui(), x = gx * u, y = gy * u, w = gw * u, h = gh * u;
         Onyx.Theme th = theme();
-        float r = Math.min(Math.min(th.rs, 4), h * 0.3f);
+        float r = Math.min(th.rs, h * 0.3f);
         boolean primary = enabled && knob < 0 && main(label);
         if (primary) {
-          Onyx.round(x, y, w, h, r, Onyx.mix(th.primary, th.primaryText, 0.12f * glow));
+          Onyx.plate(th, x, y, w, h, r, true, glow);
         } else {
-          int plate = th.glass ? th.button : Onyx.alpha(th.button, 0xE0);
-          Onyx.round(x, y, w, h, r, enabled || knob >= 0 ? Onyx.mix(plate, th.text, 0.14f * glow) : Onyx.fade(plate, 0.5f));
+          // the title screen's plate on every screen: dark enough to read on snow and sky
+          if (enabled || knob >= 0) Onyx.plate(th, x, y, w, h, r, false, glow);
+          else Onyx.round(x, y, w, h, r, Onyx.alpha(th.panel, 0x66));
           if (knob >= 0) {
             // filled up to the handle, with a bright line under it: a handle would stand in the middle of the letters
             float full = gw - 8, f = full <= 0 ? 0 : Math.max(0, Math.min(1, (knob - 4) / full));
@@ -92,11 +136,11 @@ public final class GameSkin {
               Onyx.round(x + r, y + h - line - 1, Math.max(line, (w - 2 * r) * f), line, line / 2, Onyx.alpha(th.accent, 0xE0));
             }
           }
-          if (th.glass) Onyx.outline(x, y, w, h, r, 1, th.line);
         }
-        boolean lit = enabled || knob >= 0;
-        int ink = primary ? th.primaryText : lit ? th.text : Onyx.alpha(th.muted, 0x90);
-        if (Onyx.minecraftFont()) pixel = ink;
+        boolean live = enabled || knob >= 0;
+        int ink = primary ? th.primaryText : live ? th.text : Onyx.alpha(th.muted, 0x90);
+        if (glyph != null) Onyx.iconLabel(glyph, label, x, y, w, h, 15, ink);
+        else if (Onyx.minecraftFont()) pixel = ink;
         else Onyx.label(label, x + 4, y, w - 8, h, h * 0.36f, true, ink);
       } finally {
         Onyx.end();
@@ -125,15 +169,19 @@ public final class GameSkin {
     return label != null && (label.equals(done) || label.equals(back));
   }
 
-  /** The language or the resource pack changed. */
-  public static void relabel() {
-    done = null;
-  }
-
   // ---- text ----
 
   /** While one of the game's own screens is drawn, its text uses the menus' font (render thread only). */
   public static boolean font;
+  private static Thread drawer;
+
+  /**
+   * {@link #font}, for the thread that draws only. The Vulkan renderer measures sign texts on its builder threads: there
+   * the menus' font would be the wrong one, and making its sheet there ended the game.
+   */
+  public static boolean fontHere() {
+    return font && Thread.currentThread() == drawer;
+  }
 
   /** A menu of luka's other mods that writes with the game's font. */
   private static boolean sister(GuiScreen screen) {
@@ -143,6 +191,7 @@ public final class GameSkin {
 
   /** Called around the drawing of every screen. */
   public static void fontFor(GuiScreen screen) {
+    drawer = Thread.currentThread();
     font = screen != null && (plainMenu(screen) || sister(screen)) && on() && !Onyx.minecraftFont();
   }
 
@@ -163,13 +212,13 @@ public final class GameSkin {
   }
 
   public static int width(String text) {
-    return dev.cbui.font.Fonts.regular().getStringWidth(plain(text));
+    return dev.cbui.font.Fonts.screen().getStringWidth(plain(text));
   }
 
   /** Text where the game's font would stand: capitals end on the same line. */
   public static int draw(String text, float x, float y, int colour, boolean shadow) {
     int argb = (colour & 0xFC000000) == 0 ? 0xFF000000 | colour : colour;
-    dev.cbui.font.LukaFontRenderer f = dev.cbui.font.Fonts.regular();
+    dev.cbui.font.LukaFontRenderer f = dev.cbui.font.Fonts.screen();
     return (int) Math.ceil(f.drawString(plain(text), x, y - 1.4f, argb));
   }
 
@@ -177,12 +226,13 @@ public final class GameSkin {
   public static boolean line(String text, float gx, float gy, int colour, boolean centred, boolean title) {
     if (Onyx.minecraftFont()) return false;
     try {
-      Onyx.begin();
+      Onyx.begin(Onyx.SCREEN);
       try {
         float u = Onyx.unitsPerGui(), size = (title ? 11f : 8.5f) * u;
         int argb = (colour & 0xFF000000) == 0 ? 0xFF000000 | colour : colour;
         Onyx.Theme th = theme();
         if ((argb & 0xFFFFFF) == 0xFFFFFF && !th.light) argb = th.text;
+        if (title && gy >= 6 && gy <= 8) gy -= 3; // the key list has its first buttons right under the title
         float x = gx * u, y = gy * u + (9 * u - size * 1.17f) / 2;
         if (centred) Onyx.centred(text, x, y, size, title, argb);
         else Onyx.text(text, x, y, size, title, argb);
@@ -200,7 +250,7 @@ public final class GameSkin {
   /** A text box's frame. */
   public static boolean field(float gx, float gy, float gw, float gh, boolean focused) {
     try {
-      Onyx.begin();
+      Onyx.begin(Onyx.SCREEN);
       try {
         float u = Onyx.unitsPerGui();
         Onyx.Theme th = theme();
@@ -274,12 +324,26 @@ public final class GameSkin {
 
   /** The chosen row of a list. */
   public static void chosen(float gx, float gy, float gw, float gh) {
-    Onyx.begin();
+    Onyx.begin(Onyx.SCREEN);
     try {
       float u = Onyx.unitsPerGui();
       Onyx.Theme th = theme();
       Onyx.round(gx * u, gy * u, gw * u, gh * u, Math.min(th.rs, 4), Onyx.alpha(th.text, 0x1C));
       Onyx.outline(gx * u, gy * u, gw * u, gh * u, Math.min(th.rs, 4), 1, Onyx.alpha(th.accent, 0xA0));
+    } finally {
+      Onyx.end();
+    }
+    GlStateManager.enableTexture2D();
+  }
+
+  /** The light around an option a search result led to; {@code lit} goes from 1 to 0. */
+  static void mark(float gx, float gy, float gw, float gh, float lit) {
+    Onyx.begin(Onyx.SCREEN);
+    try {
+      float u = Onyx.unitsPerGui();
+      Onyx.Theme th = theme();
+      Onyx.round(gx * u, gy * u, gw * u, gh * u, th.rs, Onyx.alpha(th.accent, Math.round(0x30 * lit)));
+      Onyx.outline(gx * u, gy * u, gw * u, gh * u, th.rs, 2, Onyx.alpha(th.accent, Math.round(0xFF * lit)));
     } finally {
       Onyx.end();
     }
@@ -300,7 +364,7 @@ public final class GameSkin {
 
   /** The list's scroll handle. */
   public static void scrollBar(int x, int top, int bottom, int y, int length) {
-    Onyx.begin();
+    Onyx.begin(Onyx.SCREEN);
     try {
       float u = Onyx.unitsPerGui();
       Onyx.Theme th = theme();

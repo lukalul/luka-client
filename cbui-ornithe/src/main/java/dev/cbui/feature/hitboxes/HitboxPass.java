@@ -212,18 +212,7 @@ public final class HitboxPass {
       float w = look.edgeWidth.get();
       chroma = module.chroma.get() && state == 0 && team == -1 ? module : null;
       cx = x0; cy = y1; cz = z0;
-      edge(x0, y0, z0, x1, y0, z0, w, c, dashed, dash);
-      edge(x1, y0, z0, x1, y0, z1, w, c, dashed, dash);
-      edge(x1, y0, z1, x0, y0, z1, w, c, dashed, dash);
-      edge(x0, y0, z1, x0, y0, z0, w, c, dashed, dash);
-      edge(x0, y1, z0, x1, y1, z0, w, c, dashed, dash);
-      edge(x1, y1, z0, x1, y1, z1, w, c, dashed, dash);
-      edge(x1, y1, z1, x0, y1, z1, w, c, dashed, dash);
-      edge(x0, y1, z1, x0, y1, z0, w, c, dashed, dash);
-      edge(x0, y0, z0, x0, y1, z0, w, c, dashed, dash);
-      edge(x1, y0, z0, x1, y1, z0, w, c, dashed, dash);
-      edge(x1, y0, z1, x1, y1, z1, w, c, dashed, dash);
-      edge(x0, y0, z1, x0, y1, z1, w, c, dashed, dash);
+      edges(x0, y0, z0, x1, y1, z1, w, c, dashed, dash);
     }
     if (look.eye.get()) {
       int c = look.pick(look.eyeColour.get(), look.eyeAimed.get(), look.eyeHit.get(), look.eyeRange.get(), state);
@@ -246,13 +235,34 @@ public final class HitboxPass {
   private HitboxesModule chroma;
   private double cx, cy, cz;
 
-  private void edge(double ax, double ay, double az, double bx, double by, double bz, float w, int c, boolean dashed, float dash) {
-    if (chroma != null) {
-      double along = ((ax + bx) / 2 - cx + (az + bz) / 2 - cz) * 45, down = (cy - (ay + by) / 2) * 25;
-      c = dev.cbui.render.Chroma.color(chroma.chromaStyle.get(), 12000F / chroma.chromaSpeed.get(), c, (float) along, (float) down, 0.8F);
+  /** The twelve edges of a box. */
+  private void edges(double x0, double y0, double z0, double x1, double y1, double z1, float w, int c, boolean dashed, float dash) {
+    if ((c >>> 24) == 0) return;
+    // Depth and half line width of the corners, worked out once: bit 0 is x1, bit 1 is y1, bit 2 is z1.
+    double[] half = cornerHalf;
+    boolean plain = !dashed && x1 - x0 > 1e-6 && y1 - y0 > 1e-6 && z1 - z0 > 1e-6;
+    for (int i = 0; plain && i < 8; i++) {
+      double x = (i & 1) == 0 ? x0 : x1, y = (i & 2) == 0 ? y0 : y1, z = (i & 4) == 0 ? z0 : z1, d = depth(x, y, z);
+      plain = d >= NEAR;
+      half[i] = pixels(w, x, y, z) * 0.5 * d * pixelAtOne;
     }
-    line(ax, ay, az, bx, by, bz, w, c, dashed, dash);
+    for (int axis = 0; axis < 3; axis++) {
+      int along = 1 << axis;
+      for (int i = 0; i < 8; i++) {
+        if ((i & along) != 0) continue;
+        int j = i | along;
+        double ax = (i & 1) == 0 ? x0 : x1, ay = (i & 2) == 0 ? y0 : y1, az = (i & 4) == 0 ? z0 : z1;
+        double bx = (j & 1) == 0 ? x0 : x1, by = (j & 2) == 0 ? y0 : y1, bz = (j & 4) == 0 ? z0 : z1;
+        int colour = chroma == null ? c : dev.cbui.render.Chroma.color(chroma.chromaStyle.get(), 12000F / chroma.chromaSpeed.get(), c,
+            (float) (((ax + bx) / 2 - cx + (az + bz) / 2 - cz) * 45), (float) ((cy - (ay + by) / 2) * 25), 0.8F);
+        if (plain) strip(ax, ay, az, bx, by, bz, axis == 0 ? 1 : 0, axis == 1 ? 1 : 0, axis == 2 ? 1 : 0, half[i], half[j], colour);
+        else if (axis == 0 && az == z1 || axis == 2 && ax == x0) line(bx, by, bz, ax, ay, az, w, colour, dashed, dash); // dashes run around the box
+        else line(ax, ay, az, bx, by, bz, w, colour, dashed, dash);
+      }
+    }
   }
+
+  private final double[] cornerHalf = new double[8];
 
   /**
    * "Vanilla boxes": what the game's own F3+B draws (RenderManager.renderDebugBoundingBox): the box in white, on
@@ -262,18 +272,8 @@ public final class HitboxPass {
       double eyeX, double eyeY, double eyeZ, float pt) {
     final int white = 0xFFFFFFFF, red = 0xFFFF0000, blue = 0xFF0000FF;
     final float w = 1.0f;
-    line(x0, y0, z0, x1, y0, z0, w, white, false, 0);
-    line(x1, y0, z0, x1, y0, z1, w, white, false, 0);
-    line(x1, y0, z1, x0, y0, z1, w, white, false, 0);
-    line(x0, y0, z1, x0, y0, z0, w, white, false, 0);
-    line(x0, y1, z0, x1, y1, z0, w, white, false, 0);
-    line(x1, y1, z0, x1, y1, z1, w, white, false, 0);
-    line(x1, y1, z1, x0, y1, z1, w, white, false, 0);
-    line(x0, y1, z1, x0, y1, z0, w, white, false, 0);
-    line(x0, y0, z0, x0, y1, z0, w, white, false, 0);
-    line(x1, y0, z0, x1, y1, z0, w, white, false, 0);
-    line(x1, y0, z1, x1, y1, z1, w, white, false, 0);
-    line(x0, y0, z1, x0, y1, z1, w, white, false, 0);
+    chroma = null;
+    edges(x0, y0, z0, x1, y1, z1, w, white, false, 0);
     if (e instanceof EntityLivingBase) {
       for (int k = -1; k <= 1; k += 2) {
         double ey = eyeY + k * 0.01;
@@ -309,6 +309,11 @@ public final class HitboxPass {
       if (c >= 0) code = c;
     }
     return code < 0 ? -1 : CHAT_RGB[code];
+  }
+
+  /** {@code colour} in the team colour of this player's name, with its own opacity; unchanged without a team. */
+  public static int teamTint(Entity e, int colour) {
+    return tint(colour, teamColour(e));
   }
 
   /** The colour with its own opacity and the team's RGB, or unchanged without a team colour. */
@@ -431,44 +436,69 @@ public final class HitboxPass {
     double length = Math.sqrt(dx * dx + dy * dy + dz * dz);
     if (length < 1e-6) return;
     dx /= length; dy /= length; dz /= length;
+    strip(ax, ay, az, bx, by, bz, dx, dy, dz, pixels(width, ax, ay, az) * 0.5 * Math.max(NEAR, depth(ax, ay, az)) * pixelAtOne,
+        pixels(width, bx, by, bz) * 0.5 * Math.max(NEAR, depth(bx, by, bz)) * pixelAtOne, colour);
+  }
+
+  /** The strip itself: the line's direction (length 1) and half its width in the world at each end. */
+  private void strip(double ax, double ay, double az, double bx, double by, double bz, double dx, double dy, double dz,
+      double ha, double hb, int colour) {
     // Across the line and across the view ray: the same direction anywhere along a straight line.
     double vx = ax - camX, vy = ay - camY, vz = az - camZ;
     double sx = dy * vz - dz * vy, sy = dz * vx - dx * vz, sz = dx * vy - dy * vx;
     double side = Math.sqrt(sx * sx + sy * sy + sz * sz);
     if (side < 1e-9) return; // the line points straight at the camera
     sx /= side; sy /= side; sz /= side;
-    double ha = pixels(width, ax, ay, az) * 0.5 * Math.max(NEAR, depth(ax, ay, az)) * pixelAtOne;
-    double hb = pixels(width, bx, by, bz) * 0.5 * Math.max(NEAR, depth(bx, by, bz)) * pixelAtOne;
     ax -= dx * ha; ay -= dy * ha; az -= dz * ha;
     bx += dx * hb; by += dy * hb; bz += dz * hb;
     begin();
-    float r = (colour >> 16 & 255) / 255F, g = (colour >> 8 & 255) / 255F, b = (colour & 255) / 255F;
-    float al = (colour >>> 24) / 255F;
-    buffer.pos(ax - sx * ha, ay - sy * ha, az - sz * ha).color(r, g, b, al).endVertex();
-    buffer.pos(ax + sx * ha, ay + sy * ha, az + sz * ha).color(r, g, b, al).endVertex();
-    buffer.pos(bx + sx * hb, by + sy * hb, bz + sz * hb).color(r, g, b, al).endVertex();
-    buffer.pos(bx - sx * hb, by - sy * hb, bz - sz * hb).color(r, g, b, al).endVertex();
+    int c = packed(colour);
+    corner(ax - sx * ha, ay - sy * ha, az - sz * ha, c);
+    corner(ax + sx * ha, ay + sy * ha, az + sz * ha, c);
+    corner(bx + sx * hb, by + sy * hb, bz + sz * hb, c);
+    corner(bx - sx * hb, by - sy * hb, bz - sz * hb, c);
   }
 
   private void paintSolid(double x0, double y0, double z0, double x1, double y1, double z1, int colour) {
     if ((colour >>> 24) == 0) return;
     begin();
-    float r = (colour >> 16 & 255) / 255F, g = (colour >> 8 & 255) / 255F, b = (colour & 255) / 255F;
-    float al = (colour >>> 24) / 255F;
-    face(x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, r, g, b, al);
-    face(x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0, r, g, b, al);
-    face(x0, y0, z0, x0, y1, z0, x1, y1, z0, x1, y0, z0, r, g, b, al);
-    face(x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, r, g, b, al);
-    face(x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, r, g, b, al);
-    face(x1, y0, z0, x1, y1, z0, x1, y1, z1, x1, y0, z1, r, g, b, al);
+    int c = packed(colour);
+    face(x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, c);
+    face(x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0, c);
+    face(x0, y0, z0, x0, y1, z0, x1, y1, z0, x1, y0, z0, c);
+    face(x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, c);
+    face(x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, c);
+    face(x1, y0, z0, x1, y1, z0, x1, y1, z1, x1, y0, z1, c);
   }
 
   private void face(double ax, double ay, double az, double bx, double by, double bz, double cx, double cy, double cz,
-      double dx, double dy, double dz, float r, float g, float b, float al) {
-    buffer.pos(ax, ay, az).color(r, g, b, al).endVertex();
-    buffer.pos(bx, by, bz).color(r, g, b, al).endVertex();
-    buffer.pos(cx, cy, cz).color(r, g, b, al).endVertex();
-    buffer.pos(dx, dy, dz).color(r, g, b, al).endVertex();
+      double dx, double dy, double dz, int c) {
+    corner(ax, ay, az, c);
+    corner(bx, by, bz, c);
+    corner(cx, cy, cz, c);
+    corner(dx, dy, dz, c);
+  }
+
+  /** Vertices on their way to the buffer, in blocks of 64 quads: one call for 256 corners instead of three for each. */
+  private final int[] block = new int[64 * 4 * 4];
+  private int filled;
+
+  /** ARGB as the vertex format wants it: red in the lowest byte. */
+  private static int packed(int argb) {
+    return argb & 0xFF00FF00 | (argb & 0xFF) << 16 | argb >> 16 & 0xFF;
+  }
+
+  private void corner(double x, double y, double z, int c) {
+    int[] b = block;
+    int at = filled;
+    b[at] = Float.floatToRawIntBits((float) x);
+    b[at + 1] = Float.floatToRawIntBits((float) y);
+    b[at + 2] = Float.floatToRawIntBits((float) z);
+    b[at + 3] = c;
+    filled = at + 4;
+    if (filled < b.length) return;
+    filled = 0;
+    buffer.addVertexData(b);
   }
 
   // ---------------------------------------------------------------- GL
@@ -499,6 +529,11 @@ public final class HitboxPass {
   private void finish() {
     if (!drawing) return;
     drawing = false;
+    if (filled > 0) { // the rest of the block: quads without a size, which draw nothing
+      java.util.Arrays.fill(block, filled, block.length, 0);
+      filled = 0;
+      buffer.addVertexData(block);
+    }
     Tessellator.getInstance().draw();
     restoreState();
   }
@@ -507,6 +542,7 @@ public final class HitboxPass {
   private void abort() {
     if (!drawing) return;
     drawing = false;
+    filled = 0;
     try {
       buffer.finishDrawing();
     } catch (Throwable ignored) {

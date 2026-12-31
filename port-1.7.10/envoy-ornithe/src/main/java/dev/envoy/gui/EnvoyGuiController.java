@@ -13,7 +13,6 @@ public final class EnvoyGuiController {
     public static void requestOpenConfig() { enqueue(1); }
     public static void requestOpenWaypointManager() { enqueue(2); }
     public static void requestCreateWaypoint() { enqueue(4); }
-    public static void requestOpenPoints() { enqueue(8); }
 
     public void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;

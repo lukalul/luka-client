@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "luka-live",
+  "version": "0.1.0",
+  "name": "Live",
+  "description": "Puts a new build of luka's own mods into the running game.",
+  "authors": ["luka contributors"],
+  "environment": "client",
+  "entrypoints": { "preLaunch": ["dev.live.Live"] },
+  "depends": { "fabricloader": ">=0.20.1", "java": ">=21" },
+  "license": "GPL-3.0-or-later"
+}

@@ -198,7 +198,7 @@ public final class OnyxMainMenu extends LukaMainMenu {
   }
 
   private static boolean missing(Act a) {
-    return (a == Act.OLD && !"1.7.10".equals(VERSION)) || (a == Act.CURRENT && !"1.8.9".equals(VERSION))
+    return ((a == Act.OLD || a == Act.CURRENT) && !dev.cbui.gui.ServerVersion.there())
         || (a == Act.REPLAYS && !classExists("dev.subframe.ReplayManagerScreen"));
   }
 
@@ -210,7 +210,7 @@ public final class OnyxMainMenu extends LukaMainMenu {
       GlStateManager.disableAlpha();
       drawBackground(partialTicks);
       GlStateManager.enableAlpha();
-      draw(Onyx.units(mouseX), Onyx.units(mouseY));
+      draw(Onyx.units(mouseX, Onyx.SCREEN), Onyx.units(mouseY, Onyx.SCREEN));
     } catch (Throwable error) { Onyx.recover(); fallback("drawing", error); }
   }
 
@@ -241,7 +241,12 @@ public final class OnyxMainMenu extends LukaMainMenu {
     Onyx.text(s, x, y, size, bold, argb);
   }
 
-  private static final float ROW_W = 352, ROW_H = 40, GAP = 6, CELL_H = 42;
+  private static final float ROW_W = 400, ROW_H = 40, GAP = 8, CELL_H = 48;
+  private static final Act[] SERVER_ACTS = {Act.SERVER0, Act.SERVER1, Act.SERVER2};
+
+  private void add(float x, float y, float w, float h, Act act) {
+    hits.add(new Object[] {new float[] {x, y, w, h}, act});
+  }
 
   private void draw(float px, float py) {
     long now = System.currentTimeMillis();
@@ -249,11 +254,11 @@ public final class OnyxMainMenu extends LukaMainMenu {
     float dt = lastFrame == 0 ? 0 : Math.min(0.1f, (now - lastFrame) / 1000f) / 0.12f;
     lastFrame = now;
 
-    Onyx.begin();
+    Onyx.begin(Onyx.SCREEN);
     Onyx.Theme th = Onyx.theme();
-    float sw = Onyx.width(), sh = Onyx.height(), r = Math.min(th.rs, 4);
+    float sw = Onyx.width(), sh = Onyx.height(), r = th.rs;
     boolean left = left(), strip = recentServers() && !servers.isEmpty();
-    Onyx.rect(0, 0, sw, sh, 0x38000000);
+    Onyx.rect(0, 0, sw, sh, darkScene() ? 0x20000000 : 0x4C06070A);
     if (left) Onyx.gradientAcross(0, 0, sw * 0.5f, sh, 0x90000000, 0);
 
     // Logo, buttons and servers are one block in the middle of the height.
@@ -265,34 +270,40 @@ public final class OnyxMainMenu extends LukaMainMenu {
     bare("luka", lx + mark + 14, top + (mark - ls * 1.15f) / 2 - ls * 0.09f, ls, true, 0xFFFFFFFF);
 
     hits.clear();
-    float y = top + logoH, half = (ROW_W - GAP) / 2;
-    hits.add(new Object[] { new float[] { cx, y, ROW_W, ROW_H }, Act.SINGLE });
-    hits.add(new Object[] { new float[] { cx, y + ROW_H + GAP, ROW_W, ROW_H }, Act.MULTI });
-    float y3 = y + 2 * (ROW_H + GAP), y4 = y3 + ROW_H + GAP;
+    float y = top + logoH, half = (ROW_W - GAP) / 2, y3 = y + 2 * (ROW_H + GAP), y4 = y3 + ROW_H + GAP;
     boolean noReplays = missing(Act.REPLAYS);
-    hits.add(new Object[] { new float[] { cx, y3, noReplays ? ROW_W : half, ROW_H }, Act.MODS });
-    if (!noReplays) hits.add(new Object[] { new float[] { cx + half + GAP, y3, half, ROW_H }, Act.REPLAYS });
-    hits.add(new Object[] { new float[] { cx, y4, half, ROW_H }, Act.SETTINGS });
-    hits.add(new Object[] { new float[] { cx + half + GAP, y4, half, ROW_H }, Act.QUIT });
-
-    Act[] serverActs = { Act.SERVER0, Act.SERVER1, Act.SERVER2 };
+    add(cx, y, ROW_W, ROW_H, Act.SINGLE);
+    add(cx, y + ROW_H + GAP, ROW_W, ROW_H, Act.MULTI);
+    add(cx, y3, noReplays ? ROW_W : half, ROW_H, Act.MODS);
+    if (!noReplays) add(cx + half + GAP, y3, half, ROW_H, Act.REPLAYS);
+    add(cx, y4, half, ROW_H, Act.SETTINGS);
+    add(cx + half + GAP, y4, half, ROW_H, Act.QUIT);
     if (strip) {
       int n = servers.size();
       float w = (ROW_W - (n - 1) * GAP) / n;
-      for (int i = 0; i < n; i++) hits.add(new Object[] { new float[] { cx + i * (w + GAP), y4 + ROW_H + GAP, w, CELL_H }, serverActs[i] });
+      for (int i = 0; i < n; i++) add(cx + i * (w + GAP), y4 + ROW_H + GAP, w, CELL_H, SERVER_ACTS[i]);
     }
 
     // The account, top right: the face and the name, and the skin beside it.
     // Minecraft's font grows in whole pixels: at the size of the buttons' text the corners step up together with them
     float corner = Onyx.minecraftFont() ? 15 : 14, small = Onyx.minecraftFont() ? 15 : 12;
     String name = mc.getSession().getUsername();
-    float aw = 6 + 26 + 9 + Onyx.width(name, corner, true) + 13, skinW = Onyx.width("Skin", corner, true) + 26;
-    hits.add(new Object[] { new float[] { sw - 24 - aw, 24, aw, 38 }, Act.ACCOUNT });
-    hits.add(new Object[] { new float[] { sw - 24 - aw - GAP - skinW, 24, skinW, 38 }, Act.SKIN });
+    float aw = 6 + 26 + 9 + Onyx.width(name, corner, true) + 32, skinW = Onyx.width("Skin", corner, true) + 26 + 26;
+    add(sw - 24 - aw, 24, aw, 38, Act.ACCOUNT);
+    add(sw - 24 - aw - GAP - skinW, 24, skinW, 38, Act.SKIN);
+
+    // Top left: the version the next server join speaks, when the mod for it is there
+    float half17 = 52;
+    boolean versions = !missing(Act.OLD), old = versions && dev.cbui.gui.ServerVersion.old(), versionHint = false;
+    if (versions) {
+      Onyx.plate(th, 24, 24, 2 * half17, 38, r, false, 0);
+      add(24, 24, half17, 38, Act.OLD);
+      add(24 + half17, 24, half17, 38, Act.CURRENT);
+    }
 
     String version = "luka " + displayVersion() + " for " + VERSION;
     float vw = Onyx.width(version, small, false), foot = sh - 32;
-    hits.add(new Object[] { new float[] { 24 + vw + 14, foot - 3, Onyx.width("Send logs", small, false) + 8, 20 }, Act.LOGS });
+    add(24 + vw + 14, foot - 3, Onyx.width("Send logs", small, false) + 8, 20, Act.LOGS);
 
     for (Object[] hit : hits) {
       float[] b = (float[]) hit[0];
@@ -301,8 +312,6 @@ public final class OnyxMainMenu extends LukaMainMenu {
       hover.put(act, Onyx.inside(px, py, b[0], b[1], b[2], b[3]) ? Math.min(1, v + dt) : Math.max(0, v - dt));
     }
     boolean armed = quit.armed("quit");
-    int plate = Onyx.alpha(th.panel, 0xCC), lit = Onyx.alpha(Onyx.mix(0xFF000000 | th.panel, 0xFF000000 | th.text, 0.2f), 0xEC);
-    int tip = -1;
     for (Object[] hit : hits) {
       float[] b = (float[]) hit[0];
       Act act = (Act) hit[1];
@@ -311,56 +320,37 @@ public final class OnyxMainMenu extends LukaMainMenu {
         bare("Send logs", x + 4, foot, small, false, Onyx.mix(0xFFC9CDD6, 0xFFFFFFFF, t));
         continue;
       }
-      Onyx.round(x, yy, w, h, r, act == Act.QUIT && armed ? 0xE6A12B3C : Onyx.mix(plate, lit, t));
+      if (act == Act.OLD || act == Act.CURRENT) {
+        boolean chosen = old == (act == Act.OLD);
+        if (chosen) Onyx.round(x + 4, yy + 4, w - 8, h - 8, Math.max(0, r - 2), th.selected);
+        Onyx.label(act == Act.OLD ? "1.7" : "1.8", x, yy, w, h, corner, true, chosen ? th.text : Onyx.mix(th.muted, th.text, t));
+        versionHint |= Onyx.inside(px, py, x, yy, w, h);
+        continue;
+      }
+      boolean main = act == Act.MULTI;
+      Onyx.plate(th, x, yy, w, h, r, main, t);
       switch (act) {
-        case ACCOUNT: {
-          ResourceLocation skin = face();
-          if (skin != null) {
-            Onyx.image(skin, x + 6, yy + 6, 26, 26, 8 / 64f, 8 / 64f, 16 / 64f, 16 / 64f);
-            Onyx.image(skin, x + 5, yy + 5, 28, 28, 40 / 64f, 8 / 64f, 48 / 64f, 16 / 64f);
-          } else if (!name.isEmpty()) {
-            Onyx.rect(x + 6, yy + 6, 26, 26, th.off);
-            Onyx.centred(name.substring(0, 1).toUpperCase(), x + 19, yy + 11, 14, true, th.text);
-          }
-          Onyx.text(name, x + 41, yy + 11, corner, true, th.text);
+        case ACCOUNT:
+          account(th, name, x, yy, w, corner);
           break;
-        }
-        case SERVER0: case SERVER1: case SERVER2: {
-          int i = act.ordinal() - Act.SERVER0.ordinal();
-          ServerData data = servers.get(i);
-          ResourceLocation icon = icon(i, data);
-          float is = 24, ns = 10.5f;
-          if (icon != null) Onyx.image(icon, x + 7, yy + 9, is, is, 0, 0, 1, 1);
-          else {
-            Onyx.rect(x + 7, yy + 9, is, is, th.off);
-            String first = data.serverName == null || data.serverName.isEmpty() ? "?" : data.serverName.substring(0, 1).toUpperCase();
-            Onyx.centred(first, x + 7 + is / 2, yy + 12, 15, true, th.text);
-          }
-          float tx = x + 7 + is + 6, room = w - (tx - x) - 5;
-          String count = data.pingToServer == -2 ? "" : data.pingToServer < 0 ? "offline" : online(data.populationInfo);
-          boolean two = !count.isEmpty();
-          Onyx.text(Onyx.fit(data.serverName, ns, true, room), tx, yy + (two ? 7 : 13), ns, true, th.text);
-          if (two) Onyx.text(count, tx, yy + 22, 12, false, th.muted);
-          if (Onyx.inside(px, py, x, yy, w, h)) tip = i;
+        case SERVER0: case SERVER1: case SERVER2:
+          server(th, act.ordinal() - Act.SERVER0.ordinal(), x, yy, w, t);
           break;
-        }
+        case SKIN:
+          Onyx.iconLabel("shirt", "Skin", x, yy, w, h, corner, th.text);
+          break;
         default: {
-          String label = act == Act.MULTI ? "Multiplayer" : act == Act.SINGLE ? "Singleplayer" : act == Act.REPLAYS ? "Replays"
-              : act == Act.MODS ? "Mods" : act == Act.SETTINGS ? "Settings" : act == Act.SKIN ? "Skin" : armed ? "Click again" : "Quit";
-          Onyx.label(label, x, yy, w, h, act == Act.SKIN ? corner : 15, true, act == Act.QUIT && armed ? 0xFFFFFFFF : th.text);
+          boolean sure = act == Act.QUIT && armed;
+          if (sure) Onyx.outline(x, yy, w, h, r, 1.5f, 0xFFF96C7E);
+          Onyx.iconLabel(act == Act.MULTI ? "globe" : act == Act.SINGLE ? "person" : act == Act.REPLAYS ? "play" : act == Act.MODS ? "list" : act == Act.SETTINGS ? "gear" : "door",
+              act == Act.MULTI ? "Multiplayer" : act == Act.SINGLE ? "Singleplayer" : act == Act.REPLAYS ? "Replays" : act == Act.MODS ? "Mods"
+                  : act == Act.SETTINGS ? "Settings" : armed ? "Click again" : "Quit", x, yy, w, h, 15, sure ? 0xFFF96C7E : main ? th.primaryText : th.text);
           break;
         }
       }
     }
 
-    if (tip >= 0) {
-      ServerData data = servers.get(tip);
-      String s = "Join " + data.serverName + (data.pingToServer >= 0 ? ", " + data.pingToServer + " ms" : "");
-      float[] b = null;
-      for (Object[] hit : hits) if (hit[1] == serverActs[tip]) b = (float[]) hit[0];
-      if (b != null) bare(s, left ? cx : (sw - Onyx.width(s, 12, false)) / 2, b[1] + b[3] + 9, 12, false, 0xFFFFFFFF);
-    }
-
+    if (versionHint) bare("The version for the next server you join", 24, 70, small, false, 0xFFFFFFFF);
     bare(version, 24, foot, small, false, 0xFFC9CDD6);
     String legal = "Not affiliated with Mojang or Microsoft";
     bare(legal, sw - 24 - Onyx.width(legal, small, false), foot, small, false, 0xFFC9CDD6);
@@ -370,14 +360,48 @@ public final class OnyxMainMenu extends LukaMainMenu {
     Onyx.end();
   }
 
+  /** The account button: the face with its hat, the name, and a mark that a list opens. */
+  private void account(Onyx.Theme th, String name, float x, float yy, float w, float corner) {
+    ResourceLocation skin = face();
+    if (skin != null) Onyx.imageRound(skin, x + 6, yy + 6, 26, 26, 8 / 64f, 8 / 64f, 16 / 64f, 16 / 64f, 5);
+    if (skin != null) Onyx.imageRound(skin, x + 6, yy + 6, 26, 26, 40 / 64f, 8 / 64f, 48 / 64f, 16 / 64f, 5);
+    else if (!name.isEmpty()) {
+      Onyx.round(x + 6, yy + 6, 26, 26, 5, th.selected);
+      Onyx.label(name.substring(0, 1).toUpperCase(), x + 6, yy + 6, 26, 26, 14, true, th.text);
+    }
+    Onyx.text(name, x + 41, Onyx.middle(yy + 19, corner), corner, true, th.text);
+    Onyx.chevron(x + w - 16, yy + 19, 1, th.muted);
+  }
+
+  /** One of the last servers: its icon, its name, who is on; under the mouse the ping. */
+  private void server(Onyx.Theme th, int i, float x, float yy, float w, float t) {
+    ServerData data = servers.get(i);
+    ResourceLocation icon = icon(i, data);
+    float is = 30, ns = 12, ix = x + 9, iy = yy + (CELL_H - is) / 2;
+    if (icon != null) Onyx.imageRound(icon, ix, iy, is, is, 0, 0, 1, 1, 5);
+    else {
+      Onyx.round(ix, iy, is, is, 5, th.selected);
+      String first = data.serverName == null || data.serverName.isEmpty() ? "?" : data.serverName.substring(0, 1).toUpperCase();
+      Onyx.label(first, ix, iy, is, is, 15, true, th.text);
+    }
+    float tx = ix + is + 9, room = w - (tx - x) - 6, mid = yy + CELL_H / 2;
+    String count = data.pingToServer == -2 ? "" : data.pingToServer < 0 ? "Offline" : online(data.populationInfo);
+    if (t > 0.5f && data.pingToServer >= 0) count = data.pingToServer + " ms";
+    boolean two = !count.isEmpty();
+    boolean bold = Onyx.width(data.serverName, ns, true) <= room;
+    if (!bold && Onyx.width(data.serverName, ns, false) > room) ns = 10.5f;
+    Onyx.text(Onyx.fit(data.serverName, ns, bold, room), tx, Onyx.middle(two ? mid - 8.5f : mid, ns), ns, bold, th.text);
+    if (two) Onyx.text(count, tx, Onyx.middle(mid + 9, 12), 12, false, th.muted);
+  }
+
   @Override protected void mouseClicked(int mouseX, int mouseY, int button) {
     if (button != 0) return;
     try {
-      float px = Onyx.units(mouseX), py = Onyx.units(mouseY);
+      float px = Onyx.units(mouseX, Onyx.SCREEN), py = Onyx.units(mouseY, Onyx.SCREEN);
       for (Object[] hit : new ArrayList<>(hits)) {
         float[] r = (float[]) hit[0];
         Act act = (Act) hit[1];
-        if (!Onyx.inside(px, py, r[0], r[1], r[2], r[3]) || missing(act) || act == Act.CURRENT || act == Act.OLD) continue;
+        if (!Onyx.inside(px, py, r[0], r[1], r[2], r[3]) || missing(act)) continue;
         mc.getSoundHandler().playSound(net.minecraft.client.audio.PositionedSoundRecord.create(new ResourceLocation("gui.button.press"), 1.0f));
         switch (act) {
           case MULTI: mc.displayGuiScreen(new GuiMultiplayer(this)); break;
@@ -389,6 +413,7 @@ public final class OnyxMainMenu extends LukaMainMenu {
           case ACCOUNT: openAccounts(); break;
           case SKIN: mc.displayGuiScreen(new OnyxSkins(this)); break;
           case LOGS: mc.displayGuiScreen(new SendLogsScreen(this)); break;
+          case OLD: case CURRENT: dev.cbui.gui.ServerVersion.old(act == Act.OLD); break;
           case SERVER0: case SERVER1: case SERVER2: {
             int i = act.ordinal() - Act.SERVER0.ordinal();
             if (i < servers.size()) mc.displayGuiScreen(new GuiConnecting(this, mc, servers.get(i)));

@@ -18,11 +18,6 @@ public final class GlintDistance {
     current = null;
   }
 
-  /** Only while an entity is being drawn (armour on 1.7.10 asks isItemEnchanted, which the game also uses outside drawing). */
-  public static boolean skipInWorld() {
-    return current != null && skip();
-  }
-
   /** The hand and every GUI have no entity being drawn around them, so they always keep their shine. */
   public static boolean skip() {
     Entity entity = current;

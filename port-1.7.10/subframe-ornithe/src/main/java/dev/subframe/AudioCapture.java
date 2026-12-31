@@ -168,7 +168,7 @@ final class AudioCapture {
         int kept = 0;
         for (String t : tracks) {
             try {
-                if (encode(t, a, b, AudioTracks.trackFile(recording, t))) kept++;
+                if (encode(t, a, b, SideFiles.toWrite(recording, t + ".opus"))) kept++;
             } catch (Exception e) {
                 SubFrameMod.LOG.error("[audio] could not save the " + t + " track of " + recording.getName(), e);
             }

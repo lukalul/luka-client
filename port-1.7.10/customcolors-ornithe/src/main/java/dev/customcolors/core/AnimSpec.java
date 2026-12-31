@@ -18,8 +18,10 @@ public final class AnimSpec {
     public final int[] tiles;
     /** Ticks of each explicit step, same length as {@link #tiles}; null without tiles. */
     public final int[] tileTicks;
+    /** {@code interpolate}: whether the pictures between two steps are worked out. */
+    public final boolean smooth;
 
-    private AnimSpec(String from, String to, int x, int y, int w, int h, int ticks, int[] tiles, int[] tileTicks) {
+    private AnimSpec(String from, String to, int x, int y, int w, int h, int ticks, int[] tiles, int[] tileTicks, boolean smooth) {
         this.from = from;
         this.to = to;
         this.x = x;
@@ -29,6 +31,7 @@ public final class AnimSpec {
         this.ticks = ticks;
         this.tiles = tiles;
         this.tileTicks = tileTicks;
+        this.smooth = smooth;
     }
 
     /** Throws IllegalArgumentException with a short reason when the file cannot be used. */
@@ -75,7 +78,7 @@ public final class AnimSpec {
                 tileTicks[i] = tickList.get(i);
             }
         }
-        return new AnimSpec(from, to, x, y, w, h, ticks, tiles, tileTicks);
+        return new AnimSpec(from, to, x, y, w, h, ticks, tiles, tileTicks, "true".equalsIgnoreCase(text(p, "interpolate")));
     }
 
     /** The frame of every step for a source with {@code frameCount} frames (numbers wrap around). */

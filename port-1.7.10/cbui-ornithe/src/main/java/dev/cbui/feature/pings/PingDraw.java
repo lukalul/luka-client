@@ -28,7 +28,7 @@ public final class PingDraw {
       if (book.marks().isEmpty() && !note) return;
       Minecraft mc = Minecraft.getMinecraft();
       if (mc.theWorld == null || mc.thePlayer == null || mc.gameSettings.hideGUI || GameSkin.hidesHud(mc.currentScreen)) return;
-      Onyx.begin();
+      Onyx.begin(Onyx.OVERLAY);
       if (!book.marks().isEmpty()) {
         PingGame.camera(mc);
         int dim = PingGame.dimension(mc);

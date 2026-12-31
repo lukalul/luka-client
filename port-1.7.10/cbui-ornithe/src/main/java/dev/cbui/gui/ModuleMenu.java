@@ -335,6 +335,7 @@ public class ModuleMenu extends GuiScreen {
     UiWidgets.zoom = 1f;
     Keyboard.enableRepeatEvents(false);
     if (Cbui.hud() != null) Cbui.hud().editorOpen(false);
+    dev.cbui.hud.HudManager.home(false);
     if (helpView != null) helpUsed(helpView);
     closePicker();
     saveCurrent();
@@ -370,6 +371,7 @@ public class ModuleMenu extends GuiScreen {
   /** Switches between the zoomed menu and the 1:1 HUD editor when the view changes. */
   private void applyZoom() {
     if (Cbui.hud() != null) Cbui.hud().editorOpen(view == View.HUD || view == View.HUB);
+    dev.cbui.hud.HudManager.home(home);
     float want = view == View.HUD ? 1f : menuZoom;
     if (want == zoom || baseW == 0) return;
     zoom = want;
@@ -543,8 +545,8 @@ public class ModuleMenu extends GuiScreen {
   private static void dangerButton(String label, float x, float y, float w, float h, boolean hover) {
     Draw.rounded(x, y, x + w, y + h, 2, hover ? 0xF0D83A3A : 0xD9B32A2A);
     UiWidgets.outline(x, y, x + w, y + h, 0xC0FF8080);
-    String text = Fonts.bold().getStringWidth(label) <= w - 4 ? label : "SURE?";
-    Fonts.bold().drawCentered(text, x + w / 2, y + (h - 9) / 2, 0xFFFFFFFF);
+    String text = Fonts.screenBold().getStringWidth(label) <= w - 4 ? label : "SURE?";
+    Fonts.screenBold().drawCentered(text, x + w / 2, y + (h - 9) / 2, 0xFFFFFFFF);
   }
 
   private void iconButton(
@@ -597,7 +599,7 @@ public class ModuleMenu extends GuiScreen {
     clipH = layout.panelHeight - strip;
     UiWidgets.beginClipPx(clipX, clipY, clipW, clipH);
     if (visibleCards.isEmpty() && searchResults.isEmpty())
-      Fonts.regular().drawCentered(search.getText().trim().isEmpty() ? "NO MODULES HERE" : "NOTHING MATCHES",
+      Fonts.screen().drawCentered(search.getText().trim().isEmpty() ? "NO MODULES HERE" : "NOTHING MATCHES",
           width / 2f, layout.panelY + strip + 17, MUTED);
     long now = System.currentTimeMillis();
     for (int i = 0; i < visibleCards.size(); i++) {
@@ -616,7 +618,7 @@ public class ModuleMenu extends GuiScreen {
 
   /** A tab is its label plus the same padding on every tab, so the gaps between labels are even. */
   private int chipWidth(String item) {
-    int text = Fonts.regular().getStringWidth(item);
+    int text = Fonts.screen().getStringWidth(item);
     return text + (layout.compact ? 8 : 12);
   }
 
@@ -686,7 +688,7 @@ public class ModuleMenu extends GuiScreen {
       Draw.rect(x, y + h - 1, x + w, y + h, 0x59FFFFFF);
     }
     Draw.endBatch(batch);
-    Fonts.regular().drawCentered(item, x + w / 2f, y + (layout.compact ? 2 : 3), on || hover ? 0xFFFFFFFF : 0xFFB0B7C3);
+    Fonts.screen().drawCentered(item, x + w / 2f, y + (layout.compact ? 2 : 3), on || hover ? 0xFFFFFFFF : 0xFFB0B7C3);
   }
 
   /** A click on the chip row; true when it was used. */
@@ -749,7 +751,7 @@ public class ModuleMenu extends GuiScreen {
 
   /** The search box text in the luka font (the field itself only takes the keys), with its cursor and selection. */
   private void drawSearchText() {
-    LukaFontRenderer font = Fonts.regular();
+    LukaFontRenderer font = Fonts.screen();
     int bx = layout.panelX + 11, by = layout.panelY + 10, bw = layout.panelWidth - 24;
     String text = search.getText();
     if (text.isEmpty() && !search.isFocused()) {
@@ -781,22 +783,22 @@ public class ModuleMenu extends GuiScreen {
     if (searchResults.isEmpty()) return;
     int x = layout.panelX + 8, w = layout.panelWidth - 16;
     int y = resultsTop();
-    Fonts.bold().drawString(resultsFirst ? "IN SETTINGS" : "ALSO IN SETTINGS", x, y + 4, 0xFFB57BFF);
+    Fonts.screenBold().drawString(resultsFirst ? "IN SETTINGS" : "ALSO IN SETTINGS", x, y + 4, 0xFFB57BFF);
     y += RESULT_HEAD;
     boolean inView = my >= clipY && my < clipY + clipH;
     for (int i = 0; i < shownResults(); i++) {
       Found found = searchResults.get(i);
       boolean hover = inView && Draw.inside(mx, my, x - 2, y, w + 4, RESULT_ROW - 2);
       UiWidgets.glass(x - 2, y, x + w + 2, y + RESULT_ROW - 2, 0, hover ? 0x40FFFFFF : 0x14FFFFFF);
-      int whereW = Math.min(w / 2, Fonts.regular().getStringWidth(found.where));
+      int whereW = Math.min(w / 2, Fonts.screen().getStringWidth(found.where));
       String where = ellipsize(found.where, whereW);
-      Fonts.regular().drawString(where, x + w - 3 - Fonts.regular().getStringWidth(where), y + 3, MUTED);
-      Fonts.regular().drawString(ellipsize(found.label, w - whereW - 16), x + 3, y + 3, 0xFFF4F4F4);
+      Fonts.screen().drawString(where, x + w - 3 - Fonts.screen().getStringWidth(where), y + 3, MUTED);
+      Fonts.screen().drawString(ellipsize(found.label, w - whereW - 16), x + 3, y + 3, 0xFFF4F4F4);
       if (hover) hintText = found.kind == Found.VIDEO ? "Opens Video Settings on this page" : found.tooltip.isEmpty() ? null : found.tooltip;
       y += RESULT_ROW;
     }
     if (searchResults.size() > MAX_RESULTS)
-      Fonts.regular().drawString("+" + (searchResults.size() - MAX_RESULTS) + " MORE - TYPE MORE TO NARROW IT DOWN", x, y + 2, MUTED);
+      Fonts.screen().drawString("+" + (searchResults.size() - MAX_RESULTS) + " MORE - TYPE MORE TO NARROW IT DOWN", x, y + 2, MUTED);
   }
 
   /** A click on a search result; true when it was used. */
@@ -1026,7 +1028,7 @@ public class ModuleMenu extends GuiScreen {
         Draw.texture(tile, x + w / 2f - 13, y + 5, 26, 26, on || !card.toggleable() ? 1f : .7f);
       }
     }
-    Fonts.regular().drawCentered(ellipsize(card.name, w - 8), x + w / 2f, y + 36, 0xFFF4F4F4);
+    Fonts.screen().drawCentered(ellipsize(card.name, w - 8), x + w / 2f, y + 36, 0xFFF4F4F4);
     if (card.serverBlocked()) {
       String blocked = "DISABLED BY SERVER";
       float bw = Math.min(w - 6, Fonts.regular(8f).getStringWidth(blocked) + 6);
@@ -1112,7 +1114,7 @@ public class ModuleMenu extends GuiScreen {
         27,
         Draw.inside(mx, my, layout.panelX + 3, layout.panelY + 4, 27, 27),
         false);
-    Fonts.bold()
+    Fonts.screenBold()
         .drawString(
             (selected.name + " SETTINGS").toUpperCase(Locale.ROOT),
             layout.panelX + 39,
@@ -1281,7 +1283,7 @@ public class ModuleMenu extends GuiScreen {
 
   private float drawPerfLink(int x, float y, int w, int mx, int my) {
     Draw.rounded(x - 6, y + GROUP_HEAD - 3, x + w + 6, y + GROUP_HEAD + 19 + 3, 4, 0xFF130F19);
-    Fonts.bold().drawString("PERFORMANCE", x, y + 3, 0xFFB57BFF);
+    Fonts.screenBold().drawString("PERFORMANCE", x, y + 3, 0xFFB57BFF);
     y += GROUP_HEAD;
     hint("Frame rate, distances and particles", mx, my, x, y, w, 19);
     UiWidgets.cbButton("VIDEO SETTINGS > PERFORMANCE", x, y, w, 19, Draw.inside(mx, my, x, y, w, 19), false);
@@ -1292,11 +1294,11 @@ public class ModuleMenu extends GuiScreen {
     int gap = 3, total = layout.panelWidth - 24, sum = 0, n = 0;
     for (int k = 0; k < SETTINGS_TABS.length; k++) {
       if (!tabShown(k)) continue;
-      sum += Fonts.bold().getStringWidth(SETTINGS_TABS[k]) + 22;
+      sum += Fonts.screenBold().getStringWidth(SETTINGS_TABS[k]) + 22;
       n++;
     }
     int extra = (total - sum - gap * (n - 1)) / n;
-    return Fonts.bold().getStringWidth(SETTINGS_TABS[i]) + 22 + Math.max(0, extra);
+    return Fonts.screenBold().getStringWidth(SETTINGS_TABS[i]) + 22 + Math.max(0, extra);
   }
 
   private int tabX(int i) {
@@ -1308,8 +1310,8 @@ public class ModuleMenu extends GuiScreen {
   /** The settings tab: tabs along the top, the rows of the chosen one below (scrolls, clipped to the panel). */
   private void drawSettingsList(int mx, int my) {
     if (globalSettings == null) globalSettings = buildGlobalSettings();
-    Fonts.bold().drawString("SETTINGS", layout.panelX + 12, layout.panelY + 10, 0xFFFFFFFF);
-    Fonts.regular()
+    Fonts.screenBold().drawString("SETTINGS", layout.panelX + 12, layout.panelY + 10, 0xFFFFFFFF);
+    Fonts.screen()
         .drawString(settingsTab == 0 ? "STYLE CHANGES APPLY TO EVERY HUD MODULE" : "CLIENT-WIDE", layout.panelX + 12, layout.panelY + 23, MUTED);
     for (int i = 0; i < SETTINGS_TABS.length; i++)
       if (tabShown(i)) UiWidgets.cbButton(
@@ -1326,8 +1328,8 @@ public class ModuleMenu extends GuiScreen {
     highlightViewH = viewport;
     int x = layout.panelX + 12, w = layout.panelWidth - 24;
     if (settingsTab == 4) {
-      Fonts.bold().drawString("COSMETICS", x, layout.panelY + ROWS_Y + 4 - settingsScroll, 0xFFFFFFFF);
-      Fonts.regular().drawString("CAPES: PICK ONE WITH THE SHIRT BUTTON NEXT TO MODS. WINGS AND HATS COME LATER.", x, layout.panelY + ROWS_Y + 20 - settingsScroll, MUTED);
+      Fonts.screenBold().drawString("COSMETICS", x, layout.panelY + ROWS_Y + 4 - settingsScroll, 0xFFFFFFFF);
+      Fonts.screen().drawString("CAPES: PICK ONE WITH THE SHIRT BUTTON NEXT TO MODS. WINGS AND HATS COME LATER.", x, layout.panelY + ROWS_Y + 20 - settingsScroll, MUTED);
       float by = layout.panelY + ROWS_Y + 40 - settingsScroll;
       UiWidgets.cbButton("OPEN CAPE SELECTION", x, by, w, 19, Draw.inside(mx, my, x, by, w, 19), false);
     } else {
@@ -1498,7 +1500,7 @@ public class ModuleMenu extends GuiScreen {
         continue;
       }
       Draw.rounded(x - 6, line.y + GROUP_HEAD - 3, x + w + 6, line.boxBottom, 4, 0xFF130F19);
-      Fonts.bold().drawString(line.group.toUpperCase(Locale.ROOT), x, line.y + 3, 0xFFB57BFF);
+      Fonts.screenBold().drawString(line.group.toUpperCase(Locale.ROOT), x, line.y + 3, 0xFFB57BFF);
     }
     for (Line line : lines) {
       switch (line.kind) {
@@ -1539,13 +1541,13 @@ public class ModuleMenu extends GuiScreen {
     Draw.rounded(x - 6, line.y, x + w + 6, line.boxBottom, 4, 0xFF130F19);
     if (hover) Draw.rounded(x - 6, line.y, x + w + 6, line.y + DROP_H, 4, 0x1AFFFFFF);
     String title = line.group.toUpperCase(Locale.ROOT);
-    Fonts.bold().drawString(title, x, line.y + 6, hover ? 0xFFFFFFFF : 0xFFB57BFF);
+    Fonts.screenBold().drawString(title, x, line.y + 6, hover ? 0xFFFFFFFF : 0xFFB57BFF);
     String sign = line.open ? "-" : "+";
-    int signW = Fonts.bold().getStringWidth(sign);
-    Fonts.bold().drawString(sign, x + w - signW, line.y + 6, hover ? 0xFFFFFFFF : 0xFFB57BFF);
+    int signW = Fonts.screenBold().getStringWidth(sign);
+    Fonts.screenBold().drawString(sign, x + w - signW, line.y + 6, hover ? 0xFFFFFFFF : 0xFFB57BFF);
     if (!line.open) {
-      int tw = Fonts.bold().getStringWidth(title) + 8;
-      Fonts.regular().drawString(ellipsize(line.names, Math.max(0, w - tw - signW - 10)), x + tw, line.y + 6, MUTED);
+      int tw = Fonts.screenBold().getStringWidth(title) + 8;
+      Fonts.screen().drawString(ellipsize(line.names, Math.max(0, w - tw - signW - 10)), x + tw, line.y + 6, MUTED);
     }
   }
 
@@ -1554,10 +1556,10 @@ public class ModuleMenu extends GuiScreen {
     boolean hover = Draw.inside(mx, my, x - 4, line.y, w + 8, line.h);
     if (hover) Draw.rounded(x - 3, line.y + 1, x + w + 3, line.y + line.h - 1, 2, 0x26FFFFFF);
     String label = line.open ? "- LESS" : "+ " + line.folded + " MORE";
-    Fonts.bold().drawString(label, x + 2, line.y + 4, hover ? 0xFFFFFFFF : 0xFFB57BFF);
+    Fonts.screenBold().drawString(label, x + 2, line.y + 4, hover ? 0xFFFFFFFF : 0xFFB57BFF);
     if (!line.open) {
-      int lw = Fonts.bold().getStringWidth(label) + 8;
-      Fonts.regular().drawString(ellipsize(line.names, w - lw - 4), x + 2 + lw, line.y + 4, MUTED);
+      int lw = Fonts.screenBold().getStringWidth(label) + 8;
+      Fonts.screen().drawString(ellipsize(line.names, w - lw - 4), x + 2 + lw, line.y + 4, MUTED);
     }
   }
 
@@ -1615,7 +1617,7 @@ public class ModuleMenu extends GuiScreen {
         float run = 0;
         while (j < list.size() && list.get(j).group().equals(setting.group())) run += rowHeight(list.get(j++));
         Draw.rounded(x - 6, y + GROUP_HEAD - 3, x + w + 6, y + GROUP_HEAD + run + 1, 4, 0xFF130F19);
-        Fonts.bold().drawString(setting.group().toUpperCase(Locale.ROOT), x, y + 3, 0xFFB57BFF);
+        Fonts.screenBold().drawString(setting.group().toUpperCase(Locale.ROOT), x, y + 3, 0xFFB57BFF);
         y += GROUP_HEAD;
       }
       drawRow(setting, x, y, w, mx, my);
@@ -1691,7 +1693,7 @@ public class ModuleMenu extends GuiScreen {
   /** Draws a row's label in at most {@code max} pixels; a cut label is remembered for the hover hint. */
   private void drawLabel(String label, int x, float y, int max, int mx, int my) {
     String shown = ellipsize(label, max);
-    Fonts.regular().drawString(shown, x + 2, y + 5, 0xFFDCE1E9);
+    Fonts.screen().drawString(shown, x + 2, y + 5, 0xFFDCE1E9);
     if (!shown.equals(label) && Draw.inside(mx, my, x, y, max + 4, 19)) cutLabel = label;
   }
 
@@ -1733,7 +1735,7 @@ public class ModuleMenu extends GuiScreen {
     for (ConfigSnapshot.Section section : mod.sections) {
       boolean open = openSections.contains(section.name);
       boolean hover = Draw.inside(mx, my, x, y, w, 15);
-      Fonts.bold()
+      Fonts.screenBold()
           .drawString(
               (open ? "- " : "+ ") + section.name.toUpperCase(Locale.ROOT) + "  (" + supportedRows(section).size() + ")",
               x,
@@ -1772,7 +1774,7 @@ public class ModuleMenu extends GuiScreen {
             y += 22;
             break;
           case INFO:
-            Fonts.regular()
+            Fonts.screen()
                 .drawString(ellipsize(row.label + ": " + valueText(value), w), x, y + 4, MUTED);
             y += 18;
             break;
@@ -1844,9 +1846,9 @@ public class ModuleMenu extends GuiScreen {
   private float drawSliderRow(
       String label, double value, double min, double max, int x, float y, int w, int mx, int my) {
     String text = format(value);
-    int off = sliderOff(w), tw = Fonts.regular().getStringWidth(text);
+    int off = sliderOff(w), tw = Fonts.screen().getStringWidth(text);
     drawLabel(label, x, y, off - RESET_GAP - 6 - tw - 6, mx, my);
-    Fonts.regular().drawString(text, x + off - RESET_GAP - 4 - tw, y + 5, MUTED);
+    Fonts.screen().drawString(text, x + off - RESET_GAP - 4 - tw, y + 5, MUTED);
     float sx = x + off, sw = w - off - 4, p = max == min ? 0 : (float) ((value - min) / (max - min));
     UiWidgets.slider(sx, y + 8, sw, p, Draw.inside(mx, my, sx, y, sw, 16));
     return y + 22;
@@ -1875,7 +1877,7 @@ public class ModuleMenu extends GuiScreen {
   private float drawKeyRow(String label, boolean listening, String key, int x, float y, int w, int mx, int my) {
     drawLabel(label, x, y, w - FIELD_W - RESET_GAP - 6, mx, my);
     String text = listening ? "PRESS A KEY..." : key == null || key.isEmpty() ? "NONE" : key.toUpperCase(Locale.ROOT);
-    int capW = Math.min(106, Math.max(34, Fonts.bold().getStringWidth(text) + 16));
+    int capW = Math.min(106, Math.max(34, Fonts.screenBold().getStringWidth(text) + 16));
     float kx = x + w - 4 - capW;
     boolean hover = Draw.inside(mx, my, kx, y, capW, 19);
     // the cap: a darker base showing under the face, like a real key
@@ -1883,7 +1885,7 @@ public class ModuleMenu extends GuiScreen {
     Draw.rounded(kx, y, kx + capW, y + 16, 3, listening ? 0xFF8942DA : hover ? 0xFF3A3244 : 0xFF2A2431);
     UiWidgets.outline(kx, y, kx + capW, y + 16, listening ? 0xC0D9C2FF : hover ? 0x80FFFFFF : 0x40FFFFFF);
     boolean none = !listening && "NONE".equals(text);
-    Fonts.bold().drawCentered(text, kx + capW / 2f, y + 4, none ? MUTED : 0xFFFFFFFF);
+    Fonts.screenBold().drawCentered(text, kx + capW / 2f, y + 4, none ? MUTED : 0xFFFFFFFF);
     return y + 23;
   }
 
@@ -1906,20 +1908,20 @@ public class ModuleMenu extends GuiScreen {
   private float drawPresets(int x, float y, int w, int mx, int my) {
     float inner = presetNames.size() * PRESET_ROW + 22;
     Draw.rounded(x - 6, y + GROUP_HEAD - 3, x + w + 6, y + GROUP_HEAD + inner + 1, 4, 0xFF130F19);
-    Fonts.bold().drawString("PRESETS", x, y + 3, 0xFFB57BFF);
+    Fonts.screenBold().drawString("PRESETS", x, y + 3, 0xFFB57BFF);
     y += GROUP_HEAD;
     String active = dev.cbui.config.StylePresets.active();
     for (int i = 0; i < presetNames.size(); i++) {
       String name = presetNames.get(i);
       boolean on = name.equals(active), hover = Draw.inside(mx, my, x - 2, y, w + 4, 20);
       Draw.rounded(x - 2, y, x + w + 2, y + 20, 2, on ? 0xFF49286E : hover ? 0xFF221D28 : 0xCC1A151F);
-      Fonts.regular().drawString(ellipsize(name, w - 130), x + 4, y + 6, 0xFFFFFFFF);
-      if (on) Fonts.bold().drawString("ACTIVE", x + w - 106, y + 6, 0xFFD9C2FF);
+      Fonts.screen().drawString(ellipsize(name, w - 130), x + 4, y + 6, 0xFFFFFFFF);
+      if (on) Fonts.screenBold().drawString("ACTIVE", x + w - 106, y + 6, 0xFFD9C2FF);
       if (isArmed("preset:" + name)) {
         dangerButton("SURE?", x + w - 60, y + 2, 62, 16, Draw.inside(mx, my, x + w - 60, y, 62, 20));
       } else {
-        Fonts.regular().drawString("RENAME", x + w - 56, y + 6, Draw.inside(mx, my, x + w - 60, y, 40, 20) ? 0xFFFFFFFF : MUTED);
-        Fonts.bold().drawString("X", x + w - 10, y + 6, Draw.inside(mx, my, x + w - 16, y, 18, 20) ? 0xFFFF6F8A : 0xFFA271DA);
+        Fonts.screen().drawString("RENAME", x + w - 56, y + 6, Draw.inside(mx, my, x + w - 60, y, 40, 20) ? 0xFFFFFFFF : MUTED);
+        Fonts.screenBold().drawString("X", x + w - 10, y + 6, Draw.inside(mx, my, x + w - 16, y, 18, 20) ? 0xFFFF6F8A : 0xFFA271DA);
         hint("Delete this preset (asks first)", mx, my, x + w - 12, y, 14, 20);
       }
       hint("Use this look on every HUD module", mx, my, x, y, w - 64, 20);
@@ -2004,7 +2006,7 @@ public class ModuleMenu extends GuiScreen {
       profileNames = profiles.list();
     }
     int right = layout.panelX + layout.panelWidth;
-    if (layout.panelWidth >= 270) Fonts.bold().drawString("LOCAL PROFILES", layout.panelX + 10, layout.panelY + 11, 0xFFFFFFFF);
+    if (layout.panelWidth >= 270) Fonts.screenBold().drawString("LOCAL PROFILES", layout.panelX + 10, layout.panelY + 11, 0xFFFFFFFF);
     boolean onNew = Draw.inside(mx, my, right - 57, layout.panelY + 6, 48, 19);
     boolean onImport = Draw.inside(mx, my, right - 109, layout.panelY + 6, 48, 19);
     boolean onFolder = Draw.inside(mx, my, right - 161, layout.panelY + 6, 48, 19);
@@ -2032,17 +2034,17 @@ public class ModuleMenu extends GuiScreen {
       y += 25;
     }
     if (profileNames.isEmpty() && lunarProfiles.isEmpty())
-      Fonts.regular().drawCentered("CREATE A LOCAL PROFILE TO SAVE THIS LAYOUT", width / 2f, y + 8, MUTED);
+      Fonts.screen().drawCentered("CREATE A LOCAL PROFILE TO SAVE THIS LAYOUT", width / 2f, y + 8, MUTED);
     // Lunar Client profiles on this PC: a click copies one into a new local profile
     if (!lunarProfiles.isEmpty()) {
       y += 4;
-      Fonts.bold().drawString("COPY FROM ANOTHER CLIENT", layout.panelX + 10, y, MUTED);
+      Fonts.screenBold().drawString("COPY FROM ANOTHER CLIENT", layout.panelX + 10, y, MUTED);
       y += 13;
       for (String[] lunar : lunarProfiles) {
         boolean hover = Draw.inside(hmx, hmy, layout.panelX + 6, y, layout.panelWidth - 12, 21);
         Draw.rounded(layout.panelX + 6, y, layout.panelX + layout.panelWidth - 6, y + 21, 2, hover ? 0xFF221D28 : 0xCC1A151F);
-        Fonts.regular().drawString(ellipsize(lunar[2] + ": " + lunar[1], layout.panelWidth - 100), layout.panelX + 13, y + 7, 0xFFFFFFFF);
-        Fonts.bold().drawString("COPY", layout.panelX + layout.panelWidth - 40, y + 7, hover ? RED : MUTED);
+        Fonts.screen().drawString(ellipsize(lunar[2] + ": " + lunar[1], layout.panelWidth - 100), layout.panelX + 13, y + 7, 0xFFFFFFFF);
+        Fonts.screenBold().drawString("COPY", layout.panelX + layout.panelWidth - 40, y + 7, hover ? RED : MUTED);
         if (hover) hintText = "Copy this " + lunar[2] + " profile into a new luka profile";
         y += 25;
       }
@@ -2050,7 +2052,7 @@ public class ModuleMenu extends GuiScreen {
     UiWidgets.endClip();
     drawScrollbar(max, profileScroll, top, viewport);
     if (!lunarStatus.isEmpty())
-      Fonts.regular().drawString(ellipsize(lunarStatus, layout.panelWidth - 20), layout.panelX + 10,
+      Fonts.screen().drawString(ellipsize(lunarStatus, layout.panelWidth - 20), layout.panelX + 10,
           layout.panelY + layout.panelHeight - 14, 0xFFD9C2FF);
   }
 
@@ -2080,11 +2082,11 @@ public class ModuleMenu extends GuiScreen {
         y + 21,
         2,
         active ? 0xFF49286E : hover ? 0xFF221D28 : 0xCC1A151F);
-    Fonts.regular()
+    Fonts.screen()
         .drawString(
             ellipsize(name, Math.max(40, layout.panelWidth - (editable ? 190 : 100))), layout.panelX + 13, y + 7, 0xFFFFFFFF);
     if (active && (!editable || layout.panelWidth >= 300))
-      Fonts.bold().drawString("ACTIVE", layout.panelX + layout.panelWidth - (editable ? 160 : 100), y + 7, RED);
+      Fonts.screenBold().drawString("ACTIVE", layout.panelX + layout.panelWidth - (editable ? 160 : 100), y + 7, RED);
     if (editable) {
       int right = layout.panelX + layout.panelWidth;
       if (isArmed("profile:" + name)) {
@@ -2092,11 +2094,11 @@ public class ModuleMenu extends GuiScreen {
         if (Draw.inside(mx, my, right - 72, y, 66, 21)) hintText = "Click again to delete this profile. It cannot be undone";
       } else {
         boolean onShare = Draw.inside(mx, my, right - 114, y, 40, 21);
-        Fonts.regular().drawString("SHARE", right - 110, y + 7, onShare ? 0xFFFFFFFF : MUTED);
+        Fonts.screen().drawString("SHARE", right - 110, y + 7, onShare ? 0xFFFFFFFF : MUTED);
         if (onShare) hintText = "Shows this profile's file so you can send it to someone";
-        Fonts.regular().drawString("RENAME", right - 66, y + 7, Draw.inside(mx, my, right - 72, y, 47, 21) ? 0xFFFFFFFF : MUTED);
+        Fonts.screen().drawString("RENAME", right - 66, y + 7, Draw.inside(mx, my, right - 72, y, 47, 21) ? 0xFFFFFFFF : MUTED);
         boolean onX = Draw.inside(mx, my, right - 24, y, 18, 21);
-        Fonts.bold().drawString("X", right - 18, y + 7, onX ? 0xFFFF6F8A : 0xFFA271DA);
+        Fonts.screenBold().drawString("X", right - 18, y + 7, onX ? 0xFFFF6F8A : 0xFFA271DA);
         if (onX) hintText = "Delete this profile (asks first)";
       }
     }
@@ -2106,11 +2108,11 @@ public class ModuleMenu extends GuiScreen {
     drawRect(0, 0, width, height, 0xA0000000);
     int x = width / 2 - 78, y = height / 2 - 24;
     Draw.rounded(x, y, x + 156, y + 55, 4, 0xFF201B27);
-    Fonts.bold()
+    Fonts.screenBold()
         .drawString(presetModal ? (renameProfile ? "RENAME PRESET" : "SAVE STYLE PRESET") : renameProfile ? "RENAME PROFILE" : "CREATE PROFILE", x + 8, y + 8, 0xFFFFFFFF);
     profileField.drawTextBox();
     if (!profileError.isEmpty())
-      Fonts.regular().drawString(ellipsize(profileError, 145), x + 7, y + 42, 0xFFAB71EE);
+      Fonts.screen().drawString(ellipsize(profileError, 145), x + 7, y + 42, 0xFFAB71EE);
   }
 
   /**
@@ -2154,7 +2156,7 @@ public class ModuleMenu extends GuiScreen {
     if (dragging != null) drawSnapGuides(dragging, elements);
     GlStateManager.pushMatrix();
     GlStateManager.scale(sf, sf, 1f);
-    Onyx.begin();
+    Onyx.begin(Onyx.SCREEN);
     try {
       drawHudControls(elements, hover, mx, my);
     } finally {
@@ -2173,8 +2175,8 @@ public class ModuleMenu extends GuiScreen {
     float[] bar = hudBar();
     float bx = bar[0], by = bar[1], barW = hudBarW();
     if (home) {
-      if (!libraryOpen) drawHome(th, plate, mx, my);
-      Onyx.round(bx - 8, by - 2, barW + 16, HUD_BAR_H + 4, Math.min(th.rs, 4), plate);
+      if (!libraryOpen) drawHome(th, mx, my);
+      Onyx.plate(th, bx - 8, by - 2, barW + 16, HUD_BAR_H + 4, th.rs, false, 0);
     } else {
       Onyx.panel(th, bx - 10, by - 10, barW + 20, HUD_BAR_H + 20, 14);
       Onyx.round(bx - 10, by - 10, barW + 20, HUD_BAR_H + 20, 14, plate);
@@ -2271,9 +2273,9 @@ public class ModuleMenu extends GuiScreen {
   }
 
   /** The HUD editor's button bar: {left, width} of Undo, Reset, Add, "?" and Done, in units from the bar's left. */
-  private static final int[][] HUD_BAR = {{0, 78}, {86, 78}, {172, 116}, {296, 40}, {344, 96}};
+  private static final int[][] HUD_BAR = {{0, 88}, {96, 88}, {192, 132}, {332, 48}, {388, 96}};
   private static final int BAR_UNDO = 0, BAR_RESET = 1, BAR_ADD = 2, BAR_HELP = 3, BAR_DONE = 4;
-  private static final int HUD_BAR_W = 440, HUD_BAR_H = 40;
+  private static final int HUD_BAR_W = 484, HUD_BAR_H = 40;
 
   /** Top left of the button bar in units: centred, a little under the screen centre (the crosshair), where no box sits. */
   private float[] hudBar() {
@@ -2299,7 +2301,7 @@ public class ModuleMenu extends GuiScreen {
 
   private static final int HOME_MODS = 0, HOME_COSMETICS = 1, HOME_SETTINGS = 2;
   private static final String[] HOME_NAMES = {"Mods", "Cosmetics", "Settings"};
-  private static final int HOME_W = 352, HOME_H = 222, HOME_BAR_Y = 180, HOME_ROW_Y = 74, HOME_ROW_H = 40, HOME_GAP = 6;
+  private static final int HOME_W = 400, HOME_H = 224, HOME_BAR_Y = 182, HOME_ROW_Y = 74, HOME_ROW_H = 40, HOME_GAP = 8;
 
   /** Top left of the logo, the buttons and the tools in units: in the middle of the screen. */
   private float[] homeAt() {
@@ -2327,7 +2329,9 @@ public class ModuleMenu extends GuiScreen {
     return -1;
   }
 
-  private void drawHome(Onyx.Theme th, int plate, float mx, float my) {
+  private static final String[] HOME_GLYPHS = {"list", "sparkle", "gear"};
+
+  private void drawHome(Onyx.Theme th, float mx, float my) {
     float[] at = homeAt();
     float cx = at[0] + HOME_W / 2f, mark = 44, size = 40, name = Onyx.width("luka", size, true), left = cx - (mark + 12 + name) / 2;
     Onyx.image(new net.minecraft.util.ResourceLocation("cbui", "logo_mark.png"), left, at[1], mark, mark, 0, 0, 1, 1);
@@ -2336,9 +2340,9 @@ public class ModuleMenu extends GuiScreen {
     for (int i = HOME_MODS; i <= HOME_SETTINGS; i++) {
       float[] b = homeButton(i);
       if (b == null) continue;
-      boolean hot = i == over;
-      Onyx.round(b[0], b[1], b[2], b[3], Math.min(th.rs, 4), hot ? Onyx.mix(plate, 0xFF000000 | th.text, 0.2f) : plate);
-      Onyx.label(HOME_NAMES[i], b[0], b[1], b[2], b[3], 15, true, th.text);
+      boolean main = i == HOME_MODS;
+      Onyx.plate(th, b[0], b[1], b[2], b[3], th.rs, main, i == over ? 1 : 0);
+      Onyx.iconLabel(HOME_GLYPHS[i], HOME_NAMES[i], b[0], b[1], b[2], b[3], 15, main ? th.primaryText : th.text);
     }
   }
 
@@ -2378,7 +2382,7 @@ public class ModuleMenu extends GuiScreen {
     StringBuilder line = new StringBuilder();
     for (String part : hint.split("  -  ")) {
       String trial = line.length() == 0 ? part : line + "  -  " + part;
-      if (line.length() > 0 && Fonts.regular().getStringWidth(trial) > maxWidth) {
+      if (line.length() > 0 && Fonts.screen().getStringWidth(trial) > maxWidth) {
         lines.add(line.toString());
         line = new StringBuilder(part);
       } else {
@@ -2508,7 +2512,7 @@ public class ModuleMenu extends GuiScreen {
       int ink = over ? th.text : th.muted;
       Onyx.rect(x + 13, y + 17.2f, 10, 1.6f, ink);
       Onyx.rect(x + 17.2f, y + 13, 1.6f, 10, ink);
-      Onyx.text(Onyx.fit(mods.get(i).name(), 13.5f, true, LIBRARY_CELL_W - 42), x + 32, y + 10, 13.5f, true, th.text);
+      Onyx.text(Onyx.fit(mods.get(i).label(), 13.5f, true, LIBRARY_CELL_W - 42), x + 32, y + 10, 13.5f, true, th.text);
     }
   }
 
@@ -2621,7 +2625,7 @@ public class ModuleMenu extends GuiScreen {
 
   /** Framebuffer pixels a unit of the menus (Onyx): the editor's own controls grow with the window like every other menu. */
   private float ui() {
-    return Onyx.scaleFor(Math.max(1, baseW), Math.max(1, baseH));
+    return Onyx.scaleFor(Math.max(1, baseW), Math.max(1, baseH), Onyx.SCREEN);
   }
 
   /** Opens the settings page of the module behind a HUD box; Back returns to the editor. */
@@ -2630,7 +2634,7 @@ public class ModuleMenu extends GuiScreen {
     if (module == null) return;
     saveCurrent();
     if (Onyx.on()) {
-      mc.displayGuiScreen(dev.cbui.gui.onyx.OnyxModMenu.cardOf(this, module));
+      mc.displayGuiScreen(dev.cbui.gui.onyx.OnyxModMenu.cardOf(this, module instanceof dev.cbui.feature.chat.ChatPlaceModule ? dev.cbui.feature.Features.get(dev.cbui.feature.chat.ChatModule.class) : module));
       return;
     }
     for (Card card : allCards) {
@@ -3091,19 +3095,19 @@ public class ModuleMenu extends GuiScreen {
     StringBuilder cur = new StringBuilder();
     for (String word : hintText.split(" ")) {
       String next = cur.length() == 0 ? word : cur + " " + word;
-      if (Fonts.regular().getStringWidth(next) > maxW && cur.length() > 0) {
+      if (Fonts.screen().getStringWidth(next) > maxW && cur.length() > 0) {
         lines.add(cur.toString());
         cur = new StringBuilder(word);
       } else cur = new StringBuilder(next);
     }
     if (cur.length() > 0) lines.add(cur.toString());
     int w = 0;
-    for (String l : lines) w = Math.max(w, Fonts.regular().getStringWidth(l));
+    for (String l : lines) w = Math.max(w, Fonts.screen().getStringWidth(l));
     int h = lines.size() * 11 + 8;
     int x = Math.min(mx + 12, width - w - 14), y = Math.min(my + 14, height - h - 4);
     Draw.rounded(x - 1, y - 1, x + w + 11, y + h + 1, 4, 0xFF6C36A9);
     Draw.rounded(x, y, x + w + 10, y + h, 4, 0xFF0E0B13);
-    for (int i = 0; i < lines.size(); i++) Fonts.regular().drawString(lines.get(i), x + 5, y + 5 + i * 11, 0xFFE9E3F2);
+    for (int i = 0; i < lines.size(); i++) Fonts.screen().drawString(lines.get(i), x + 5, y + 5 + i * 11, 0xFFE9E3F2);
   }
 
   private void changeNative(Setting<?> setting, int mx, int x, int w) {
@@ -3306,18 +3310,18 @@ public class ModuleMenu extends GuiScreen {
     boolean onHelp = Draw.inside(mx, my, 6, height - 20, 14, 14);
     if (dev.cbui.config.GlobalOptions.hubHelpSeen && !onHelp) {
       Draw.rounded(6, height - 20, 20, height - 6, 3, 0xC00E0C10);
-      Fonts.bold().drawCentered("?", 13, height - 17, 0xD0FFFFFF);
+      Fonts.screenBold().drawCentered("?", 13, height - 17, 0xD0FFFFFF);
       return;
     }
     // narrow and on a plate: it sits over HUD boxes (boss bar, top-corner boxes) on smaller windows
     List<String> rows = hintLines(hint, Math.min(width - 24, 240));
     float rowW = 0;
-    for (String row : rows) rowW = Math.max(rowW, Fonts.regular().getStringWidth(row));
+    for (String row : rows) rowW = Math.max(rowW, Fonts.screen().getStringWidth(row));
     float plateTop = height - 6 - (4 + 11 * rows.size());
     Draw.rounded(6, plateTop, 6 + rowW + 16, height - 6, 3, 0xC00E0C10);
     float hy = plateTop + 3;
     for (String row : rows) {
-      Fonts.regular().drawString(row, 14, hy, 0xD0FFFFFF);
+      Fonts.screen().drawString(row, 14, hy, 0xD0FFFFFF);
       hy += 11;
     }
   }
@@ -3399,7 +3403,7 @@ public class ModuleMenu extends GuiScreen {
     GlStateManager.popMatrix();
     GlStateManager.pushMatrix();
     GlStateManager.scale(sf, sf, 1f);
-    Onyx.begin();
+    Onyx.begin(Onyx.SCREEN);
     try {
       boolean panel = overPanel(mx, my);
       drawHudBoxes(Onyx.theme(), hudPlate(Onyx.theme()), elements, hover, panel ? -1 : rx, panel ? -1 : ry);
@@ -3735,6 +3739,7 @@ public class ModuleMenu extends GuiScreen {
 
   /** Saves into the active profile (ConfigStore sends it to cbui.json for Default, else to the profile's file). */
   private void saveCurrent() {
+    dev.cbui.feature.chat.ChatPlaceModule.save();
     if (Cbui.config() == null || Cbui.hud() == null) return;
     Cbui.config().save(Cbui.hud());
   }
@@ -3991,9 +3996,9 @@ public class ModuleMenu extends GuiScreen {
 
   private static String ellipsize(String text, int width) {
     if (text == null) return "";
-    if (Fonts.regular().getStringWidth(text) <= width) return text;
+    if (Fonts.screen().getStringWidth(text) <= width) return text;
     String out = text;
-    while (out.length() > 1 && Fonts.regular().getStringWidth(out + "...") > width)
+    while (out.length() > 1 && Fonts.screen().getStringWidth(out + "...") > width)
       out = out.substring(0, out.length() - 1);
     return out + "...";
   }

@@ -1,7 +1,6 @@
 package dev.cbui.feature.fogcontrol;
 
 import dev.cbui.config.GlobalOptions;
-import dev.cbui.feature.FeatureModule;
 import dev.cbui.feature.Features;
 import dev.cbui.feature.viewoverlays.ViewOverlaysModule;
 import dev.cbui.hud.Setting;
@@ -21,11 +20,13 @@ import net.minecraft.world.World;
  * colour), so both renderers and Video Settings' Fog start / Fog end rows see the result. A slider at 1 leaves the game's fog
  * alone; lava and blindness fog are never changed; nothing changes while the matching Video Settings fog switch is off.
  */
-public final class FogControlModule extends FeatureModule {
+public final class FogControlModule extends dev.cbui.feature.ambiance.AmbianceModule.Part {
   /** Upper bound of Fog distance in blocks. */
   private static final float MAX_DISTANCE = 1000F;
   /** Fog end used for a distance of 0: start and end must differ for linear fog, and it must stay above 0 (0 means off). */
   private static final float MIN_FOG_END = 0.01F;
+  private final Setting.Toggle skyOn = add(new Setting.Toggle("Own sky colour", false, "Still darker at night and in the rain."));
+  private final Setting.Color sky = Setting.showWhen(add(new Setting.Color("Sky colour", 0xFF6FA8FF, "")), skyOn::get);
   private final Setting.Slider waterDensity = add(new Setting.Slider("Water fog density", 1, 0, 1.8f, 0.05f,
       "0 is clear water. 1 is the game's own."));
   private final Setting.Toggle customDistance = add(new Setting.Toggle("Custom fog distance", false,
@@ -42,11 +43,22 @@ public final class FogControlModule extends FeatureModule {
   /** Reused by {@link #fogColour}: the colour handed to the game, read before the next call. */
   private final float[] rgb = new float[3];
 
-  public FogControlModule() { super("Fog Control", false); }
+  public FogControlModule() { super("Fog Control"); }
 
   @Override public String category() { return "VISUALS"; }
 
   @Override public String searchWords() { return "fog customizer distance water haze colour color"; }
+
+  /** The sky's colour in the client world: the chosen one, darker by night and in the rain as the game's own. */
+  public static net.minecraft.util.Vec3 skyColour(World world, net.minecraft.util.Vec3 real, float partialTicks) {
+    if (world != net.minecraft.client.Minecraft.getMinecraft().theWorld || world.provider.getHasNoSky()) return real;
+    FogControlModule module = active();
+    if (module == null || !module.skyOn.get()) return real;
+    float light = MathHelper.cos(world.getCelestialAngle(partialTicks) * (float) Math.PI * 2F) * 2F + 0.5F;
+    light = Math.max(0F, Math.min(1F, light)) * (1F - world.getRainStrength(partialTicks) * 0.5F) * (1F - world.getThunderStrength(partialTicks) * 0.5F);
+    int argb = module.sky.get();
+    return new net.minecraft.util.Vec3(((argb >> 16) & 0xFF) / 255.0 * light, ((argb >> 8) & 0xFF) / 255.0 * light, (argb & 0xFF) / 255.0 * light);
+  }
 
   /** The module when it exists and is switched on (and not blocked by the server), otherwise null. */
   public static FogControlModule active() {

@@ -94,7 +94,7 @@ public final class JumpResetModule extends LabelModule {
     resultColour = colour;
     lastText = text;
     if (results.length() < 400) results.append(text.replace(' ', '_')).append(',');
-    shownAt = System.currentTimeMillis();
+    shownAt = dev.cbui.render.ReplayClock.hudMillis();
     showing = true;
     label(showRate.get() ? text + " (" + Math.round(perfect * 100.0 / counted) + "%)" : text);
   }
@@ -118,7 +118,7 @@ public final class JumpResetModule extends LabelModule {
       if (!respawned) result("No jump", MISSED, false);
     }
     float secs = clearAfter.get();
-    if (showing && secs > 0 && System.currentTimeMillis() - shownAt > secs * 1000L) showing = false;
+    if (showing && secs > 0 && Math.abs(dev.cbui.render.ReplayClock.hudMillis() - shownAt) > secs * 1000L) showing = false;
   }
 
   @Override protected boolean nothingToShow() { return !showing; }

@@ -25,6 +25,23 @@ final class Accumulator {
             + "void main() { vec3 c = texture2D(tex, gl_TexCoord[0].xy).rgb;\n"
             + "  gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), 1.0); }";
 
+    /**
+     * The same two steps without the light conversion: the picture's own values are averaged, as video editors and frame
+     * blending tools do it. Averaging light instead makes every bright edge that moves win over what is behind it, so
+     * blended videos looked too bright. (Written so that the Vulkan renderer takes them as they are: GLSL 120, plain names.)
+     */
+    private static final String SCREEN_VERT = "#version 120\n"
+            + "varying vec2 place;\n"
+            + "void main() { place = gl_MultiTexCoord0.xy; gl_Position = gl_ModelViewProjectionMatrix * gl_Vertex; }\n";
+    private static final String SCREEN_ADD = "#version 120\n"
+            + "uniform sampler2D tex;\nuniform float weight;\nvarying vec2 place;\n"
+            + "void main() { gl_FragColor = vec4(texture2D(tex, place).rgb * weight, weight); }\n";
+    private static final String SCREEN_OUT = "#version 120\n"
+            + "uniform sampler2D tex;\nvarying vec2 place;\n"
+            + "void main() { gl_FragColor = vec4(texture2D(tex, place).rgb, 1.0); }\n";
+    /** -Dsubframe.linearLight=true: average light, as before, for comparing. */
+    private final boolean LINEAR = Boolean.getBoolean("subframe.linearLight");
+
     private final int w, h;
     /** One float16 texture and framebuffer per slot. */
     private final int[] tex, fbo;
@@ -65,12 +82,22 @@ final class Accumulator {
                     GL11.GL_TEXTURE_2D, tex[i], 0);
         }
         restoreGameFramebuffer();
-        progAdd = program(FRAG_ADD);
-        progOut = program(FRAG_OUT);
+        int add = 0, out = 0;
+        if (!LINEAR) {
+            try {
+                add = program(SCREEN_VERT, SCREEN_ADD);
+                out = program(SCREEN_VERT, SCREEN_OUT);
+            } catch (RuntimeException e) {
+                SubFrameMod.LOG.warn("[render] blending in screen colours is not possible here, using light instead: " + e.getMessage());
+                add = out = 0;
+            }
+        }
+        progAdd = out != 0 ? add : program(VERT, FRAG_ADD);
+        progOut = out != 0 ? out : program(VERT, FRAG_OUT);
     }
 
-    private static int program(String frag) {
-        int vs = compile(GL20.GL_VERTEX_SHADER, VERT);
+    static int program(String vert, String frag) {
+        int vs = compile(GL20.GL_VERTEX_SHADER, vert);
         int fs = compile(GL20.GL_FRAGMENT_SHADER, frag);
         int p = GL20.glCreateProgram();
         GL20.glAttachShader(p, vs);

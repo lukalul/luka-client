@@ -22,8 +22,12 @@ final class SkyLayer {
     final ResourceLocation texture;
     /** What the bottom face shows (see CustomSky.bottomTexel); set when loaded. */
     float[] bottomTexel;
+    /** Half a pixel of the picture: a side is read up to the middle of its last pixels, or its neighbour in the picture shows as a line along the edge. */
+    double edgeU, edgeV;
     /** The picture's two main colours and how strong they are (see CustomSky.colours); null for a grey one. */
     int[] colours;
+    /** When the layer was last drawn, in nanoseconds; 0 for never. */
+    long drawn;
     final BlendMode blend;
     final boolean rotate;
     final float speed;

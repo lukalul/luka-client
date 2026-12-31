@@ -58,6 +58,7 @@ final class InstantRing {
         if (!folder.isDirectory() && !folder.mkdirs()) {
             throw new IOException("could not make " + folder);
         }
+        SideFiles.hide(folder);
         startTick = tick;
         open(tick);
     }

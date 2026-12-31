@@ -45,7 +45,7 @@ final class Listeners {
     }
 
     /** The listener inside a wrapper, or inside the wrapper in that. */
-    private static IResourceManagerReloadListener wrapped(Object wrapper, int deep) throws IllegalAccessException {
+    static IResourceManagerReloadListener wrapped(Object wrapper, int deep) throws IllegalAccessException {
         for (Class<?> type = wrapper.getClass(); type != null && type != Object.class; type = type.getSuperclass()) for (Field f : type.getDeclaredFields()) {
             if (f.isSynthetic() || f.getType().isPrimitive() || !f.getType().isInterface()) continue;
             f.setAccessible(true);

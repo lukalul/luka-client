@@ -22,7 +22,9 @@ final class FfmpegSink implements FrameSink {
     private static final byte[] END = new byte[0];
     private static final int SLOTS = 6;
 
-    private final int w, h;
+    private final int w, h, frameBytes;
+    /** The frame is turned into the encoder's colours on the graphics card; null when it is read back as RGB. */
+    private GpuYuv yuv;
     private final Process proc;
     private final OutputStream out;
     private final ByteBuffer buf;
@@ -55,6 +57,16 @@ final class FfmpegSink implements FrameSink {
         this(exe, w, h, fps, fps, encoderArgs, outFile, blurFilter);
     }
 
+    /** Whether the video keeps one colour value for four pixels in 8 bits, which is what the graphics card makes; own encoder settings may ask for more. */
+    static boolean plainColours(String encoderArgs) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("-pix_fmt\\s+(\\S+)").matcher(encoderArgs);
+        String pix = null;
+        while (m.find()) {
+            pix = m.group(1); // the last one counts
+        }
+        return pix == null ? encoderArgs.contains("vaapi") : pix.equals("yuv420p") || pix.equals("nv12");
+    }
+
     /**
      * encodeFps below fps: for a GPU encoder that refuses the real frame rate. It is told encodeFps and writes
      * <out>.part.mp4; close() then copies that into outFile with every timestamp scaled by encodeFps / fps (no
@@ -68,14 +80,27 @@ final class FfmpegSink implements FrameSink {
         this.fps = fps;
         this.encodeFps = Math.min(encodeFps, fps);
         this.hvc1 = encoderArgs.contains("hvc1");
+        String colors = Encoders.colorFilter(encoderArgs);
+        if (blurFilter == null && !colors.isEmpty() && plainColours(encoderArgs) && GpuYuv.fits(w, h)) {
+            try {
+                yuv = new GpuYuv(w, h, Encoders.lossless(encoderArgs));
+            } catch (Throwable t) {
+                SubFrameMod.LOG.warn("[render] the graphics card does not convert the colours here, ffmpeg does it: " + t);
+            }
+        }
+        frameBytes = yuv != null ? yuv.bytes() : w * h * 3;
+        if (yuv != null) {
+            encoderArgs = encoderArgs.replaceAll("-pix_fmt\\s+yuv420p(?=\\s|$)", "-pix_fmt nv12"); // the same colours, laid out as they arrive
+        }
         List<String> cmd = new ArrayList<String>();
         cmd.add(exe);
         cmd.addAll(Arrays.asList("-y", "-loglevel", "error"));
         cmd.addAll(Encoders.hwInput(encoderArgs)); // the VAAPI device, for AMD and Intel cards on Linux
-        cmd.addAll(Arrays.asList("-f", "rawvideo", "-pix_fmt", "rgb24",
+        cmd.addAll(Arrays.asList("-f", "rawvideo", "-pix_fmt", yuv != null ? "nv12" : "rgb24",
                 "-s", w + "x" + h, "-framerate", String.valueOf(this.encodeFps), "-i", "-",
-                "-vf", "vflip,crop=trunc(iw/2)*2:trunc(ih/2)*2" + (blurFilter != null ? "," + blurFilter : "")
-                        + Encoders.colorFilter(encoderArgs) + Encoders.hwFilter(encoderArgs)));
+                "-vf", (yuv != null ? colors.substring(colors.indexOf("setparams"))
+                        : "vflip,crop=trunc(iw/2)*2:trunc(ih/2)*2" + (blurFilter != null ? "," + blurFilter : "") + colors)
+                        + Encoders.hwFilter(encoderArgs)));
         cmd.addAll(Arrays.asList(encoderArgs.trim().split("\\s+")));
         cmd.addAll(Encoders.colorTags(encoderArgs));
         if (this.encodeFps < fps) {
@@ -107,14 +132,14 @@ final class FfmpegSink implements FrameSink {
         }, "SubFrame-ffmpeg-log");
         drain.setDaemon(true);
         drain.start();
-        buf = BufferUtils.createByteBuffer(w * h * 3);
+        buf = BufferUtils.createByteBuffer(frameBytes);
         try {
             if (SubFrameMod.asyncReadback && !Boolean.getBoolean("subframe.syncreadback")) {
                 GL11.glGetError(); // an error left from earlier must not turn the faster readback off
                 for (int i = 0; i < 2; i++) {
                     pbo[i] = GL15.glGenBuffers();
                     GL15.glBindBuffer(PACK, pbo[i]);
-                    GL15.glBufferData(PACK, (long) w * h * 3, STREAM_READ);
+                    GL15.glBufferData(PACK, (long) frameBytes, STREAM_READ);
                 }
                 GL15.glBindBuffer(PACK, 0);
                 usePbo = GL11.glGetError() == 0;
@@ -124,7 +149,7 @@ final class FfmpegSink implements FrameSink {
             SubFrameMod.LOG.warn("Asynchronous readback is not available, reading synchronously: " + t);
         }
         for (int i = 0; i < SLOTS; i++) {
-            free.add(new byte[w * h * 3]);
+            free.add(new byte[frameBytes]);
         }
         writer = new Thread(new Runnable() {
             public void run() {
@@ -163,7 +188,11 @@ final class FfmpegSink implements FrameSink {
         }
         GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 1);
         buf.clear();
-        GL11.glReadPixels(0, 0, w, h, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, buf);
+        if (yuv != null) {
+            yuv.read(buf);
+        } else {
+            GL11.glReadPixels(0, 0, w, h, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, buf);
+        }
         GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 4);
         lastGlError = GL11.glGetError();
         long t0 = System.nanoTime();
@@ -183,7 +212,11 @@ final class FfmpegSink implements FrameSink {
     private void writeFrameAsync() throws IOException {
         GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 1);
         GL15.glBindBuffer(PACK, pbo[current]);
-        GL11.glReadPixels(0, 0, w, h, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, 0L);
+        if (yuv != null) {
+            yuv.read(null);
+        } else {
+            GL11.glReadPixels(0, 0, w, h, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, 0L);
+        }
         lastGlError = GL11.glGetError();
         GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 4);
         if (havePrevious) {
@@ -197,7 +230,7 @@ final class FfmpegSink implements FrameSink {
     /** Copies one finished pixel-pack buffer into a free slot and queues it. */
     private void collect(int buffer) throws IOException {
         GL15.glBindBuffer(PACK, buffer);
-        ByteBuffer mapped = GL15.glMapBuffer(PACK, GL15.GL_READ_ONLY, (long) w * h * 3, null);
+        ByteBuffer mapped = GL15.glMapBuffer(PACK, GL15.GL_READ_ONLY, (long) frameBytes, null);
         if (mapped == null) {
             if (pboFailures++ < 3) {
                 SubFrameMod.LOG.warn("Could not map the readback buffer (GL error " + GL11.glGetError() + ")");
@@ -252,6 +285,9 @@ final class FfmpegSink implements FrameSink {
 
     public void close() {
         flushLast();
+        if (yuv != null) {
+            yuv.delete();
+        }
         try {
             full.put(END);
             writer.join(60000);

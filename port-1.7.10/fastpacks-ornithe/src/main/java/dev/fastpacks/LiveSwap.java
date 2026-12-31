@@ -1,6 +1,7 @@
 package dev.fastpacks;
 
 import dev.fastpacks.mix.Changes;
+import dev.fastpacks.mixin.MinecraftAccessor;
 import dev.fastpacks.mixin.SoundHandlerAccessor;
 import dev.fastpacks.mixin.TextureManagerAccessor;
 import dev.fastpacks.mixin.TextureMapAccessor;
@@ -39,38 +40,44 @@ import net.minecraft.util.ResourceLocation;
  * read in the background; the game thread gets them in slices short enough not to be seen. Anything this class is not
  * sure about ends in the game's own complete reload, which is always right, only slow.
  */
-public final class LiveSwap {
+public class LiveSwap {
     /** Set while the list of sounds is read again: the sound engine keeps running (see SoundManagerMixin). */
     public static boolean onlySoundList;
     /** How long the game thread works on a swap within one frame. */
-    private static final long SLICE = 4_000_000L;
+    static final long SLICE = 4_000_000L;
 
     /** A piece of work for the game thread. */
-    private interface Step {
+    interface Step {
         void run() throws Exception;
     }
 
     /** This swap cannot be done in parts. */
-    private static final class Unfit extends Exception {
+    static final class Unfit extends Exception {
         Unfit(String why) {
             super(why, null, false, false);
         }
     }
 
     /** Everything was loaded anew meanwhile (another pack was chosen): nothing is left to do. */
-    private static final class Over extends Exception {
+    static final class Over extends Exception {
         Over() {
             super(null, null, false, false);
         }
     }
 
-    private final Minecraft mc = Minecraft.getMinecraft();
+    final Minecraft mc = Minecraft.getMinecraft();
     private final IResourcePack after;
-    private final List<IResourceManagerReloadListener> listeners = Listeners.of(mc.getResourceManager());
+    final List<IResourceManagerReloadListener> listeners = Listeners.of(mc.getResourceManager());
     private final File beforeFile, afterFile;
-    private final int loads = MixSlot.loads;
-    private final StringBuilder times = new StringBuilder();
-    private long longest;
+    private final int loads = MixSlot.loads();
+    final StringBuilder times = new StringBuilder();
+    long longest;
+
+    /** For a change of the packs themselves. */
+    LiveSwap() {
+        this(null, null, null);
+    }
+
     private LiveSwap(File beforeFile, File afterFile, IResourcePack after) {
         this.beforeFile = beforeFile;
         this.afterFile = afterFile;
@@ -105,15 +112,20 @@ public final class LiveSwap {
         worker.start();
     }
 
+    /** Before every step: throws when it is not to be done any more. */
+    void check() throws Exception {
+        if (MixSlot.loads() != loads) throw new Over();
+    }
+
     /** Runs a step on the game thread and waits for it. */
-    private void game(final String what, final Step step) throws Exception {
+    final void game(final String what, final Step step) throws Exception {
         final Throwable[] failed = {null};
         final CountDownLatch done = new CountDownLatch(1);
         LiveMix.onGameThread(new Runnable() {
             @Override public void run() {
                 long from = System.nanoTime();
                 try {
-                    if (MixSlot.loads != loads) throw new Over();
+                    check();
                     step.run();
                 } catch (Throwable error) {
                     failed[0] = error;
@@ -130,7 +142,7 @@ public final class LiveSwap {
         if (failed[0] != null) throw new Exception(failed[0]);
     }
 
-    private void work() throws Exception {
+    void work() throws Exception {
         final Changes changes = Changes.between(beforeFile, afterFile);
         FastPacks.LOG.info("Pack Maker: {} to change", changes);
         if (listeners.isEmpty()) throw new Unfit("nobody to tell about it was found");
@@ -162,15 +174,8 @@ public final class LiveSwap {
             }
         });
         final Prepared ready = new Prepared(mc.getResourceManager());
-        // pictures only the old mix has go last: until then something may still draw them
         final Queue<ResourceLocation> skies = new ArrayDeque<ResourceLocation>(), gone = new ArrayDeque<ResourceLocation>();
-        for (java.util.Iterator<ResourceLocation> i = textures.iterator(); i.hasNext(); ) {
-            ResourceLocation key = i.next();
-            Queue<ResourceLocation> other = !key.getResourcePath().startsWith("textures/") && !exists(key) ? gone : key.getResourcePath().contains("/sky/world") ? skies : null;
-            if (other == null) continue;
-            other.add(key);
-            i.remove();
-        }
+        sort(textures, skies, gone, mc.getResourceManager());
         load(textures, ready);
         final boolean blocks = sheets.containsKey(TextureMap.locationBlocksTexture);
         final boolean ownSky = changes.sky && hasSky();
@@ -196,14 +201,10 @@ public final class LiveSwap {
         }
         if (!changes.sounds.isEmpty() || changes.soundList) game("sounds", new Step() { @Override public void run() { sounds(changes); } });
         while (!rest.isEmpty()) game("", new Step() { @Override public void run() { tell(rest, System.nanoTime() + SLICE); } });
-        final Runnable sky = ownSky ? sky() : null;
+        final Runnable sky = ownSky ? sky(mc.getResourceManager()) : null;
         load(skies, ready);
         if (sky != null) game("sky", new Step() { @Override public void run() { sky.run(); } });
-        if (!gone.isEmpty()) game("", new Step() {
-            @Override public void run() {
-                for (ResourceLocation key : gone) if (mc.getTextureManager().getTexture(key) != null) mc.getTextureManager().deleteTexture(key);
-            }
-        });
+        remove(gone);
         if (changes.colours && !blocks) game("world", new Step() {
             @Override public void run() {
                 if (mc.renderGlobal == null || mc.theWorld == null) return;
@@ -213,8 +214,27 @@ public final class LiveSwap {
         });
     }
 
+    /** Pictures only the old packs have go last: until then something may still draw them. Skies wait until all layers are there. */
+    static void sort(Queue<ResourceLocation> textures, Queue<ResourceLocation> skies, Queue<ResourceLocation> gone, IResourceManager from) {
+        for (java.util.Iterator<ResourceLocation> i = textures.iterator(); i.hasNext(); ) {
+            ResourceLocation key = i.next();
+            Queue<ResourceLocation> other = !key.getResourcePath().startsWith("textures/") && !exists(key, from) ? gone : key.getResourcePath().contains("/sky/world") ? skies : null;
+            if (other == null) continue;
+            other.add(key);
+            i.remove();
+        }
+    }
+
+    final void remove(final Queue<ResourceLocation> gone) throws Exception {
+        if (!gone.isEmpty()) game("", new Step() {
+            @Override public void run() {
+                for (ResourceLocation key : gone) if (mc.getTextureManager().getTexture(key) != null) mc.getTextureManager().deleteTexture(key);
+            }
+        });
+    }
+
     /** Loads pictures of their own, a few at a time: skies are large. */
-    private void load(Queue<ResourceLocation> textures, final Prepared ready) throws Exception {
+    final void load(Queue<ResourceLocation> textures, final Prepared ready) throws Exception {
         while (!textures.isEmpty()) {
             final Queue<ResourceLocation> some = new ArrayDeque<ResourceLocation>();
             while (!textures.isEmpty() && some.size() < 24) some.add(textures.poll());
@@ -229,7 +249,7 @@ public final class LiveSwap {
     }
 
     /** Lets others that wait for resource packs load their files, until all have or the time is over. */
-    private void tell(Queue<IResourceManagerReloadListener> rest, long end) {
+    final void tell(Queue<IResourceManagerReloadListener> rest, long end) {
         while (!rest.isEmpty()) {
             IResourceManagerReloadListener l = rest.poll();
             long from = System.nanoTime();
@@ -245,17 +265,18 @@ public final class LiveSwap {
         return n.substring(n.lastIndexOf('.') + 1);
     }
 
-    private TextureMapAccessor sheet(ResourceLocation which) {
+    final TextureMapAccessor sheet(ResourceLocation which) {
         return (TextureMapAccessor) mc.getTextureManager().getTexture(which);
     }
 
     // ---- pictures of their own
 
-    private static boolean shows(ResourceLocation key, ITextureObject texture, Changes changes) {
-        if (!key.getResourceDomain().equals("minecraft")) return false;
-        if (changes.textures.contains(key.getResourcePath())) return true;
-        if (texture instanceof LayeredTexture) for (Object layer : ((LayeredTexture) texture).layeredTextureNames)
-            if (layer != null && changes.textures.contains(new ResourceLocation((String) layer).getResourcePath())) return true;
+    static boolean shows(ResourceLocation key, ITextureObject texture, Changes changes) {
+        if (changes.shows(key.getResourceDomain(), key.getResourcePath())) return true;
+        if (texture instanceof LayeredTexture) for (Object layer : ((LayeredTexture) texture).layeredTextureNames) if (layer != null) {
+            ResourceLocation name = new ResourceLocation((String) layer);
+            if (changes.shows(name.getResourceDomain(), name.getResourcePath())) return true;
+        }
         return false;
     }
 
@@ -269,7 +290,7 @@ public final class LiveSwap {
     }
 
     /** Loads a picture or sheet from the files read beforehand. */
-    private void load(ResourceLocation key, ITextureObject texture, Prepared ready) {
+    final void load(ResourceLocation key, ITextureObject texture, Prepared ready) {
         TextureManager all = mc.getTextureManager();
         TextureManagerAccessor inside = (TextureManagerAccessor) all;
         IResourceManager from = inside.fastpacks$resources();
@@ -281,9 +302,9 @@ public final class LiveSwap {
         }
     }
 
-    private boolean exists(ResourceLocation key) {
+    private static boolean exists(ResourceLocation key, IResourceManager from) {
         try {
-            mc.getResourceManager().getResource(key).getInputStream().close();
+            from.getResource(key).getInputStream().close();
             return true;
         } catch (Exception gone) {
             return false;
@@ -292,7 +313,7 @@ public final class LiveSwap {
 
     // ---- the larger parts
 
-    private void sounds(Changes changes) {
+    final void sounds(Changes changes) {
         SoundHandler sounds = mc.getSoundHandler();
         try {
             Object manager = ((SoundHandlerAccessor) sounds).fastpacks$manager(), engine = null;
@@ -301,7 +322,9 @@ public final class LiveSwap {
                 engine = f.get(manager);
             }
             // the engine keeps every sound it has played under its name
-            if (engine != null) for (String path : changes.sounds) ((paulscode.sound.SoundSystem) engine).unloadSound("minecraft:" + path);
+            if (engine != null) for (String path : changes.sounds) ((paulscode.sound.SoundSystem) engine).unloadSound(path.indexOf(':') < 0 ? "minecraft:" + path : path);
+            // the list only has to be read again when a sound is there or missing that was not before
+            if (engine != null && !changes.soundList && allKnown(changes.sounds)) return;
             onlySoundList = true;
             sounds.onResourceManagerReload(mc.getResourceManager());
         } catch (IllegalAccessException error) {
@@ -312,12 +335,18 @@ public final class LiveSwap {
         }
     }
 
-    private static boolean isSky(Object listener) {
+    /** Whether the game itself has all of these sounds. */
+    private boolean allKnown(Set<String> sounds) {
+        for (String path : sounds) if (!((MinecraftAccessor) mc).fastpacks$own().resourceExists(new ResourceLocation(path))) return false;
+        return true;
+    }
+
+    static boolean isSky(Object listener) {
         return listener.getClass().getName().equals("dev.customsky.CustomSky");
     }
 
     /** Whether the custom sky can read its layers in the background. */
-    private boolean hasSky() {
+    final boolean hasSky() {
         for (Object l : listeners) if (isSky(l)) try {
             l.getClass().getMethod("prepare", IResourceManager.class);
             return true;
@@ -328,13 +357,13 @@ public final class LiveSwap {
     }
 
     /** Reads the layers of the custom sky here in the background. */
-    private Runnable sky() throws Exception {
-        for (Object l : listeners) if (isSky(l)) return (Runnable) l.getClass().getMethod("prepare", IResourceManager.class).invoke(null, mc.getResourceManager());
+    final Runnable sky(IResourceManager from) throws Exception {
+        for (Object l : listeners) if (isSky(l)) return (Runnable) l.getClass().getMethod("prepare", IResourceManager.class).invoke(null, from);
         return null;
     }
 
     /** Whether something that waits for resource packs has to look at them again. */
-    private static boolean concerned(IResourceManagerReloadListener l, Changes c) {
+    static boolean concerned(IResourceManagerReloadListener l, Changes c) {
         if (l instanceof TextureManager || l instanceof SoundHandler || l instanceof EntityRenderer) return false;
         if (l instanceof LanguageManager) return c.language;
         if (l instanceof FontRenderer) return c.fonts;

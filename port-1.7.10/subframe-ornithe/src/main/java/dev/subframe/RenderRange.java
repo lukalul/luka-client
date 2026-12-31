@@ -21,7 +21,7 @@ final class RenderRange {
     }
 
     static File file(File recording) {
-        return new File(recording.getPath() + ".range");
+        return SideFiles.file(recording, "range");
     }
 
     static RenderRange load(File recording) {
@@ -48,10 +48,11 @@ final class RenderRange {
     void save(File recording) {
         File f = file(recording);
         if (!isSet()) {
-            f.delete();
+            SideFiles.delete(recording, "range");
             return;
         }
         try {
+            f.getParentFile().mkdirs();
             FileWriter w = new FileWriter(f);
             try {
                 w.write(String.format(Locale.ROOT, "%.3f %.3f%n", start, end));

@@ -1,16 +1,11 @@
 package dev.subframe;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.FontRenderer;
-import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.client.gui.GuiTextField;
 import org.lwjgl.input.Keyboard;
 
 import java.io.File;
-import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -19,12 +14,11 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Lists every recording in the game's subframe folder: watch it, render it, rename it, delete it, open the folder.
- * Opened from a button on the main menu or with the manager key.
+ * Lists every recording in the game's subframe folder. Left the pictures with a search and an order; right the one that
+ * is picked, with Watch as the main button and Edit, Export, Rename and Delete below it. Opened from a button on the main
+ * menu or with the manager key.
  */
-final class ReplayManagerScreen extends GuiScreen {
-    private static final int WATCH = 1, RENDER = 2, RENAME = 3, DELETE = 4, FOLDER = 5, DONE = 6, SETTINGS = 9, STUDIO = 10;
-
+final class ReplayManagerScreen extends UiScreen {
     /** Duration and frame count are read from the file in the background the first time an entry is selected. */
     private static final Map<String, String> INFO = new HashMap<String, String>();
     private static final Map<String, Long> INFO_STAMP = new java.util.concurrent.ConcurrentHashMap<String, Long>();
@@ -35,19 +29,28 @@ final class ReplayManagerScreen extends GuiScreen {
         return t;
     });
     private static volatile String infoWanted;
+    private static final String[] ORDERS = {"Newest", "Oldest", "Longest", "Biggest", "Name"};
 
     private final GuiScreen parent;
-    private final List<File> files = new ArrayList<File>();
+    /** Every recording, and those shown (the search, the order). */
+    private final List<File> files = new ArrayList<File>(), shown = new ArrayList<File>();
     private final ReplayGrid grid = new ReplayGrid();
     private long clickedAt;
-    private int selected = -1;
-    /** Where the list was and which recording was picked, kept across the viewer, the delete question and reopening. */
+    private File selected;
+    /** Where the list was and which recording was picked, kept across the viewer and reopening. */
     private static String lastName;
-    private static int lastScroll;
-    private GuiButton watchButton, renderButton, renameButton, deleteButton;
+    private static float lastScroll;
+    private static String search = "";
+    private static int order;
+    private boolean opened;
     private String status = "";
-    /** Something the player should know when the list opens again (a render that failed); shown once. */
+    /** Something to know when the list opens again (a render that failed); shown once. */
     static String notice;
+    /** The question over the list: 0 none, 1 a new name, 2 delete. */
+    private int question;
+    private String error = "";
+    private List<File> videos = new ArrayList<File>();
+    private long videoBytes;
 
     ReplayManagerScreen(GuiScreen parent) {
         this.parent = parent;
@@ -63,6 +66,7 @@ final class ReplayManagerScreen extends GuiScreen {
         if (mc.currentScreen instanceof ReplayManagerScreen || Replay.active != null) {
             return;
         }
+        search = "";
         mc.displayGuiScreen(new ReplayManagerScreen(mc.currentScreen));
     }
 
@@ -76,33 +80,63 @@ final class ReplayManagerScreen extends GuiScreen {
                 }
             }
         }
-        Collections.sort(files, new Comparator<File>() {
-            @Override
-            public int compare(File a, File b) {
-                return Long.compare(b.lastModified(), a.lastModified());
-            }
-        });
-        selected = -1;
-        rowInfo();
-        if (keepName != null) {
-            for (int i = 0; i < files.size(); i++) {
-                if (files.get(i).getName().equals(keepName)) {
-                    selected = i;
-                }
+        selected = null;
+        for (File f : files) {
+            if (f.getName().equals(keepName)) {
+                selected = f;
             }
         }
-        if (selected < 0 && keepName == null && !files.isEmpty()) {
-            selected = 0; // the newest
-        }
-        if (selected >= 0) {
-            loadInfo(files.get(selected));
+        grid.files(files, rendered());
+        arrange();
+        if (selected == null && keepName == null && !shown.isEmpty()) {
+            select(shown.get(0));
+        } else if (selected != null) {
+            select(selected);
         }
     }
 
-    /** The picked recording's line under the grid, made when it is picked (it reads the folder and the range file). */
-    private String detailFor, detail;
+    /** What the search leaves, in the chosen order. */
+    private void arrange() {
+        shown.clear();
+        String want = search.trim().toLowerCase(Locale.ROOT);
+        for (File f : files) {
+            if (want.isEmpty() || f.getName().toLowerCase(Locale.ROOT).contains(want) || grid.titleOf(f).toLowerCase(Locale.ROOT).contains(want)) {
+                shown.add(f);
+            }
+        }
+        final Map<File, Double> key = new HashMap<File, Double>();
+        for (File f : shown) {
+            Double s = order == 2 ? RecordingLength.of(f) : null;
+            key.put(f, order == 0 ? -(double) made(f) : order == 1 ? made(f) : order == 2 ? s == null ? 0 : -s : order == 3 ? -(double) f.length() : 0);
+        }
+        Collections.sort(shown, new Comparator<File>() {
+            @Override
+            public int compare(File a, File b) {
+                return order == 4 ? a.getName().compareToIgnoreCase(b.getName()) : Double.compare(key.get(a), key.get(b));
+            }
+        });
+        if (selected == null ? !shown.isEmpty() : !shown.contains(selected)) {
+            select(shown.isEmpty() ? null : shown.get(0)); // rename and delete never touch one that is not in sight
+        }
+    }
 
-    private void rowInfo() {
+    private static final java.util.regex.Pattern STAMP = java.util.regex.Pattern.compile("(\\d{8}-\\d{6})");
+
+    /** When it was recorded: the date in its name, or the file's when it was renamed (a copied file has the date of the copy). */
+    private static long made(File f) {
+        java.util.regex.Matcher m = STAMP.matcher(f.getName());
+        if (m.find()) {
+            try {
+                return new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).parse(m.group(1)).getTime();
+            } catch (java.text.ParseException e) {
+                return f.lastModified();
+            }
+        }
+        return f.lastModified();
+    }
+
+    /** The names of the recordings that have videos. */
+    private java.util.Set<String> rendered() {
         detailFor = null;
         java.util.HashSet<String> rendered = new java.util.HashSet<String>();
         java.util.ArrayList<String> names = new java.util.ArrayList<String>();
@@ -133,10 +167,13 @@ final class ReplayManagerScreen extends GuiScreen {
                 videosOf.add(f.getName());
             }
         }
-        grid.files(files, videosOf);
+        return videosOf;
     }
 
-    private void detailLines(File f) {
+    /** The picked recording's part and videos, read when it is picked (it reads the folder and the range file). */
+    private String detailFor, part, made;
+
+    private void details(File f) {
         if (f.getName().equals(detailFor)) {
             return;
         }
@@ -147,50 +184,27 @@ final class ReplayManagerScreen extends GuiScreen {
             vs += sizeOf(v);
         }
         RenderRange rr = RenderRange.load(f);
-        detail = (vids.isEmpty() ? "" : ", " + vids.size() + " video" + (vids.size() == 1 ? "" : "s") + " (" + bytes(vs) + ")")
-                + (rr.isSet() ? ", renders " + RenderRange.format(rr.start) + " to " + RenderRange.format(rr.end) : "");
+        part = rr.isSet() ? RenderRange.format(rr.start) + " - " + RenderRange.format(rr.end) : null;
+        made = vids.isEmpty() ? null : vids.size() + " (" + bytes(vs) + ")";
     }
 
     @Override
     public void initGui() {
-        Keyboard.enableRepeatEvents(false);
-        String keep = selected >= 0 && selected < files.size() ? files.get(selected).getName() : lastName;
-        reload(keep);
+        reload(opened && selected != null ? selected.getName() : lastName);
+        if (!opened) {
+            opened = true;
+            grid.scroll.max = Float.MAX_VALUE;
+            grid.scroll.jump(lastScroll);
+        }
         if (notice != null) {
             status = notice;
             notice = null;
         }
-        buttonList.clear();
-        int bw = Math.min(100, (width - 32) / 4), x = width / 2 - bw * 2 - 6, y = height - 50;
-        watchButton = new GuiButton(WATCH, x, y, bw, 20, "Watch");
-        renderButton = new GuiButton(RENDER, x + (bw + 4), y, bw, 20, "Render");
-        renameButton = new GuiButton(RENAME, x + 2 * (bw + 4), y, bw, 20, "Rename");
-        deleteButton = new GuiButton(DELETE, x + 3 * (bw + 4), y, bw, 20, "Delete");
-        buttonList.add(watchButton);
-        buttonList.add(renderButton);
-        buttonList.add(renameButton);
-        buttonList.add(deleteButton);
-        buttonList.add(new GuiButton(FOLDER, x, height - 26, bw, 20, "Open folder"));
-        buttonList.add(new GuiButton(STUDIO, x + (bw + 4), height - 26, bw, 20, "Studio"));
-        buttonList.add(new GuiButton(SETTINGS, x + 2 * (bw + 4), height - 26, bw, 20, "Settings"));
-        buttonList.add(new GuiButton(DONE, x + 3 * (bw + 4), height - 26, bw, 20, "Done"));
-        grid.layout(width, 32, height - 68);
-        grid.scrollTo(lastScroll);
-        grid.show(selected);
-        updateButtons();
     }
 
-    private void updateButtons() {
-        boolean has = selected >= 0 && selected < files.size();
-        boolean idle = mc.theWorld == null && Replay.active == null;
-        watchButton.enabled = has && idle;
-        renderButton.enabled = has && idle;
-        renameButton.enabled = has;
-        deleteButton.enabled = has;
-    }
-
-    private File current() {
-        return selected >= 0 && selected < files.size() ? files.get(selected) : null;
+    /** Replays open from the main menu only. */
+    private boolean idle() {
+        return mc.theWorld == null && Replay.active == null;
     }
 
     private static String baseName(File f) {
@@ -273,9 +287,9 @@ final class ReplayManagerScreen extends GuiScreen {
                 try {
                     Recording r = Recording.loadShared(f);
                     double secs = (r.endTime() - r.startTime()) / 1e9;
-                    text = String.format(Locale.ROOT, "%s, %.0f FPS", r.playerName == null ? "?" : r.playerName, r.liveFrameCount() / Math.max(0.001, secs));
+                    text = String.format(Locale.ROOT, "%s\n%.0f FPS", r.playerName == null ? "?" : r.playerName, r.liveFrameCount() / Math.max(0.001, secs));
                 } catch (Throwable e) {
-                    text = "could not read: " + e.getMessage();
+                    text = "\n" + e.getMessage();
                 }
                 synchronized (INFO) {
                     if (INFO_STAMP.get(key) != null && INFO_STAMP.get(key) == modified) {
@@ -284,57 +298,6 @@ final class ReplayManagerScreen extends GuiScreen {
                 }
             }
         });
-    }
-
-    @Override
-    protected void actionPerformed(GuiButton b) {
-        File f = current();
-        switch (b.id) {
-            case WATCH:
-                if (f != null && watchButton.enabled) {
-                    Replay.returnToManager = true;
-                    Replay.startPreview(f);
-                    if (Replay.active == null) {
-                        Replay.returnToManager = false;
-                        status = "Could not start the replay, see the game log.";
-                    }
-                }
-                break;
-            case RENDER:
-                if (f != null && renderButton.enabled) {
-                    Replay.returnToManager = true;
-                    Replay.start(f);
-                    if (Replay.active == null) {
-                        Replay.returnToManager = false;
-                        status = "Could not start the render, see the game log.";
-                    }
-                }
-                break;
-            case RENAME:
-                if (f != null) {
-                    mc.displayGuiScreen(new RenameScreen(this, f));
-                }
-                break;
-            case DELETE:
-                if (f != null) {
-                    mc.displayGuiScreen(new DeleteScreen(this, f));
-                }
-                break;
-            case FOLDER:
-                openFolder();
-                break;
-            case SETTINGS:
-                mc.displayGuiScreen(new SettingsScreen(this));
-                break;
-            case STUDIO:
-                Studio.openStudio(f);
-                break;
-            case DONE:
-                mc.displayGuiScreen(parent);
-                break;
-            default:
-                break;
-        }
     }
 
     private void openFolder() {
@@ -358,129 +321,418 @@ final class ReplayManagerScreen extends GuiScreen {
         }
     }
 
-    @Override
-    protected void keyTyped(char c, int key) {
-        if (key == Keyboard.KEY_ESCAPE) {
-            mc.displayGuiScreen(parent);
+    // ---- what the buttons do ----
+
+    private void watch() {
+        if (selected == null || !idle()) {
             return;
         }
-        if (key == Keyboard.KEY_DELETE && current() != null) {
-            mc.displayGuiScreen(new DeleteScreen(this, current()));
-            return;
-        }
-        if (key == Keyboard.KEY_R && current() != null) {
-            mc.displayGuiScreen(new RenameScreen(this, current()));
-            return;
-        }
-        int by = key == Keyboard.KEY_LEFT ? -1 : key == Keyboard.KEY_RIGHT ? 1 : key == Keyboard.KEY_UP ? -grid.columns() : key == Keyboard.KEY_DOWN ? grid.columns() : 0;
-        if (by != 0) {
-            if (selected + by >= 0 && selected + by < files.size()) {
-                select(selected + by);
-                grid.show(selected);
-            }
-        } else if (key == Keyboard.KEY_RETURN && watchButton.enabled) {
-            actionPerformed(watchButton);
+        Replay.returnToManager = true;
+        Replay.startPreview(selected);
+        if (Replay.active == null) {
+            Replay.returnToManager = false;
+            status = "Could not open this replay, see the game log.";
         }
     }
 
-    private void select(int i) {
-        selected = i;
-        File f = current();
+    private void ask(int what) {
+        if (selected == null) {
+            return;
+        }
+        question = what;
+        error = "";
+        naming = null;
+        if (what == 1) {
+            ui.focus("name", baseName(selected), s -> rename(selected, s), null, 80);
+        } else {
+            videos = videosOf(selected);
+            videoBytes = 0;
+            for (File v : videos) {
+                videoBytes += sizeOf(v);
+            }
+        }
+    }
+
+    private void leaveQuestion() {
+        ui.forget();
+        question = 0;
+    }
+
+    private void select(File f) {
+        selected = f;
         if (f != null) {
             loadInfo(f);
         }
-        updateButtons();
     }
 
-    @Override
-    public void handleMouseInput() {
-        super.handleMouseInput();
-        int wheel = org.lwjgl.input.Mouse.getEventDWheel();
-        if (wheel != 0) {
-            grid.scrollBy(wheel > 0 ? -40 : 40);
-        }
-    }
-
-    @Override
-    protected void mouseClicked(int mouseX, int mouseY, int button) {
-        super.mouseClicked(mouseX, mouseY, button);
-        if (button != 0 || grid.press(mouseX, mouseY)) {
-            return;
-        }
-        int i = grid.at(mouseX, mouseY);
-        if (i < 0) {
-            return;
-        }
+    private void pick(File f) {
         long now = System.currentTimeMillis();
-        boolean again = i == selected && now - clickedAt < 350;
+        boolean again = f.equals(selected) && now - clickedAt < 350;
         clickedAt = now;
-        select(i);
-        if (again && watchButton.enabled) {
-            actionPerformed(watchButton);
+        status = "";
+        select(f);
+        if (again) {
+            watch();
+        }
+    }
+
+    // ---- keys ----
+
+    @Override
+    void back() {
+        if (question != 0) {
+            leaveQuestion();
+        } else {
+            mc.displayGuiScreen(parent);
         }
     }
 
     @Override
-    public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        updateButtons();
-        drawDefaultBackground();
-        drawCenteredString(fontRendererObj, "Replays", width / 2, 12, 0xFFFFFF);
-        grid.draw(fontRendererObj, mouseX, mouseY, selected);
-        if (files.isEmpty()) {
-            String key = SubFrameMod.keyName(SubFrameMod.startKey);
-            drawCenteredString(fontRendererObj, "No replays yet.", width / 2, height / 2 - 30, 0xFFFFFF);
-            drawCenteredString(fontRendererObj, key == null ? "Set a key for \"Start recording\" in Controls, then press it in a world."
-                    : "Press " + key + " in a world to start recording.", width / 2, height / 2 - 16, 0xA0A0A0);
+    protected void keyTyped(char c, int key) {
+        boolean naming = question == 1 && ui.typing();
+        super.keyTyped(c, key);
+        if (naming && key == Keyboard.KEY_ESCAPE) {
+            question = 0;
         }
-        File f = current();
-        int y = height - 62;
-        if (mc.theWorld != null) {
-            drawCenteredString(fontRendererObj, "Leave the world to watch or render a replay.", width / 2, y, 0xFFAA55);
-        } else if (!status.isEmpty()) {
-            drawCenteredString(fontRendererObj, status, width / 2, y, 0xFF7777);
-        } else if (f != null) {
-            String info;
-            synchronized (INFO) {
-                info = INFO.get(f.getName());
+    }
+
+    @Override
+    void pressed(char c, int key) {
+        if (question != 0) {
+            return;
+        }
+        if (key == Keyboard.KEY_DELETE) {
+            ask(2);
+        } else if (key == Keyboard.KEY_R) {
+            ask(1);
+        } else if (key == Keyboard.KEY_RETURN || key == Keyboard.KEY_NUMPADENTER) {
+            watch();
+        } else {
+            int by = key == Keyboard.KEY_LEFT ? -1 : key == Keyboard.KEY_RIGHT ? 1 : key == Keyboard.KEY_UP ? -grid.columns() : key == Keyboard.KEY_DOWN ? grid.columns() : 0;
+            int to = shown.indexOf(selected) + by;
+            if (by != 0 && to >= 0 && to < shown.size()) {
+                select(shown.get(to));
+                grid.show(to);
             }
-            detailLines(f);
-            drawCenteredString(fontRendererObj, trim(ReplayGrid.title(f) + (info == null || info.isEmpty() ? "" : ", " + info) + detail, width - 20), width / 2, y, 0xB8BCC6);
         }
-        super.drawScreen(mouseX, mouseY, partialTicks);
     }
 
-    private String trim(String s, int px) {
-        FontRenderer fr = fontRendererObj;
-        return fr.getStringWidth(s) <= px ? s : fr.trimStringToWidth(s, px - 8) + "...";
+    // ---- drawing ----
+
+    @Override
+    void paint() {
+        float w = Math.min(1096, ui.sw - 32), h = Math.min(760, ui.sh - 32), x = (ui.sw - w) / 2, y = (ui.sh - h) / 2;
+        ui.under(question != 0);
+        ui.panel(x, y, w, h);
+        float end = ui.topBar(x, y, w, "film", "Replays", files.isEmpty() ? null : shown.size() < files.size() ? shown.size() + " of " + files.size() : String.valueOf(files.size()), null, this::back);
+        ui.iconButton(end - 30, y + 8, 28, "gear", false, "Recording and video settings", () -> mc.displayGuiScreen(new SettingsScreen(this)));
+        ui.iconButton(end - 62, y + 8, 28, "folder", false, "Open the replay folder", this::openFolder);
+        float ew = ui.buttonWidth("clip", "Editor");
+        ui.button(end - 70 - ew, y + 7, ew, H, "clip", "Editor", Ui.QUIET, () -> Studio.openStudio(null));
+        if (ui.hover(end - 70 - ew, y + 7, ew, H)) {
+            ui.tip("Cut several replays into one video");
+        }
+        float top = y + Ui.TOP;
+        if (files.isEmpty()) {
+            empty(x, top, w, h - Ui.TOP);
+        } else {
+            float side = Math.max(212, Math.min(290, w * 0.27f));
+            list(x + 16, top + 12, w - side - 32, h - Ui.TOP - 24);
+            ui.hairDown(x + w - side, top, h - Ui.TOP);
+            chosen(x + w - side + 16, top + 16, side - 32, h - Ui.TOP - 32);
+        }
+        if (question != 0 && selected != null) {
+            ui.over(this::leaveQuestion);
+            ui.rect(0, 0, ui.sw, ui.sh, 0x70000000);
+            if (question == 1) {
+                nameQuestion();
+            } else {
+                deleteQuestion();
+            }
+        }
     }
 
-    /** Called by the sub-screens when something on disk changed. */
+    private static final float H = Ui.H;
+
+    private void empty(float x, float y, float w, float h) {
+        float cx = x + w / 2, cy = y + h / 2;
+        ui.icon("film", cx - 17, cy - 66, 34, Ui.faint);
+        ui.centred("No replays yet", cx, cy - 10, 16, true, Ui.text);
+        String key = SubFrameMod.keyName(SubFrameMod.startKey);
+        ui.centred(ui.fit(key == null ? "Set a key for \"Start recording\" in Controls, then press it in a world"
+                : "Press " + key + " in a world to start recording", 13.5f, false, w - 32), cx, cy + 14, 13.5f, false, Ui.muted);
+    }
+
+    private void list(float x, float y, float w, float h) {
+        float ow = Math.min(120, w * 0.36f);
+        ui.field("search", x, y, Math.min(300, w - ow - 10), H, search, "Search", null, s -> {
+            search = s;
+            arrange();
+            grid.scroll.jump(0);
+        }, 60);
+        ui.drop("order", x + w - ow, y, ow, H, ORDERS[order], ORDERS, order, true, i -> {
+            order = i;
+            arrange();
+            grid.scroll.jump(0);
+        });
+        float gy = y + H + 12;
+        if (shown.isEmpty()) {
+            ui.centred("Nothing found", x + w / 2, gy + 60, 14, false, Ui.muted);
+            return;
+        }
+        grid.draw(ui, x, gy, w + 8, h - H - 12, shown, selected, this::pick);
+    }
+
+    /** The picked replay: its picture, what is known about it and what to do with it. */
+    private void chosen(float x, float y, float w, float h) {
+        final File f = selected;
+        if (f == null) {
+            ui.centred("Pick a replay", x + w / 2, y + 40, 13.5f, false, Ui.muted);
+            return;
+        }
+        details(f);
+        String info;
+        synchronized (INFO) {
+            info = INFO.get(f.getName());
+        }
+        String[] known = info == null || info.isEmpty() ? new String[] {"...", "..."} : info.split("\n", 2);
+        boolean broken = known[0].isEmpty();
+        List<String[]> rows = new ArrayList<String[]>();
+        String length = grid.length(f);
+        rows.add(new String[] {"Length", length == null || length.isEmpty() ? "..." : length});
+        if (!broken) {
+            rows.add(new String[] {"Player", known[0]});
+            rows.add(new String[] {"Recorded at", known[1]});
+        }
+        rows.add(new String[] {"Size", bytes(f.length())});
+        if (part != null) {
+            rows.add(new String[] {"Clip part", part});
+        }
+        if (made != null) {
+            rows.add(new String[] {"Videos", made});
+        }
+        boolean idle = idle();
+        String line = !idle ? "Leave the world to watch it" : !status.isEmpty() ? status : broken ? "Could not read this file" : null;
+        List<String> lines = line == null ? new ArrayList<String>() : ui.wrap(line, 12.5f, w);
+        float buttons = 36 + 8 + H + 8 + H + (lines.isEmpty() ? 0 : lines.size() * 17 + 8);
+        float room = h - buttons - 16 - 26, rowH = Math.min(24, Math.max(18, (room - 60) / rows.size()));
+        float ph = Math.min(w * 9 / 16, room - rowH * rows.size() - 12);
+        float at = y;
+        if (ph >= 40) {
+            grid.picture(ui, f, x, at, w, ph);
+            at += ph + 12;
+        }
+        ui.mid(ui.fit(ReplayGrid.title(f), 15, true, w), x, at + 9, 15, true, Ui.text);
+        if (ui.hover(x, at, w, 20)) {
+            ui.tip(baseName(f));
+        }
+        at += 26;
+        for (String[] r : rows) {
+            if (at + rowH > y + h - buttons) {
+                break;
+            }
+            ui.mid(r[0], x, at + rowH / 2, 12.5f, false, Ui.faint);
+            ui.right(ui.fit(r[1], 12.5f, false, w - 80), x + w, at + rowH / 2, 12.5f, false, Ui.muted);
+            at += rowH;
+        }
+        at = y + h - buttons;
+        for (String s : lines) {
+            ui.mid(s, x, at + 8, 12.5f, false, idle && !status.isEmpty() || broken ? Ui.RED : Ui.muted);
+            at += 17;
+        }
+        at = y + h - 36 - 8 - H - 8 - H;
+        ui.button(x, at, w, 36, "play!", "Watch", Ui.MAIN, idle, this::watch);
+        at += 44;
+        float half = (w - 8) / 2;
+        ui.button(x, at, half, H, "clip", "Edit", Ui.PLAIN, () -> Studio.edit(f));
+        ui.button(x + half + 8, at, half, H, "share", "Export", Ui.PLAIN, idle, () -> mc.displayGuiScreen(new ReplayMenuScreen(this, f)));
+        if (ui.hover(x, at, half, H)) {
+            ui.tip("Put it on the editor's timeline");
+        } else if (ui.hover(x + half + 8, at, half, H)) {
+            ui.tip("Make a video file of it");
+        }
+        at += H + 8;
+        ui.button(x, at, half, H, "pencil", "Rename", Ui.QUIET, () -> ask(1));
+        ui.button(x + half + 8, at, half, H, "trash", "Delete", Ui.QUIET, () -> ask(2));
+    }
+
+    private void nameQuestion() {
+        float w = Math.min(420, ui.sw - 32), h = error.isEmpty() ? 146 : 168, x = (ui.sw - w) / 2, y = (ui.sh - h) / 2;
+        ui.hit(x, y, w, h, () -> { });
+        ui.panel(x, y, w, h);
+        ui.topBar(x, y, w, "pencil", "Rename", null, null, this::leaveQuestion);
+        final File f = selected;
+        ui.field("name", x + 16, y + 58, w - 32, 32, naming == null ? baseName(f) : naming, "Name", s -> rename(f, s), s -> naming = s, 80);
+        if (!error.isEmpty()) {
+            ui.mid(ui.fit(error, 12.5f, false, w - 32), x + 16, y + 103, 12.5f, false, Ui.RED);
+        }
+        float by = y + h - 16 - H;
+        ui.button(x + w - 16 - 100, by, 100, H, null, "Rename", Ui.MAIN, () -> {
+            if (ui.typing()) {
+                ui.commit();
+            } else if (question == 1) {
+                rename(f, naming == null ? baseName(f) : naming);
+            }
+        });
+        ui.button(x + w - 16 - 100 - 8 - 84, by, 84, H, null, "Cancel", Ui.QUIET, this::leaveQuestion);
+    }
+
+    /** The name as it is being typed. */
+    private String naming;
+
+    private void deleteQuestion() {
+        float w = Math.min(420, ui.sw - 32), h = videos.isEmpty() ? 150 : 188, x = (ui.sw - w) / 2, y = (ui.sh - h) / 2;
+        ui.hit(x, y, w, h, () -> { });
+        ui.panel(x, y, w, h);
+        ui.topBar(x, y, w, "trash", "Delete this replay?", null, null, this::leaveQuestion);
+        final File f = selected;
+        ui.mid(ui.fit(ReplayGrid.title(f) + ", " + bytes(f.length()), 14, false, w - 32), x + 16, y + 64, 14, false, Ui.text);
+        ui.mid("It cannot be brought back.", x + 16, y + 84, 12.5f, false, Ui.muted);
+        float by = y + 104;
+        if (!videos.isEmpty()) {
+            ui.button(x + 16, by, w - 32, H, null, "Delete it and its " + (videos.size() == 1 ? "video" : videos.size() + " videos") + " (" + bytes(videoBytes) + ")",
+                    Ui.BAD, () -> delete(f, true));
+            by += H + 8;
+        }
+        ui.button(x + w - 16 - 150, by, 150, H, null, videos.isEmpty() ? "Delete" : "Only the replay", Ui.BAD, () -> delete(f, false));
+        ui.button(x + w - 16 - 150 - 8 - 84, by, 84, H, null, "Cancel", Ui.QUIET, this::leaveQuestion);
+    }
+
+    // ---- changes on disk ----
+
+    /** Renames the recording and the files that belong to it. */
+    private void rename(File file, String typed) {
+        naming = typed;
+        String name = typed.trim();
+        if (name.endsWith(".sfr")) {
+            name = name.substring(0, name.length() - 4);
+        }
+        if (name.isEmpty() || !name.matches("[^\\\\/:*?\"<>|]+") || name.startsWith(".") || name.endsWith(" ")) {
+            error = "A name cannot have \\ / : * ? \" < > | in it";
+            return;
+        }
+        String old = baseName(file);
+        if (name.equals(old)) {
+            question = 0;
+            return;
+        }
+        File dir = file.getParentFile();
+        if (new File(dir, name + ".sfr").exists()) {
+            error = "A recording with that name already exists.";
+            return;
+        }
+        // the recording first (it is what matters), then everything that carries its name
+        File target = new File(dir, name + ".sfr");
+        if (!file.renameTo(target)) {
+            error = "Could not rename the file (is it open somewhere?).";
+            return;
+        }
+        Studio.moved(file, target);
+        File live = LiveCapture.liveFile(file);
+        if (live.exists()) {
+            live.renameTo(LiveCapture.liveFile(target));
+        }
+        SideFiles.renamed(file, target);
+        ReplayCovers.renamed(file, target);
+        java.util.LinkedHashSet<File> folders = new java.util.LinkedHashSet<File>();
+        folders.add(dir);
+        folders.add(SubFrameMod.videoDirFor(target));
+        for (File folder : folders) {
+            File[] all = folder.listFiles();
+            if (all == null) {
+                continue;
+            }
+            for (File v : all) {
+                String n = v.getName();
+                if (n.equals(old + ".mp4") || n.matches(java.util.regex.Pattern.quote(old) + "-\\d+\\.mp4")
+                        || n.matches(java.util.regex.Pattern.quote(old) + "(-\\d+)?-frames")) {
+                    File to = new File(folder, name + n.substring(old.length()));
+                    if (!to.exists()) {
+                        v.renameTo(to);
+                    }
+                }
+            }
+        }
+        File logs = new File(dir, "logs");
+        for (String kind : new String[]{"record-", "render-"}) {
+            File l = new File(logs, kind + old + ".log");
+            if (l.exists()) {
+                l.renameTo(new File(logs, kind + name + ".log"));
+            }
+        }
+        naming = null;
+        question = 0;
+        changed(name + ".sfr");
+    }
+
+    /** Deletes the recording and what belongs to it, with its videos when asked. */
+    private void delete(File file, boolean withVideos) {
+        if (file.delete()) {
+            Studio.deleted(file);
+        }
+        LiveCapture.liveFile(file).delete();
+        SideFiles.deleted(file);
+        ReplayCovers.deleted(file);
+        new File(new File(file.getParentFile(), "logs"), "record-" + baseName(file) + ".log").delete();
+        new File(new File(file.getParentFile(), "logs"), "render-" + baseName(file) + ".log").delete();
+        if (withVideos) {
+            for (File v : videos) {
+                deleteTree(v);
+            }
+        }
+        question = 0;
+        changed(null);
+    }
+
+    private static void deleteTree(File f) {
+        File[] kids = f.listFiles();
+        if (kids != null) {
+            for (File k : kids) {
+                deleteTree(k);
+            }
+        }
+        f.delete();
+    }
+
     void changed(String selectName) {
-        int was = selected;
+        int was = shown.indexOf(selected);
         reload(selectName);
-        if (selectName == null && was >= 0 && !files.isEmpty()) {
+        if (selectName == null && was >= 0 && !shown.isEmpty()) {
             // after a delete: the recording that took its place, so going down the list needs no hunting
-            select(Math.min(was, files.size() - 1));
+            select(shown.get(Math.min(was, shown.size() - 1)));
         }
     }
 
     @Override
     public void onGuiClosed() {
         super.onGuiClosed();
-        lastScroll = grid.scrolled();
-        lastName = selected >= 0 && selected < files.size() ? files.get(selected).getName() : null;
+        lastScroll = grid.scroll.to;
+        lastName = selected == null ? null : selected.getName();
+    }
+
+    // ---- checks ----
+
+    String rigState() {
+        return "scroll " + Math.round(grid.scroll.to) + " selected " + shown.indexOf(selected) + " " + (selected == null ? "-" : selected.getName()) + " of " + files.size();
+    }
+
+    void rigScrollPick(int units, int row) {
+        grid.scroll.by(units);
+        select(shown.get(row));
+    }
+
+    void rigDelete() {
+        delete(selected, false);
     }
 
     // ---------------------------------------------------------------------------------------------------------
 
     /**
-     * Recording and render settings that are not in the viewer's menu: record automatically, the REC indicator, the
-     * crosshair in videos and where ffmpeg is ("Find ffmpeg" checks it, falls back to luka's own copy, or offers the
+     * Recording and video settings that are not on the export page: record automatically, the REC mark, the sound to
+     * record, where videos go and where ffmpeg is ("Find" checks it, falls back to luka's own copy, or offers the
      * download). Each change is written to subframe.properties at once.
      */
-    static final class SettingsScreen extends GuiScreen {
-        private static final int AUTO = 0, INDICATOR = 1, CROSSHAIR = 2, FIND = 3, BACK = 4, VIDEOS = 6, VIDEOS_RESET = 7, DESKTOP_AUDIO = 8, MIC = 9;
-        private GuiButton desktopButton, micButton;
+    static final class SettingsScreen extends UiScreen {
         /** With luka, the desktop sound and microphone are set on its Instant Replay card instead. */
         private static final boolean LUKA_CARD = lukaCard();
 
@@ -492,91 +744,39 @@ final class ReplayManagerScreen extends GuiScreen {
                 return false;
             }
         }
-        private GuiButton videosButton;
-        /** Set by the folder picker thread, read on the game thread. */
+
         private static final String NO_CHOOSER = "\0", CANCELLED = "";
+        /** Set by the folder picker thread, read on the game thread. */
         private volatile String picked;
         private volatile boolean picking;
-        private final GuiScreen back;
-        private GuiButton autoButton, indicatorButton, crosshairButton, findButton;
-        private GuiTextField pathField;
-        /** In the videos button's place when there is no folder window (some Linux desktops): the folder is typed or pasted. */
-        private GuiTextField folderField;
-        private int top, fieldX, fieldY;
-        private static final int FIELD_W = 136;
+        private final GuiScreen parent;
+        private final Ui.Scroll scroll = new Ui.Scroll();
+        /** In the folder button's place when there is no folder window (some Linux desktops): the folder is typed or pasted. */
+        private boolean typeFolder;
         private String status = "";
-        private int statusColor = 0xA0A0A0;
+        private int statusColour = Ui.muted;
         /** Set by the check thread: true = found, false = not found; read on the game thread. */
         private volatile Boolean checked;
+        private boolean checking;
 
-        SettingsScreen(GuiScreen back) {
-            this.back = back;
+        SettingsScreen(GuiScreen parent) {
+            this.parent = parent;
+            AudioTracks.refreshMics();
         }
 
         @Override
-        public void initGui() {
-            Keyboard.enableRepeatEvents(true);
-            buttonList.clear();
-            int x = width / 2 - 100;
-            top = Math.max(32, height / 2 - 104);
-            AudioTracks.refreshMics();
-            autoButton = new GuiButton(AUTO, x, top, 200, 20, "");
-            indicatorButton = new GuiButton(INDICATOR, x, top + 24, 200, 20, "");
-            crosshairButton = new GuiButton(CROSSHAIR, x, top + 48, 200, 20, "");
-            findButton = new GuiButton(FIND, x + FIELD_W + 4, top + 144, 200 - FIELD_W - 4, 20, "Find ffmpeg");
-            desktopButton = new GuiButton(DESKTOP_AUDIO, x, top + 96, 98, 20, "");
-            micButton = new GuiButton(MIC, x + 102, top + 96, 98, 20, "");
-            desktopButton.enabled = micButton.enabled = AudioTracks.SUPPORTED;
-            if (!LUKA_CARD) {
-                buttonList.add(desktopButton);
-                buttonList.add(micButton);
-            }
-            videosButton = new GuiButton(VIDEOS, x, top + 72, 150, 20, "");
-            buttonList.add(videosButton);
-            buttonList.add(new GuiButton(VIDEOS_RESET, x + 154, top + 72, 46, 20, "Reset"));
-            buttonList.add(autoButton);
-            buttonList.add(indicatorButton);
-            buttonList.add(crosshairButton);
-            buttonList.add(findButton);
-            buttonList.add(new GuiButton(BACK, width / 2 - 50, Math.min(height - 28, top + 198), 100, 20, "Done"));
-            String text = pathField != null ? pathField.getText() : SubFrameMod.ffmpegPath;
-            pathField = new GuiTextField(fontRendererObj, fieldX = x, fieldY = top + 144, FIELD_W, 20);
-            pathField.setMaxStringLength(400);
-            pathField.setText(text);
-            pathField.setCursorPositionZero();
-            if (folderField != null) {
-                typeFolder(folderField.getText());
-            }
-            labels();
+        void back() {
+            mc.displayGuiScreen(parent);
         }
 
-        private void labels() {
-            videosButton.visible = folderField == null;
-            autoButton.displayString = "Record automatically: " + (SubFrameMod.autoRecord ? "ON" : "OFF");
-            indicatorButton.displayString = "Recording indicator: " + (SubFrameMod.showIndicator ? "ON" : "OFF");
-            crosshairButton.displayString = "Crosshair in videos: " + (SubFrameMod.crosshairOverlay ? "ON" : "OFF");
-            desktopButton.displayString = "Desktop: " + (SubFrameMod.recordDesktop ? "ON" : "OFF");
-            micButton.displayString = trimTo("Mic: " + AudioTracks.micName(SubFrameMod.micDevice), 92);
-            String d = SubFrameMod.videoDir == null ? "" : SubFrameMod.videoDir.trim();
-            videosButton.displayString = picking ? "Choosing..." : trimTo("Videos: " + (d.isEmpty() ? "replay folder" : new File(d).getName()), 142);
+        private void say(String s, int colour) {
+            status = s;
+            statusColour = colour;
         }
 
-        private void typeFolder(String text) {
-            folderField = new GuiTextField(fontRendererObj, width / 2 - 100, top + 72, 150, 20);
-            folderField.setMaxStringLength(400);
-            folderField.setText(text);
-            for (int i = 0; i < 6; i++) {
-                folderField.setCursorPositionEnd(); // the game scrolls a long text in steps; until its end shows
-            }
-            folderField.setFocused(true);
-        }
-
-        /** Takes the typed folder; false when it cannot be used (the field stays open and the reason is shown). */
-        private boolean commitFolder() {
-            if (folderField == null) {
-                return true;
-            }
-            String path = folderField.getText().trim();
+        /** Takes the typed folder; one that cannot be used keeps the box open and the reason is shown. */
+        private void takeFolder(String typed) {
+            String path = typed.trim();
             if (path.length() > 1 && (path.startsWith("\"") && path.endsWith("\"") || path.startsWith("'") && path.endsWith("'"))) {
                 path = path.substring(1, path.length() - 1).trim();
             }
@@ -602,26 +802,22 @@ final class ReplayManagerScreen extends GuiScreen {
                 }
             }
             if (problem != null) {
-                status = problem;
-                statusColor = 0xFF7777;
-                return false;
+                say(problem, Ui.RED);
+                return;
             }
-            folderField = null;
+            typeFolder = false;
             useFolder(path);
-            return true;
         }
 
         private void useFolder(String path) {
             SubFrameMod.videoDir = path;
             SubFrameMod.saveConfig();
-            status = path.isEmpty() ? "Videos go next to the replays" : "Videos go to " + path;
-            statusColor = 0x77DD77;
-            labels();
+            say(path.isEmpty() ? "Videos go next to the replays" : "Videos go to " + path, Ui.GREEN);
         }
 
-        /** Takes the typed ffmpeg path (empty = "ffmpeg" from PATH); a new one is checked again on the next render. */
-        private void commitPath() {
-            String path = pathField.getText().trim();
+        /** Takes the typed ffmpeg path (empty = "ffmpeg" from PATH); a new one is checked again on the next export. */
+        private void takePath(String typed) {
+            String path = typed.trim();
             if (path.length() > 1 && path.startsWith("\"") && path.endsWith("\"")) {
                 path = path.substring(1, path.length() - 1).trim(); // pasted with quotes from Explorer
             }
@@ -633,15 +829,12 @@ final class ReplayManagerScreen extends GuiScreen {
                 FfmpegInstaller.forget();
                 SubFrameMod.saveConfig();
             }
-            pathField.setText(path);
         }
 
         private void find() {
-            commitPath();
-            status = "Looking for ffmpeg...";
-            statusColor = 0xA0A0A0;
+            say("Looking for ffmpeg...", Ui.muted);
             checked = null;
-            findButton.enabled = false;
+            checking = true;
             FfmpegInstaller.forget();
             Thread t = new Thread("SubFrame ffmpeg check") {
                 @Override
@@ -666,133 +859,17 @@ final class ReplayManagerScreen extends GuiScreen {
                 return;
             }
             checked = null;
-            findButton.enabled = true;
-            pathField.setText(SubFrameMod.ffmpegPath);
-            pathField.setCursorPositionZero();
+            checking = false;
             if (ok) {
-                status = "ffmpeg works: " + SubFrameMod.ffmpegPath;
-                statusColor = 0x77DD77;
+                say("ffmpeg works: " + SubFrameMod.ffmpegPath, Ui.GREEN);
                 SubFrameMod.saveConfig();
             } else {
-                status = "ffmpeg was not found there.";
-                statusColor = 0xFF7777;
-                final SettingsScreen self = this;
-                mc.displayGuiScreen(new FfmpegInstaller.Screen(this, new Runnable() {
-                    @Override
-                    public void run() {
-                        self.status = "ffmpeg downloaded: " + SubFrameMod.ffmpegPath;
-                        self.statusColor = 0x77DD77;
-                        self.pathField = null; // initGui shows the new path
-                        mc.displayGuiScreen(self);
-                    }
+                say("ffmpeg was not found there.", Ui.RED);
+                mc.displayGuiScreen(new FfmpegInstaller.Screen(this, () -> {
+                    say("ffmpeg downloaded: " + SubFrameMod.ffmpegPath, Ui.GREEN);
+                    mc.displayGuiScreen(this);
                 }));
             }
-        }
-
-        @Override
-        protected void actionPerformed(GuiButton b) {
-            switch (b.id) {
-                case AUTO:
-                    SubFrameMod.autoRecord = !SubFrameMod.autoRecord;
-                    break;
-                case INDICATOR:
-                    SubFrameMod.showIndicator = !SubFrameMod.showIndicator;
-                    break;
-                case CROSSHAIR:
-                    SubFrameMod.crosshairOverlay = !SubFrameMod.crosshairOverlay;
-                    break;
-                case DESKTOP_AUDIO:
-                    SubFrameMod.recordDesktop = !SubFrameMod.recordDesktop;
-                    Recorder.audioSettingsChanged();
-                    break;
-                case MIC:
-                    SubFrameMod.micDevice = AudioTracks.nextMic(SubFrameMod.micDevice);
-                    SubFrameMod.micName = SubFrameMod.micDevice.isEmpty() || "default".equals(SubFrameMod.micDevice) ? "" : AudioTracks.micName(SubFrameMod.micDevice);
-                    Recorder.audioSettingsChanged();
-                    break;
-                case FIND:
-                    find();
-                    return;
-                case VIDEOS:
-                    pickFolder();
-                    labels();
-                    return;
-                case VIDEOS_RESET:
-                    folderField = null;
-                    status = "";
-                    SubFrameMod.videoDir = "";
-                    break;
-                case BACK:
-                    if (!commitFolder()) {
-                        return;
-                    }
-                    commitPath();
-                    mc.displayGuiScreen(back);
-                    return;
-                default:
-                    return;
-            }
-            SubFrameMod.saveConfig();
-            labels();
-        }
-
-        @Override
-        protected void keyTyped(char c, int key) {
-            if (folderField != null && key == Keyboard.KEY_ESCAPE) {
-                folderField = null;
-                status = "";
-                labels();
-                return;
-            }
-            if (folderField != null && folderField.isFocused()) {
-                if (key == Keyboard.KEY_RETURN || key == Keyboard.KEY_NUMPADENTER) {
-                    commitFolder();
-                    return;
-                }
-                folderField.textboxKeyTyped(c == 0 ? RenameScreen.charFor(key) : c, key);
-                return;
-            }
-            if (key == Keyboard.KEY_ESCAPE) {
-                commitPath();
-                mc.displayGuiScreen(back);
-                return;
-            }
-            if (pathField.isFocused()) {
-                if (key == Keyboard.KEY_RETURN || key == Keyboard.KEY_NUMPADENTER) {
-                    commitPath();
-                    pathField.setFocused(false);
-                    return;
-                }
-                pathField.textboxKeyTyped(c == 0 ? RenameScreen.charFor(key) : c, key);
-            }
-        }
-
-        @Override
-        protected void mouseClicked(int x, int y, int button) {
-            boolean inField = x >= fieldX && x < fieldX + FIELD_W && y >= fieldY && y < fieldY + 20;
-            if (pathField.isFocused() && !inField) {
-                commitPath();
-            }
-            super.mouseClicked(x, y, button);
-            if (mc.currentScreen == this) {
-                pathField.mouseClicked(x, y, button);
-                if (folderField != null) {
-                    folderField.mouseClicked(x, y, button);
-                }
-            }
-        }
-
-        @Override
-        public void updateScreen() {
-            pathField.updateCursorCounter();
-            if (folderField != null) {
-                folderField.updateCursorCounter();
-            }
-        }
-
-        @Override
-        public void onGuiClosed() {
-            Keyboard.enableRepeatEvents(false);
         }
 
         /** A folder chooser on its own thread (the game keeps drawing); the answer is taken in drawScreen. */
@@ -890,335 +967,101 @@ final class ReplayManagerScreen extends GuiScreen {
 
         /** Runs on the game thread: takes the folder the chooser returned. */
         private void afterPick() {
-            if (picking) {
-                return;
-            }
             String p = picked;
-            if (p == null) {
-                if (videosButton != null && videosButton.displayString.startsWith("Choosing")) {
-                    labels();
-                }
+            if (picking || p == null) {
                 return;
             }
             picked = null;
             if (NO_CHOOSER.equals(p) || p.isEmpty()) {
                 // no folder window on this desktop, or it failed: type it instead
-                typeFolder(SubFrameMod.videoDirFor(new File(dir(), "x.sfr")).getAbsolutePath());
-                status = "Type or paste the folder, then press Enter";
-                statusColor = 0xA0A0A0;
+                typeFolder = true;
+                ui.focus("folder", SubFrameMod.videoDirFor(new File(dir(), "x.sfr")).getAbsolutePath(), this::takeFolder, null, 400);
+                say("Type or paste the folder, then press Enter", Ui.muted);
             } else {
                 useFolder(p);
             }
-            labels();
         }
 
         @Override
-        public void drawScreen(int mouseX, int mouseY, float partialTicks) {
+        boolean ready() {
             afterPick();
             afterCheck();
-            if (mc.currentScreen != this) {
-                return;
-            }
-            drawDefaultBackground();
-            drawCenteredString(fontRendererObj, "Replay settings", width / 2, top - 20, 0xFFFFFF);
-            drawString(fontRendererObj, "ffmpeg (needed to render videos):", fieldX, top + 132, 0xA0A0A0);
+            return super.ready();
+        }
+
+        @Override
+        void paint() {
+            int rows = LUKA_CARD ? 6 : 7;
+            float content = rows * 52, w = Math.min(620, ui.sw - 32), h = Math.min(Ui.TOP + 8 + content + 44, ui.sh - 32);
+            float x = (ui.sw - w) / 2, y = (ui.sh - h) / 2;
+            ui.panel(x, y, w, h);
+            ui.topBar(x, y, w, null, "Replay settings", null, this::back, null);
+            float lx = x + 20, rx = x + w - 20, top = y + Ui.TOP + 4, view = h - Ui.TOP - 4 - 40;
+            ui.scroll(scroll, x, top, w - 4, view, content);
+            float ry = top - scroll.at;
+            ry = toggle(lx, rx, ry, "Record automatically", "Starts when you join a world", SubFrameMod.autoRecord, () -> SubFrameMod.autoRecord = !SubFrameMod.autoRecord);
+            ry = toggle(lx, rx, ry, "REC mark", "A small mark in the corner while recording", SubFrameMod.showIndicator, () -> SubFrameMod.showIndicator = !SubFrameMod.showIndicator);
+            ry = toggle(lx, rx, ry, "Crosshair in videos", null, SubFrameMod.crosshairOverlay, () -> SubFrameMod.crosshairOverlay = !SubFrameMod.crosshairOverlay);
+            float cy = ry + 26 - H / 2;
             if (LUKA_CARD) {
-                drawCenteredString(fontRendererObj, "Desktop sound and mic: Instant Replay card", width / 2, top + 102, 0xA0A0A0);
-            }
-            pathField.drawTextBox();
-            if (folderField != null) {
-                folderField.drawTextBox();
-            }
-            super.drawScreen(mouseX, mouseY, partialTicks);
-            String hint = null;
-            int x = width / 2 - 100;
-            if (over(x, top, 200, mouseX, mouseY)) {
-                hint = "Start recording as soon as you join a world, no key needed";
-            } else if (over(x, top + 24, 200, mouseX, mouseY)) {
-                hint = "The red REC in the top left corner while recording";
-            } else if (over(x, top + 48, 200, mouseX, mouseY)) {
-                hint = "Draw the crosshair on rendered videos";
-            } else if (folderField == null && status.isEmpty() && over(x, top + 72, 200, mouseX, mouseY)) {
-                hint = "Where rendered videos are saved. Reset: next to the replays";
-            } else if (!LUKA_CARD && over(x, top + 96, 98, mouseX, mouseY)) {
-                hint = AudioTracks.SUPPORTED ? "Record the sound of other programs (Discord, music) as its own track" : "Desktop audio is recorded on Windows and Linux only";
-            } else if (!LUKA_CARD && over(x + 102, top + 96, 98, mouseX, mouseY)) {
-                hint = AudioTracks.SUPPORTED ? "Record a microphone as its own track; click to pick: " + AudioTracks.micName(SubFrameMod.micDevice) : "The microphone is recorded on Windows and Linux only";
-            } else if (over(x, top + 144, 200, mouseX, mouseY)) {
-                hint = "Path to ffmpeg, or just ffmpeg if it is on PATH. Find checks it (and can download it)";
-            }
-            if (hint != null) {
-                // in the status line's place: under the Done button there is no room on a small window
-                drawCenteredString(fontRendererObj, trimTo(hint, width - 20), width / 2, top + 170, 0xA0A0A0);
-            } else if (!status.isEmpty()) {
-                drawCenteredString(fontRendererObj, trimTo(status, width - 20), width / 2, top + 170, statusColor);
-            }
-        }
-
-        private String trimTo(String s, int px) {
-            return fontRendererObj.getStringWidth(s) <= px ? s : fontRendererObj.trimStringToWidth(s, px - 8) + "...";
-        }
-
-        private static boolean over(int bx, int by, int bw, int x, int y) {
-            return x >= bx && y >= by && x < bx + bw && y < by + 20;
-        }
-
-        @Override
-        public boolean doesGuiPauseGame() {
-            return false;
-        }
-    }
-
-    // ---------------------------------------------------------------------------------------------------------
-
-    /** Asks for a new name; renames the recording and the files that belong to it. */
-    static final class RenameScreen extends GuiScreen {
-        private final ReplayManagerScreen back;
-        private final File file;
-        private GuiTextField field;
-        private String error = "";
-        private int typedLogs;
-
-        /** Some clients deliver key presses without the typed character; work it out from the key (plain US layout). */
-        private static char charFor(int key) {
-            boolean shift = Keyboard.isKeyDown(Keyboard.KEY_LSHIFT) || Keyboard.isKeyDown(Keyboard.KEY_RSHIFT);
-            String n = Keyboard.getKeyName(key);
-            if (n != null && n.length() == 1) {
-                char ch = n.charAt(0);
-                return Character.isLetter(ch) ? (shift ? Character.toUpperCase(ch) : Character.toLowerCase(ch)) : ch;
-            }
-            switch (key) {
-                case Keyboard.KEY_SPACE:
-                    return ' ';
-                case Keyboard.KEY_MINUS:
-                    return shift ? '_' : '-';
-                case Keyboard.KEY_PERIOD:
-                    return '.';
-                default:
-                    return 0;
-            }
-        }
-
-        RenameScreen(ReplayManagerScreen back, File file) {
-            this.back = back;
-            this.file = file;
-        }
-
-        @Override
-        public void initGui() {
-            Keyboard.enableRepeatEvents(true);
-            buttonList.clear();
-            buttonList.add(new GuiButton(0, width / 2 - 102, height / 2 + 14, 100, 20, "Rename"));
-            buttonList.add(new GuiButton(1, width / 2 + 2, height / 2 + 14, 100, 20, "Cancel"));
-            field = new GuiTextField(fontRendererObj, width / 2 - 100, height / 2 - 12, 200, 20);
-            field.setMaxStringLength(80);
-            field.setText(baseName(file));
-            field.setFocused(true);
-            field.setCursorPositionEnd();
-        }
-
-        @Override
-        public void onGuiClosed() {
-            Keyboard.enableRepeatEvents(false);
-        }
-
-        @Override
-        public void updateScreen() {
-            field.updateCursorCounter();
-        }
-
-        @Override
-        protected void keyTyped(char c, int key) {
-            if (key == Keyboard.KEY_ESCAPE) {
-                mc.displayGuiScreen(back);
-                return;
-            }
-            if (key == Keyboard.KEY_RETURN || key == Keyboard.KEY_NUMPADENTER) {
-                doRename();
-                return;
-            }
-            if (typedLogs++ < 6) {
-                SubFrameMod.LOG.info("[manager] rename key: char=" + (int) c + " key=" + key + " (" + Keyboard.getKeyName(key) + ")");
-            }
-            field.textboxKeyTyped(c == 0 ? charFor(key) : c, key);
-        }
-
-        @Override
-        protected void mouseClicked(int x, int y, int button) {
-            super.mouseClicked(x, y, button);
-            field.mouseClicked(x, y, button);
-        }
-
-        @Override
-        protected void actionPerformed(GuiButton b) {
-            if (b.id == 0) {
-                doRename();
+                ui.label(lx, ry, rx - lx, 52, "Desktop sound and microphone", "Set them in Mods, on Instant Replay");
+                ry = line(lx, rx, ry);
             } else {
-                mc.displayGuiScreen(back);
+                ry = toggle(lx, rx, ry, "Record desktop sound", AudioTracks.SUPPORTED ? "Discord, music: as its own track" : "On Windows and Linux only",
+                        AudioTracks.SUPPORTED && SubFrameMod.recordDesktop, () -> {
+                            if (AudioTracks.SUPPORTED) {
+                                SubFrameMod.recordDesktop = !SubFrameMod.recordDesktop;
+                                Recorder.audioSettingsChanged();
+                            }
+                        });
+                cy = ry + 26 - H / 2;
+                ui.label(lx, ry, rx - lx - 220, 52, "Microphone", AudioTracks.SUPPORTED ? "As its own track, click for the next one" : "On Windows and Linux only");
+                ui.button(rx - 210, cy, 210, H, null, AudioTracks.micName(SubFrameMod.micDevice), Ui.PLAIN, AudioTracks.SUPPORTED, () -> {
+                    SubFrameMod.micDevice = AudioTracks.nextMic(SubFrameMod.micDevice);
+                    SubFrameMod.micName = SubFrameMod.micDevice.isEmpty() || "default".equals(SubFrameMod.micDevice) ? "" : AudioTracks.micName(SubFrameMod.micDevice);
+                    Recorder.audioSettingsChanged();
+                    SubFrameMod.saveConfig();
+                });
+                ry = line(lx, rx, ry);
             }
-        }
-
-        private void doRename() {
-            String name = field.getText().trim();
-            if (name.endsWith(".sfr")) {
-                name = name.substring(0, name.length() - 4);
-            }
-            if (name.isEmpty() || !name.matches("[^\\\\/:*?\"<>|]+") || name.startsWith(".") || name.endsWith(" ")) {
-                error = "That name has characters a file name cannot have.";
-                return;
-            }
-            String old = baseName(file);
-            if (name.equals(old)) {
-                mc.displayGuiScreen(back);
-                return;
-            }
-            File dir = file.getParentFile();
-            if (new File(dir, name + ".sfr").exists()) {
-                error = "A recording with that name already exists.";
-                return;
-            }
-            // the recording first (it is what matters), then everything that carries its name
-            File target = new File(dir, name + ".sfr");
-            if (!file.renameTo(target)) {
-                error = "Could not rename the file (is it open somewhere?).";
-                return;
-            }
-            Studio.moved(file, target);
-            File live = LiveCapture.liveFile(file);
-            if (live.exists()) {
-                live.renameTo(LiveCapture.liveFile(target));
-            }
-            File rangeFile = RenderRange.file(file);
-            if (rangeFile.exists()) {
-                rangeFile.renameTo(RenderRange.file(target));
-            }
-            File pathFile = CameraPath.file(file);
-            if (pathFile.exists()) {
-                pathFile.renameTo(CameraPath.file(target));
-            }
-            AudioTracks.rename(file, target);
-            ReplayCovers.renamed(file, target);
-            java.util.LinkedHashSet<File> folders = new java.util.LinkedHashSet<File>();
-            folders.add(dir);
-            folders.add(SubFrameMod.videoDirFor(target));
-            for (File folder : folders) {
-                File[] all = folder.listFiles();
-                if (all == null) {
-                    continue;
-                }
-                for (File v : all) {
-                    String n = v.getName();
-                    if (n.equals(old + ".mp4") || n.matches(java.util.regex.Pattern.quote(old) + "-\\d+\\.mp4")
-                            || n.matches(java.util.regex.Pattern.quote(old) + "(-\\d+)?-frames")) {
-                        File to = new File(folder, name + n.substring(old.length()));
-                        if (!to.exists()) {
-                            v.renameTo(to);
-                        }
-                    }
+            cy = ry + 26 - H / 2;
+            String d = SubFrameMod.videoDir == null ? "" : SubFrameMod.videoDir.trim();
+            if (typeFolder) {
+                ui.label(lx, ry, 120, 52, "Videos go to", null);
+                ui.field("folder", lx + 130, cy, rx - lx - 130, H, d, "Folder", this::takeFolder, null, 400);
+            } else {
+                float cw = 90;
+                ui.label(lx, ry, rx - lx - cw - (d.isEmpty() ? 12 : 100), 52, "Videos go to", d.isEmpty() ? "Next to the replays" : ui.fitEnd(d, 12, false, rx - lx - cw - 100));
+                ui.button(rx - cw, cy, cw, H, null, picking ? "Choosing..." : "Change", Ui.PLAIN, !picking, this::pickFolder);
+                if (!d.isEmpty()) {
+                    ui.button(rx - cw - 8 - 74, cy, 74, H, null, "Reset", Ui.QUIET, () -> useFolder(""));
                 }
             }
-            File logs = new File(dir, "logs");
-            for (String kind : new String[]{"record-", "render-"}) {
-                File l = new File(logs, kind + old + ".log");
-                if (l.exists()) {
-                    l.renameTo(new File(logs, kind + name + ".log"));
-                }
-            }
-            back.changed(name + ".sfr");
-            mc.displayGuiScreen(back);
+            ry = line(lx, rx, ry);
+            cy = ry + 26 - H / 2;
+            ui.label(lx, ry, 190, 52, "ffmpeg", "Makes the video files");
+            float fw = Math.min(240, rx - lx - 190 - 78);
+            ui.field("ffmpeg", rx - 70 - 8 - fw, cy, fw, H, SubFrameMod.ffmpegPath, "ffmpeg", this::takePath, null, 400);
+            ui.button(rx - 70, cy, 70, H, null, "Find", Ui.PLAIN, !checking, this::find);
+            ui.scrollEnd(scroll);
+            ui.hair(x, y + h - 40, w);
+            ui.mid(ui.fit(status.isEmpty() ? "Changes are kept at once" : status, 12.5f, false, w - 40), lx, y + h - 20, 12.5f, false, status.isEmpty() ? Ui.faint : statusColour);
         }
 
-        @Override
-        public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-            drawDefaultBackground();
-            drawCenteredString(fontRendererObj, "Rename recording", width / 2, height / 2 - 40, 0xFFFFFF);
-            field.drawTextBox();
-            if (!error.isEmpty()) {
-                drawCenteredString(fontRendererObj, error, width / 2, height / 2 + 42, 0xFF7777);
-            }
-            super.drawScreen(mouseX, mouseY, partialTicks);
-        }
-    }
-
-    // ---------------------------------------------------------------------------------------------------------
-
-    /** Delete confirmation: the recording alone, or together with the videos rendered from it. */
-    static final class DeleteScreen extends GuiScreen {
-        private final ReplayManagerScreen back;
-        private final File file;
-        private final List<File> videos;
-
-        DeleteScreen(ReplayManagerScreen back, File file) {
-            this.back = back;
-            this.file = file;
-            this.videos = videosOf(file);
+        private float line(float lx, float rx, float ry) {
+            ui.hair(lx, ry + 52, rx - lx);
+            return ry + 52;
         }
 
-        @Override
-        public void initGui() {
-            buttonList.clear();
-            int y = height / 2 + 10;
-            buttonList.add(new GuiButton(0, width / 2 - 100, y, 200, 20, "Delete the recording"));
-            GuiButton both = new GuiButton(1, width / 2 - 100, y + 24, 200, 20, "Delete the recording and its videos");
-            both.enabled = !videos.isEmpty();
-            buttonList.add(both);
-            buttonList.add(new GuiButton(2, width / 2 - 100, y + 52, 200, 20, "Cancel"));
-        }
-
-        @Override
-        protected void keyTyped(char c, int key) {
-            if (key == Keyboard.KEY_ESCAPE) {
-                mc.displayGuiScreen(back);
-            }
-        }
-
-        @Override
-        protected void actionPerformed(GuiButton b) {
-            if (b.id == 2) {
-                mc.displayGuiScreen(back);
-                return;
-            }
-            if (file.delete()) {
-                Studio.deleted(file);
-            }
-            LiveCapture.liveFile(file).delete();
-            RenderRange.file(file).delete();
-            CameraPath.file(file).delete();
-            AudioTracks.deleteAll(file);
-            ReplayCovers.deleted(file);
-            new File(new File(file.getParentFile(), "logs"), "record-" + baseName(file) + ".log").delete();
-            new File(new File(file.getParentFile(), "logs"), "render-" + baseName(file) + ".log").delete();
-            if (b.id == 1) {
-                for (File v : videos) {
-                    deleteTree(v);
-                }
-            }
-            back.changed(null);
-            mc.displayGuiScreen(back);
-        }
-
-        private static void deleteTree(File f) {
-            File[] kids = f.listFiles();
-            if (kids != null) {
-                for (File k : kids) {
-                    deleteTree(k);
-                }
-            }
-            f.delete();
-        }
-
-        @Override
-        public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-            drawDefaultBackground();
-            drawCenteredString(fontRendererObj, "Delete " + ReplayGrid.title(file) + "?", width / 2, height / 2 - 40, 0xFFFFFF);
-            long vs = 0;
-            for (File v : videos) {
-                vs += sizeOf(v);
-            }
-            drawCenteredString(fontRendererObj, "Recording " + bytes(file.length())
-                    + (videos.isEmpty() ? ", no rendered videos" : ", " + videos.size() + " rendered video(s) " + bytes(vs)), width / 2, height / 2 - 24, 0xA0A0A0);
-            drawCenteredString(fontRendererObj, "This cannot be undone.", width / 2, height / 2 - 10, 0xFF7777);
-            super.drawScreen(mouseX, mouseY, partialTicks);
+        private float toggle(float lx, float rx, float ry, String name, String small, boolean on, final Ui.Act act) {
+            Ui.Act all = () -> {
+                act.run();
+                SubFrameMod.saveConfig();
+            };
+            ui.label(lx, ry, rx - lx - 60, 52, name, small);
+            ui.hit(lx, ry, rx - lx, 52, all);
+            ui.toggle(rx - 38, ry + 15, on, all);
+            return line(lx, rx, ry);
         }
     }
 }

@@ -33,6 +33,8 @@ public final class LabelBatch {
     /** LabelMesh: where the tag is on the screen (any scale, the same for all tags) and the layer it is drawn in. */
     float left, top, right, bottom;
     int layer;
+    /** LabelPainter.prepared for this tag, once LabelMesh has asked for it. */
+    Object[] prepared;
   }
 
   private static ArrayList<Entry> entries = new ArrayList<>(), sorted = new ArrayList<>();
@@ -73,6 +75,7 @@ public final class LabelBatch {
     if (entries.isEmpty()) return;
     try {
       sortFarToNear();
+      LabelPainter.tidy();
       markCount = 0;
       GlStateManager.disableLighting();
       GL11.glNormal3f(0f, 1f, 0f);
@@ -138,6 +141,7 @@ public final class LabelBatch {
       e.card = null;
       e.font = null;
       e.text = null;
+      e.prepared = null;
       pool.add(e);
     }
     entries.clear();

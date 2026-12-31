@@ -32,9 +32,18 @@ abstract class EntityRendererHandMixin {
         dev.subframe.CameraPath.drawInWorld(partialTicks);
     }
 
+    /** A blended render draws the in-game overlay once, on the finished frame (Replay.drawHud). */
+    @org.spongepowered.asm.mixin.injection.Redirect(method = "updateCameraAndRender", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiIngame;renderGameOverlay(F)V"), require = 0)
+    private void subframe$overlayOnce(net.minecraft.client.gui.GuiIngame gui, float partialTicks) {
+        if (!dev.subframe.SubFrameMod.holdHud()) {
+            gui.renderGameOverlay(partialTicks);
+        }
+    }
+
     /** Upright videos and their preview: the in-game overlay goes into the part phone apps leave free (PhoneFrame). */
     @Inject(method = "updateCameraAndRender", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiIngame;renderGameOverlay(F)V"), require = 0)
     private void subframe$phoneOverlayIn(float partialTicks, long nanoTime, CallbackInfo ci) {
+        dev.subframe.SubFrameMod.beforeHud();
         dev.subframe.PhoneFrame.enterOverlay();
     }
 

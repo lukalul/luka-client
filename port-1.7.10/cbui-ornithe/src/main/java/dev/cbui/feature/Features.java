@@ -25,6 +25,7 @@ public final class Features {
     // hcfopt and bakeplus follow Video Settings > Performance (not a module: works whether or not any card is on)
     try { dev.cbui.config.SiblingLimits.sync(); } catch (Throwable ignored) { /* reported inside */ }
     dev.cbui.feature.buildguides.GuidePass.tick();
+    dev.cbui.feature.teambase.LiveUpdates.tick(); // before the cards: it may put others in their place
     ToggleKey.tickAll(); // the Chat / Scoreboard hide keys, also while those cards are off
     for (int i = 0, n = ALL.size(); i < n; i++) {
       AbstractHudModule m = ALL.get(i);
@@ -75,6 +76,7 @@ public final class Features {
       add(new dev.cbui.feature.teambase.TeamBaseModule());
       add(new dev.cbui.feature.teambase.ChatGamesModule());
     }
+    if (dev.cbui.feature.teambase.LiveUpdates.there()) add(new dev.cbui.feature.teambase.LiveUpdatesModule());
     add(new dev.cbui.feature.oldanimations.OldAnimationsModule());
     add(new dev.cbui.feature.enchantglint.EnchantGlintModule());
     add(new dev.cbui.feature.rawinput.RawInputModule());
@@ -128,6 +130,14 @@ public final class Features {
       if (guest != null && host != null) for (dev.cbui.hud.Setting<?> row : guest.hostRows()) { row.markAdvanced(); host.adopt(row); }
     } catch (Throwable error) {
       dev.cbui.Cbui.reportOnce("merge render tweaks", error);
+    }
+    try {
+      dev.cbui.feature.ambiance.AmbianceModule all = new dev.cbui.feature.ambiance.AmbianceModule();
+      all.host(get(dev.cbui.feature.skyclock.SkyClockModule.class), get(dev.cbui.feature.customweather.CustomWeatherModule.class),
+          get(dev.cbui.feature.fogcontrol.FogControlModule.class));
+      add(all);
+    } catch (Throwable error) {
+      dev.cbui.Cbui.reportOnce("ambiance card", error);
     }
     // FEATURES-REGISTER (one line per feature, added during integration): add(new LookAroundModule());
     try { dev.cbui.feature.bridge.BridgeFeatures.merge(ALL); } catch (Throwable error) { dev.cbui.Cbui.reportOnce("merge nametag cards", error); }

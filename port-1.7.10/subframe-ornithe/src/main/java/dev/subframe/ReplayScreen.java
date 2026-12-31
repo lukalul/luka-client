@@ -7,7 +7,7 @@ import org.lwjgl.input.Mouse;
 
 /**
  * Transparent screen that keeps game input away from the replayed world. In the viewer it carries the controls
- * ({@link ReplayControls}: the bar at the bottom with the timeline, play, the speed, the render range and the buttons)
+ * ({@link ReplayControls}: the bar at the bottom and what opens over it)
  * and the viewer's keys. While rendering or diffing, Esc aborts.
  */
 class ReplayScreen extends GuiScreen {
@@ -44,7 +44,9 @@ class ReplayScreen extends GuiScreen {
             Freecam.middleClick();
             return;
         }
-        controls.mouseClicked(x, y, button);
+        if (!controls.mouseClicked(x, y, button) && r != null && button == 0) {
+            controls.pressWorld(r);
+        }
     }
 
     @Override
@@ -117,7 +119,15 @@ class ReplayScreen extends GuiScreen {
         } else if (keyCode == Keyboard.KEY_M) {
             controls.removePathKey(r, isShiftKeyDown());
         } else if (keyCode == Keyboard.KEY_P) {
-            controls.togglePath(r);
+            if (isShiftKeyDown()) {
+                controls.togglePath(r);
+            } else {
+                controls.playMove(r);
+            }
+        } else if (isCtrlKeyDown() && (keyCode == Keyboard.KEY_Z || keyCode == Keyboard.KEY_Y)) {
+            controls.undo(r, keyCode == Keyboard.KEY_Y || isShiftKeyDown());
+        } else if (keyCode == Keyboard.KEY_DELETE) {
+            controls.deletePicked(r);
         } else if (keyCode == Keyboard.KEY_TAB) {
             Freecam.toggleCursor();
         } else if (keyCode == mc.gameSettings.keyBindTogglePerspective.getKeyCode()) {

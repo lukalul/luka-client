@@ -31,7 +31,7 @@ public final class HologramModule {
         if (!packet.complete()) return;
         HologramState.display(packet.id, new HologramState.Hologram(packet.x, packet.y, packet.z,
             packet.lines, packet.throughWalls, packet.shadow, packet.background));
-        Envoy.LOGGER.info("[Hologram] display '{}' ({}, {}, {}) lines={}",
+        Envoy.LOGGER.debug("[Hologram] display '{}' ({}, {}, {}) lines={}",
             packet.id, packet.x, packet.y, packet.z, packet.lines.size());
     }
 
@@ -48,12 +48,12 @@ public final class HologramModule {
     private static void discard(String id) {
         if (id == null) return;
         HologramState.remove(id);
-        Envoy.LOGGER.info("[Hologram] remove '{}'", id);
+        Envoy.LOGGER.debug("[Hologram] remove '{}'", id);
     }
 
     private static void discardEverything() {
         HologramState.resetAll();
-        Envoy.LOGGER.info("[Hologram] reset");
+        Envoy.LOGGER.debug("[Hologram] reset");
     }
 
     private static final class HologramPacket {

@@ -1,7 +1,6 @@
 package dev.cbui.feature.skyclock;
 
 import dev.cbui.Cbui;
-import dev.cbui.feature.FeatureModule;
 import dev.cbui.feature.Features;
 import dev.cbui.hud.Setting;
 import java.io.File;
@@ -18,7 +17,7 @@ import org.lwjgl.input.Keyboard;
  * only the time within the day is swapped, by one of three modes: the real sun at the player's location, a fast
  * running day, or a fixed hour that two hold keys can move.
  */
-public final class SkyClockModule extends FeatureModule implements Features.Synced {
+public final class SkyClockModule extends dev.cbui.feature.ambiance.AmbianceModule.Part implements Features.Synced {
   static final String KEY_LATER = "Time Changer - push clock ahead";
   static final String KEY_EARLIER = "Time Changer - pull clock back";
   private static final String[] MOONS = {
@@ -68,7 +67,7 @@ public final class SkyClockModule extends FeatureModule implements Features.Sync
   private int rawReads;
 
   public SkyClockModule() {
-    super("Time Changer", false);
+    super("Time Changer");
   }
 
   @Override

@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * boxes itself: the dirt (1), the shadows at the edges (2, 3), and the scroll bar's track, handle and handle light (4-6).
  */
 @Mixin(GuiSlot.class)
-public abstract class SkinListMixin {
+public abstract class SkinListMixin implements dev.cbui.gui.onyx.ShowOption.Rows {
   @Shadow protected int width;
   @Shadow private int height;
   @Shadow protected int top;
@@ -39,6 +39,18 @@ public abstract class SkinListMixin {
   @Unique private boolean cbui$skin;
   @Unique private int cbui$box;
   @Unique private int cbui$row;
+
+  @Override
+  public void cbui$to(int index) {
+    this.amountScrolled = Math.max(0, index * this.slotHeight - (this.bottom - this.top) / 3);
+  }
+
+  @Override
+  public int[] cbui$row(int index) {
+    int w = this.getListWidth(), y = this.top + 4 - (int) this.amountScrolled + this.headerPadding + index * this.slotHeight;
+    if (y < this.top || y + this.slotHeight > this.bottom) return null;
+    return new int[] {this.left + (this.width - w) / 2, y - 2, w, this.slotHeight};
+  }
 
   @Inject(method = "drawScreen", at = @At("HEAD"), require = 0)
   private void cbui$begin(int mouseX, int mouseY, float partialTicks, CallbackInfo ci) {

@@ -35,7 +35,7 @@ public final class NametagModule {
         }
         NametagState.override(data.player, lines);
         if (isLocalPlayer(data.player)) StaffState.ownTag(lines);
-        Envoy.LOGGER.info("[Nametag] override {} ({} line(s))", data.player, lines.size());
+        Envoy.LOGGER.debug("[Nametag] override {} ({} line(s))", data.player, lines.size());
     }
 
     private static OverrideData readOverride(CodedInputStream wire) throws Exception {
@@ -60,7 +60,7 @@ public final class NametagModule {
         }
         if (player != null) {
             clearPlayer(player);
-            Envoy.LOGGER.info("[Nametag] reset {}", player);
+            Envoy.LOGGER.debug("[Nametag] reset {}", player);
         }
     }
 
@@ -72,7 +72,7 @@ public final class NametagModule {
     private static void resetEverything() {
         NametagState.resetAll();
         StaffState.ownTag(null);
-        Envoy.LOGGER.info("[Nametag] reset all");
+        Envoy.LOGGER.debug("[Nametag] reset all");
     }
 
     private static boolean isLocalPlayer(UUID player) {

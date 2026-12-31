@@ -55,6 +55,71 @@ final class Encoders {
         return (int) Math.max(1, Math.floor(perSecond / perFrame));
     }
 
+    private static Thread warming;
+
+    /**
+     * Asks ffmpeg on a thread of its own which encoder this render can use, while the replay still loads: the test encodes
+     * take one to three seconds. The answers are remembered, so {@link #ready} and the calls after it cost nothing.
+     */
+    static synchronized void warm(final boolean blended, final double seconds, final int w, final int h, final int fps) {
+        final Thread before = warming;
+        warming = new Thread(() -> {
+            try {
+                if (before != null) {
+                    before.join();
+                }
+                String args = SubFrameMod.discord && fps <= SubFrameMod.DISCORD_FPS ? discordArgs(blended, seconds, w, h, fps) : args(blended);
+                if (isGpu(args)) {
+                    acceptsRate(args, w, h, fps);
+                }
+            } catch (Throwable t) {
+                SubFrameMod.LOG.warn("[render] looking for the encoder ahead of time failed: " + t);
+            }
+        }, "SubFrame encoder check");
+        warming.setDaemon(true);
+        warming.start();
+    }
+
+    /**
+     * Tries the encoders a render server's jobs will most likely ask for while the game still starts: one per line, width,
+     * height, frame rate and the output arguments. The first job then finds the answers.
+     */
+    static synchronized void warm(final java.io.File list) {
+        if (!list.isFile()) {
+            return;
+        }
+        warming = new Thread(() -> {
+            try {
+                for (String line : java.nio.file.Files.readAllLines(list.toPath(), java.nio.charset.StandardCharsets.UTF_8)) {
+                    String[] p = line.trim().split("\\s+", 4);
+                    if (p.length == 4 && probe(p[3]) && isGpu(p[3])) {
+                        acceptsRate(p[3], Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2]));
+                    }
+                }
+            } catch (Throwable t) {
+                SubFrameMod.LOG.warn("[render] trying the encoders while starting failed: " + t);
+            }
+        }, "SubFrame encoder check");
+        warming.setDaemon(true);
+        warming.start();
+    }
+
+    /** Waits for {@link #warm}. */
+    static void ready() {
+        Thread t;
+        synchronized (Encoders.class) {
+            t = warming;
+            warming = null;
+        }
+        if (t != null) {
+            try {
+                t.join();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
     private static final java.util.Map<String, Boolean> rates = new java.util.concurrent.ConcurrentHashMap<String, Boolean>();
 
     /** True if the encoder takes this size and frame rate: a short test encode of four frames (each case tried once). */

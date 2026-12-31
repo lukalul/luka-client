@@ -61,11 +61,11 @@ final class AudioTracks {
     }
 
     static File sidecar(File recording) {
-        return new File(recording.getParentFile(), base(recording) + ".audio");
+        return SideFiles.file(recording, "audio");
     }
 
     static File trackFile(File recording, String track) {
-        return new File(recording.getParentFile(), base(recording) + "." + track + ".opus");
+        return SideFiles.file(recording, track + ".opus");
     }
 
     /** The tracks of this recording, or null when it has none. */
@@ -99,7 +99,7 @@ final class AudioTracks {
         p.setProperty("start", Long.toString(startNs));
         p.setProperty("startNano", Long.toString(startNano));
         p.setProperty("rate", Integer.toString(RATE));
-        try (FileOutputStream out = new FileOutputStream(sidecar(recording))) {
+        try (FileOutputStream out = new FileOutputStream(SideFiles.toWrite(recording, "audio"))) {
             p.store(out, "SubFrame audio tracks: start = recorded time (ns) of the first sample");
         }
     }
@@ -108,26 +108,6 @@ final class AudioTracks {
         trackFile(recording, track).delete();
         if (load(recording) == null) {
             sidecar(recording).delete();
-        }
-    }
-
-    static void deleteAll(File recording) {
-        for (String t : NAMES) {
-            trackFile(recording, t).delete();
-        }
-        sidecar(recording).delete();
-    }
-
-    static void rename(File from, File to) {
-        for (String t : NAMES) {
-            File f = trackFile(from, t);
-            if (f.isFile()) {
-                f.renameTo(trackFile(to, t));
-            }
-        }
-        File s = sidecar(from);
-        if (s.isFile()) {
-            s.renameTo(sidecar(to));
         }
     }
 

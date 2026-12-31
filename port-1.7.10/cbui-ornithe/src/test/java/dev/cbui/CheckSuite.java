@@ -4,7 +4,6 @@ import com.google.gson.JsonObject;
 import dev.cbui.config.JsonFiles;
 import dev.cbui.config.ProfileFiles;
 import dev.cbui.font.AtlasPacker;
-import dev.cbui.gui.ModsLayout;
 import dev.cbui.gui.ModuleSearch;
 import dev.cbui.gui.ModulesLayout;
 import dev.cbui.hud.*;
@@ -18,7 +17,6 @@ public final class CheckSuite {
     cpsWindow();
     atlasPacking();
     layoutScalesAndOverlap();
-    modsLayout();
     modulesLayout();
     configRoundTrip();
     damagedConfig();
@@ -26,7 +24,6 @@ public final class CheckSuite {
     combinedSearch();
     hudEditorSnapping();
     renamedCards();
-    timerBook();
     chatMacroText();
     mentions();
     onlineText();
@@ -181,17 +178,6 @@ public final class CheckSuite {
         .replace((char) 39, '"').length(), bad.toString().length(), "damaged config: " + bad);
   }
 
-  private static void modsLayout() {
-    for (int scale = 1; scale <= 4; scale++) {
-      ModsLayout l = ModsLayout.fit(854 / scale, 480 / scale);
-      truth(l.valid(), "mods layout scale " + scale);
-      truth(l.left + l.listWidth <= l.contentLeft, "mods columns overlap scale " + scale);
-      truth(
-          l.contentLeft + l.contentWidth <= l.left + l.width,
-          "mods content overflow scale " + scale);
-    }
-  }
-
   private static void modulesLayout() {
     for (int scale = 1; scale <= 4; scale++) {
       int w = 854 / scale, h = 480 / scale;
@@ -206,22 +192,6 @@ public final class CheckSuite {
           truth(y + l.cardHeight > l.contentTop, "card y scale " + scale);
       }
     }
-  }
-
-  private static void timerBook() {
-    dev.cbui.hud.TimerBook b = new dev.cbui.hud.TimerBook(2);
-    truth(!b.active(0, 0), "timer inactive at start");
-    b.start(0, 100, 320);
-    equal(320, b.remaining(0, 100), "timer full");
-    equal(1, b.activeCount(100), "one active");
-    equal(0, b.remaining(0, 420), "timer expires");
-    b.start(1, 0, 10);
-    b.clearAll();
-    equal(0, b.activeCount(0), "clearAll");
-    truth("9.5s".equals(dev.cbui.hud.TimerBook.format(190)), "format tenths");
-    truth("0.1s".equals(dev.cbui.hud.TimerBook.format(2)), "format last tenth");
-    truth("10s".equals(dev.cbui.hud.TimerBook.format(200)), "format whole");
-    truth("16s".equals(dev.cbui.hud.TimerBook.format(320)), "format 16s");
   }
 
   private static void hudEditorSnapping() {

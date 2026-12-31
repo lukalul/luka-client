@@ -194,11 +194,17 @@ final class Replay {
     private boolean probed;
     private boolean vulkanNoted;
     private int vulkanCompiledAfter = -1;
+    private int vulkanTicks = -1, vulkanPackets = -1;
+    private boolean vulkanSettled;
+    /** -Dsubframe.vulkanTwice=true: every subframe is drawn a second time to see that no terrain is missing, as before. */
+    private final boolean VULKAN_TWICE = Boolean.getBoolean("subframe.vulkanTwice");
     private int crosshairFailures;
     /** Test only (-Dsubframe.frameMarker=true): a square coloured by the frame number, to check the readback is current. */
     private static final boolean FRAME_MARKER = Boolean.getBoolean("subframe.frameMarker");
     private int pinnedResizes;
     private int warmup;
+    /** When the first video frame was done (for the log's time per frame). */
+    private long firstFrameAt;
     private boolean running;
     /** Recording time of the frame being drawn, for the FPS counter (-1 before the first). */
     private volatile long shownT = -1;
@@ -281,7 +287,7 @@ final class Replay {
 
     private final File recFile;
     private final RenderRange range;
-    /** The recording's camera path (see {@link CameraPath}); followed in the viewer while {@link #pathOn}, and in every render when it has two keyframes. */
+    /** The recording's camera path (see {@link CameraPath}); followed in the viewer while {@link #pathOn}, and in every video when it has two points and they are used. */
     private final CameraPath path;
     private boolean pathOn;
     /** Absolute recording times (ns) of the selected render range; the whole recording when nothing is selected. */
@@ -305,6 +311,8 @@ final class Replay {
         this.recFile = recFile;
         this.range = RenderRange.load(recFile);
         this.path = CameraPath.load(recFile);
+        // the editor shows the picture as its video will have it
+        this.pathOn = preview && Studio.open && path.used && path.size() >= 2;
         this.diffMode = diffMode;
         this.preview = preview;
         this.staleCloses = findStaleCloses(rec.packets);
@@ -324,6 +332,8 @@ final class Replay {
     }
 
     private boolean forcedBlend;
+    /** A blended render that also has the player's Motion Blur in every subframe. */
+    private boolean gameBlur;
     /** Raw high-fps renders: the seconds each rendered frame counts as in luka's own Motion Blur (0 = leave the blur alone). */
     private double blurDt;
 
@@ -369,10 +379,16 @@ final class Replay {
             SubFrameMod.LOG.info("[render] Motion Blur is on: blending " + subframes + " subframes per frame instead of writing raw frames");
         }
         shutter = BlendPlan.clampIntensity(SubFrameMod.shutter);
+        // the player's own Motion Blur is part of what they saw: it runs on every subframe, as if the game had been recorded
+        // at that rate, and those frames are averaged. Its trail needs every moment drawn, so the shutter is open all the time
+        gameBlur = subframes > 1 && lukaMotionBlurOn() && !Boolean.getBoolean("subframe.noGameBlur");
+        if (gameBlur) {
+            shutter = Math.max(1, shutter);
+        }
         plan = new BlendPlan(subframes, shutter, SubFrameMod.weighting);
         blendCarried = false;
         frameDur = 1e9 / outFps;
-        blurDt = (outFps > 60 && subframes == 1 && lukaMotionBlurOn()) ? 1.0 / outFps : 0;
+        blurDt = (outFps > 60 && subframes == 1 && lukaMotionBlurOn()) ? 1.0 / outFps : gameBlur ? 1.0 / ((double) outFps * plan.perFrame) : 0;
     }
 
     /** Renders the whole recording to an mp4 straight away. */
@@ -420,6 +436,9 @@ final class Replay {
 
     void setPaused(boolean p) {
         paused = p;
+        if (pendingSeekT >= 0) {
+            pendingPaused = p; // a jump back is still loading
+        }
     }
 
     /** How the last replay ended ("finished", "error", "closed", ...): read by RenderJob. */
@@ -524,6 +543,11 @@ final class Replay {
         muteGlErrorChat(true);
         if (!preview) {
             speedUpChunkBuilding(true);
+            if (!diffMode && SubFrameMod.exportVideo && !SubFrameMod.outputPng) {
+                boolean own = SubFrameMod.renderWidth > 0;
+                Encoders.warm(SubFrameMod.blend || forcedBlend, videoSeconds(), own ? SubFrameMod.renderWidth : mc.displayWidth,
+                        own ? SubFrameMod.renderHeight : mc.displayHeight, outFps);
+            }
         }
         // by default the replay uses your CURRENT settings, so changing FOV, render distance, resource packs or
         // OptiFine options after recording applies to the replay; the diff test needs the recorded ones
@@ -607,22 +631,8 @@ final class Replay {
     @SuppressWarnings({"unchecked", "rawtypes"})
     private void processPackets(long upToT) {
         while (packetIdx < rec.packets.size() && rec.packets.get(packetIdx).t <= upToT) {
-            Recording.Pkt p = rec.packets.get(packetIdx++);
-            if (p.id == 0x3F && inventoryMarker(p.data)) {
-                continue;
-            }
             fPackets++;
-            try {
-                Packet packet = PacketIds.create(p.id);
-                if (packet == null) {
-                    continue;
-                }
-                packet.readPacketData(new PacketBuffer(Unpooled.wrappedBuffer(p.data)));
-                currentPkt = p;
-                applyPacket(packet);
-            } catch (Throwable t) {
-                SubFrameMod.LOG.error("Packet " + p.id + " failed in replay", t);
-            }
+            applyRecorded(rec.packets.get(packetIdx++));
         }
         channel.outboundMessages().clear();
     }
@@ -1066,29 +1076,10 @@ final class Replay {
         unloaded.clear();
     }
 
-    /** Packets that change nothing that lasts: skipped when packets are applied at once (catch-up, long jumps). */
-    private static boolean leavesNothing(int id) {
-        switch (id) {
-            case 0x00: // keep-alive
-            case 0x0B: // arm swing and other animations
-            case 0x0D: // item pick-up animation
-            case 0x25: // block break progress
-            case 0x28: // world event (sounds, particles)
-            case 0x29: // sound
-            case 0x2A: // particles
-            case 0x2C: // lightning
-            case 0x32: // transaction confirm
-            case 0x37: // statistics
-            case 0x3A: // tab completion
-            case 0x42: // combat event
-            case 0x45: // title
-                return true;
-            default:
-                return false;
-        }
-    }
-
     private void applyRecorded(Recording.Pkt p) {
+        if (finished) {
+            return; // closed by a click inside this very tick: nothing may start the clock again
+        }
         if (p.id == 0x3F && inventoryMarker(p.data)) {
             return;
         }
@@ -1099,6 +1090,7 @@ final class Replay {
             }
             packet.readPacketData(new PacketBuffer(Unpooled.wrappedBuffer(p.data)));
             currentPkt = p;
+            System.getProperties().put("luka.replay.nanos", p.t); // timers of other mods that start from what arrives
             applyPacket(packet);
         } catch (Throwable t) {
             SubFrameMod.LOG.error("Packet " + p.id + " failed in replay", t);
@@ -1127,7 +1119,7 @@ final class Replay {
             }
         }
         int skipped = 0;
-        int reset = rec.lastWorldResetBefore(end);
+        int reset = rec.lastWorldResetBefore(end), began = from;
         if (reset > from) {
             int lastJoin = rec.lastJoinBefore(end);
             // a respawn needs a world to respawn in: with none yet, the join before it makes one (its chunks are skipped)
@@ -1146,6 +1138,10 @@ final class Replay {
             }
             from = reset;
         }
+        PacketFold fold = end - from > 2000 ? foldTo(from, maxTick, 0) : null;
+        if (fold != null) {
+            fold.live = reset <= began && mc.theWorld != null;
+        }
         int lastTick = Integer.MIN_VALUE;
         for (int i = from; i < end; i++) {
             Recording.Pkt p = ps.get(i);
@@ -1155,7 +1151,8 @@ final class Replay {
                 }
                 lastTick = p.tick;
             }
-            if (leavesNothing(p.id) || p.id == 0x02 && i < chatFrom) {
+            if (PacketFold.leavesNothing(p.id) || p.id == 0x02 && i < chatFrom
+                    || fold != null && fold.drop(i, p.tick, p.id, p.data, 0, p.data.length)) {
                 skipped++;
                 continue;
             }
@@ -1184,6 +1181,19 @@ final class Replay {
 
     /** True while the viewer runs many packets or ticks at once: no sounds then (they would all play in one burst). */
     static volatile boolean quiet;
+
+    /** What of the packets from {@code from} on a jump to a tick can leave out. */
+    private PacketFold foldTo(int from, int maxTick, int tail) {
+        PacketFold fold = new PacketFold(maxTick, tail, false);
+        java.util.List<Recording.Pkt> ps = rec.packets;
+        for (int i = from; i < ps.size(); i++) {
+            Recording.Pkt p = ps.get(i);
+            if (!fold.scan(i, p.tick, p.id, p.data, 0, p.data.length)) {
+                break;
+            }
+        }
+        return fold;
+    }
 
     private void processPacketsByTick(int maxTick) {
         int lastTick = Integer.MIN_VALUE;
@@ -1493,37 +1503,11 @@ final class Replay {
             return;
         }
         if (!running) {
-            // let the real render loop run a while so chunk meshes for the starting view are built
-            if (mc.theWorld != null && mc.thePlayer != null && --warmup <= 0) {
-                if (preview) {
-                    // the viewer starts still too (see cameraKick)
-                    cameraKick = 2;
-                    running = true;
-                    tCur = pendingSeekT >= 0 ? pendingSeekT : rec.startTime();
-                    pendingSeekT = -1;
-                    if (pendingPaused) {
-                        paused = true;
-                        pendingPaused = false;
-                    }
-                    lastReal = System.nanoTime();
-                } else {
-                    startOutput();
-                }
-            } else {
-                reclaimScreen();
-            }
+            warmUp();
             return;
         }
         if (preview) {
-            if (coverFrom == 0) {
-                coverFrom = System.nanoTime();
-            }
-            if (!finished && !coverAsked && !paused && System.nanoTime() - coverFrom > 3_000_000_000L && mc.currentScreen == null) {
-                coverAsked = true;
-                if (!ReplayCovers.file(recordingFile()).isFile() && StudioThumbs.finished(recordingFile()) == null) {
-                    ReplayCovers.take(recordingFile());
-                }
-            }
+            takeCover();
             previewStep();
             return;
         }
@@ -1588,55 +1572,15 @@ final class Replay {
             rlog.important("frame " + frameIndex + ": GL error " + pendingGlError + " was already pending before the frame was read back (raised while drawing or blending)");
         }
         if (FRAME_MARKER) {
-            // test only: a square in the corner whose red is the frame number, drawn just before the readback
-            org.lwjgl.opengl.GL11.glPushAttrib(org.lwjgl.opengl.GL11.GL_ALL_ATTRIB_BITS);
-            org.lwjgl.opengl.GL11.glMatrixMode(org.lwjgl.opengl.GL11.GL_PROJECTION);
-            org.lwjgl.opengl.GL11.glPushMatrix();
-            org.lwjgl.opengl.GL11.glLoadIdentity();
-            org.lwjgl.opengl.GL11.glOrtho(0, outW, outH, 0, -1, 1);
-            org.lwjgl.opengl.GL11.glMatrixMode(org.lwjgl.opengl.GL11.GL_MODELVIEW);
-            org.lwjgl.opengl.GL11.glPushMatrix();
-            org.lwjgl.opengl.GL11.glLoadIdentity();
-            org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_TEXTURE_2D);
-            org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_DEPTH_TEST);
-            org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_BLEND);
-            org.lwjgl.opengl.GL11.glColor4f(((frameIndex * 8) % 256) / 255f, 0f, 1f, 1f);
-            org.lwjgl.opengl.GL11.glBegin(org.lwjgl.opengl.GL11.GL_QUADS);
-            org.lwjgl.opengl.GL11.glVertex2f(0, 0);
-            org.lwjgl.opengl.GL11.glVertex2f(0, 32);
-            org.lwjgl.opengl.GL11.glVertex2f(32, 32);
-            org.lwjgl.opengl.GL11.glVertex2f(32, 0);
-            org.lwjgl.opengl.GL11.glEnd();
-            org.lwjgl.opengl.GL11.glPopMatrix();
-            org.lwjgl.opengl.GL11.glMatrixMode(org.lwjgl.opengl.GL11.GL_PROJECTION);
-            org.lwjgl.opengl.GL11.glPopMatrix();
-            org.lwjgl.opengl.GL11.glMatrixMode(org.lwjgl.opengl.GL11.GL_MODELVIEW);
-            org.lwjgl.opengl.GL11.glPopAttrib();
+            drawMarker();
         }
         long wr0 = System.nanoTime();
         if (READ_WINDOW_TEST) {
             // test only: read with the window bound, as some setups leave it (checks the renderer's fallback picture)
             org.lwjgl.opengl.GL30.glBindFramebuffer(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER, 0);
         }
-        try {
-            if (sink != null && !dry && writeFailure == null) {
-                if (downscaler != null) {
-                    int drawn = downscaler.shrink();
-                    try {
-                        sink.writeFrame();
-                    } finally {
-                        downscaler.restore(drawn);
-                    }
-                } else {
-                    sink.writeFrame();
-                }
-            }
-        } catch (Exception e) {
-            SubFrameMod.LOG.error("Writing frame failed", e);
-            if (rlog != null) {
-                rlog.important("frame " + frameIndex + ": WRITING THE FRAME FAILED: " + e);
-            }
-            writeFailure = String.valueOf(e.getMessage());
+        if (sink != null && !dry && writeFailure == null) {
+            writeFrame();
         }
         nsWrite = System.nanoTime() - wr0;
         if (rlog != null && !dry) {
@@ -1650,12 +1594,103 @@ final class Replay {
         if (dry) {
             return;
         }
-        frameIndex++;
+        if (frameIndex++ == 0) {
+            firstFrameAt = System.nanoTime();
+        }
         if (frameIndex % 60 == 0) {
             double done = (frameIndex * frameDur) / (rangeEndT - rangeStartT) * 100;
             Display.setTitle(String.format("SubFrame replay %.0f%%", done));
         }
     }
+
+    /** While the world loads: starts the replay once its surroundings are built. */
+    private void warmUp() {
+        if (!preview) {
+            System.setProperty("luka.rendering", "true"); // the world loads without a frame limit too
+        }
+        // let the real render loop run a while so chunk meshes for the starting view are built
+        if (mc.theWorld != null && mc.thePlayer != null && --warmup <= 0) {
+            if (preview) {
+                // the viewer starts still too (see cameraKick)
+                cameraKick = 2;
+                running = true;
+                tCur = pendingSeekT >= 0 ? pendingSeekT : rec.startTime();
+                pendingSeekT = -1;
+                if (pendingPaused) {
+                    paused = true;
+                    pendingPaused = false;
+                }
+                lastReal = System.nanoTime();
+            } else {
+                startOutput();
+            }
+        } else {
+            reclaimScreen();
+        }
+    }
+
+    /** Asks for the recording's picture in the list, three seconds into watching one that has none. */
+    private void takeCover() {
+        if (coverFrom == 0) {
+            coverFrom = System.nanoTime();
+        }
+        if (!finished && !coverAsked && !paused && System.nanoTime() - coverFrom > 3_000_000_000L && mc.currentScreen == null) {
+            coverAsked = true;
+            if (!ReplayCovers.file(recordingFile()).isFile() && StudioThumbs.finished(recordingFile()) == null) {
+                ReplayCovers.take(recordingFile());
+            }
+        }
+    }
+
+    /** Test only: a square in the corner whose red is the frame number, drawn just before the readback. */
+    private void drawMarker() {
+        org.lwjgl.opengl.GL11.glPushAttrib(org.lwjgl.opengl.GL11.GL_ALL_ATTRIB_BITS);
+        org.lwjgl.opengl.GL11.glMatrixMode(org.lwjgl.opengl.GL11.GL_PROJECTION);
+        org.lwjgl.opengl.GL11.glPushMatrix();
+        org.lwjgl.opengl.GL11.glLoadIdentity();
+        org.lwjgl.opengl.GL11.glOrtho(0, outW, outH, 0, -1, 1);
+        org.lwjgl.opengl.GL11.glMatrixMode(org.lwjgl.opengl.GL11.GL_MODELVIEW);
+        org.lwjgl.opengl.GL11.glPushMatrix();
+        org.lwjgl.opengl.GL11.glLoadIdentity();
+        org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_TEXTURE_2D);
+        org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_DEPTH_TEST);
+        org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_BLEND);
+        org.lwjgl.opengl.GL11.glColor4f(((frameIndex * 8) % 256) / 255f, 0f, 1f, 1f);
+        org.lwjgl.opengl.GL11.glBegin(org.lwjgl.opengl.GL11.GL_QUADS);
+        org.lwjgl.opengl.GL11.glVertex2f(0, 0);
+        org.lwjgl.opengl.GL11.glVertex2f(0, 32);
+        org.lwjgl.opengl.GL11.glVertex2f(32, 32);
+        org.lwjgl.opengl.GL11.glVertex2f(32, 0);
+        org.lwjgl.opengl.GL11.glEnd();
+        org.lwjgl.opengl.GL11.glPopMatrix();
+        org.lwjgl.opengl.GL11.glMatrixMode(org.lwjgl.opengl.GL11.GL_PROJECTION);
+        org.lwjgl.opengl.GL11.glPopMatrix();
+        org.lwjgl.opengl.GL11.glMatrixMode(org.lwjgl.opengl.GL11.GL_MODELVIEW);
+        org.lwjgl.opengl.GL11.glPopAttrib();
+    }
+
+    /** Hands the finished frame to the encoder, shrunk first when it was drawn larger. */
+    private void writeFrame() {
+        try {
+            if (downscaler != null) {
+                int drawn = downscaler.shrink();
+                try {
+                    sink.writeFrame();
+                } finally {
+                    downscaler.restore(drawn);
+                }
+            } else {
+                sink.writeFrame();
+            }
+        } catch (Exception e) {
+            SubFrameMod.LOG.error("Writing frame failed", e);
+            if (rlog != null) {
+                rlog.important("frame " + frameIndex + ": WRITING THE FRAME FAILED: " + e);
+            }
+            writeFailure = String.valueOf(e.getMessage());
+        }
+    }
+
 
     /**
      * Draws the subframes this frame still needs and blends them. Each subframe is drawn once and added to every frame
@@ -1665,16 +1700,29 @@ final class Replay {
     private void blendFrame(boolean dry) {
         long k = frameIndex;
         int slots = acc.slots();
-        if (!blendCarried || dry) {
+        if (dry || !blendCarried) {
             for (int s = 0; s < slots; s++) {
                 acc.clear(s);
             }
             nextGrid = plan.first(k);
         }
+        if (dry) {
+            // a throwaway frame only makes the world build and load: one moment, always the same, so nothing jumps back
+            renderSubframe((long) Math.max(rangeStartT, plan.time(nextGrid, rangeStartT, frameDur)));
+            blendCarried = false;
+            return;
+        }
+        // with an intensity under 1 the moments between two windows count for no frame: nothing is drawn for them
+        nextGrid = Math.max(nextGrid, plan.first(k));
         long end = plan.end(k);
+        if (nextGrid < end) {
+            hudHeld = false;
+        }
         for (long j = nextGrid; j < end; j++) {
+            hudOnce = HUD_ONCE;
             // the first frames of an intensity over 1 reach back before the range: those moments show its first moment
             renderSubframe((long) Math.max(rangeStartT, plan.time(j, rangeStartT, frameDur)));
+            hudOnce = false;
             acc.capture();
             for (int m = 0; m < slots; m++) {
                 float wgt = plan.weight(j, k + m);
@@ -1687,7 +1735,80 @@ final class Replay {
         int slot = (int) (k % slots);
         acc.resolve(slot);
         acc.clear(slot);
-        blendCarried = !dry;
+        if (hudHeld) {
+            drawHud();
+        }
+        blendCarried = true;
+    }
+
+    /** -Dsubframe.hudOnce=false: the overlay is drawn on every subframe and blended, as before. */
+    private final boolean HUD_ONCE = !"false".equals(System.getProperty("subframe.hudOnce"));
+    private boolean hudOnce, hudHeld;
+
+    /** The overlay is asked for inside a subframe: true when it waits for the finished frame. */
+    boolean holdHud() {
+        if (hudOnce) {
+            hudHeld = true;
+        }
+        return hudOnce;
+    }
+
+    /**
+     * The overlay on top of a finished blended frame. It hardly changes between the subframes of one frame, but drawing
+     * it took a third of the time of each of them.
+     */
+    private void drawHud() {
+        PhoneFrame.enterOverlay();
+        try {
+            org.lwjgl.opengl.GL11.glAlphaFunc(516, 0.1F);
+            mc.ingameGUI.renderGameOverlay(lastPartial, mc.currentScreen != null, 0, 0);
+        } finally {
+            PhoneFrame.leaveOverlay();
+        }
+    }
+
+    private static final long SHOW_NS = 50_000_000L;
+    private static final int SHOW_DRAWS = 64;
+    /**
+     * The Vulkan renderer hands its work over best when a frame is shown (16 subframes per frame: 6.9 s instead of 8.9 s),
+     * so there every frame of the video is shown, unless showing one takes longer than this: a window in the background
+     * can be held back by the driver.
+     */
+    private static final long SLOW_SHOW_NS = 12_000_000L;
+    private long shownAt, showCost;
+
+    /**
+     * Frames of a video for {@link #SHOW_NS}, then the game goes on and shows the newest one in its window. Showing every
+     * frame tied a render to the window: a driver that holds back windows in the background held the render back too.
+     */
+    void frames() {
+        long from = System.nanoTime();
+        int perFrame = acc != null ? plan.perFrame : 1;
+        if (shownAt != 0) {
+            showCost += (from - shownAt - showCost) / 8;
+        }
+        try {
+            draw(from, perFrame, chunks.vulkanPending() >= 0 && showCost < SLOW_SHOW_NS && !Boolean.getBoolean("subframe.showLess"));
+        } finally {
+            shownAt = System.nanoTime();
+        }
+    }
+
+    private void draw(long from, int perFrame, boolean showEach) {
+        for (int drawn = perFrame; ; drawn += perFrame) {
+            long before = frameIndex;
+            onRenderEnd();
+            if (frameIndex == before || active != this || !drawsForGame() || showEach || drawn + perFrame > SHOW_DRAWS
+                    || System.nanoTime() - from >= SHOW_NS) {
+                return;
+            }
+        }
+    }
+
+    /** True while frames of a video are drawn here and the game's own ones are only shown in the window. */
+    boolean drawsForGame() {
+        return running && !finished && !preview && !diffMode && !useRt && OpenGlHelper.isFramebufferEnabled()
+                && !Boolean.getBoolean("subframe.gameFrames");
     }
 
     /** One displayed frame of the viewer: advance the virtual clock by real time, unless paused or in a menu. */
@@ -1870,6 +1991,7 @@ final class Replay {
         } else {
             notePointer();
             pendingSeekT = t;
+            pendingPaused = paused || pendingPaused; // it stays still when it was
             restart(true);
         }
     }
@@ -1884,9 +2006,9 @@ final class Replay {
         return pathOn;
     }
 
-    /** True when the camera follows the path: in the viewer while it is switched on, in every render of a recording that has one. */
+    /** True when the camera moves along its points: in the viewer while that is switched on, in every video of a recording that has them (unless switched off). */
     boolean followsPath() {
-        return !diffMode && path.size() >= 2 && (!preview || pathOn);
+        return !diffMode && path.size() >= 2 && (preview ? pathOn : path.used);
     }
 
     /** The viewer's place on the recording's tick clock (ticks and partial tick). */
@@ -1899,43 +2021,118 @@ final class Replay {
         return Math.max(0, Math.min(totalNs(), rec.timeAtGame(ticks) - rec.startTime()));
     }
 
-    /** The camera as it is now becomes a keyframe at the viewer's place, saved beside the recording. Null without a view. */
-    CameraPath.Key addPathKey() {
+    /** The camera as it is now, at a moment on the tick clock; null without a view. */
+    private CameraPath.Key viewKey(double ticks) {
         double[] v = Freecam.view();
-        if (v == null) {
+        return v == null ? null : new CameraPath.Key(ticks, v[0], v[1], v[2], (float) v[3], (float) v[4], Freecam.fov(), Freecam.aim());
+    }
+
+    /** How long after a point at the same moment the next one goes, in ticks. */
+    private static final double NEXT_POINT = 60;
+
+    /**
+     * The camera as it is now becomes a camera point at the viewer's place, saved beside the recording. Where a point is
+     * already at this moment the new one goes a little later (3 s, or half way to the next point), so flying from spot to
+     * spot in a paused replay makes a move. Null without a view, or where there is no later moment.
+     */
+    CameraPath.Key addPathKey() {
+        double t = ticksNow();
+        int here = path.nearest(t, 0.5);
+        if (here >= 0) {
+            double from = path.keys.get(here).t;
+            double end = rec.gameTimeAt(rec.endTime()) - 1;
+            t = here + 1 < path.size() ? (from + path.keys.get(here + 1).t) / 2 : Math.min(end, from + NEXT_POINT);
+            if (t - from < 1) {
+                return null;
+            }
+        }
+        CameraPath.Key k = viewKey(t);
+        if (k == null) {
             return null;
         }
-        CameraPath.Key k = new CameraPath.Key(ticksNow(), v[0], v[1], v[2], (float) v[3], (float) v[4], Freecam.fov(), Freecam.aim());
+        path.remember();
         path.add(k);
         path.save(recFile);
-        SubFrameMod.LOG.info(String.format(java.util.Locale.ROOT, "[path] keyframe at tick %.2f: %.2f %.2f %.2f yaw %.1f pitch %.1f (%d keyframes)",
+        SubFrameMod.LOG.info(String.format(java.util.Locale.ROOT, "[path] point at tick %.2f: %.2f %.2f %.2f yaw %.1f pitch %.1f (%d points)",
                 k.t, k.x, k.y, k.z, k.yaw, k.pitch, path.size()));
         return k;
     }
 
-    /** Removes the keyframe nearest to {@code ticks} if it is within {@code within} ticks; false when there is none. */
+    /** The point keeps its moment and takes the camera as it is now. */
+    boolean replacePathKey(CameraPath.Key old) {
+        CameraPath.Key k = viewKey(old.t);
+        if (k == null || !path.keys.contains(old)) {
+            return false;
+        }
+        path.remember();
+        path.put(old, k);
+        path.save(recFile);
+        return true;
+    }
+
+    /** The point moves to another moment (ns from the start), never onto another point. */
+    CameraPath.Key movePathKey(CameraPath.Key old, long ns) {
+        double t = rec.gameTimeAt(rec.startTime() + Math.max(0, Math.min(totalNs() - 1, ns)));
+        for (int tries = 0; tries < path.size(); tries++) {
+            for (CameraPath.Key o : path.keys) {
+                if (o != old && Math.abs(o.t - t) < 1) {
+                    t = o.t + (old.t < o.t && o.t > 1 ? -1 : 1);
+                }
+            }
+        }
+        path.remember();
+        CameraPath.Key k = old.at(t);
+        path.put(old, k);
+        path.save(recFile);
+        return k;
+    }
+
+    void dropPathKey(CameraPath.Key k) {
+        path.remember();
+        path.keys.remove(k);
+        if (path.picked == k) {
+            path.picked = null;
+        }
+        pathChanged();
+    }
+
+    /** Takes back (or makes again) the last change to the points; false when there is none. */
+    boolean undoPath(boolean again) {
+        if (!path.undo(again)) {
+            return false;
+        }
+        pathChanged();
+        return true;
+    }
+
+    private void pathChanged() {
+        if (path.size() < 2) {
+            pathOn = false;
+        }
+        path.save(recFile);
+        SubFrameMod.LOG.info("[path] " + path.size() + " points");
+    }
+
+    /** Removes the point nearest to {@code ticks} if it is within {@code within} ticks; false when there is none. */
     boolean removePathKey(double ticks, double within) {
         int i = path.nearest(ticks, within);
         if (i < 0) {
             return false;
         }
-        path.keys.remove(i);
-        if (path.size() < 2) {
-            pathOn = false;
-        }
-        path.save(recFile);
-        SubFrameMod.LOG.info("[path] keyframe removed (" + path.size() + " left)");
+        dropPathKey(path.keys.get(i));
         return true;
     }
 
     void clearPath() {
+        if (path.size() > 0) {
+            path.remember();
+        }
         path.keys.clear();
-        pathOn = false;
-        path.save(recFile);
-        SubFrameMod.LOG.info("[path] keyframes cleared");
+        path.picked = null;
+        pathChanged();
     }
 
-    /** Follows the path or stops following it (needs two keyframes); stopping leaves the free camera where the path had it. */
+    /** Moves the camera along the points or stops that (needs two); stopping leaves the free camera where it is then. */
     void setPathOn(boolean on) {
         pathOn = on && path.size() >= 2;
         SubFrameMod.LOG.info("[path] follow " + (pathOn ? "on" : "off"));
@@ -1969,11 +2166,11 @@ final class Replay {
     }
 
     boolean isPaused() {
-        return paused;
+        return paused || pendingSeekT >= 0 && pendingPaused;
     }
 
     void togglePause() {
-        paused = !paused;
+        setPaused(!isPaused());
     }
 
     void restartPreview() {
@@ -2050,9 +2247,14 @@ final class Replay {
         return new int[] {(mc.displayWidth - fw) / 2, fy, fw, fh, 1};
     }
 
+    private double videoSeconds() {
+        double seconds = (rangeEndT - rangeStartT) / 1e9;
+        return SubFrameMod.maxSeconds > 0 ? Math.min(seconds, SubFrameMod.maxSeconds) : seconds;
+    }
+
     private void startOutput() {
         if (!preview && followsPath()) {
-            SubFrameMod.LOG.info("[render] the camera follows the recording's camera path (" + path.size() + " keyframes)");
+            SubFrameMod.LOG.info("[render] the camera moves along the recording's " + path.size() + " camera points");
         }
         customSize = SubFrameMod.renderWidth > 0 && !preview && !diffMode;
         // the video's size; the game draws at scale times that (render scale), and frames are shrunk before writing
@@ -2083,7 +2285,7 @@ final class Replay {
                 acc = new Accumulator(w, h, plan.overlap());
                 blendCarried = false;
                 SubFrameMod.LOG.info("[render] blending: " + plan);
-                if (lukaMotionBlurOn()) {
+                if (lukaMotionBlurOn() && !gameBlur) {
                     setLukaMotionBlur(false);
                     motionBlurPaused = true;
                     SubFrameMod.LOG.info("[render] luka Motion Blur is off for this blended render (the blending is the blur); it comes back after");
@@ -2091,53 +2293,14 @@ final class Replay {
             }
             if (blurDt > 0) {
                 setBlurClock(blurDt);
-                SubFrameMod.LOG.info("[render] luka Motion Blur runs on every frame as if the game ran at " + outFps + " fps (same strength and mode as in game)");
+                SubFrameMod.LOG.info("[render] luka Motion Blur runs on every frame as if the game ran at " + Math.round(1 / blurDt) + " fps (same strength and mode as in game)");
             }
             if (SubFrameMod.exportVideo) {
                 if (SubFrameMod.outputPng) {
                     File dir = new File(outFile.getParentFile(), outFile.getName().replaceAll("\\.mp4$", "") + "-frames");
                     sink = new PngSink(dir, bw, bh, outFps, RenderJob.thumbs);
                 } else {
-                    boolean blendedOut = SubFrameMod.blend || forcedBlend;
-                    double videoSeconds = (rangeEndT - rangeStartT) / 1e9;
-                    if (SubFrameMod.maxSeconds > 0) {
-                        videoSeconds = Math.min(videoSeconds, SubFrameMod.maxSeconds);
-                    }
-                    String args = SubFrameMod.discord ? Encoders.discordArgs(blendedOut, videoSeconds, bw, bh, outFps) : Encoders.args(blendedOut);
-                    if (SubFrameMod.discord) {
-                        SubFrameMod.LOG.info("[render] Discord compatibility: H.264" + (blendedOut ? ", at most " + SubFrameMod.discordMb
-                                + " MB for " + String.format(java.util.Locale.ROOT, "%.1f", videoSeconds) + " s" : " (raw frames: no size target)"));
-                    }
-                    // H.264 level 6.2 (the top one NVENC accepts) allows about 4.18 M macroblocks per second: raw high-fps renders
-                    // (e.g. 960 fps at 1080p) exceed it and NVENC fails with "Invalid Level", leaving an empty file
-                    // (not for Discord: Discord does not play HEVC, and discordArgs already chose an encoder that takes the rate)
-                    if (!SubFrameMod.discord && args.contains("h264_nvenc") && Encoders.gpuMaxFps(args, bw, bh) < outFps) {
-                        String hevc = Encoders.hevcGpuArgs();
-                        if (hevc != null) {
-                            SubFrameMod.LOG.warn("[render] " + outFps + " fps at " + bw + "x" + bh + " is above H.264's limit; using HEVC on the GPU");
-                            args = hevc;
-                        }
-                    }
-                    // Some GPU encoders refuse frame rates above their level (about 2,000 fps at 1080p for HEVC; the NVIDIA driver
-                    // tested on 2026-11-24 took 20,000 directly). A short test encode at the real size and rate decides; when it
-                    // is refused, the encoder is told a rate it accepts and FfmpegSink rescales the finished file's timestamps
-                    // to the real one: same frames, GPU speed
-                    int encodeFps = outFps;
-                    if (Encoders.isGpu(args) && !Encoders.acceptsRate(args, bw, bh, outFps)) {
-                        encodeFps = Math.min(outFps, Encoders.gpuMaxFps(args, bw, bh));
-                        while (encodeFps > 30 && !Encoders.acceptsRate(args, bw, bh, encodeFps)) {
-                            encodeFps /= 2;
-                        }
-                        SubFrameMod.LOG.warn("[render] the GPU encoder refuses " + outFps + " fps at " + bw + "x" + bh + "; encoding at "
-                                + encodeFps + " fps, then setting the file's frame rate to " + outFps);
-                    }
-                    Integer testRate = Integer.getInteger("subframe.test.encodeFps"); // rig check of the rescaling path
-                    if (testRate != null && testRate < outFps) {
-                        encodeFps = testRate;
-                    }
-                    SubFrameMod.LOG.info("[render] encoder arguments: " + args);
-                    encoderUsed = args;
-                    sink = new FfmpegSink(SubFrameMod.ffmpegPath, bw, bh, outFps, encodeFps, args, outFile, null);
+                    openVideo(bw, bh);
                 }
             }
             if (scale > 1) {
@@ -2157,35 +2320,98 @@ final class Replay {
         // other mods leave a render alone while this is set (luka's "Limit FPS when unfocused" would throttle it to 30 fps)
         System.setProperty("luka.rendering", "true");
         if (customSize) {
-            // the HUD keeps its share of the picture: the GUI scale grows with the render size (GUI scale 2 in a 1080p window
-            // becomes 4 in a 4K render), and goes back when the render ends
-            savedGuiScale = mc.gameSettings.guiScale;
-            int windowScale = new net.minecraft.client.gui.ScaledResolution(mc, mc.displayWidth, mc.displayHeight).getScaleFactor();
-            int windowHeight = mc.displayHeight;
-            // a render in the background game: its hidden window (often 854x480) is not what the player sees, so the
-            // share comes from the window of the game that asked for the render
-            if (SubFrameMod.jobGuiFactor > 0 && SubFrameMod.jobGuiHeight > 0) {
-                windowScale = SubFrameMod.jobGuiFactor;
-                windowHeight = SubFrameMod.jobGuiHeight;
-            }
-            mc.gameSettings.guiScale = Math.max(1, Math.round(windowScale * (float) h / Math.max(1, windowHeight)));
-            // fixed sizes of other mods (Screen Tweaks) grow by the same amount
-            float guiRatio = h / (float) Math.max(1, windowHeight);
-            if (PhoneFrame.upright(w, h) && PhoneFrame.enabled()) {
-                // an upright video lays its overlay out at GUI scale 3 inside the part the apps leave free (PhoneFrame)
-                // (3 at 1080 across: what is drawn outside the overlay, the crosshair and chests, keeps its share at any size)
-                mc.gameSettings.guiScale = Math.max(1, Math.round(3f * w / 1080f));
-                guiRatio = mc.gameSettings.guiScale / (float) Math.max(1, windowScale);
-            }
-            System.setProperty("luka.render.guiRatio", String.valueOf(guiRatio));
-            pinSize();
-            {
-                SubFrameMod.LOG.info("[render] render size " + w + "x" + h + " (window " + Display.getWidth() + "x" + Display.getHeight() + "), GUI scale " + windowScale + " -> " + mc.gameSettings.guiScale);
+            growGui(w, h);
+        }
+        openLog();
+        lastProgressNs = System.nanoTime();
+        cameraKick = 2;
+        settleStart = System.nanoTime();
+        steadyText = "";
+        steadySince = settleStart;
+        steadyFrames = 0;
+        dryLeft = DRY_MIN;
+        running = true;
+        startWatchdog();
+    }
+
+    /** Picks the encoder for the video's size and frame rate and starts it. */
+    private void openVideo(int bw, int bh) throws java.io.IOException {
+        boolean blendedOut = SubFrameMod.blend || forcedBlend;
+        double videoSeconds = videoSeconds();
+        Encoders.ready();
+        boolean discord = SubFrameMod.discord && outFps <= SubFrameMod.DISCORD_FPS;
+        String args = discord ? Encoders.discordArgs(blendedOut, videoSeconds, bw, bh, outFps) : Encoders.args(blendedOut);
+        if (discord) {
+            SubFrameMod.LOG.info("[render] Discord compatibility: H.264" + (blendedOut ? ", at most " + SubFrameMod.discordMb
+                    + " MB for " + String.format(java.util.Locale.ROOT, "%.1f", videoSeconds) + " s" : " (raw frames: no size target)"));
+        }
+        // H.264 level 6.2 (the top one NVENC accepts) allows about 4.18 M macroblocks per second: raw high-fps renders
+        // (e.g. 960 fps at 1080p) exceed it and NVENC fails with "Invalid Level", leaving an empty file
+        // (not for Discord: Discord does not play HEVC, and discordArgs already chose an encoder that takes the rate)
+        if (!discord && args.contains("h264_nvenc") && Encoders.gpuMaxFps(args, bw, bh) < outFps) {
+            String hevc = Encoders.hevcGpuArgs();
+            if (hevc != null) {
+                SubFrameMod.LOG.warn("[render] " + outFps + " fps at " + bw + "x" + bh + " is above H.264's limit; using HEVC on the GPU");
+                args = hevc;
             }
         }
+        // Some GPU encoders refuse frame rates above their level (about 2,000 fps at 1080p for HEVC; the NVIDIA driver
+        // tested on 2026-11-24 took 20,000 directly). A short test encode at the real size and rate decides; when it
+        // is refused, the encoder is told a rate it accepts and FfmpegSink rescales the finished file's timestamps
+        // to the real one: same frames, GPU speed
+        int encodeFps = outFps;
+        if (Encoders.isGpu(args) && !Encoders.acceptsRate(args, bw, bh, outFps)) {
+            encodeFps = Math.min(outFps, Encoders.gpuMaxFps(args, bw, bh));
+            while (encodeFps > 30 && !Encoders.acceptsRate(args, bw, bh, encodeFps)) {
+                encodeFps /= 2;
+            }
+            SubFrameMod.LOG.warn("[render] the GPU encoder refuses " + outFps + " fps at " + bw + "x" + bh + "; encoding at "
+                    + encodeFps + " fps, then setting the file's frame rate to " + outFps);
+        }
+        Integer testRate = Integer.getInteger("subframe.test.encodeFps"); // rig check of the rescaling path
+        if (testRate != null && testRate < outFps) {
+            encodeFps = testRate;
+        }
+        SubFrameMod.LOG.info("[render] encoder arguments: " + args);
+        encoderUsed = args;
+        sink = new FfmpegSink(SubFrameMod.ffmpegPath, bw, bh, outFps, encodeFps, args, outFile, null);
+    }
+
+    /** The GUI scale and the fixed sizes of other mods for a render of another size than the window. */
+    private void growGui(int w, int h) {
+        // the HUD keeps its share of the picture: the GUI scale grows with the render size (GUI scale 2 in a 1080p window
+        // becomes 4 in a 4K render), and goes back when the render ends
+        savedGuiScale = mc.gameSettings.guiScale;
+        int windowScale = new net.minecraft.client.gui.ScaledResolution(mc, mc.displayWidth, mc.displayHeight).getScaleFactor();
+        int windowHeight = mc.displayHeight;
+        // a render in the background game: its hidden window (often 854x480) is not what the player sees, so the
+        // share comes from the window of the game that asked for the render
+        if (SubFrameMod.jobGuiFactor > 0 && SubFrameMod.jobGuiHeight > 0) {
+            windowScale = SubFrameMod.jobGuiFactor;
+            windowHeight = SubFrameMod.jobGuiHeight;
+        }
+        mc.gameSettings.guiScale = Math.max(1, Math.round(windowScale * (float) h / Math.max(1, windowHeight)));
+        // fixed sizes of other mods (Screen Tweaks) grow by the same amount
+        float guiRatio = h / (float) Math.max(1, windowHeight);
+        if (PhoneFrame.upright(w, h) && PhoneFrame.enabled()) {
+            // an upright video lays its overlay out at GUI scale 3 inside the part the apps leave free (PhoneFrame)
+            // (3 at 1080 across: what is drawn outside the overlay, the crosshair and chests, keeps its share at any size)
+            mc.gameSettings.guiScale = Math.max(1, Math.round(3f * w / 1080f));
+            guiRatio = mc.gameSettings.guiScale / (float) Math.max(1, windowScale);
+        }
+        System.setProperty("luka.render.guiRatio", String.valueOf(guiRatio));
+        pinSize();
+        {
+            SubFrameMod.LOG.info("[render] render size " + w + "x" + h + " (window " + Display.getWidth() + "x" + Display.getHeight() + "), GUI scale " + windowScale + " -> " + mc.gameSettings.guiScale);
+        }
+    }
+
+    /** The render's own log file, and the target it draws into. */
+    private void openLog() {
         try {
             String base = outFile.getName().replaceAll("\\.mp4$", "");
-            rlog = new FileLog(new File(outFile.getParentFile(), "logs/render-" + base + ".log"));
+            File home = outFile.getParentFile(); // the logs of the Videos folder stay with the others
+            rlog = new FileLog(new File(home.getName().equals(SideFiles.VIDEOS) ? home.getParentFile() : home, "logs/render-" + base + ".log"));
             rlog.important("SubFrame render log for " + recFile.getName());
             for (String l : RenderDiag.environment(rec).split("\n")) {
                 rlog.line(l);
@@ -2199,15 +2425,6 @@ final class Replay {
         } catch (Throwable t) {
             SubFrameMod.LOG.error("Could not open the render log", t);
         }
-        lastProgressNs = System.nanoTime();
-        cameraKick = 2;
-        settleStart = System.nanoTime();
-        steadyText = "";
-        steadySince = settleStart;
-        steadyFrames = 0;
-        dryLeft = DRY_MIN;
-        running = true;
-        startWatchdog();
     }
 
     /**
@@ -2217,9 +2434,10 @@ final class Replay {
      * SETTLE_MIN_MS, the chunk builders idle (and the Vulkan renderer's queue empty), the players' skins loaded (at most
      * SKIN_WAIT_MS: offline players never get one), and never longer than SETTLE_MAX_MS.
      */
-    private static final int DRY_MIN = 3, SETTLE_MIN_MS = 500, SKIN_WAIT_MS = 4000, SETTLE_MAX_MS = 15000;
+    private static final int DRY_MIN = 3, SETTLE_MIN_MS = 500, SKIN_WAIT_MS = 4000, SKIN_REST_MS = 900, SETTLE_MAX_MS = 15000;
     private long settleStart;
-    private int dryLeft, dryDrawn;
+    private int dryLeft, dryDrawn, lastMissing = -1;
+    private long skinSince;
 
     /**
      * Renderers with chunk builders of their own (Argentum) leave the game's queues empty, so idle queues say nothing
@@ -2227,6 +2445,8 @@ final class Replay {
      * throwaway frames and this long, but a line that never rests holds a render up no longer than STEADY_MAX_MS.
      */
     private static final int STEADY_FRAMES = 10, STEADY_MS = 400, STEADY_MAX_MS = 6000;
+    /** A busy or slow computer can need seconds for its first frame: time alone does not end the wait before this many frames, up to a minute. */
+    private static final int ENOUGH_FRAMES = 40, SLOW_MAX_MS = 60000, EMPTY_MS = 2500;
     private String steadyText = "";
     private long steadySince;
     private int steadyFrames;
@@ -2246,7 +2466,10 @@ final class Replay {
         } else {
             steadyFrames++;
         }
-        return ms >= STEADY_MAX_MS || steadyFrames >= STEADY_FRAMES && (at - steadySince) / 1_000_000L >= STEADY_MS;
+        if (now.startsWith("C: 0/") && ms < EMPTY_MS) {
+            return false; // nothing drawn yet: rather the first chunks on their way than a world without any
+        }
+        return ms >= STEADY_MAX_MS && dryDrawn >= ENOUGH_FRAMES || steadyFrames >= STEADY_FRAMES && (at - steadySince) / 1_000_000L >= STEADY_MS;
     }
 
     /** Throwaway frames left that draw from a spot 24 blocks above the camera (see the 1.8.9 copy: Argentum's culling). */
@@ -2257,11 +2480,17 @@ final class Replay {
         if (settleStart == 0) {
             return false;
         }
-        long ms = (System.nanoTime() - settleStart) / 1_000_000L;
+        long at = System.nanoTime(), ms = (at - settleStart) / 1_000_000L;
         boolean chunksReady = chunksSteady(ms) & (chunks.idle() && chunks.vulkanPending() <= 0);
-        boolean skins = skinsLoaded();
+        int missing = skinsMissing();
+        if (missing != lastMissing) {
+            lastMissing = missing;
+            skinSince = at;
+        }
+        // most servers have a few computer players whose skin never comes: no use waiting once nothing arrives any more
+        boolean skins = missing == 0, skinsStill = (at - skinSince) / 1_000_000L >= SKIN_REST_MS;
         boolean enough = dryLeft <= 0 && ms >= SETTLE_MIN_MS;
-        if ((enough && chunksReady && (skins || ms >= SKIN_WAIT_MS)) || ms >= SETTLE_MAX_MS) {
+        if ((enough && chunksReady && (skins || skinsStill || ms >= SKIN_WAIT_MS)) || ms >= SETTLE_MAX_MS && dryDrawn >= ENOUGH_FRAMES || ms >= SLOW_MAX_MS) {
             String what = "[render] world settled after " + ms + " ms and " + dryDrawn + " throwaway frames (chunks "
                     + (chunksReady ? "ready" : "still building") + ", skins " + (skins ? "loaded" : "not all loaded") + "), " + steadyText;
             SubFrameMod.LOG.info(what);
@@ -2285,24 +2514,24 @@ final class Replay {
     }
 
     /**
-     * Every player in the world that has a skin to download has it (else the default skin would show in the first
-     * frames). Players whose profile has no textures (offline names, the recorded player itself) never get one.
+     * How many players in the world still wait for a skin to download (the default skin would show in the first frames). Players whose profile has no textures (offline names, the recorded player itself) never get one.
      */
-    private boolean skinsLoaded() {
+    private int skinsMissing() {
+        int n = 0;
         if (mc.theWorld == null) {
-            return true;
+            return n;
         }
         try {
             for (Object o : mc.theWorld.playerEntities) {
                 if (o instanceof AbstractClientPlayer && !((AbstractClientPlayer) o).hasSkin()
                         && ((AbstractClientPlayer) o).getGameProfile().getProperties().containsKey("textures")) {
-                    return false;
+                    n++;
                 }
             }
         } catch (Throwable t) {
-            return true;
+            return n;
         }
-        return true;
+        return n;
     }
 
     /**
@@ -2608,7 +2837,15 @@ final class Replay {
         }
     }
 
+    /** The moment of the recording being drawn, for effects of other mods that move by themselves (the animated sky). */
+    private void publishClock(long t) {
+        if (!finished && (settleStart == 0 || preview)) {
+            System.getProperties().put("luka.replay.nanos", t);
+        }
+    }
+
     private void renderSubframe(long t) {
+        publishClock(t);
         SoundTrack.at(t);
         InputBridge.at(rec, t);
         LukaBridge.at(rec, t);
@@ -2617,34 +2854,24 @@ final class Replay {
         double g = rec.gameTimeAt(t);
         int target = (int) Math.floor(g);
         if (preview && target - ticksRun > FAST_JUMP_TICKS) {
-            // a long jump forward: the packets at once, only the last few seconds tick by tick (as when opening)
-            long t0 = System.nanoTime();
-            int cut = target - PREVIEW_PREROLL_TICKS;
-            quiet = true;
-            int skipped;
-            try {
-                skipped = fastForward(cut);
-            } finally {
-                quiet = false;
-            }
-            ticksRun = cut;
-            SubFrameMod.LOG.info("[timing] jumped to tick " + cut + " (" + skipped + " packets skipped) in " + (System.nanoTime() - t0) / 1000000 + " ms");
+            jumpTo(target);
         }
         quiet = preview && target - ticksRun > 3;
         int gen = restarts;
         try {
             // a click on the timeline is handled inside a tick: a jump back restarts the replay there, and the old
             // target means nothing after that (running on to it played the whole stretch again, with its sounds)
-            while (ticksRun < target && gen == restarts) {
+            while (ticksRun < target && gen == restarts && !finished) {
                 tickOnce();
             }
         } finally {
             quiet = false;
         }
-        if (gen != restarts) {
+        if (gen != restarts || finished) {
             return;
         }
         processPackets(rec.packetCutoff(t));
+        publishClock(t); // each packet set it to its own moment
         float partial = (float) (g - target);
         lastPartial = partial;
         EntityPlayerSP p = mc.thePlayer;
@@ -2670,6 +2897,47 @@ final class Replay {
         // chunk meshes build on other threads: draw until none were pending at the start of the last draw
         boolean idleBefore = chunks.idle();
         long rd0 = System.nanoTime();
+        drawWorld(partial);
+        if (useRt && drawChecks < 5) {
+            drawChecks++;
+            if (org.lwjgl.opengl.GL11.glGetInteger(0x8CA6) != rtFbo && !windowDependent) {
+                windowDependent = true;
+                if (rlog != null) {
+                    rlog.important("frame " + frameIndex + ": this client draws straight into the game window; the render will wait while the window is minimised");
+                }
+            }
+        }
+        if (diagNext && rlog != null) {
+            diagNext = false;
+            rlog.important("frame " + frameIndex + ": after the game drew: " + glState());
+        }
+        if (!preview) {
+            settleChunks(partial, idleBefore);
+        }
+        if (!preview && chunks.vulkanPending() >= 0) {
+            settleVulkan(partial);
+        }
+        nsRender += System.nanoTime() - rd0;
+    }
+
+    /** A long jump forward in the viewer: everything up to a few seconds before the target without ticking the game. */
+    private void jumpTo(int target) {
+        // a long jump forward: the packets at once, only the last few seconds tick by tick (as when opening)
+        long t0 = System.nanoTime();
+        int cut = target - PREVIEW_PREROLL_TICKS;
+        quiet = true;
+        int skipped;
+        try {
+            skipped = fastForward(cut);
+        } finally {
+            quiet = false;
+        }
+        ticksRun = cut;
+        SubFrameMod.LOG.info("[timing] jumped to tick " + cut + " (" + skipped + " packets skipped) in " + (System.nanoTime() - t0) / 1000000 + " ms");
+    }
+
+    /** One draw of the game. */
+    private void drawWorld(float partial) {
         // throwaway frames before the first one: the camera visits a spot 24 blocks up and comes back (see cameraKick)
         net.minecraft.entity.Entity kicked = cameraKick > 0 ? mc.renderViewEntity : null;
         if (kicked != null) {
@@ -2687,117 +2955,115 @@ final class Replay {
                 cameraKick--;
             }
         }
-        if (useRt && drawChecks < 5) {
-            drawChecks++;
-            if (org.lwjgl.opengl.GL11.glGetInteger(0x8CA6) != rtFbo && !windowDependent) {
-                windowDependent = true;
+    }
+
+    /** Waits until the chunk builders have made every mesh the picture is missing, and draws it again with them. */
+    private void settleChunks(float partial, boolean idleBefore) {
+        // The draw left whatever chunks it did not get to in the list. Instead of redrawing the whole frame until they
+        // are done, build them all, then draw once more.
+        for (int round = 0; round < 6 && !(idleBefore && chunks.idle()); round++) {
+            long deadline = System.nanoTime() + 3_000_000_000L;
+            int pumps = 0;
+            while (!chunks.idle() && System.nanoTime() < deadline) {
+                chunks.pump();
+                fSettle++;
+                if (chunks.stalled()) {
+                    break; // the list is not getting shorter: the timeout handling below takes over
+                }
+                if (++pumps == 1500 && rlog != null) {
+                    rlog.important("frame " + frameIndex + ": still waiting for chunk builders after 1500 polls | " + chunks.describe());
+                }
+            }
+            if (!chunks.idle()) {
+                // the builders did not settle within the deadline: waiting longer per frame would stall the render
                 if (rlog != null) {
-                    rlog.important("frame " + frameIndex + ": this client draws straight into the game window; the render will wait while the window is minimised");
+                    rlog.important("frame " + frameIndex + ": chunk list did not settle, not waiting for the chunk list any more in this render | " + chunks.describe());
                 }
+                if (rlog != null && !probed) {
+                    probed = true;
+                    rlog.important("frame " + frameIndex + ": " + chunks.probe());
+                }
+                chunks.giveUp();
             }
+            idleBefore = chunks.idle();
+            mc.entityRenderer.updateCameraAndRender(partial);
         }
-        if (diagNext && rlog != null) {
-            diagNext = false;
-            rlog.important("frame " + frameIndex + ": after the game drew: " + glState());
+    }
+
+    /** The same for the Vulkan renderer, which builds its terrain while frames are drawn. */
+    private void settleVulkan(float partial) {
+        if (!vulkanNoted && rlog != null) {
+            vulkanNoted = true;
+            rlog.important("frame " + frameIndex + ": Vulkan renderer: each frame waits until the terrain in view is built");
         }
-        if (!preview) {
-            // The draw left whatever chunks it did not get to in the list. Instead of redrawing the whole frame until they
-            // are done, build them all, then draw once more.
-            for (int round = 0; round < 6 && !(idleBefore && chunks.idle()); round++) {
-                long deadline = System.nanoTime() + 3_000_000_000L;
-                int pumps = 0;
-                while (!chunks.idle() && System.nanoTime() < deadline) {
-                    chunks.pump();
-                    fSettle++;
-                    if (chunks.stalled()) {
-                        break; // the list is not getting shorter: the timeout handling below takes over
-                    }
-                    if (++pumps == 1500 && rlog != null) {
-                        rlog.important("frame " + frameIndex + ": still waiting for chunk builders after 1500 polls | " + chunks.describe());
-                    }
-                }
-                if (!chunks.idle()) {
-                    // the builders did not settle within the deadline: waiting longer per frame would stall the render
-                    if (rlog != null) {
-                        rlog.important("frame " + frameIndex + ": chunk list did not settle, not waiting for the chunk list any more in this render | " + chunks.describe());
-                    }
-                    if (rlog != null && !probed) {
-                        probed = true;
-                        rlog.important("frame " + frameIndex + ": " + chunks.probe());
-                    }
-                    chunks.giveUp();
-                }
-                idleBefore = chunks.idle();
-                mc.entityRenderer.updateCameraAndRender(partial);
+        // Vulkan builds terrain while frames are drawn: each draw schedules the sections in view and its own threads
+        // build them. Draw until nothing is being built and no new section got finished, twice in a row, then the
+        // picture is complete; one more draw makes sure the last finished sections are in it
+        // a slow builder gets longer: up to 20 s for a frame while sections keep finishing (a big first build on a
+        // slow machine took 12 s), 2 s otherwise
+        long started = System.nanoTime(), deadline = started + 2_000_000_000L, hardDeadline = started + 20_000_000_000L;
+        // Between two ticks nothing in the world changes: when the last picture was complete and the draw just made asked
+        // for no section, this one is complete too and needs no second draw (most subframes)
+        ChunkWait.vulkanFlush();
+        boolean same = vulkanSettled && ticksRun == vulkanTicks && packetIdx == vulkanPackets && !VULKAN_TWICE;
+        vulkanTicks = ticksRun;
+        vulkanPackets = packetIdx;
+        int quiet = same ? 1 : 0, draws = 0, building, lastCompiled = vulkanCompiledAfter; // what the last frame's wait ended on
+        chunks.vulkanWaitStart();
+        int firstCompiled = -1;
+        String why = "settled";
+        while ((building = chunks.vulkanPending()) >= 0 && quiet < 2 && System.nanoTime() < deadline) {
+            int compiled = chunks.vulkanCompiled();
+            if (firstCompiled < 0) {
+                firstCompiled = compiled;
             }
-        }
-        if (!preview && chunks.vulkanPending() >= 0) {
-            if (!vulkanNoted && rlog != null) {
-                vulkanNoted = true;
-                rlog.important("frame " + frameIndex + ": Vulkan renderer: each frame waits until the terrain in view is built");
+            if (compiled != lastCompiled && deadline < hardDeadline) {
+                deadline = Math.min(hardDeadline, System.nanoTime() + 2_000_000_000L); // still finishing sections: keep going
             }
-            // Vulkan builds terrain while frames are drawn: each draw schedules the sections in view and its own threads
-            // build them. Draw until nothing is being built and no new section got finished, twice in a row, then the
-            // picture is complete; one more draw makes sure the last finished sections are in it
-            // a slow builder gets longer: up to 20 s for a frame while sections keep finishing (a big first build on a
-            // slow machine took 12 s), 2 s otherwise
-            long started = System.nanoTime(), deadline = started + 2_000_000_000L, hardDeadline = started + 20_000_000_000L;
-            int quiet = 0, draws = 0, building, lastCompiled = vulkanCompiledAfter; // what the last frame's wait ended on
-            chunks.vulkanWaitStart();
-            int firstCompiled = -1;
-            String why = "settled";
-            while ((building = chunks.vulkanPending()) >= 0 && quiet < 2 && System.nanoTime() < deadline) {
-                int compiled = chunks.vulkanCompiled();
-                if (firstCompiled < 0) {
-                    firstCompiled = compiled;
-                }
-                if (compiled != lastCompiled && deadline < hardDeadline) {
-                    deadline = Math.min(hardDeadline, System.nanoTime() + 2_000_000_000L); // still finishing sections: keep going
-                }
-                if (building == 0 && compiled == lastCompiled) {
-                    quiet++;
-                } else {
-                    quiet = 0;
-                    if (building > 0 && chunks.vulkanStalled(building)) {
-                        why = "stuck";
-                        break;
-                    }
-                }
-                lastCompiled = compiled;
-                if (quiet >= 2) {
+            if (building == 0 && compiled == lastCompiled) {
+                quiet++;
+            } else {
+                quiet = 0;
+                if (building > 0 && chunks.vulkanStalled(building)) {
+                    why = "stuck";
                     break;
                 }
-                mc.entityRenderer.updateCameraAndRender(partial);
-                draws++;
-                fSettle++;
-                if (draws > 2) {
-                    // Each draw here only asks for the sections in view, but the Vulkan renderer still queues the
-                    // whole scene for the graphics card and runs it at the next present: a big first build drew
-                    // about 64,000 times in 6 s and the present after it then took 9.6 s. A short pause per draw
-                    // leaves the builders the same time with a few hundred draws instead.
-                    try {
-                        Thread.sleep(3);
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                        break;
-                    }
-                }
             }
-            vulkanCompiledAfter = chunks.vulkanCompiled();
-            if (frameIndex < 5 && rlog != null) {
-                rlog.line("frame " + frameIndex + ": Vulkan terrain wait: " + draws + " extra draws, sections finished " + firstCompiled + " -> "
-                        + chunks.vulkanCompiled() + ", queued in view distance " + chunks.vulkanQueued() + ", "
-                        + (System.nanoTime() >= deadline ? "time limit" : why));
+            lastCompiled = compiled;
+            if (quiet >= 2) {
+                break;
             }
-            if (quiet < 2 && System.nanoTime() >= deadline) {
-                boolean off = chunks.vulkanTimedOut(firstCompiled >= 0 && chunks.vulkanCompiled() != firstCompiled);
-                if (rlog != null) {
-                    rlog.important("frame " + frameIndex + ": Vulkan terrain still building after " + (System.nanoTime() - started) / 1_000_000L + " ms"
-                            + (off ? "; not waiting for it any more in this render" : ""));
+            mc.entityRenderer.updateCameraAndRender(partial);
+            ChunkWait.vulkanFlush();
+            draws++;
+            fSettle++;
+            if (draws > 2) {
+                // Each draw here only asks for the sections in view, but the Vulkan renderer still queues the
+                // whole scene for the graphics card and runs it at the next present: a big first build drew
+                // about 64,000 times in 6 s and the present after it then took 9.6 s. A short pause per draw
+                // leaves the builders the same time with a few hundred draws instead.
+                try {
+                    ChunkWait.pause(draws);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
                 }
             }
         }
-        nsRender += System.nanoTime() - rd0;
+        vulkanCompiledAfter = chunks.vulkanCompiled();
+        vulkanSettled = quiet >= 2;
+        if (frameIndex < 5 && rlog != null) {
+            rlog.line("frame " + frameIndex + ": Vulkan terrain wait: " + draws + " extra draws, sections finished " + firstCompiled + " -> "
+                    + chunks.vulkanCompiled() + ", queued in view distance " + chunks.vulkanQueued() + ", "
+                    + (System.nanoTime() >= deadline ? "time limit" : why));
+        }
+        if (quiet < 2 && System.nanoTime() >= deadline) {
+            boolean off = chunks.vulkanTimedOut(firstCompiled >= 0 && chunks.vulkanCompiled() != firstCompiled);
+            if (rlog != null) {
+                rlog.important("frame " + frameIndex + ": Vulkan terrain still building after " + (System.nanoTime() - started) / 1_000_000L + " ms"
+                        + (off ? "; not waiting for it any more in this render" : ""));
+            }
+        }
     }
 
     private void loadLiveFrames(int w, int h) throws java.io.IOException {
@@ -3047,6 +3313,7 @@ final class Replay {
         }
         finished = true;
         active = null;
+        System.getProperties().remove("luka.replay.nanos");
         HandBridge.end();
         RenderLook.weatherGone();
         keepPointerVisible();
@@ -3056,7 +3323,9 @@ final class Replay {
         EnvoyBridge.end();
         Determinism.active = false;
         DynamicFps.resume();
-        SubFrameMod.LOG.info("Replay " + why + " after " + frameIndex + " frames");
+        SubFrameMod.LOG.info("Replay " + why + " after " + frameIndex + " frames"
+                + (firstFrameAt == 0 || frameIndex < 2 ? "" : String.format(java.util.Locale.ROOT, ", %.1f ms each",
+                        (System.nanoTime() - firstFrameAt) / 1e6 / (frameIndex - 1))));
         if (!preview && !diffMode) {
             try {
                 logParticleSummary();

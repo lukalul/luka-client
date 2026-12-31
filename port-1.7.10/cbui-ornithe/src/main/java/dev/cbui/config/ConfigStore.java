@@ -320,7 +320,7 @@ public final class ConfigStore {
     return out;
   }
 
-  private static final java.util.Set<String> SHARED_LOOK = new java.util.HashSet<>(java.util.Arrays.asList("Hold to show",
+  static final java.util.Set<String> SHARED_LOOK = new java.util.HashSet<>(java.util.Arrays.asList("Hold to show",
       "Background", "Background color", "Corner radius", "Padding", "Border", "Border color", "Chroma border", "Text color",
       "Chroma text", "Chroma style", "Chroma speed", "Text shadow", "Minecraft font", "Brackets"));
 

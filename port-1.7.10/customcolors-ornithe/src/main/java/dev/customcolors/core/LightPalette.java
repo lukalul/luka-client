@@ -40,10 +40,6 @@ public final class LightPalette {
         return width;
     }
 
-    public boolean hasNightVisionRows() {
-        return height == 64;
-    }
-
     /**
      * Fills {@code out} (256 ARGB entries, index = sky level * 16 + block level).
      *

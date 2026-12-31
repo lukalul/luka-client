@@ -105,7 +105,7 @@ public final class MessageScreen extends GuiScreen {
       if (mc.theWorld == null) drawGradientRect(0, 0, width, height, 0xFF100C13, 0xFF1A1522);
       else drawGradientRect(0, 0, width, height, 0x90000000, 0xC0000000);
       Draw.rounded(px, py, px + pw, py + ph, 6, 0xF0080709);
-      LukaFontRenderer font = Fonts.regular();
+      LukaFontRenderer font = Fonts.screen();
       int rgb = Ranks.get(friend.rank).color;
       dev.cbui.social.RankIcon.blit(px + 8, py + 7, 14, rgb, 1f);
       Fonts.bold(14).drawStringWithShadow(friend.name, px + 27, py + 8, 0xFF000000 | rgb);

@@ -54,6 +54,30 @@ public final class ItemShapes {
 
     private ItemShapes() { }
 
+    /** What is to be remembered of one making of all models. */
+    public static final class Made {
+        private final List<Shape> shapes = new ArrayList<Shape>();
+        private final List<ResourceLocation> models, states;
+
+        /** @param models names of the models, @param states files of the block states that were read */
+        public Made(Collection<ResourceLocation> models, Collection<ResourceLocation> states) {
+            this.models = new ArrayList<ResourceLocation>(models);
+            this.states = new ArrayList<ResourceLocation>(states);
+        }
+
+        public void add(String item, Map<String, String> textures, ItemCameraTransforms transforms) {
+            shapes.add(new Shape(item, new HashMap<String, String>(textures), transforms));
+        }
+
+        /** These models are the ones the game shows from now on. */
+        public void use() {
+            start();
+            ItemShapes.shapes = shapes;
+            ItemShapes.models = models;
+            ItemShapes.states = states;
+        }
+    }
+
     /** All models are being made anew. */
     public static void start() {
         shapes = new ArrayList<Shape>();
@@ -63,19 +87,9 @@ public final class ItemShapes {
 
     private static volatile List<ResourceLocation> models = Collections.emptyList(), states = Collections.emptyList();
 
-    /** Names of the models and files of the block states that were read for all models. */
-    public static void madeFrom(Collection<ResourceLocation> modelNames, Collection<ResourceLocation> stateFiles) {
-        models = new ArrayList<ResourceLocation>(modelNames);
-        states = new ArrayList<ResourceLocation>(stateFiles);
-    }
-
     /** Reads what the models are made from; not on the client thread. */
     static void prepare(Prepared ready) throws InterruptedException {
         ready.models(models, states);
-    }
-
-    public static void add(String item, Map<String, String> textures, ItemCameraTransforms transforms) {
-        shapes.add(new Shape(item, new HashMap<String, String>(textures), transforms));
     }
 
     /** A number that changes whenever the sheet and the models are made anew. */

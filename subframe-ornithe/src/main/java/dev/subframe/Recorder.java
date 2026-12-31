@@ -42,6 +42,8 @@ final class Recorder {
     static final int REC_INPUT = 8;
     /** luka users shown while recording (JSON, see LukaBridge): {long t; UTF json}. */
     static final int REC_LUKA = 9;
+    /** A small picture of the view for the timeline: its time, then a JPEG (TimelineShots). Older versions skip it. */
+    static final int REC_PICTURE = 10;
 
     static volatile Recorder active;
 
@@ -97,6 +99,7 @@ final class Recorder {
         this.dir = dir;
         this.spoolFile = spoolFile;
         this.spool = new RecordWriter(spoolFile);
+        SideFiles.hide(spoolFile);
     }
 
     /** A connection started: begin spooling packets. Nothing is saved until the player starts a take. */
@@ -287,6 +290,7 @@ final class Recorder {
             takeFrames = gapsOver33 = gapsOver100 = particlesSaved = 0;
             maxGapNs = lastFrameNs = 0;
             takeStartNs = System.nanoTime();
+            TimelineShots.restart();
             takeStartTick = tick;
             takeNotes.setLength(0);
             rescue = new TakeRescue();
@@ -432,85 +436,32 @@ final class Recorder {
      * Measured: tema.sfr 238 -> 37 MB raw, a 30 s clip 161 -> 47 MB.
      */
     static void copySpool(File f, DataOutputStream out, int fromTick) throws IOException {
-        long join = -1, cut = -1, index = 0;
-        int dim = Integer.MIN_VALUE;
-        DataInputStream in = new DataInputStream(new BufferedInputStream(
-                new GZIPInputStream(new FileInputStream(f), 1 << 16), 1 << 16));
+        PacketFold fold = new PacketFold(fromTick, PacketFold.TAIL, true);
+        RecordStream in = new RecordStream(f);
         try {
-            byte[] rec;
-            while ((rec = next(in)) != null) {
-                int len = rec.length;
-                if (len >= 21 && rec[0] == REC_PACKET) {
-                    int tk = intAt(rec, 9), id = intAt(rec, 13), size = intAt(rec, 17);
-                    if (tk > fromTick) {
-                        break;
-                    }
-                    if (id == 0x01 && size >= 6 && len >= 27) {
-                        dim = rec[21 + 5];
-                        join = cut = index;
-                    } else if (id == 0x07 && size >= 4 && len >= 25) {
-                        int d = intAt(rec, 21);
-                        if (d != dim) {
-                            cut = index;
-                        }
-                        dim = d;
-                    }
+            int len;
+            for (int i = 0; (len = in.next()) >= 0;) {
+                if (len >= 21 && in.buf[in.off] == REC_PACKET
+                        && !fold.scan(i++, in.int32(9), in.int32(13), in.buf, in.off + 21, len - 21)) {
+                    break;
                 }
-                index++;
             }
         } finally {
             in.close();
         }
-        if (cut < 0 || join < 0) {
-            copyRecords(f, out);
-            return;
-        }
-        in = new DataInputStream(new BufferedInputStream(new GZIPInputStream(new FileInputStream(f), 1 << 16), 1 << 16));
-        index = 0;
-        boolean firstJoin = true; // the session's first join stays too: the packets kept before the newest join need a world
+        in = new RecordStream(f);
         try {
-            byte[] rec;
-            while ((rec = next(in)) != null) {
-                int len = rec.length;
-                boolean joinGame = len >= 17 && rec[0] == REC_PACKET && intAt(rec, 13) == 0x01;
-                boolean keep = index >= cut || len < 17 || rec[0] != REC_PACKET
-                        || keptBeforeCut(intAt(rec, 13), index < join) || (joinGame && firstJoin);
-                if (joinGame) {
-                    firstJoin = false;
+            int len;
+            for (int i = 0; (len = in.next()) >= 0;) {
+                if (len >= 21 && in.buf[in.off] == REC_PACKET
+                        && fold.drop(i++, in.int32(9), in.int32(13), in.buf, in.off + 21, len - 21)) {
+                    continue;
                 }
-                if (keep) {
-                    out.writeInt(len);
-                    out.write(rec);
-                }
-                index++;
+                out.writeInt(len);
+                out.write(in.buf, in.off, len);
             }
         } finally {
             in.close();
-        }
-    }
-
-    private static boolean keptBeforeCut(int id, boolean beforeJoin) {
-        switch (id) {
-            case 0x38: // player list
-            case 0x3F: // plugin message
-            case 0x41: // server difficulty
-            case 0x47: // tab header and footer
-            case 0x48: // resource pack
-                return true;
-            case 0x01: // join game
-            case 0x06: // health
-            case 0x09: // held slot
-            case 0x1F: // experience
-            case 0x2F: // set slot
-            case 0x30: // window items
-            case 0x39: // abilities
-            case 0x3B: // scoreboard objective
-            case 0x3C: // score
-            case 0x3D: // scoreboard display
-            case 0x3E: // teams
-                return !beforeJoin;
-            default:
-                return false;
         }
     }
 
@@ -607,6 +558,25 @@ final class Recorder {
 
     private long now() {
         return System.nanoTime() - t0;
+    }
+
+    /** The recording's clock. */
+    long clock() {
+        return now();
+    }
+
+    /** True while the client's own records are kept (a take or instant replay). */
+    boolean keeps() {
+        return takeOn();
+    }
+
+    void picture(final long time, final byte[] jpeg) {
+        emit(REC_PICTURE, new Body() {
+            public void write(DataOutputStream d) throws IOException {
+                d.writeLong(time);
+                d.write(jpeg);
+            }
+        });
     }
 
     /**
@@ -1157,11 +1127,6 @@ final class Recorder {
         } else if (r != null) {
             r.tick(n, SubFrameMod.instantSeconds * 20);
         }
-    }
-
-    static boolean instantRunning() {
-        Recorder r = active;
-        return r != null && r.ring != null;
     }
 
     /** The save-clip key (from luka's Instant Replay card). Client thread. */

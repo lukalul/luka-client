@@ -14,6 +14,10 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.audio.ISound;
 import net.minecraft.client.audio.SoundCategory;
@@ -137,20 +141,20 @@ final class SoundTrack {
      * The render ended: reads the sound files (here, on the game thread, through the resource packs), then mixes and adds
      * the track on a background thread. video: the finished mp4, or null for a PNG render (the track goes to wav).
      */
-    private static volatile Thread lastWorker;
+    private static final java.util.ArrayDeque<Thread> WORKERS = new java.util.ArrayDeque<Thread>();
 
-    /** Waits (up to 5 minutes) until the last render's sound track is in its video: render jobs join the clips after it. */
-    static void awaitWorker() {
-        Thread w = lastWorker;
-        if (w == null) {
-            return;
+    /**
+     * Waits (up to 5 minutes each) until at most this many finished renders still get their sound: a job draws its next clip
+     * meanwhile, and joins the clips once all have it.
+     */
+    static void awaitWorkers(int left) {
+        while (WORKERS.size() > left) {
+            try {
+                WORKERS.poll().join(300000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
-        try {
-            w.join(300000);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-        lastWorker = null;
     }
 
     static void end(File video, File wavIfNoVideo, double seconds, String ffmpeg) {
@@ -185,7 +189,7 @@ final class SoundTrack {
         }, "SubFrame sound track");
         worker.setDaemon(false);
         worker.start();
-        lastWorker = worker;
+        WORKERS.add(worker);
         if (Boolean.getBoolean("subframe.selftest")) {
             // the self-test quits the game right after the render: wait for the track (rig renders)
             try {
@@ -212,9 +216,28 @@ final class SoundTrack {
                                   File video, File wavIfNoVideo, List<Object[]> extra, long startT, double speed)
             throws IOException, InterruptedException {
         long t0 = System.nanoTime();
+        // all decoding at once on a few threads: one after another this took longer than drawing a short clip
+        ExecutorService pool = Executors.newFixedThreadPool(Math.max(2, Math.min(6, Runtime.getRuntime().availableProcessors() - 1)));
+        List<Future<byte[]>> tracks = new ArrayList<Future<byte[]>>();
         Map<ResourceLocation, float[]> pcm = new HashMap<ResourceLocation, float[]>();
-        for (Map.Entry<ResourceLocation, byte[]> f : files.entrySet()) {
-            if (f.getValue() != null) pcm.put(f.getKey(), decode(ffmpeg, f.getValue()));
+        try {
+            // desktop audio and microphone: decoded at the render's speed from where the render starts
+            for (Object[] x : extra) {
+                tracks.add(pool.submit(() -> {
+                    Process p = AudioTracks.decoder(ffmpeg, (File) x[0], (startT - (Long) x[2]) / 1e9, seconds * speed, speed, "f32le");
+                    byte[] raw = AudioTracks.readAll(p.getInputStream());
+                    p.waitFor();
+                    return raw;
+                }));
+            }
+            Map<ResourceLocation, Future<float[]>> decoding = new HashMap<ResourceLocation, Future<float[]>>();
+            for (Map.Entry<ResourceLocation, byte[]> f : files.entrySet()) {
+                byte[] file = f.getValue();
+                if (file != null) decoding.put(f.getKey(), pool.submit(() -> decode(ffmpeg, file)));
+            }
+            for (Map.Entry<ResourceLocation, Future<float[]>> f : decoding.entrySet()) pcm.put(f.getKey(), result(f.getValue()));
+        } finally {
+            pool.shutdown(); // what was handed in still finishes
         }
         int frames = (int) Math.ceil(seconds * RATE);
         float[] mix = new float[frames * 2];
@@ -253,14 +276,12 @@ final class SoundTrack {
             }
             used++;
         }
-        // desktop audio and microphone: decoded at the render's speed from where the render starts
-        for (Object[] x : extra) {
+        for (int track = 0; track < extra.size(); track++) {
+            Object[] x = extra.get(track);
             File f = (File) x[0];
             float g = (Float) x[1];
             double from = (startT - (Long) x[2]) / 1e9;
-            Process p = AudioTracks.decoder(ffmpeg, f, from, seconds * speed, speed, "f32le");
-            byte[] raw = AudioTracks.readAll(p.getInputStream());
-            p.waitFor();
+            byte[] raw = result(tracks.get(track));
             ByteBuffer bb = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN);
             int n = Math.min(mix.length, raw.length / 4);
             for (int i = 0; i < n; i++) mix[i] += bb.getFloat(i * 4) * g;
@@ -295,6 +316,14 @@ final class SoundTrack {
         } else {
             SubFrameMod.LOG.error("[sound] adding the sound failed: " + log + "; the track is kept at " + wav);
             joined.delete();
+        }
+    }
+
+    private static <T> T result(Future<T> f) throws IOException, InterruptedException {
+        try {
+            return f.get();
+        } catch (ExecutionException e) {
+            throw new IOException(e.getCause());
         }
     }
 

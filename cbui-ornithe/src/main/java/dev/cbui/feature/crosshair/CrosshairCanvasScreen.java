@@ -316,8 +316,8 @@ final class CrosshairCanvasScreen extends GuiScreen {
       else drawGradientRect(0, 0, width, height, 0x90000000, 0xC0000000);
       UiWidgets.glass(px, py, px + pw, py + ph, 6, 0xF0080709);
 
-      LukaFontRenderer font = Fonts.regular();
-      Fonts.bold().drawStringWithShadow("CROSSHAIR CANVAS", px + 12, py + 10, 0xFFFFFFFF);
+      LukaFontRenderer font = Fonts.screen();
+      Fonts.screenBold().drawStringWithShadow("CROSSHAIR CANVAS", px + 12, py + 10, 0xFFFFFFFF);
       String which = profile.title + " profile";
       font.drawStringWithShadow(which, px + pw - 12 - font.getStringWidth(which), py + 10, MUTED);
 
@@ -420,7 +420,7 @@ final class CrosshairCanvasScreen extends GuiScreen {
       }
     }
     Draw.endBatch(batch);
-    if (invert) Fonts.regular().drawStringWithShadow("Inverted", cx + 2 * (box + 8), previewY + box / 2 - 4, MUTED);
+    if (invert) Fonts.screen().drawStringWithShadow("Inverted", cx + 2 * (box + 8), previewY + box / 2 - 4, MUTED);
   }
 
   /** The painter's inverting blend on a known backdrop: out = s * (1 - d) + d * (1 - s), s = colour * alpha * tint. */

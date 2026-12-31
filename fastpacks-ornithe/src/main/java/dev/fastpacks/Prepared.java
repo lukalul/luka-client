@@ -205,6 +205,62 @@ public final class Prepared implements IResourceManager {
         pictures.remove(file);
     }
 
+    /** Of these pictures for the sheet the pixels are in good hands: from now on they only say that they are there. */
+    void pixelsTaken(Collection<String> sprites) {
+        for (String name : sprites) {
+            ResourceLocation file = file(name);
+            IResource r = pictures.get(file);
+            if (r instanceof Picture) pictures.put(file, new Picture(((Picture) r).real, null, NOTHING, ((Picture) r).texture, ((Picture) r).animation));
+        }
+        Map<Long, int[][]> all = mipmaps;
+        if (all != null) all.clear();
+    }
+
+    /** How many pixels these pictures for the sheet have together; reads only the beginning of each file. */
+    long pixels(Collection<String> sprites) throws InterruptedException {
+        final java.util.concurrent.atomic.AtomicLong all = new java.util.concurrent.atomic.AtomicLong();
+        ConcurrentLinkedQueue<Runnable> work = new ConcurrentLinkedQueue<Runnable>();
+        for (final String name : sprites) work.add(new Runnable() {
+            @Override public void run() {
+                int[] size = size(name);
+                if (size != null) all.addAndGet((long) size[0] * size[1]);
+            }
+        });
+        run(work);
+        return all.get();
+    }
+
+    /** Whether it is a square picture, at most this large. */
+    boolean square(String sprite, int most) {
+        int[] size = size(sprite);
+        return size != null && size[0] == size[1] && size[0] <= most;
+    }
+
+    private int[] size(String sprite) {
+        InputStream in = null;
+        try {
+            in = real.getResource(file(sprite)).getInputStream();
+            java.io.DataInputStream data = new java.io.DataInputStream(in);
+            data.readFully(new byte[16]);
+            return new int[] {data.readInt(), data.readInt()};
+        } catch (Exception none) {
+            return null;
+        } finally {
+            try {
+                if (in != null) in.close();
+            } catch (IOException ignored) {
+                // it was only read
+            }
+        }
+    }
+
+    /** Everything is read from the packs again. */
+    void forgetAll() {
+        pictures.clear();
+    }
+
+    private static final BufferedImage NOTHING = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+
     /** Each may be taken once: the game changes it. */
     public ModelBlock takeModel(ResourceLocation name) {
         return models.remove(name);
@@ -274,7 +330,7 @@ public final class Prepared implements IResourceManager {
         }
 
         @Override public InputStream getInputStream() {
-            return new Stream(data, image);
+            return new Stream(data == null ? new byte[0] : data, image);
         }
 
         @Override public boolean hasMetadata() {

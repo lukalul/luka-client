@@ -309,14 +309,17 @@ public final class NametagRenderer {
     private static final class PreparedLine {
         final List<AdventureText.Run> runs;
         final int width;
+        private final int[] widths;
         /** The text without colour codes, made when it is first asked for. */
         String plain;
 
         PreparedLine(List<AdventureText.Run> runs, FontRenderer font) {
             this.runs = runs;
             int measured = 0;
-            for (AdventureText.Run run : runs) {
-                measured += font.getStringWidth(run.display);
+            widths = new int[runs.size()];
+            for (int i = 0; i < widths.length; i++) {
+                widths[i] = font.getStringWidth(runs.get(i).display);
+                measured += widths[i];
             }
             this.width = measured;
         }
@@ -327,11 +330,29 @@ public final class NametagRenderer {
             if (withBackground && EnvoySettings.nametagBackground) {
                 drawBackground(cursor - 1, y - 1, cursor + width + 1, y + font.FONT_HEIGHT);
             }
-            for (AdventureText.Run run : runs) {
+            for (int i = 0; i < widths.length; i++) {
+                AdventureText.Run run = runs.get(i);
                 font.drawString(run.display, cursor, y, (alpha << 24) | (run.rgb & 0xFFFFFF), EnvoySettings.nametagShadow && alpha == 255);
-                cursor += font.getStringWidth(run.display);
+                cursor += widths[i];
             }
         }
+    }
+
+    /** The server's lines as they were measured last: a line's text never changes, so a tag costs no measuring per frame. */
+    private static final java.util.Map<List<AdventureText.Run>, PreparedLine> PREPARED = new java.util.IdentityHashMap<List<AdventureText.Run>, PreparedLine>();
+    private static long preparedSince;
+
+    private static PreparedLine prepared(List<AdventureText.Run> line, FontRenderer font) {
+        long now = System.nanoTime();
+        if (now - preparedSince > 1000000000L) { // the font may have changed, and lines that are gone must go
+            PREPARED.clear();
+            preparedSince = now;
+        }
+        PreparedLine known = PREPARED.get(line);
+        if (known == null) {
+            PREPARED.put(line, known = new PreparedLine(line, font));
+        }
+        return known;
     }
 
     /** True when renderQueued would draw something this frame. */
@@ -372,7 +393,7 @@ public final class NametagRenderer {
         int count = lines.size();
         List<PreparedLine> prepared = new java.util.ArrayList<PreparedLine>(count);
         for (List<AdventureText.Run> line : lines) {
-            prepared.add(new PreparedLine(line, font));
+            prepared.add(detailed ? new PreparedLine(line, font) : prepared(line, font));
         }
 
         GL11.glPushMatrix();

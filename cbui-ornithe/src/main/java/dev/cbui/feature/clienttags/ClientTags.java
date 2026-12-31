@@ -132,10 +132,10 @@ public final class ClientTags {
   }
 
   public static int onNametag(Entity owner) {
-    AbstractClientPlayer player = dev.cbui.social.RankIcon.named(owner);
-    if (player == null) return 0;
     ClientTagsModule card = Features.get(ClientTagsModule.class);
-    return card == null || !card.nametags.get() ? 0 : shown(player.getUniqueID());
+    if (card == null || !card.enabled() || !card.nametags.get()) return 0;
+    AbstractClientPlayer player = dev.cbui.social.RankIcon.named(owner);
+    return player == null ? 0 : shown(player.getUniqueID());
   }
 
   public static int inTabList(UUID id) {

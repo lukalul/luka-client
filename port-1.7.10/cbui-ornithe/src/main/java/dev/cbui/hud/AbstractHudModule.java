@@ -275,6 +275,11 @@ public abstract class AbstractHudModule {
     return name;
   }
 
+  /** The name the HUD editor shows. */
+  public String label() {
+    return name;
+  }
+
   /** The player's own switch (what is saved and shown in the menu). */
   public boolean userEnabled() {
     return enabled;

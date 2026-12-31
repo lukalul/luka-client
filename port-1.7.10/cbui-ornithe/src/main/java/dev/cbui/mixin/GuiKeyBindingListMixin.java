@@ -30,4 +30,9 @@ public abstract class GuiKeyBindingListMixin {
     for (net.minecraft.client.gui.GuiListExtended$IGuiListEntry entry : listEntries) if (entry != null) compact[i++] = entry;
     listEntries = compact;
   }
+
+  @Inject(method = "<init>", at = @At("TAIL"), require = 0)
+  private void cbui$atKey(GuiControls controls, Minecraft mc, CallbackInfo ci) {
+    dev.cbui.gui.onyx.ShowOption.list(controls, (dev.cbui.gui.onyx.ShowOption.Rows) (Object) this);
+  }
 }

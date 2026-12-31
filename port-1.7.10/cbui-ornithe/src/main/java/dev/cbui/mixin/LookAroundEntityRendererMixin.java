@@ -25,10 +25,12 @@ public abstract class LookAroundEntityRendererMixin {
   @Inject(method = "orientCamera", at = @At("HEAD"), require = 0)
   private void cbui$lookAroundLend(float partialTicks, CallbackInfo ci) {
     LookAroundModule look = LookAroundModule.instance();
-    if (look == null) return;
-    look.lendAngles();
-    float scale = look.orbitScale();
-    if (scale < 1f && !cbui$distanceLent) {
+    float scale = dev.cbui.feature.steadycam.SteadyCamModule.distanceScale();
+    if (look != null) {
+      look.lendAngles();
+      scale *= look.orbitScale();
+    }
+    if (scale != 1f && !cbui$distanceLent) {
       // the orbit distance is read several times; scale the fields themselves for the length of the method
       cbui$distanceLent = true;
       cbui$ownDistance = thirdPersonDistance;

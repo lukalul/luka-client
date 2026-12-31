@@ -26,6 +26,13 @@ public abstract class SkinScreenMixin extends Gui {
     GameSkin.dimmed();
   }
 
+  @Shadow protected java.util.List buttonList;
+
+  @Inject(method = "drawScreen", at = @At("TAIL"), require = 0)
+  private void cbui$shown(CallbackInfo ci) {
+    dev.cbui.gui.onyx.ShowOption.draw((GuiScreen) (Object) this, this.buttonList);
+  }
+
   @Inject(method = "drawScreen", at = @At("HEAD"), require = 0)
   private void cbui$frame(CallbackInfo ci) {
     GameSkin.frame();

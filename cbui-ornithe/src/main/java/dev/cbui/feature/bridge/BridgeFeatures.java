@@ -16,6 +16,7 @@ public final class BridgeFeatures {
     out.add(nametags());
     out.add(staffTags());
     out.add(waypoints());
+    out.add(simple("Team View", "teamView", "Marks over the team members the server sends, with the server's colours."));
     out.add(simple("Holograms", "holograms", "Floating text the server places in the world."));
     out.add(simple("Beams", "beams", "Light beams the server places in the world."));
     out.add(simple("World Border", "border", "Server-drawn borders and claim outlines."));
@@ -57,6 +58,7 @@ public final class BridgeFeatures {
     for (AbstractHudModule m : all) if (m instanceof dev.cbui.feature.serverfeatures.ServerFeaturesModule) host = (dev.cbui.feature.serverfeatures.ServerFeaturesModule) m;
     if (host == null) return;
     String[][] parts = {
+        {"Team View", "Team view", "Marks over your team's members, sent by the server"},
         {"Holograms", "Holograms", "Floating text the server places in the world"},
         {"Beams", "Beams", "Light beams the server places in the world"},
         {"World Border", "Borders and claims", "Borders and claim outlines the server draws"},

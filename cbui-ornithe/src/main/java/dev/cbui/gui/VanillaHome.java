@@ -21,6 +21,7 @@ public final class VanillaHome {
   private static final ResourceLocation MARK = new ResourceLocation("cbui", "logo_mark.png"), CLICK = new ResourceLocation("gui.button.press");
   /** Replays are not here: SubFrame puts its own button on this screen. */
   private static final String[] LINKS = {"Mods", "Accounts", "Skins", "Send logs"};
+  private static final String VERSION = "Servers: ";
   private static final int EDGE = 4, SIZE = 14, ROW = 12, WIDTH = 74;
 
   private static boolean open;
@@ -35,6 +36,14 @@ public final class VanillaHome {
   public static boolean showing() {
     GuiScreen screen = Minecraft.getMinecraft().currentScreen;
     return screen != null && screen.getClass() == GuiMainMenu.class;
+  }
+
+  /** The list, with the version for the next server join on top when the mod for it is there. */
+  private static java.util.List<String> links() {
+    java.util.List<String> all = new java.util.ArrayList<>();
+    if (ServerVersion.there()) all.add(VERSION + (ServerVersion.old() ? "1.7" : "1.8"));
+    java.util.Collections.addAll(all, LINKS);
+    return all;
   }
 
   public static void closed() {
@@ -53,7 +62,7 @@ public final class VanillaHome {
       mc.fontRendererObj.drawStringWithShadow("luka", EDGE + SIZE + 4, EDGE + 3, over || open ? 0xFFFFFF : 0xE0E0E0);
       if (!open) return;
       int y = EDGE + SIZE + 3;
-      for (String link : LINKS) {
+      for (String link : links()) {
         boolean on = Draw.inside(mouseX, mouseY, EDGE, y, WIDTH, ROW);
         Draw.rect(EDGE, y, EDGE + WIDTH, y + ROW, on ? 0xF0484848 : 0xE0202020);
         mc.fontRendererObj.drawStringWithShadow(link, EDGE + 5, y + 2, on ? 0xFFFFA0 : 0xE0E0E0);
@@ -75,10 +84,11 @@ public final class VanillaHome {
       }
       if (!open) return false;
       int y = EDGE + SIZE + 3;
-      for (String link : LINKS) {
+      for (String link : links()) {
         if (Draw.inside(mouseX, mouseY, EDGE, y, WIDTH, ROW)) {
           sound(mc);
-          go(mc, screen, link);
+          if (link.startsWith(VERSION)) ServerVersion.old(!ServerVersion.old()); // the list stays open: the words show the change
+          else go(mc, screen, link);
           return true;
         }
         y += ROW;

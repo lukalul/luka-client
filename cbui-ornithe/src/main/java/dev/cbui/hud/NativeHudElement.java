@@ -15,7 +15,7 @@ final class NativeHudElement implements HudElement {
     return module.bounds(new ScaledResolution(Minecraft.getMinecraft()));
   }
 
-  public String name() { return module.name(); }
+  public String name() { return module.label(); }
   public boolean enabled() { return module.enabled(); }
   public void enabled(boolean on) { module.enabled(on); }
   public float x() { return b()[0]; }

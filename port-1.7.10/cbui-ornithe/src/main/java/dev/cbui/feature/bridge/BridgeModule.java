@@ -108,9 +108,6 @@ public final class BridgeModule extends FeatureModule implements Features.Synced
   private java.lang.reflect.Method visibleCall;
   private boolean visibleBroken;
 
-  /** The card is only listed in the menu while {@code className.method()} (static, returns boolean) is true. */
-  public BridgeModule visibleWhen(String className, String method) { visibleClass = className; visibleMethod = method; return this; }
-
   @Override
   public boolean visible() {
     if (hidden) return false;

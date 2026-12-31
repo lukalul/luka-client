@@ -60,11 +60,6 @@ public final class InputLatencyModule extends ValueModule {
 
   private static java.lang.invoke.MethodHandle clock;
   private static boolean clockLooked;
-  /** For checks: SDL's clock now, or -1 without SDL. */
-  public static long clockNow() throws Throwable {
-    age();
-    return clock == null ? -1 : (long) clock.invokeExact();
-  }
 
   /** A picture was handed to the screen. */
   public static void frame() {

@@ -4,10 +4,15 @@ import dev.customcolors.CustomColorsMod;
 import dev.customcolors.core.AnimSpec;
 import dev.customcolors.core.FrameClock;
 import dev.customcolors.core.FrameStore;
+import dev.customcolors.core.FrameStream;
 import dev.customcolors.core.PackPaths;
 import dev.customcolors.core.RowReader;
 import dev.customcolors.pack.PackAccess;
+import java.io.IOException;
 import java.io.InputStream;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.IntBuffer;
@@ -28,13 +33,17 @@ import org.lwjgl.opengl.GL12;
 
 /**
  * Pack texture animations ({@code anim/*.properties}), stepped once per client tick. The pictures are unpacked on a
- * thread of their own and kept as pieces ({@link FrameStore}); a step sends only the pieces that changed.
+ * thread of their own and kept as pieces ({@link FrameStore}); a step sends only the pieces that changed. Skies change
+ * everywhere in every picture, so none of that helps: they are read from the pack while they play ({@link FrameStream}).
  */
 public final class TextureAnimator {
     private static final int BUFFER_PIXELS = 1 << 18;
+    /** Skies with more pixels than this are not blended between two pictures: every tick would send all of it. */
+    private static final int MOST_BLENDED = 1 << 21;
     private static volatile List<Clip> clips = new ArrayList<Clip>();
     private static volatile int generation;
     private static volatile int found;
+    private static volatile List<Sky> skies = new ArrayList<Sky>();
     private static IntBuffer buffer;
 
     private TextureAnimator() {
@@ -45,6 +54,8 @@ public final class TextureAnimator {
         String name;
         AnimSpec spec;
         ResourceLocation target;
+        ResourceLocation source;
+        /** The packed pictures; null when they are read while they play. */
         byte[] file;
     }
 
@@ -73,6 +84,25 @@ public final class TextureAnimator {
         }
     }
 
+    /** One sky read from the pack while it plays. */
+    private static final class Sky {
+        final String name;
+        final ResourceLocation target;
+        final int x;
+        final int y;
+        final FrameStream stream;
+        int left;
+        String shown = "-";
+
+        Sky(Waiting from, FrameStream stream) {
+            this.name = from.name;
+            this.target = from.target;
+            this.x = from.spec.x;
+            this.y = from.spec.y;
+            this.stream = stream;
+        }
+    }
+
     public static int count() {
         return found;
     }
@@ -81,6 +111,10 @@ public final class TextureAnimator {
     public static void reload() {
         final int mine = ++generation;
         clips = new ArrayList<Clip>();
+        for (Sky sky : skies) {
+            sky.stream.stop();
+        }
+        List<Sky> playing = new ArrayList<Sky>();
         final List<Waiting> list = new ArrayList<Waiting>();
         for (String path : PackAccess.listSelected("anim")) {
             String file = path.substring(path.lastIndexOf('/') + 1);
@@ -89,14 +123,20 @@ public final class TextureAnimator {
             }
             try {
                 Waiting next = find(path);
-                if (next != null) {
+                if (next != null && next.file == null) {
+                    playing.add(sky(next));
+                } else if (next != null) {
                     list.add(next);
                 }
             } catch (Exception e) {
                 CustomColorsMod.LOG.info("customcolors: skipping animation {}: {}", path, e.getMessage());
             }
         }
-        found = list.size();
+        found = list.size() + playing.size();
+        skies = playing;
+        for (Sky sky : playing) {
+            sky.stream.start();
+        }
         if (list.isEmpty()) {
             return;
         }
@@ -130,11 +170,25 @@ public final class TextureAnimator {
         if (w.spec.x + w.spec.w > size[0] || w.spec.y + w.spec.h > size[1]) {
             throw new IllegalArgumentException("area lies outside " + w.target);
         }
+        w.source = source;
+        if (w.target.getResourcePath().contains("/sky/world") && w.spec.tiles == null && RowReader.streams(PackAccess.open(source))) {
+            return w;
+        }
         w.file = PackAccess.bytes(source);
         if (w.file == null) {
             throw new IllegalArgumentException("cannot read " + source);
         }
         return w;
+    }
+
+    private static Sky sky(final Waiting w) {
+        boolean smooth = w.spec.smooth && w.spec.w * (long) w.spec.h <= MOST_BLENDED;
+        return new Sky(w, new FrameStream(new FrameStream.Source() {
+            @Override
+            public InputStream open() throws IOException {
+                return PackAccess.open(w.source);
+            }
+        }, w.spec.w, w.spec.h, w.spec.ticks, smooth));
     }
 
     private static void unpack(List<Waiting> list, int mine) {
@@ -206,6 +260,9 @@ public final class TextureAnimator {
 
     /** Steps every animation and writes changed frames into their (loaded) target textures. */
     public static void tick() {
+        if (!skies.isEmpty()) {
+            tickSkies(skies);
+        }
         List<Clip> list = clips;
         if (list.isEmpty()) {
             return;
@@ -236,6 +293,74 @@ public final class TextureAnimator {
             } catch (Exception e) {
                 CustomColorsMod.reportOnce("animation " + clip.name, e);
             }
+        }
+    }
+
+    /** A sky nobody sees stands still: its thread rests and nothing is sent. */
+    private static void tickSkies(List<Sky> list) {
+        Minecraft mc = Minecraft.getMinecraft();
+        TextureManager textures = mc.getTextureManager();
+        if (textures == null || mc.theWorld == null) {
+            return;
+        }
+        for (int i = 0; i < list.size(); i++) {
+            Sky sky = list.get(i);
+            ITextureObject tex = textures.getTexture(sky.target);
+            if (tex == null || hidden(sky.target) || --sky.left > 0) {
+                continue;
+            }
+            FrameStream.Picture next = sky.stream.take();
+            if (next == null) {
+                if (sky.stream.error() != null) {
+                    CustomColorsMod.reportOnce("animation " + sky.name, sky.stream.error());
+                }
+                continue;
+            }
+            try {
+                GlStateManager.bindTexture(tex.getGlTextureId());
+                GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, sky.x, sky.y, sky.stream.width, sky.stream.height, GL12.GL_BGRA, GL12.GL_UNSIGNED_INT_8_8_8_8_REV, next.pixels);
+                sky.left = next.ticks;
+                sky.shown = next.frame + "+" + next.part;
+            } catch (Exception e) {
+                CustomColorsMod.reportOnce("animation " + sky.name, e);
+            } finally {
+                sky.stream.give(next);
+            }
+        }
+    }
+
+    /** For checks: every sky that is read while it plays, and the picture it shows. */
+    public static String debug() {
+        StringBuilder b = new StringBuilder();
+        for (Sky sky : skies) {
+            b.append(sky.target.getResourcePath()).append(' ').append(sky.shown).append(hidden(sky.target) ? " hidden; " : "; ");
+        }
+        return b.toString();
+    }
+
+    private static MethodHandle hidden;
+    private static boolean looked;
+
+    /** Whether the sky mod has a layer with this picture and does not draw it now. It is asked by name; without it: no. */
+    private static boolean hidden(ResourceLocation picture) {
+        if (!looked) {
+            looked = true;
+            try {
+                hidden = MethodHandles.publicLookup().findStatic(Class.forName("dev.customsky.CustomSky"), "hidden", MethodType.methodType(boolean.class, ResourceLocation.class));
+            } catch (ReflectiveOperationException e) {
+                hidden = null;
+            } catch (LinkageError e) {
+                hidden = null;
+            }
+        }
+        if (hidden == null) {
+            return false;
+        }
+        try {
+            return (boolean) hidden.invokeExact(picture);
+        } catch (Throwable t) {
+            hidden = null;
+            return false;
         }
     }
 

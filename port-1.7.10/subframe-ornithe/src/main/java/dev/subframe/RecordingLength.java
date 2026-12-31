@@ -31,10 +31,50 @@ final class RecordingLength {
         return f.getAbsolutePath() + "|" + f.length() + "|" + f.lastModified();
     }
 
+    /** Lengths found in earlier games ({@code data/lengths.txt}: name, size, time and seconds between tabs): reading 70 recordings took a minute. */
+    private static File kept;
+
+    private static void readKept(File folder) {
+        kept = new File(new File(folder, SideFiles.FOLDER), "lengths.txt");
+        if (!kept.isFile()) {
+            return;
+        }
+        try {
+            java.util.List<String> lines = java.nio.file.Files.readAllLines(kept.toPath(), java.nio.charset.StandardCharsets.UTF_8);
+            for (String l : lines) {
+                String[] p = l.split("\t");
+                if (p.length == 4) {
+                    KNOWN.put(new File(folder, p[0]).getAbsolutePath() + "|" + p[1] + "|" + p[2], Double.parseDouble(p[3]));
+                }
+            }
+            if (lines.size() > 5000) {
+                kept.delete(); // mostly recordings that are gone; it fills again
+            }
+        } catch (Exception e) {
+            SubFrameMod.LOG.warn("Could not read " + kept + ": " + e);
+        }
+    }
+
+    private static void keep(File f, double seconds) {
+        try {
+            if (!f.getAbsoluteFile().getParentFile().equals(kept.getParentFile().getParentFile())) {
+                return;
+            }
+            kept.getParentFile().mkdirs();
+            java.nio.file.Files.write(kept.toPath(), (f.getName() + "\t" + f.length() + "\t" + f.lastModified() + "\t" + seconds + "\n")
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8), java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+        } catch (Exception e) {
+            // read again next time
+        }
+    }
+
     /** The length in seconds, -1 for a file that cannot be read, null while it is not known yet. */
     static Double of(final File f) {
         final String key = key(f);
         synchronized (KNOWN) {
+            if (kept == null) {
+                readKept(f.getAbsoluteFile().getParentFile());
+            }
             Double s = KNOWN.get(key);
             if (s != null || !ASKED.add(key)) {
                 return s;
@@ -44,6 +84,7 @@ final class RecordingLength {
             double s = -1;
             try {
                 s = read(f);
+                keep(f, s);
             } catch (Throwable e) {
                 SubFrameMod.LOG.warn("Could not read the length of " + f.getName() + ": " + e);
             }
@@ -55,37 +96,43 @@ final class RecordingLength {
     }
 
     static double read(File f) throws IOException {
-        try (DataInputStream in = new DataInputStream(new BufferedInputStream(
-                new GZIPInputStream(new FileInputStream(f), 1 << 16), 1 << 16))) {
+        return read(f, null);
+    }
+
+    /** The length; the timeline pictures by their time from the start too, when {@code pictures} is given. */
+    static double read(File f, java.util.TreeMap<Long, byte[]> pictures) throws IOException {
+        try (RecordStream records = new RecordStream(f)) {
+            DataInputStream in = new DataInputStream(records);
             if (in.readInt() != Recorder.MAGIC || in.readInt() != Recorder.VERSION) {
                 throw new IOException("not a recording of this version");
             }
             in.readUTF();
             in.readUTF();
-            skip(in, 4 + 4 + 1 + 8);
+            in.readFully(new byte[4 + 4 + 1 + 8]);
             long first = 0, last = 0;
-            int frames = 0;
-            try {
-                while (true) {
-                    int len = in.readInt();
-                    if (len <= 0 || len > (64 << 20)) {
-                        break;
-                    }
-                    int rest = len - 1;
-                    if (in.readByte() == Recorder.REC_FRAME && rest >= 8) {
-                        last = in.readLong();
-                        if (frames++ == 0) {
-                            first = last;
-                        }
-                        rest -= 8;
-                    }
-                    skip(in, rest);
+            java.util.TreeMap<Long, byte[]> found = new java.util.TreeMap<Long, byte[]>();
+            int frames = 0, len;
+            while ((len = records.next()) >= 0) {
+                int type = records.buf[records.off];
+                if (len <= 9) {
+                    continue;
                 }
-            } catch (EOFException end) {
-                // a take that was cut off: everything up to here counts
+                if (type == Recorder.REC_PICTURE && pictures != null) {
+                    found.put(records.int64(1), java.util.Arrays.copyOfRange(records.buf, records.off + 9, records.off + len));
+                } else if (type == Recorder.REC_FRAME) {
+                    last = records.int64(1);
+                    if (frames++ == 0) {
+                        first = last;
+                    }
+                }
             }
             if (frames < 2) {
                 throw new IOException("no frames in it");
+            }
+            if (pictures != null) {
+                for (java.util.Map.Entry<Long, byte[]> p : found.entrySet()) {
+                    pictures.put(p.getKey() - first, p.getValue());
+                }
             }
             return (last - first) / 1e9;
         }

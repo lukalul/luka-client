@@ -45,25 +45,37 @@ final class LabelMesh {
 
   // passes, drawn in this order
   private static final int BOX_THROUGH = 0, BOX = 1, FAINT_THROUGH = 2, FAINT = 3, ICON_THROUGH = 4, ICON_FAINT = 5,
-      SOLID_BARS = 6, SOLID = 7, ICON_SOLID = 8, DRAWN = 9,
-      // depth only, after every layer: the letters, bars and icons of tags without a solid box (see LabelPainter)
-      MARK_BARS = 9, MARK_TEXT = 10, MARK_ICONS = 11, PASSES = 12;
+      SOLID_BARS = 6, SOLID = 7, ICON_SOLID = 8,
+      PASSES = 9;
   /** Per corner: x, y, z, u, v, colour (argb bits), light (bits). */
   private static final int STRIDE = 7;
   private static final int[][] buffers = new int[PASSES][STRIDE * 4 * 256];
   private static final int[] counts = new int[PASSES];
+  /**
+   * Where the current layer starts in each buffer. The solid passes keep the corners of all layers: drawn once more at
+   * the end, depth only, they are the marks of tags without a solid box (see LabelPainter).
+   */
+  private static final int[] starts = new int[PASSES];
+  private static boolean marked;
 
   // the tag being written: its place and the two directions of font space in the world
   private static double baseX, baseY, baseZ, axX, axZ, byX, byY, byZ, lift;
   private static int light;
 
-  /** A text's letters laid out in font space (corners as in the buffers), kept with LabelPainter's prepared text for up to a second. */
+  /**
+   * A text's letters laid out in font space, kept with LabelPainter's prepared text for up to a second: the shadow's
+   * letters (if any), then the text's own. All letters of one kind have the same top and bottom, so a letter is only its
+   * four x places, its place on the font sheet and its colour.
+   */
   private static final class Letters {
     String drawn;
     int colour, faint, width;
     float y;
     boolean shadow, sneaking, fits;
-    int[] through, solid;
+    /** Of the shadow's letters, and of all. */
+    int behind, all;
+    float[] x;
+    int[] uv, colours, faints;
   }
 
   // the turn towards the camera, the same for every tag of a frame
@@ -99,13 +111,28 @@ final class LabelMesh {
     axX = byY = 1;
     light = 0;
     int mark = counts[SOLID];
+    // the plain letters first in the faint colour, then all of them again as they are drawn solid
     l.fits = text(font, drawn, x, y, faint, false, SOLID, width);
+    int plain = (counts[SOLID] - mark) / 4;
+    if (l.fits && !sneaking) l.fits = text(font, drawn, x, y, colour, shadow, SOLID, width);
     if (l.fits) {
-      l.through = java.util.Arrays.copyOfRange(buffers[SOLID], mark * STRIDE, counts[SOLID] * STRIDE);
-      counts[SOLID] = mark;
-      if (!sneaking) {
-        l.fits = text(font, drawn, x, y, colour, shadow, SOLID, width);
-        l.solid = java.util.Arrays.copyOfRange(buffers[SOLID], mark * STRIDE, counts[SOLID] * STRIDE);
+      int[] b = buffers[SOLID];
+      int from = mark * STRIDE;
+      l.faints = new int[plain];
+      for (int i = 0; i < plain; i++) l.faints[i] = b[from + i * 4 * STRIDE + 5];
+      if (!sneaking) from += plain * 4 * STRIDE;
+      l.all = sneaking ? plain : (counts[SOLID] - mark) / 4 - plain;
+      l.behind = l.all - plain;
+      l.x = new float[l.all * 4];
+      l.uv = new int[l.all * 4];
+      l.colours = new int[l.all];
+      for (int i = 0; i < l.all; i++, from += 4 * STRIDE) {
+        for (int c = 0; c < 4; c++) l.x[i * 4 + c] = Float.intBitsToFloat(b[from + c * STRIDE]);
+        l.uv[i * 4] = b[from + 3];
+        l.uv[i * 4 + 1] = b[from + 4];
+        l.uv[i * 4 + 2] = b[from + 2 * STRIDE + 3];
+        l.uv[i * 4 + 3] = b[from + 2 * STRIDE + 4];
+        l.colours[i] = b[from + 5];
       }
     }
     counts[SOLID] = mark;
@@ -113,22 +140,65 @@ final class LabelMesh {
     return l;
   }
 
-  /** Laid out letters to where the current tag is. */
-  private static void place(int pass, int[] from) {
-    int at = counts[pass] * STRIDE;
-    int[] b = buffers[pass];
-    if (at + from.length > b.length) buffers[pass] = b = java.util.Arrays.copyOf(b, Math.max(b.length * 2, at + from.length));
-    for (int i = 0; i < from.length; i += STRIDE, at += STRIDE) {
-      double x = Float.intBitsToFloat(from[i]), y = Float.intBitsToFloat(from[i + 1]) + lift;
-      b[at] = Float.floatToRawIntBits((float) (baseX + x * axX + y * byX));
-      b[at + 1] = Float.floatToRawIntBits((float) (baseY + y * byY));
-      b[at + 2] = Float.floatToRawIntBits((float) (baseZ + x * axZ + y * byZ));
-      b[at + 3] = from[i + 3];
-      b[at + 4] = from[i + 4];
-      b[at + 5] = from[i + 5];
-      b[at + 6] = light;
+  /** Room for {@code quads} more in a pass; returns where they start. */
+  private static int room(int pass, int quads) {
+    int at = counts[pass] * STRIDE, need = at + quads * 4 * STRIDE;
+    if (need > buffers[pass].length) buffers[pass] = java.util.Arrays.copyOf(buffers[pass], Math.max(buffers[pass].length * 2, need));
+    counts[pass] += quads * 4;
+    return at;
+  }
+
+  /** The letters {@code first} to {@code end} to where the current tag is, their top at {@code y}. */
+  private static void place(int pass, Letters l, int first, int end, float y, int[] colours) {
+    int at = room(pass, end - first);
+    int[] b = buffers[pass], uv = l.uv;
+    float[] xs = l.x;
+    double top = y + lift, bottom = y + 7.99f + lift;
+    float topX = (float) (baseX + top * byX), topZ = (float) (baseZ + top * byZ);
+    float bottomX = (float) (baseX + bottom * byX), bottomZ = (float) (baseZ + bottom * byZ);
+    int topY = Float.floatToRawIntBits((float) (baseY + top * byY)), bottomY = Float.floatToRawIntBits((float) (baseY + bottom * byY));
+    float ax = (float) axX, az = (float) axZ;
+    int lit = light;
+    for (int i = first, c = first * 4; i < end; i++, c += 4, at += 4 * STRIDE) {
+      float x0 = xs[c], x1 = xs[c + 1], x2 = xs[c + 2], x3 = xs[c + 3];
+      int u0 = uv[c], v0 = uv[c + 1], u1 = uv[c + 2], v1 = uv[c + 3], argb = colours[i];
+      b[at] = Float.floatToRawIntBits(topX + x0 * ax);
+      b[at + 1] = topY;
+      b[at + 2] = Float.floatToRawIntBits(topZ + x0 * az);
+      b[at + 3] = u0;
+      b[at + 4] = v0;
+      b[at + 5] = argb;
+      b[at + 6] = lit;
+      b[at + 7] = Float.floatToRawIntBits(bottomX + x1 * ax);
+      b[at + 8] = bottomY;
+      b[at + 9] = Float.floatToRawIntBits(bottomZ + x1 * az);
+      b[at + 10] = u0;
+      b[at + 11] = v1;
+      b[at + 12] = argb;
+      b[at + 13] = lit;
+      b[at + 14] = Float.floatToRawIntBits(bottomX + x2 * ax);
+      b[at + 15] = bottomY;
+      b[at + 16] = Float.floatToRawIntBits(bottomZ + x2 * az);
+      b[at + 17] = u1;
+      b[at + 18] = v1;
+      b[at + 19] = argb;
+      b[at + 20] = lit;
+      b[at + 21] = Float.floatToRawIntBits(topX + x3 * ax);
+      b[at + 22] = topY;
+      b[at + 23] = Float.floatToRawIntBits(topZ + x3 * az);
+      b[at + 24] = u1;
+      b[at + 25] = v0;
+      b[at + 26] = argb;
+      b[at + 27] = lit;
     }
-    counts[pass] += from.length / STRIDE;
+  }
+
+  /** The last {@code quads} letters of the solid pass once more, in other colours. */
+  private static void again(int pass, int quads, int[] colours) {
+    int at = room(pass, quads);
+    int[] b = buffers[pass];
+    System.arraycopy(buffers[SOLID], (counts[SOLID] - quads * 4) * STRIDE, b, at, quads * 4 * STRIDE);
+    for (int i = 0, c = at + 5; i < quads; i++, c += 4 * STRIDE) b[c] = b[c + STRIDE] = b[c + 2 * STRIDE] = b[c + 3 * STRIDE] = colours[i];
   }
 
   private LabelMesh() {}
@@ -137,15 +207,18 @@ final class LabelMesh {
   static void draw(ArrayList<LabelBatch.Entry> entries, ArrayList<LabelBatch.Entry> rest) {
     Minecraft mc = Minecraft.getMinecraft();
     int last = layers(entries);
-    for (int p = DRAWN; p < PASSES; p++) counts[p] = 0;
+    java.util.Arrays.fill(counts, 0);
+    marked = false;
     for (int layer = 0; layer <= last; layer++) {
       drawLayer(mc, entries, layer, rest);
       if (!rest.isEmpty()) LabelBatch.paintEach(rest);
     }
     rest.clear();
+    if (!marked) return;
+    java.util.Arrays.fill(starts, 0);
     GlStateManager.colorMask(false, false, false, false);
     GlStateManager.depthMask(true);
-    flush(mc, DRAWN, PASSES);
+    flush(mc, SOLID_BARS, PASSES);
     GlStateManager.depthMask(false);
     GlStateManager.colorMask(true, true, true, true);
   }
@@ -160,19 +233,30 @@ final class LabelMesh {
   private static int layers(ArrayList<LabelBatch.Entry> entries) {
     int n = entries.size(), first = Math.max(0, n - ORDERED), last = 0;
     LabelBatch.Entry front = entries.get(n - 1);
-    for (int i = 0; i < n; i++) {
+    int low = first == 0 ? 0 : 1;
+    for (int i = 0; i < first; i++) entries.get(i).layer = 0;
+    for (int i = first; i < n; i++) {
       LabelBatch.Entry e = entries.get(i);
-      e.layer = i < first || first == 0 ? 0 : 1;
-      if (i < first) continue;
       place(e, front);
-      for (int j = first; j < i; j++) {
-        LabelBatch.Entry far = entries.get(j);
-        if (far.layer >= e.layer && e.left < far.right && far.left < e.right && e.top < far.bottom && far.top < e.bottom) e.layer = far.layer + 1;
+      float left = e.left, top = e.top, right = e.right, bottom = e.bottom;
+      int layer = low, k = i - first;
+      for (int j = 0; j < k; j++) {
+        if (left < rights[j] && lefts[j] < right && top < bottoms[j] && tops[j] < bottom && above[j] > layer) layer = above[j];
       }
-      last = Math.max(last, e.layer);
+      lefts[k] = left;
+      tops[k] = top;
+      rights[k] = right;
+      bottoms[k] = bottom;
+      above[k] = layer + 1;
+      e.layer = layer;
+      last = Math.max(last, layer);
     }
     return last;
   }
+
+  // the nearest tags' places on the screen and the layer above each, side by side: every tag is held against all farther ones
+  private static final float[] lefts = new float[ORDERED], tops = new float[ORDERED], rights = new float[ORDERED], bottoms = new float[ORDERED];
+  private static final int[] above = new int[ORDERED];
 
   /** Works out where the tag is on the screen, a little too large rather than too small. */
   private static void place(LabelBatch.Entry e, LabelBatch.Entry front) {
@@ -180,7 +264,8 @@ final class LabelMesh {
     e.right = e.bottom = Float.POSITIVE_INFINITY;
     if (e.pitch != front.pitch || e.yaw != front.yaw) return; // not in one plane with the others: covers everything
     boolean box = e.card.box.get();
-    float half = (Integer) LabelPainter.prepared(e.font, e.text, e.card.forceColour.get())[1] * 0.5f;
+    e.prepared = LabelPainter.prepared(e.font, e.text, e.card.forceColour.get());
+    float half = (Integer) e.prepared[1] * 0.5f;
     float padX = box ? e.card.padSides.get() : 0f, padY = box ? e.card.padEnds.get() : 0f;
     float textY = "deadmau5".equals(e.text) ? -10f : 0f;
     turn(e.pitch, e.yaw);
@@ -198,7 +283,10 @@ final class LabelMesh {
   }
 
   private static void drawLayer(Minecraft mc, ArrayList<LabelBatch.Entry> entries, int layer, ArrayList<LabelBatch.Entry> rest) {
-    for (int p = 0; p < DRAWN; p++) counts[p] = 0;
+    for (int p = 0; p < PASSES; p++) {
+      if (p < SOLID_BARS) counts[p] = 0;
+      starts[p] = counts[p];
+    }
     rest.clear();
     for (int i = 0, n = entries.size(); i < n; i++) {
       LabelBatch.Entry e = entries.get(i);
@@ -206,18 +294,18 @@ final class LabelMesh {
       boolean drawn = false;
       try {
         drawn = e.font == mc.fontRendererObj && !e.font.getUnicodeFlag() && !e.font.getBidiFlag()
-            && add(e.card, e.font, e.pitch, e.yaw, e.owner, e.text, e.x, e.y, e.z);
+            && add(e.card, e.font, e.pitch, e.yaw, e.owner, e.text, e.prepared, e.x, e.y, e.z);
       } catch (Throwable error) {
         dev.cbui.Cbui.reportOnce("nametag mesh", error);
       }
       if (!drawn) rest.add(e);
     }
-    flush(mc, 0, DRAWN);
+    flush(mc, 0, PASSES);
   }
 
   private static boolean add(LabelsModule card, FontRenderer font, float pitch, float yaw, Entity owner, String raw,
-      double x, double y, double z) {
-    Object[] prepared = LabelPainter.prepared(font, raw, card.forceColour.get());
+      Object[] prepared, double x, double y, double z) {
+    if (prepared == null) prepared = LabelPainter.prepared(font, raw, card.forceColour.get());
     String text = (String) prepared[0];
     String drawn = NickHiderModule.replace(names == null ? text : (String) names.apply(text));
     int width = (Integer) prepared[1];
@@ -253,10 +341,16 @@ final class LabelMesh {
 
     boolean letterMarks = !sneaking && !LabelPainter.solidBox(card);
     if (!lod) {
-      place(throughWalls ? FAINT_THROUGH : FAINT, letters.through);
-      if (!sneaking) place(SOLID, letters.solid);
-      if (letterMarks) place(MARK_TEXT, letters.solid);
+      int faintPass = throughWalls ? FAINT_THROUGH : FAINT, behind = letters.behind;
+      if (sneaking) {
+        place(faintPass, letters, 0, letters.all, textY, letters.faints);
+      } else {
+        if (behind > 0) place(SOLID, letters, 0, behind, textY + 1f, letters.colours);
+        place(SOLID, letters, behind, letters.all, textY, letters.colours);
+        again(faintPass, letters.all - behind, letters.faints);
+      }
     }
+    marked |= letterMarks;
     int markRgb = scoreLine || lod ? -1 : RankIcon.colorFor(owner);
     boolean mark = markRgb >= 0;
     float logo = mark ? RankIcon.ROOM : 0f; // the box goes behind the mark too
@@ -264,17 +358,15 @@ final class LabelMesh {
     if (box) {
       float padX = card.padSides.get(), padY = card.padEnds.get();
       float radius = card.rounded.get() ? card.roundness.get() : 0f;
-      box(boxPass, -half - 1 - padX - logo, -1 + textY - padY, half + 1 + padX, 8 + textY + padY, radius, card.boxColour.get());
+      box(boxPass, -half - 1 - padX - logo, -1 + textY - padY, half + 1 + padX, 8 + textY + padY, radius, card.boxColour(owner));
     }
     if (lod) {
       bar(boxPass, textX, textY, width, faint);
       if (!sneaking) bar(SOLID_BARS, textX, textY, width, colour);
-      if (letterMarks) bar(MARK_BARS, textX, textY, width, colour);
     }
     if (mark) {
       icon(throughWalls ? ICON_THROUGH : ICON_FAINT, textX, textY, 0.35f, markRgb);
       if (!sneaking) icon(ICON_SOLID, textX, textY, 1f, markRgb);
-      if (letterMarks) icon(MARK_ICONS, textX, textY, 1f, markRgb);
     }
     if (!sneaking && !letterMarks) {
       float padX = box ? card.padSides.get() : 0f, padY = box ? card.padEnds.get() : 0f;
@@ -438,34 +530,54 @@ final class LabelMesh {
 
   private static void flush(Minecraft mc, int first, int end) {
     boolean any = false;
-    for (int p = first; p < end; p++) any |= counts[p] > 0;
+    for (int p = first; p < end; p++) any |= counts[p] > starts[p];
     if (!any) return;
     for (int p = first; p < end; p++) {
-      if (counts[p] == 0) continue;
-      boolean textured = p != BOX_THROUGH && p != BOX && p != SOLID_BARS && p != MARK_BARS;
+      int count = counts[p] - starts[p];
+      if (count == 0) continue;
+      boolean textured = p != BOX_THROUGH && p != BOX && p != SOLID_BARS;
       boolean depth = p != BOX_THROUGH && p != FAINT_THROUGH && p != ICON_THROUGH;
       if (depth) GlStateManager.enableDepth();
       else GlStateManager.disableDepth();
       if (textured) {
         GlStateManager.enableTexture2D();
-        mc.getTextureManager().bindTexture(p == ICON_THROUGH || p == ICON_FAINT || p == ICON_SOLID || p == MARK_ICONS ? ICON : FONT);
+        mc.getTextureManager().bindTexture(p == ICON_THROUGH || p == ICON_FAINT || p == ICON_SOLID ? ICON : FONT);
       } else {
         GlStateManager.disableTexture2D();
       }
       GlStateManager.color(1f, 1f, 1f, 1f);
-      Tessellator tessellator = Tessellator.instance;
-      tessellator.startDrawingQuads();
-      int[] b = buffers[p];
-      for (int i = 0, n = counts[p]; i < n; i++) {
-        int at = i * STRIDE;
-        int argb = b[at + 5];
-        tessellator.setColorRGBA(argb >> 16 & 255, argb >> 8 & 255, argb & 255, argb >>> 24);
-        tessellator.setBrightness(b[at + 6]);
-        tessellator.addVertexWithUV(Float.intBitsToFloat(b[at]), Float.intBitsToFloat(b[at + 1]), Float.intBitsToFloat(b[at + 2]),
-            Float.intBitsToFloat(b[at + 3]), Float.intBitsToFloat(b[at + 4]));
-      }
-      tessellator.draw();
+      send(buffers[p], starts[p], counts[p]);
     }
     GlStateManager.enableTexture2D();
+  }
+
+  /** The corners {@code from} to {@code to}, put into the game's buffer the way addVertexWithUV leaves them there. */
+  private static void send(int[] b, int from, int to) {
+    Tessellator tessellator = Tessellator.instance;
+    dev.cbui.mixin.TessellatorAccessor inside = (dev.cbui.mixin.TessellatorAccessor) (Object) tessellator;
+    while (from < to) {
+      tessellator.startDrawingQuads();
+      tessellator.setColorRGBA(255, 255, 255, 255); // these three only tell it what a corner holds
+      tessellator.setBrightness(0);
+      tessellator.setTextureUV(0, 0);
+      int[] raw = inside.cbui$ints();
+      int count = Math.min(to - from, raw.length / 32 * 4 - 8);
+      for (int i = 0, at = from * STRIDE, put = 0; i < count; i++, at += STRIDE, put += 8) {
+        int argb = b[at + 5];
+        raw[put] = b[at];
+        raw[put + 1] = b[at + 1];
+        raw[put + 2] = b[at + 2];
+        raw[put + 3] = b[at + 3];
+        raw[put + 4] = b[at + 4];
+        raw[put + 5] = argb & 0xFF00FF00 | argb >> 16 & 255 | (argb & 255) << 16; // red in the lowest byte
+        raw[put + 6] = 0;
+        raw[put + 7] = b[at + 6];
+      }
+      inside.cbui$setIndex(count * 8);
+      inside.cbui$setVertexCount(count);
+      inside.cbui$setAdded(count);
+      tessellator.draw();
+      from += count;
+    }
   }
 }

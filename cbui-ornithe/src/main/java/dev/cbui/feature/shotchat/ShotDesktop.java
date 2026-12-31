@@ -150,12 +150,6 @@ public final class ShotDesktop {
     copyImage(temp);
   }
 
-  private static BufferedImage toBuffered(java.awt.image.RenderedImage image) {
-    BufferedImage copy = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_RGB);
-    copy.createGraphics().drawRenderedImage(image, new java.awt.geom.AffineTransform());
-    return copy;
-  }
-
   private static void javaClipboard(File file) throws IOException {
     BufferedImage picture = ImageIO.read(file);
     if (picture == null) throw new IOException("not a readable picture");

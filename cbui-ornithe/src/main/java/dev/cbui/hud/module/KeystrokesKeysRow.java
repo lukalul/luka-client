@@ -28,8 +28,8 @@ final class KeystrokesKeysRow implements Setting.Widget {
   public void draw(int x, int y, int w, int mx, int my) {
     int n = module.customCount();
     int textW = w - BUTTON_W - 8;
-    Fonts.regular().drawStringWithShadow(cut("Custom keys: " + n, textW), x, y + 6, 0xFFFFFFFF);
-    Fonts.regular().drawStringWithShadow(cut("Any key or action, your own labels", textW), x, y + 18, MUTED);
+    Fonts.screen().drawStringWithShadow(cut("Custom keys: " + n, textW), x, y + 6, 0xFFFFFFFF);
+    Fonts.screen().drawStringWithShadow(cut("Any key or action, your own labels", textW), x, y + 18, MUTED);
     int bx = x + w - BUTTON_W, by = y + (HEIGHT - BUTTON_H) / 2;
     UiWidgets.glassButton("Edit keys", bx, by, BUTTON_W, BUTTON_H, Draw.inside(mx, my, bx, by, BUTTON_W, BUTTON_H), true, false);
   }
@@ -46,7 +46,7 @@ final class KeystrokesKeysRow implements Setting.Widget {
   private static String cut(String s, int max) {
     if (max <= 0) return "";
     String out = s;
-    while (out.length() > 1 && Fonts.regular().getStringWidth(out) > max) out = out.substring(0, out.length() - 1);
+    while (out.length() > 1 && Fonts.screen().getStringWidth(out) > max) out = out.substring(0, out.length() - 1);
     return out;
   }
 }

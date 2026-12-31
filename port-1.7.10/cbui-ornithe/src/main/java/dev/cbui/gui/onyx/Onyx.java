@@ -32,6 +32,8 @@ public final class Onyx {
     /** A light theme (dark text on light panels). */
     public final boolean light;
     public final int dim, panel, line, text, muted, accent, button, primary, primaryText, selected, off, field, card, cardOn;
+    /** The quietest text: descriptions, counts, hints. */
+    public final int faint;
     /** Corner radius of panels and of smaller parts. */
     public final float r, rs;
 
@@ -45,6 +47,17 @@ public final class Onyx {
       this.glass = glass; this.light = light; this.dim = dim; this.panel = panel; this.line = line; this.text = text; this.muted = muted;
       this.accent = accent; this.button = button; this.primary = primary; this.primaryText = primaryText; this.selected = selected;
       this.off = off; this.field = field; this.card = card; this.cardOn = cardOn; this.r = r; this.rs = rs;
+      this.faint = mix(muted | 0xFF000000, panel | 0xFF000000, 0.15f);
+    }
+
+    /** The accent as a soft fill, for what is on without being a button. */
+    public int soft() {
+      return alpha(accent, glass ? 0x40 : 0x2A);
+    }
+
+    /** The accent as a line or letter colour on {@link #soft()}. */
+    public int ink2() {
+      return 0xFF000000 | mix(accent, light ? 0xFF000000 : 0xFFFFFFFF, 0.25f);
     }
 
     /** White for white-on-clear pictures (logo, mod icons); the text colour on a light theme. */
@@ -53,28 +66,36 @@ public final class Onyx {
     }
   }
 
-  public static final Theme SOLID = new Theme(false, 0x99000000, 0xFF0B0B0B, 0xFF262626, 0xFFF5F5F5, 0xFF8A8A8A, 0xFFFFFFFF,
-      0xFF121212, 0xFFFFFFFF, 0xFF000000, 0xFF1C1C1C, 0xFF2A2A2A, 0xFF0F0F0F, 0xFF0F0F0F, 0xFF5A5A5A, 14, 10);
-  public static final Theme GLASS = new Theme(true, 0x40000000, 0xC4080808, 0x26FFFFFF, 0xFFF5F5F5, 0xFFA0A0A0, 0xFFFFFFFF,
-      0x14FFFFFF, 0xF2FFFFFF, 0xFF000000, 0x22FFFFFF, 0x38FFFFFF, 0x14FFFFFF, 0x10FFFFFF, 0x80FFFFFF, 14, 10);
-
   /** The colour themes of Settings > Menus (idek's {@code THEMES}); "luka" is the violet one, "onyx" the looks' own black and white. */
   public static final String[] THEMES = {"luka", "onyx", "midnight", "ocean", "rose", "forest", "sunset", "paper"};
   /** The accent colour offered when the own accent is first switched on (idek's default). */
   public static final int DEFAULT_ACCENT = 0xFF6EA8FF;
 
-  /** A theme's base colours (RGB): panels, text, the quieter text, the accent, then 1 for a light theme or 2 for white main buttons; null for Onyx. */
+  /** A theme's base colours (RGB): panels, text, the quieter text, the accent, then 1 for a light theme. */
   private static int[] palette(String name) {
     switch (name) {
-      case "luka": return new int[] {0x0E0F14, 0xF4F5F8, 0xADB3C3, 0x9B6CFF, 2};
+      case "onyx": return new int[] {0x0B0B0B, 0xF5F5F5, 0xA6A6A6, 0xF5F5F5, 0};
       case "midnight": return new int[] {0x0B1020, 0xF5F5F5, 0x8A93AD, 0x6EA8FF, 0};
       case "ocean": return new int[] {0x071A1C, 0xF5F5F5, 0x86A9A8, 0x3FD0C9, 0};
       case "rose": return new int[] {0x1A0B12, 0xF5F5F5, 0xAD8A99, 0xFF7AA8, 0};
       case "forest": return new int[] {0x0B160D, 0xF5F5F5, 0x8DA591, 0x7BD88F, 0};
       case "sunset": return new int[] {0x1A100A, 0xF5F5F5, 0xAD9886, 0xFFA24A, 0};
       case "paper": return new int[] {0xF4F4F2, 0x141414, 0x6A6A6A, 0x141414, 1};
-      default: return null;
+      default: return new int[] {0x0D0D10, 0xEFEEF4, 0xAFADBB, 0x9881EE, 0};
     }
+  }
+
+  /** luka's dark colours, solid or see-through, for what is dark in every theme. */
+  public static Theme dark(boolean glass) {
+    if (dark == null || dark.glass != glass) dark = fromPalette(palette("luka"), glass);
+    return dark;
+  }
+
+  private static Theme dark;
+
+  /** The accent the theme has by itself. */
+  static int themeAccent() {
+    return 0xFF000000 | palette(OnyxOptions.text("menuTheme", "luka"))[3];
   }
 
   /** Black or white, whichever reads better on {@code c}. */
@@ -83,27 +104,34 @@ public final class Onyx {
     return l > 140 ? 0xFF000000 : 0xFFFFFFFF;
   }
 
-  /** A theme's colours in one of the two looks (idek's {@code Theme::from_palette}). */
+  /** A theme's colours in one of the two looks: every surface is the panel a step nearer to the text. */
   private static Theme fromPalette(int[] p, boolean glass) {
-    boolean light = p[4] == 1, white = p[4] == 2;
+    boolean light = p[4] == 1;
     int panel = 0xFF000000 | p[0], text = 0xFF000000 | p[1], muted = 0xFF000000 | p[2], accent = 0xFF000000 | p[3];
-    // the main button of a screen: white where the accent means "on" and nothing else
-    int primary = white ? text : accent;
     if (glass) {
-      return new Theme(true, light, light ? 0x30FFFFFF : 0x40000000, alpha(panel, light ? 0xD0 : 0xC4), alpha(text, 0x26), text, muted,
-          accent, alpha(text, 0x14), alpha(primary, 0xF2), on(primary), alpha(text, 0x22), alpha(text, 0x38), alpha(text, 0x14),
-          alpha(text, 0x10), alpha(accent, 0x80), 14, 10);
+      return new Theme(true, light, light ? 0x30FFFFFF : 0x50000000, alpha(panel, light ? 0xD0 : 0xC4), alpha(text, 0x1C), text, muted,
+          accent, alpha(text, 0x16), alpha(accent, 0xF2), on(accent), alpha(text, 0x26), alpha(text, 0x3A), alpha(text, 0x0C),
+          alpha(text, 0x0E), alpha(accent, 0x80), RADIUS, RADIUS * 0.8f);
     }
-    return new Theme(false, light, light ? 0x66FFFFFF : 0x99000000, panel, mix(panel, text, 0.13f), text, muted, accent,
-        mix(panel, text, 0.07f), primary, on(primary), mix(panel, text, 0.10f), mix(panel, text, 0.19f), mix(panel, text, 0.045f),
-        mix(panel, text, 0.045f), mix(panel, accent, 0.4f), 14, 10);
+    return new Theme(false, light, light ? 0x66FFFFFF : 0x8F040507, panel, mix(panel, text, 0.085f), text, muted, accent,
+        mix(panel, text, 0.084f), accent, on(accent), mix(panel, text, 0.146f), mix(panel, text, 0.208f), mix(panel, text, 0.022f),
+        mix(panel, text, 0.05f), mix(panel, accent, 0.4f), RADIUS, RADIUS * 0.8f);
   }
+
+  /** The corner radius of the panel; smaller parts take four fifths of it. */
+  public static final float RADIUS = 10;
 
   /** The theme last built and the option state it was built for. */
   private static Theme current;
   private static long currentStamp = Long.MIN_VALUE, currentAt;
 
   public static final float DESIGN_W = 1280, DESIGN_H = 720;
+  /**
+   * How big a unit is. WINDOW: the menus, a unit is a screen pixel on a 1080p screen and grows with the window. SCREEN: the
+   * title, pause and menu key screens, two units are a GUI pixel, so a button is as big as Minecraft's. OVERLAY: what is
+   * drawn over the running game, 1280 x 720 units in every window.
+   */
+  public static final int WINDOW = 0, SCREEN = 1, OVERLAY = 2;
 
   private static float k = 1, s = 1;
   private static int dw = 1, dh = 1, gui = 1;
@@ -114,8 +142,11 @@ public final class Onyx {
   }
 
   /** Whether the Glass look is chosen (else Solid). */
+  /** The look until another is chosen. */
+  public static final String LOOK = "solid";
+
   public static boolean glass() {
-    return "glass".equalsIgnoreCase(OnyxOptions.text("menuLook", "solid"));
+    return "glass".equalsIgnoreCase(OnyxOptions.text("menuLook", LOOK));
   }
 
   /** The look in use, with the Appearance changes (rebuilt when an option changes, at most a few times a second). */
@@ -133,10 +164,10 @@ public final class Onyx {
   private static Theme build() {
     boolean glass = glass();
     int[] p = palette(OnyxOptions.text("menuTheme", "luka").toLowerCase(java.util.Locale.ROOT));
-    Theme t = p != null ? fromPalette(p, glass) : glass ? GLASS : SOLID;
+    Theme t = fromPalette(p, glass);
     boolean own = OnyxOptions.flag("menuOwnAccent", false);
     float opacity = Math.max(0.2f, Math.min(1, OnyxOptions.number("menuOpacity", 100) / 100f));
-    float r = Math.max(0, Math.min(24, OnyxOptions.number("menuRadius", 14)));
+    float r = Math.max(0, Math.min(24, OnyxOptions.number("menuRadius", RADIUS)));
     boolean clear = t.glass && !blurred();
     if (!own && opacity >= 1 && r == t.r && !clear) return t;
     int accent = t.accent, primary = t.primary, primaryText = t.primaryText, cardOn = t.cardOn, panel = t.panel;
@@ -149,7 +180,7 @@ public final class Onyx {
     if (clear) panel = alpha(panel, 0xE4); // without the blur the game behind made the text hard to read
     if (opacity < 1) panel = alpha(panel, Math.round((panel >>> 24) * opacity));
     return new Theme(t.glass, t.light, t.dim, panel, t.line, t.text, t.muted, accent, t.button, primary, primaryText, t.selected,
-        t.off, t.field, t.card, cardOn, r, r * 10 / 14);
+        t.off, t.field, t.card, cardOn, r, r * 0.8f);
   }
 
   /** Whether the Menu Blur mod softens what is behind the menus. */
@@ -193,9 +224,23 @@ public final class Onyx {
     return f.get(o);
   }
 
-  /** Screen pixels a unit for a window of {@code w} x {@code h} pixels (times the Appearance menu size). */
+  /** Screen pixels a unit of the menus for a window of {@code w} x {@code h} pixels (times the Appearance menu size). */
   public static float scaleFor(int w, int h) {
-    return Math.max(0.5f, Math.min(6f, Math.min(w / DESIGN_W, h / DESIGN_H) * menuScale()));
+    return scaleFor(w, h, WINDOW);
+  }
+
+  public static float scaleFor(int w, int h, int mode) {
+    if (mode == OVERLAY) return Math.max(0.5f, Math.min(6f, Math.min(w / DESIGN_W, h / DESIGN_H) * menuScale()));
+    if (mode == SCREEN) {
+      float gui = dev.luka.compat.Compat.scaled(Minecraft.getMinecraft()).getScaleFactor() / 2f;
+      float least = Math.min(w / 1920f, h / 1080f); // GUI scale 1 is too small to read here
+      return Math.max(0.5f, Math.min(Math.max(gui, least), Math.min(w / 440f, h / 400f)));
+    }
+    boolean mc = minecraftFont();
+    float normal = Math.min(w / 1855f, h / 1043f) * (mc ? 1.2f : 1), least = mc ? 1.24f : 0.9f;
+    // letters stay readable in a small window for as long as the menu still fits into it
+    float k = Math.max(normal, Math.min(least, Math.min(w / 860f, h / 520f)));
+    return Math.max(0.4f, Math.min(6f, Math.min(k * menuScale(), Math.min(w / 640f, h / 400f))));
   }
 
   /** Switches the GUI matrix to units (call after anything drawn in GUI units). */
@@ -207,21 +252,27 @@ public final class Onyx {
   }
 
   public static void begin() {
+    begin(WINDOW);
+  }
+
+  public static void begin(int mode) {
     begun = true;
     Minecraft mc = Minecraft.getMinecraft();
     dw = Math.max(1, mc.displayWidth);
     dh = Math.max(1, mc.displayHeight);
     gui = Math.max(1, dev.luka.compat.Compat.scaled(mc).getScaleFactor());
-    k = scaleFor(dw, dh);
+    k = scaleFor(dw, dh, mode);
     s = k / gui;
     GlStateManager.pushMatrix();
     GlStateManager.scale(s, s, 1);
     GlStateManager.disableDepth();
     GlStateManager.enableBlend();
+    GlStateManager.alphaFunc(516, 0.004f); // the faintest fills are under the game's own limit of a tenth
   }
 
   public static void end() {
     begun = false;
+    GlStateManager.alphaFunc(516, 0.1f);
     if (!CLIPS.isEmpty()) { CLIPS.clear(); org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_SCISSOR_TEST); }
     GlStateManager.popMatrix();
     GlStateManager.color(1, 1, 1, 1);
@@ -229,7 +280,9 @@ public final class Onyx {
 
   public static float k() { return k; }
   /** Units a GUI unit, between {@link #begin()} and {@link #end()}. */
-  public static float unitsPerGui() { return 1 / s; }
+  public static float unitsPerGui() { return rowUnits > 0 ? rowUnits : 1 / s; }
+  /** While a module draws its own row in the mods menu: units a unit of that row (0 = none, GUI units). */
+  static float rowUnits;
   public static float width() { return dw / k; }
   public static float height() { return dh / k; }
   public static float mouseX() { return Mouse.getX() / k; }
@@ -237,8 +290,12 @@ public final class Onyx {
 
   /** A GUI-unit position (what screens are given) in units. */
   public static float units(int gui) {
+    return units(gui, WINDOW);
+  }
+
+  public static float units(int gui, int mode) {
     Minecraft mc = Minecraft.getMinecraft();
-    return gui * Math.max(1, dev.luka.compat.Compat.scaled(mc).getScaleFactor()) / scaleFor(Math.max(1, mc.displayWidth), Math.max(1, mc.displayHeight));
+    return gui * Math.max(1, dev.luka.compat.Compat.scaled(mc).getScaleFactor()) / scaleFor(Math.max(1, mc.displayWidth), Math.max(1, mc.displayHeight), mode);
   }
 
   public static boolean inside(float px, float py, float x, float y, float w, float h) {
@@ -249,7 +306,24 @@ public final class Onyx {
     return inside(mouseX(), mouseY(), x, y, w, h);
   }
 
+  /** The nearest place on a whole screen pixel: edges drawn there are sharp. */
+  public static float snap(float v) {
+    return Math.round(v * k) / k;
+  }
+
   // ---- shapes ----
+
+  /** A line one screen pixel thin, across. */
+  public static void hair(float x, float y, float w, int argb) {
+    y = snap(y);
+    rect(x, y, w, Math.max(1, Math.round(k)) / k, argb);
+  }
+
+  /** As {@link #hair}, down. */
+  public static void hairDown(float x, float y, float h, int argb) {
+    x = snap(x);
+    rect(x, y, Math.max(1, Math.round(k)) / k, h, argb);
+  }
 
   public static void rect(float x, float y, float w, float h, int argb) {
     stale();
@@ -470,19 +544,41 @@ public final class Onyx {
 
   // ---- widgets ----
 
-  /** An on/off switch (38 x 22), {@code t} 0 (off) to 1 (on) as it moves. */
+  /** An on/off switch (36 x 20 in a place of 38 x 22), {@code t} 0 (off) to 1 (on) as it moves. */
   public static void toggle(Theme th, float x, float y, float t) {
-    round(x, y, 38, 22, 11, mix(th.off, th.accent, t));
-    circle(x + 11 + 16 * t, y + 11, 8, mix(0xFFFFFFFF, on(th.accent), t));
+    round(x + 1, y + 1, 36, 20, 10, mix(th.off, th.accent, t));
+    circle(x + 11 + 16 * t, y + 11, 8, mix(th.light ? 0xFFFFFFFF : 0xFFCBCAD1, 0xFFFFFFFF, t));
   }
 
   public static void button(Theme th, float x, float y, float w, float h, String label, boolean primary, boolean hover) {
-    if (primary) round(x, y, w, h, th.rs, hover ? mix(th.primary, th.primaryText, 0.1f) : th.primary);
+    if (primary) round(x, y, w, h, th.rs, hover ? mix(th.primary, 0xFFFFFFFF, 0.14f) : th.primary);
     else {
-      round(x, y, w, h, th.rs, hover ? mix(th.button, th.text, 0.08f) : th.button);
-      outline(x, y, w, h, th.rs, 1, th.line);
+      round(x, y, w, h, th.rs, hover ? th.selected : th.button);
+      outline(x, y, w, h, th.rs, 1, edge(th));
     }
     label(label, x, y, w, h, 14, true, primary ? th.primaryText : th.text);
+  }
+
+  /** The thin edge of buttons and other small raised parts. */
+  public static int edge(Theme th) {
+    return alpha(th.text, 0x16);
+  }
+
+  /** A button without a box until the pointer is on it. */
+  public static void quiet(Theme th, float x, float y, float w, float h, String label, boolean hover) {
+    if (hover) round(x, y, w, h, th.rs, th.selected);
+    label(label, x, y, w, h, 13.5f, false, hover ? th.text : th.muted);
+  }
+
+  /** The bed of a segmented control and the piece that is chosen. */
+  public static void segment(Theme th, float x, float y, float w, float h) {
+    round(x, y, w, h, th.rs, th.button);
+  }
+
+  public static void segmentOn(Theme th, float x, float y, float w, float h) {
+    float r = Math.max(0, th.rs - 2);
+    round(x + 2, y + 2, w - 4, h - 4, r, th.light ? 0xFFFFFFFF : 0xFF000000 | th.panel);
+    outline(x + 2, y + 2, w - 4, h - 4, r, 1, edge(th));
   }
 
   /**
@@ -500,15 +596,15 @@ public final class Onyx {
     f = Math.max(0, Math.min(1, f));
     round(x, y + 9, w, 4, 2, th.off);
     round(x, y + 9, w * f, 4, 2, th.accent);
-    circle(x + w * f, y + 11, hover ? 8 : 7, 0xFFFFFFFF);
-    if (!th.glass) ring(x + w * f, y + 11, 7.5f, 1, 0x40000000);
+    float t = hover ? 1 : 0;
+    round(x + w * f - 7 - t / 2, y + 2 - t / 2, 14 + t, 18 + t, 5, th.light ? th.accent : 0xFFFFFFFF);
   }
 
   /** A mod's icon: its initials on a soft square. */
   public static void icon(Theme th, float x, float y, float size, String letters, boolean on) {
-    round(x, y, size, size, th.rs, alpha(th.text, on ? 0x24 : 0x14));
+    round(x, y, size, size, size * 0.32f, on ? th.soft() : th.button);
     float fs = size * 0.36f;
-    centred(letters, x + size / 2, y + (size - fs * 1.17f) / 2, fs, true, on ? th.text : th.muted);
+    centred(letters, x + size / 2, middle(y + size / 2, fs), fs, true, on ? th.ink2() : th.muted);
   }
 
   /** A text field: its text (or the hint when empty) and, when focused, a caret. */
@@ -519,15 +615,17 @@ public final class Onyx {
   /** A text field; {@code all}: the whole text is selected (Ctrl+A), drawn on the accent colour. */
   public static void field(Theme th, float x, float y, float w, float h, String text, String hint, boolean focused, boolean blink, boolean all) {
     round(x, y, w, h, th.rs, th.field);
-    outline(x, y, w, h, th.rs, 1, focused ? fade(th.accent, 0.6f) : th.line);
+    outline(x, y, w, h, th.rs, 1, focused ? th.accent : edge(th));
     float size = 14, ty = middle(y + h / 2, size);
     clip(x + 6, y, w - 12, h);
     if (text.isEmpty()) {
-      text(fit(hint, size, false, w - 28), x + 14, ty, size, false, th.muted);
-      if (focused && blink) rect(x + 14, ty, 1, size * 1.17f, th.text);
+      text(fit(hint, size, false, w - 20), x + 10, ty, size, false, th.faint);
+      if (focused && blink) rect(x + 10, ty, 1, size * 1.17f, th.text);
+    } else if (!focused && width(text, size, false) > w - 20) { // at rest its start, not the end the typing left it at
+      text(fit(text, size, false, w - 20), x + 10, ty, size, false, th.text);
     } else {
       float tw = width(text, size, false);
-      float x0 = tw > w - 28 ? x + w - 14 - tw : x + 14;
+      float x0 = tw > w - 20 ? x + w - 10 - tw : x + 10;
       if (all) rect(x0 - 1, ty - 1, tw + 2, size * 1.17f + 2, fade(th.accent, 0.45f));
       text(text, x0, ty, size, false, th.text);
       if (focused && blink && !all) rect(x0 + tw + 1, ty, 1, size * 1.17f, th.text);
@@ -535,15 +633,184 @@ public final class Onyx {
     unclip();
   }
 
-  /** The menus' panel: a soft shadow, the fill, a light top edge on Glass and the outline. */
+  /** The menus' panel: a soft shadow, the fill and a thin edge. */
   public static void panel(Theme th, float x, float y, float w, float h, float r) {
-    for (int i = 4; i >= 1; i--) {
-      float g = i * 5;
-      round(x - g, y - g + 6, w + 2 * g, h + 2 * g, r + g, alpha(0, (th.glass ? 0x0A : 0x14)));
+    for (int i = 5; i >= 1; i--) {
+      float g = i * 7;
+      round(x - g, y - g + 14, w + 2 * g, h + 2 * g, r + g, alpha(0, th.glass ? 0x08 : 0x10));
     }
     round(x, y, w, h, r, th.panel);
-    if (th.glass) gradientAcross(x + r, y + 0.5f, w - 2 * r, 1, 0x30FFFFFF, 0x00FFFFFF);
-    outline(x, y, w, h, r, 1, th.line);
+    outline(x, y, w, h, r, 1, alpha(th.text, 0x24));
+  }
+
+  /**
+   * The body of a big button or card over a picture or the world: dark, a thin edge, a soft shadow under it. {@code main}
+   * fills it with the accent; {@code hover} goes from 0 to 1.
+   */
+  public static void plate(Theme th, float x, float y, float w, float h, float r, boolean main, float hover) {
+    round(x, y + 2.5f, w, h, r, 0x30000000);
+    int body = main ? mix(th.primary, 0xFFFFFFFF, 0.14f * hover) : alpha(mix(0xFF000000 | th.panel, 0xFF000000 | th.text, 0.13f * hover), 0xE4 + Math.round(0x12 * hover));
+    round(x, y, w, h, r, body);
+    outline(x, y, w, h, r, 1, main ? 0x30FFFFFF : alpha(th.text, 0x22 + Math.round(0x22 * hover)));
+  }
+
+  /** A line picture and words, together in the middle of the box. Words too long for it lose the picture, then their weight and size, then their end. */
+  public static void iconLabel(String glyph, String label, float x, float y, float w, float h, float size, int argb) {
+    float is = 2 * Math.round((size + 3) / 2), gap = 9, room = w - 20;
+    boolean bold = true;
+    float tw = width(label, size, true);
+    if (glyph != null && tw + is + gap > room) glyph = null;
+    if (tw > room) { bold = false; tw = width(label, size, false); }
+    if (tw > room) { size *= 0.84f; label = fit(label, size, false, room); tw = width(label, size, false); }
+    float at = x + (w - tw - (glyph == null ? 0 : is + gap)) / 2;
+    if (glyph != null) {
+      glyph(glyph, at, y + (h - is) / 2, is, argb);
+      at += is + gap;
+    }
+    text(label, at, middle(y + h / 2, size), size, bold, argb);
+  }
+
+  /** A small floating card (lists, tooltips). */
+  public static void popup(Theme th, float x, float y, float w, float h, float r) {
+    for (int i = 3; i >= 1; i--) round(x - i * 4, y - i * 4 + 6, w + i * 8, h + i * 8, r + i * 4, 0x16000000);
+    round(x, y, w, h, r, mix(th.panel | 0xFF000000, th.text, 0.04f));
+    outline(x, y, w, h, r, 1, alpha(th.text, 0x24));
+  }
+
+  /**
+   * A small line picture in a square of {@code size} units: list, pencil, bookmark, play, sparkle, people, gear, search,
+   * close, back, reset, look, share, plus, person, globe, shirt, door, trophy, chart, signal. Drawn on a grid of 24.
+   */
+  public static void glyph(String what, float x, float y, float size, int argb) {
+    float u = size / 24, t = 2 * u;
+    switch (what) {
+      case "list":
+        for (int i = 0; i < 3; i++) {
+          circle(x + 4.5f * u, y + (6 + i * 6) * u, 1.3f * u, argb);
+          grid(x, y, u, t, argb, 9, 6 + i * 6, 20, 6 + i * 6);
+        }
+        break;
+      case "pencil":
+        grid(x, y, u, t, argb, 4, 20, 5.2f, 15.4f, 16, 4.6f, 19.4f, 8, 8.6f, 18.8f, 4, 20);
+        break;
+      case "bookmark":
+        grid(x, y, u, t, argb, 6, 4, 18, 4, 18, 20, 12, 15.5f, 6, 20, 6, 4);
+        break;
+      case "play":
+        grid(x, y, u, t, argb, 7, 4.5f, 19, 12, 7, 19.5f, 7, 4.5f);
+        break;
+      case "sparkle":
+        grid(x, y, u, t, argb, 10, 5, 12, 11, 18, 13, 12, 15, 10, 21, 8, 15, 2, 13, 8, 11, 10, 5);
+        grid(x, y, u, t, argb, 18.5f, 3, 18.5f, 8);
+        grid(x, y, u, t, argb, 16, 5.5f, 21, 5.5f);
+        break;
+      case "people":
+        arc(x + 9 * u, y + 8 * u, 3.6f * u, 0, 360, t, argb);
+        arc(x + 9 * u, y + 20.5f * u, 6 * u, 180, 360, t, argb);
+        arc(x + 15.5f * u, y + 8 * u, 3.6f * u, -80, 80, t, argb);
+        arc(x + 15.5f * u, y + 20.5f * u, 6 * u, 280, 360, t, argb);
+        break;
+      case "gear":
+        arc(x + 12 * u, y + 12 * u, 3 * u, 0, 360, t, argb);
+        arc(x + 12 * u, y + 12 * u, 6.7f * u, 0, 360, t, argb);
+        for (int i = 0; i < 8; i++) {
+          double a = Math.toRadians(i * 45 + 22.5);
+          float cx = (float) Math.cos(a), cy = (float) Math.sin(a);
+          grid(x, y, u, t * 1.25f, argb, 12 + cx * 7, 12 + cy * 7, 12 + cx * 9.6f, 12 + cy * 9.6f);
+        }
+        break;
+      case "search":
+        arc(x + 10.5f * u, y + 10.5f * u, 6.5f * u, 0, 360, t, argb);
+        grid(x, y, u, t, argb, 15.4f, 15.4f, 20.5f, 20.5f);
+        break;
+      case "close":
+        grid(x, y, u, t, argb, 6, 6, 18, 18);
+        grid(x, y, u, t, argb, 18, 6, 6, 18);
+        break;
+      case "back":
+        grid(x, y, u, t, argb, 20, 12, 4.5f, 12);
+        grid(x, y, u, t, argb, 11, 5.5f, 4.5f, 12, 11, 18.5f);
+        break;
+      case "reset":
+        arc(x + 12 * u, y + 12 * u, 8 * u, -20, 270, t, argb);
+        grid(x, y, u, t, argb, 20, 4, 20, 9.5f, 14.5f, 9.5f);
+        break;
+      case "look":
+        grid(x, y, u, t, argb, 4, 4, 20, 4, 20, 20, 4, 20, 4, 4);
+        grid(x, y, u, t, argb, 4, 10, 20, 10);
+        grid(x, y, u, t, argb, 11, 10, 11, 20);
+        break;
+      case "share":
+        grid(x, y, u, t, argb, 12, 15, 12, 3.5f);
+        grid(x, y, u, t, argb, 7.5f, 8, 12, 3.5f, 16.5f, 8);
+        grid(x, y, u, t, argb, 5, 13, 5, 20, 19, 20, 19, 13);
+        break;
+      case "plus":
+        grid(x, y, u, t, argb, 12, 5, 12, 19);
+        grid(x, y, u, t, argb, 5, 12, 19, 12);
+        break;
+      case "person":
+        arc(x + 12 * u, y + 8 * u, 3.8f * u, 0, 360, t, argb);
+        arc(x + 12 * u, y + 20.5f * u, 7 * u, 180, 360, t, argb);
+        break;
+      case "globe": {
+        arc(x + 12 * u, y + 12 * u, 8.5f * u, 0, 360, t, argb);
+        grid(x, y, u, t, argb, 3.5f, 12, 20.5f, 12);
+        float[] q = new float[50];
+        for (int i = 0; i < 25; i++) {
+          double a = Math.toRadians(i * 15);
+          q[i * 2] = x + (12 + 3.7f * (float) Math.cos(a)) * u;
+          q[i * 2 + 1] = y + (12 + 8.5f * (float) Math.sin(a)) * u;
+        }
+        softLine(t, argb, q);
+        break;
+      }
+      case "shirt":
+        grid(x, y, u, t, argb, 8.5f, 4, 3, 7, 5.2f, 11.4f, 7.5f, 10.3f, 7.5f, 20, 16.5f, 20, 16.5f, 10.3f, 18.8f, 11.4f, 21, 7, 15.5f, 4, 12, 6.8f, 8.5f, 4);
+        break;
+      case "door":
+        grid(x, y, u, t, argb, 10, 4, 4.5f, 4, 4.5f, 20, 10, 20);
+        grid(x, y, u, t, argb, 10, 12, 20, 12);
+        grid(x, y, u, t, argb, 16, 7.8f, 20, 12, 16, 16.2f);
+        break;
+      case "trophy":
+        grid(x, y, u, t, argb, 7.2f, 4, 16.8f, 4, 16, 11, 12, 14, 8, 11, 7.2f, 4);
+        grid(x, y, u, t, argb, 7.4f, 6, 3.8f, 6, 4.8f, 10, 7.8f, 10.4f);
+        grid(x, y, u, t, argb, 16.6f, 6, 20.2f, 6, 19.2f, 10, 16.2f, 10.4f);
+        grid(x, y, u, t, argb, 12, 14, 12, 20);
+        grid(x, y, u, t, argb, 8, 20, 16, 20);
+        break;
+      case "chart":
+        grid(x, y, u, t, argb, 5, 20, 5, 13);
+        grid(x, y, u, t, argb, 12, 20, 12, 4.5f);
+        grid(x, y, u, t, argb, 19, 20, 19, 9);
+        break;
+      case "signal":
+        circle(x + 12 * u, y + 18.5f * u, 1.7f * u, argb);
+        arc(x + 12 * u, y + 18.5f * u, 6.5f * u, 222, 318, t, argb);
+        arc(x + 12 * u, y + 18.5f * u, 12 * u, 222, 318, t, argb);
+        break;
+      default:
+    }
+  }
+
+  private static void grid(float x, float y, float u, float t, int argb, float... p) {
+    float[] q = new float[p.length];
+    for (int i = 0; i < p.length; i += 2) { q[i] = x + p[i] * u; q[i + 1] = y + p[i + 1] * u; }
+    softLine(t, argb, q);
+    for (int i = 0; i < q.length; i += 2) circle(q[i], q[i + 1], t / 2, argb);
+  }
+
+  /** Part of a circle; degrees run clockwise from the right. */
+  private static void arc(float cx, float cy, float r, float from, float to, float t, int argb) {
+    int n = Math.max(6, Math.round((to - from) / 15));
+    float[] q = new float[(n + 1) * 2];
+    for (int i = 0; i <= n; i++) {
+      double a = Math.toRadians(from + (to - from) * i / n);
+      q[i * 2] = cx + (float) Math.cos(a) * r;
+      q[i * 2 + 1] = cy + (float) Math.sin(a) * r;
+    }
+    softLine(t, argb, q);
   }
 
   /** A power symbol (a ring open at the top with a bar through the gap). */
@@ -586,20 +853,23 @@ public final class Onyx {
     return Math.max(2, Math.min(4, gui));
   }
 
-  /** The font size (GUI units) used for {@code size} units: quarter steps, and never more than an atlas holds. */
+  /** The font size (GUI units) used for {@code size} units: a whole number of screen pixels, never more than an atlas holds. */
   private static float guiSize(float size) {
-    float want = Math.round(size * s * 4) / 4f;
-    return Math.min(want, 140f / raster());
+    return Math.min(pixels(size) / gui, 140f / raster());
+  }
+
+  private static float pixels(float size) {
+    return Math.max(7, Math.round(size * k));
   }
 
   /** How much bigger than its font the text is drawn (1 unless the size was capped). */
   private static float stretch(float size) {
-    return size * s / guiSize(size);
+    return pixels(size) / gui / guiSize(size);
   }
 
+  /** Headings and names are semibold, labels medium, small print regular. */
   private static LukaFontRenderer font(float size, boolean bold) {
-    float g = guiSize(size);
-    return bold ? Fonts.bold(g) : Fonts.regular(g);
+    return Fonts.menu(bold ? 2 : size >= 13.4f ? 1 : 0, guiSize(size));
   }
 
   /*
@@ -610,8 +880,8 @@ public final class Onyx {
    * filtered letters stay sharp, standing on Roboto's baseline.
    */
 
-  /** Roboto's capital height and where its baseline sits below the line's top, as parts of the size. */
-  private static final float CAP = 0.711f, BASELINE = 1.01f;
+  /** The menu font's capital height and where its baseline sits below the line's top, as parts of the size. */
+  private static final float CAP = 0.74f, BASELINE = 1.01f;
   /** Capitals of Minecraft's font are 7 of its pixels tall, standing on row 7. */
   private static final float MC_CAP = 7;
 
@@ -663,18 +933,19 @@ public final class Onyx {
     LukaFontRenderer f = font(size, bold);
     float st = stretch(size);
     GlStateManager.pushMatrix();
-    GlStateManager.translate(x, y + size * 0.08f, 0);
+    // the baseline stays where the line's size puts it, whatever whole pixel size is drawn
+    GlStateManager.translate(x, y + size * BASELINE - pixels(size) / k, 0);
     GlStateManager.scale(st / s, st / s, 1);
     f.drawString(str, 0, 0, argb);
     GlStateManager.popMatrix();
     GlStateManager.enableBlend();
-    return f.getStringWidth(str) * st / s;
+    return f.exactWidth(str) * st / s;
   }
 
   public static float width(String str, float size, boolean bold) {
     if (str == null || str.isEmpty()) return 0;
     if (minecraftFont()) return mcWidth(str, bold) * mcUnit(size);
-    return font(size, bold).getStringWidth(str) * stretch(size) / s;
+    return font(size, bold).exactWidth(str) * stretch(size) / s;
   }
 
   public static void centred(String str, float cx, float y, float size, boolean bold, int argb) {

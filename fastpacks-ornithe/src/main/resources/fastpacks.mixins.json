@@ -4,6 +4,7 @@
   "compatibilityLevel": "JAVA_8",
   "client": ["MinecraftMixin", "ResourcePackEntryInvoker", "FileResourcePackMixin", "ResourcePackRepositoryMixin", "ResourcePackEntryMixin",
     "TextureManagerAccessor", "TextureMapAccessor", "SpriteAccessor", "ModelBlockAccessor",
-    "ModelManagerAccessor", "ModelBakeryMixin", "SoundHandlerAccessor", "SoundManagerMixin", "TextureUtilMixin"],
+    "ModelManagerAccessor", "ModelBakeryMixin", "SoundHandlerAccessor", "SoundManagerMixin", "TextureUtilMixin",
+    "MinecraftAccessor", "ResourceManagerInvoker", "SheetInvoker", "SheetMixin", "ReadySpriteMixin", "ProgressMixin"],
   "injectors": { "defaultRequire": 1 }
 }

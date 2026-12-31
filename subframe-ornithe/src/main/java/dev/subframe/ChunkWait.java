@@ -140,7 +140,6 @@ final class ChunkWait {
      * sections out of view, which it builds only once they come into view, so the wait uses "B" (sections being built)
      * and "compiled" (sections finished). Vanilla's line has neither, so this stays off on the normal renderer.
      */
-    private static final java.util.regex.Pattern VULKAN_TERRAIN = java.util.regex.Pattern.compile("C: \\d+/\\d+,(\\d+) D: -?\\d+, B: (\\d+), Q: (\\d+)");
     private boolean vulkanOff;
     private int vulkanTimeouts;
     private int vulkanCompiled = -1, vulkanQueued = -1;
@@ -159,16 +158,73 @@ final class ChunkWait {
                 // still building until the next draws publish the real numbers
                 return 1;
             }
-            java.util.regex.Matcher m = VULKAN_TERRAIN.matcher(line);
-            if (!m.find()) {
+            // read by hand: this runs for every subframe
+            int comma = line.indexOf(',', Math.max(0, line.indexOf("C: ")));
+            int d = comma < 0 ? -1 : line.indexOf(" D: ", comma);
+            int b = d < 0 ? -1 : line.indexOf(", B: ", d);
+            int q = b < 0 ? -1 : line.indexOf(", Q: ", b);
+            if (q < 0) {
                 return -1;
             }
-            vulkanCompiled = Integer.parseInt(m.group(1));
-            vulkanQueued = Integer.parseInt(m.group(3));
-            return Integer.parseInt(m.group(2));
+            vulkanCompiled = number(line, comma + 1);
+            vulkanQueued = number(line, q + 5);
+            return number(line, b + 5);
         } catch (Throwable t) {
             vulkanOff = true;
             return -1;
+        }
+    }
+
+    private static int number(String line, int at) {
+        int n = 0;
+        for (char c; at < line.length() && (c = line.charAt(at)) >= '0' && c <= '9'; at++) {
+            n = n * 10 + (c - '0');
+        }
+        return n;
+    }
+
+    /**
+     * The pause after an extra draw. One changed section is built in well under a millisecond, and a sleep takes at least
+     * one (often four), so the first pauses are short and only a long wait sleeps.
+     */
+    static void pause(int draws) throws InterruptedException {
+        if (draws > 40) {
+            Thread.sleep(3);
+        } else if (draws > 14) {
+            Thread.sleep(1);
+        } else {
+            long until = System.nanoTime() + 200_000L;
+            while (System.nanoTime() < until) {
+                Thread.yield();
+            }
+        }
+    }
+
+    private static java.lang.reflect.Method flush;
+    private static boolean flushLooked;
+
+    /**
+     * The Vulkan renderer's own thread gets the game's draws in batches: whenever enough have piled up, or a frame is shown.
+     * A render shows few frames, so finished terrain sat there for many draws. This hands over what there is now.
+     */
+    static void vulkanFlush() {
+        if (!flushLooked) {
+            flushLooked = true;
+            try {
+                if (!"false".equals(System.getProperty("subframe.vulkanFlush"))) {
+                    flush = Class.forName("yt.ren.astatine.Native").getMethod("flush");
+                }
+            } catch (Throwable none) {
+                flush = null; // another renderer
+            }
+        }
+        if (flush == null || "false".equals(System.getProperty("subframe.vulkanFlush"))) {
+            return;
+        }
+        try {
+            flush.invoke(null);
+        } catch (Throwable t) {
+            flush = null;
         }
     }
 
@@ -195,7 +251,7 @@ final class ChunkWait {
      * True when neither the number of sections being built nor the number finished has moved for 2 s: something is
      * stuck, stop waiting for this frame. (Before 2026-11-28 only the number being built was compared, for 0.5 s: on a
      * slow machine every builder stays busy, that number stays the same while sections keep finishing, and the wait
-     * ended at once. A player's AMD/Linux render then drew frames before their blocks were built.)
+     * ended at once. Renders on AMD under Linux then drew frames before their blocks were built.)
      */
     boolean vulkanStalled(int building) {
         long now = System.nanoTime();

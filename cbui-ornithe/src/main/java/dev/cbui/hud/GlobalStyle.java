@@ -84,10 +84,11 @@ public final class GlobalStyle {
     return module.name().equals("Keystrokes") ? "Key background" : module.name().equals("Mouse Movement") ? "Pad background" : name;
   }
 
-  /** The client-wide value of a style row: the value most modules that have it share (ties: the earlier one), or null. */
+  /** The client-wide value of a style row: the value most HUD boxes that have it share (ties: the earlier one), or null. */
   public static Object value(String name, List<AbstractHudModule> modules) {
     java.util.Map<Object, Integer> counts = new java.util.LinkedHashMap<>();
     for (AbstractHudModule m : modules) {
+      if (!m.hasHud()) continue;
       String own = nameIn(m, name);
       for (Setting<?> s : m.settings())
         if (s.name().equals(own)) { counts.merge(s.get(), 1, Integer::sum); break; }

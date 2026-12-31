@@ -144,10 +144,10 @@ public final class NowPlayingModule extends AbstractHudModule implements Feature
   @Override public void overChat(int mouseX, int mouseY) {
     NowPlayingModule m = this;
     if (!m.enabled()) return;
-    Onyx.begin();
+    Onyx.begin(Onyx.OVERLAY);
     try {
       float[] b = target(m);
-      int at = b == null ? -1 : at(b, Onyx.units(mouseX), Onyx.units(mouseY));
+      int at = b == null ? -1 : at(b, Onyx.units(mouseX, Onyx.OVERLAY), Onyx.units(mouseY, Onyx.OVERLAY));
       if (at < 0) return;
       MediaHelper.Track t = MediaHelper.track();
       if (t == null) return;
@@ -167,10 +167,10 @@ public final class NowPlayingModule extends AbstractHudModule implements Feature
     NowPlayingModule m = this;
     if (!m.enabled() || button != 0) return false;
     int at;
-    Onyx.begin();
+    Onyx.begin(Onyx.OVERLAY);
     try {
       float[] b = target(m);
-      at = b == null ? -1 : at(b, Onyx.units(mouseX), Onyx.units(mouseY));
+      at = b == null ? -1 : at(b, Onyx.units(mouseX, Onyx.OVERLAY), Onyx.units(mouseY, Onyx.OVERLAY));
     } finally {
       Onyx.end();
     }

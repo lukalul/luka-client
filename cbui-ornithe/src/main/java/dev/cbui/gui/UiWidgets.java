@@ -16,7 +16,7 @@ public final class UiWidgets {
   public static void button(
       String label, float x, float y, float w, float h, boolean hover, boolean active) {
     Draw.rounded(x, y, x + w, y + h, 3, active ? RED : hover ? GREEN : FIELD);
-    Fonts.regular().drawCentered(label, x + w / 2, y + (h - 9) / 2, 0xFFFFFFFF);
+    Fonts.screen().drawCentered(label, x + w / 2, y + (h - 9) / 2, 0xFFFFFFFF);
   }
 
   public static void toggle(float x, float y, boolean on, boolean hover) {
@@ -53,11 +53,11 @@ public final class UiWidgets {
     Draw.endBatch(batch);
     if (label == null || label.isEmpty()) return;
     int text = hover || active ? 0xFFFFFFFF : 0xE6F2F2F2;
-    if (bold) Fonts.bold().drawCentered(label, x + w / 2, y + (h - 9) / 2, text);
-    else if (Fonts.regular().getStringWidth(label) > w - 6)
+    if (bold) Fonts.screenBold().drawCentered(label, x + w / 2, y + (h - 9) / 2, text);
+    else if (Fonts.screen().getStringWidth(label) > w - 6)
       // a label that would touch the edges ("ADD TO HUD" in half a card) uses the 8 pt face
       Fonts.regular(8f).drawCentered(label, x + w / 2, y + (h - 8) / 2, text);
-    else Fonts.regular().drawCentered(label, x + w / 2, y + (h - 9) / 2, text);
+    else Fonts.screen().drawCentered(label, x + w / 2, y + (h - 9) / 2, text);
   }
 
   public static void cbButton(
@@ -65,15 +65,10 @@ public final class UiWidgets {
     glassButton(label, x, y, w, h, hover, active, true);
   }
 
-  public static void stateButton(
-      String label, float x, float y, float w, float h, boolean on, boolean hover) {
-    glassButton(label, x, y, w, h, hover, false, false);
-  }
-
   public static void pill(
       String label, float x, float y, float w, float h, boolean active, boolean hover) {
     Draw.rounded(x, y, x + w, y + h, h / 2, active ? 0x59FFFFFF : hover ? 0x33FFFFFF : 0x1AFFFFFF);
-    Fonts.regular().drawCentered(label, x + w / 2, y + 3, active || hover ? 0xFFFFFFFF : MUTED);
+    Fonts.screen().drawCentered(label, x + w / 2, y + 3, active || hover ? 0xFFFFFFFF : MUTED);
   }
 
   /**
@@ -101,9 +96,9 @@ public final class UiWidgets {
 
   public static void choice(String value, float x, float y, float w, float h, boolean hover) {
     Draw.rounded(x, y, x + w, y + h, 2, hover ? 0xFF2C2533 : FIELD);
-    Fonts.bold().drawString("<", x + 5, y + 5, MUTED);
-    Fonts.regular().drawCentered(value, x + w / 2, y + 5, 0xFFFFFFFF);
-    Fonts.bold().drawString(">", x + w - 10, y + 5, MUTED);
+    Fonts.screenBold().drawString("<", x + 5, y + 5, MUTED);
+    Fonts.screen().drawCentered(value, x + w / 2, y + 5, 0xFFFFFFFF);
+    Fonts.screenBold().drawString(">", x + w - 10, y + 5, MUTED);
   }
 
   public static void field(String value, float x, float y, float w, float h, boolean focused) {
@@ -112,7 +107,7 @@ public final class UiWidgets {
       Draw.rect(x, y, x + w, y + 1, RED);
       Draw.rect(x, y + h - 1, x + w, y + h, RED);
     }
-    Fonts.regular().drawString(value, x + 4, y + 5, 0xFFFFFFFF);
+    Fonts.screen().drawString(value, x + 4, y + 5, 0xFFFFFFFF);
   }
 
   /** Menu zoom (framebuffer pixels per menu pixel); set by the open menu screen. */

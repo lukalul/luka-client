@@ -90,11 +90,11 @@ public final class FrameLimiter {
   }
 
   /**
-   * Normal renderer only (the Vulkan renderer has its own, PRESENT_GAP_US): without VSync, while frames are faster than this, a frame is put on screen at most once per this many microseconds; the frames between are
-   * drawn and their input read, but not swapped. Every swap costs a fixed slice of time in the window system's present on
-   * Windows. 0 = every frame swapped, as before (-Dluka.swapGapUs=0). Rig: field:dev.cbui.render.FrameLimiter.swapGapUs=N.
+   * Normal renderer only, off: every frame that is drawn and counted is also put on screen. Above 0 (-Dluka.swapGapUs=N,
+   * only to compare), without VSync, frames faster than N microseconds are drawn and their input read, but swapped at most
+   * once per N microseconds. Rig: field:dev.cbui.render.FrameLimiter.swapGapUs=N.
    */
-  public static volatile int swapGapUs = Math.max(0, Math.min(1500, Integer.getInteger("luka.swapGapUs", 1000)));
+  public static volatile int swapGapUs = Math.max(0, Math.min(1500, Integer.getInteger("luka.swapGapUs", 0)));
   private static long lastSwap;
   private static long lastUpdate;
   private static long updateNanos;

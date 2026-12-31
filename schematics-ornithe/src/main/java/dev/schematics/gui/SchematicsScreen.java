@@ -212,7 +212,10 @@ public final class SchematicsScreen extends GuiScreen {
         sideAll = ry + sideScroll - top;
         if (shown == 0 && listed) {
             Onyx.centred(files.isEmpty() ? "No schematics yet" : "Nothing found", x + SIDE / 2, top + 24, 13, false, th.muted);
-            if (files.isEmpty()) Onyx.centred("Put .schematic files in the folder", x + SIDE / 2, top + 44, 12, false, th.muted);
+            if (files.isEmpty()) {
+                Onyx.centred("Put .schematic files", x + SIDE / 2, top + 44, 12, false, th.muted);
+                Onyx.centred("in the folder", x + SIDE / 2, top + 60, 12, false, th.muted);
+            }
         }
         Onyx.unclip();
         bar(th, x + SIDE - 7, top, sideRoom, sideAll, sideScroll);

@@ -31,6 +31,8 @@ public final class ProfileCode {
 
   /** Letters, digits, + and / only behind it: a chat's bold and italic marks would eat characters. */
   private static final Pattern CODE = Pattern.compile("luka-profile-([A-Za-z0-9+/]{8,})");
+  /** A HUD preset: the same, of the boxes on the HUD only. */
+  private static final Pattern HUD_CODE = Pattern.compile("luka-hud-([A-Za-z0-9+/]{8,})");
   private static final int MAX_CODE = 200_000, MAX_JSON = 2_000_000;
   /** What fits into one Discord message. */
   public static final int ONE_MESSAGE = 2000;
@@ -81,7 +83,18 @@ public final class ProfileCode {
       on.add(card.name(), c);
     }
     out.add("m", on);
-    return "luka-profile-" + Base64.getEncoder().withoutPadding().encodeToString(pack(out.toString().getBytes(StandardCharsets.UTF_8)));
+    return "luka-profile-" + zip(out);
+  }
+
+  /** The code of a HUD preset: {@code cards} are the HUD's, {@code menus} the menus' colours. */
+  static String writeHud(String name, JsonObject root, List<AbstractHudModule> cards, JsonObject menus) throws IOException {
+    try {
+      JsonObject out = unzip(write(name, root, cards).substring("luka-profile-".length()));
+      if (menus != null) out.add("t", menus);
+      return "luka-hud-" + zip(out);
+    } catch (DataFormatException own) {
+      throw new IOException(own);
+    }
   }
 
   private static boolean same(JsonElement saved, Object luka) {
@@ -100,10 +113,24 @@ public final class ProfileCode {
     return text != null && text.length() < MAX_CODE && CODE.matcher(text).find();
   }
 
+  public static boolean hudIn(String text) {
+    return text != null && text.length() < MAX_CODE && HUD_CODE.matcher(text).find();
+  }
+
+  static JsonObject readHud(String text) throws IOException {
+    if (!hudIn(text) && in(text)) throw new IOException("That is a code of a whole profile. Import it under Profiles");
+    return read(text, HUD_CODE, "There is no HUD preset code on the clipboard");
+  }
+
   /** The code in {@code text}, which may stand in the middle of a message. */
   public static JsonObject read(String text) throws IOException {
-    Matcher m = text == null || text.length() > MAX_CODE ? null : CODE.matcher(text);
-    if (m == null || !m.find()) throw new IOException("There is no profile code on the clipboard");
+    if (!in(text) && hudIn(text)) throw new IOException("That is a code of a HUD preset. Import it under HUD presets");
+    return read(text, CODE, "There is no profile code on the clipboard");
+  }
+
+  private static JsonObject read(String text, Pattern kind, String none) throws IOException {
+    Matcher m = text == null || text.length() > MAX_CODE ? null : kind.matcher(text);
+    if (m == null || !m.find()) throw new IOException(none);
     try {
       JsonObject code = new JsonParser().parse(new String(unpack(Base64.getDecoder().decode(m.group(1))), StandardCharsets.UTF_8)).getAsJsonObject();
       code.getAsJsonObject("m").entrySet();

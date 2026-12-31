@@ -25,7 +25,7 @@ public final class TntCountdownModule {
         if (!packet.usable()) return;
         TntCountdownState.set(packet.networkId, packet.uuid, packet.ticks);
         Object label = packet.networkId > 0 ? Integer.valueOf(packet.networkId) : packet.uuid;
-        Envoy.LOGGER.info("[TntCountdown] entity {} for {} ticks", label, packet.ticks);
+        Envoy.LOGGER.debug("[TntCountdown] entity {} for {} ticks", label, packet.ticks);
     }
 
     private static final class CountdownPacket {

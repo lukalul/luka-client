@@ -4,7 +4,6 @@ import com.google.gson.JsonObject;
 import dev.cbui.config.JsonFiles;
 import dev.cbui.config.ProfileFiles;
 import dev.cbui.font.AtlasPacker;
-import dev.cbui.gui.ModsLayout;
 import dev.cbui.gui.ModuleSearch;
 import dev.cbui.gui.ModulesLayout;
 import dev.cbui.hud.*;
@@ -19,7 +18,6 @@ public final class CheckSuite {
     cpsWindow();
     atlasPacking();
     layoutScalesAndOverlap();
-    modsLayout();
     modulesLayout();
     configRoundTrip();
     damagedConfig();
@@ -27,7 +25,6 @@ public final class CheckSuite {
     combinedSearch();
     hudEditorSnapping();
     renamedCards();
-    timerBook();
     chatMacroText();
     mentions();
     onlineText();
@@ -183,17 +180,6 @@ public final class CheckSuite {
         .replace((char) 39, '"').length(), bad.toString().length(), "damaged config: " + bad);
   }
 
-  private static void modsLayout() {
-    for (int scale = 1; scale <= 4; scale++) {
-      ModsLayout l = ModsLayout.fit(854 / scale, 480 / scale);
-      truth(l.valid(), "mods layout scale " + scale);
-      truth(l.left + l.listWidth <= l.contentLeft, "mods columns overlap scale " + scale);
-      truth(
-          l.contentLeft + l.contentWidth <= l.left + l.width,
-          "mods content overflow scale " + scale);
-    }
-  }
-
   private static void modulesLayout() {
     for (int scale = 1; scale <= 4; scale++) {
       int w = 854 / scale, h = 480 / scale;
@@ -210,22 +196,6 @@ public final class CheckSuite {
     }
   }
 
-  private static void timerBook() {
-    dev.cbui.hud.TimerBook b = new dev.cbui.hud.TimerBook(2);
-    truth(!b.active(0, 0), "timer inactive at start");
-    b.start(0, 100, 320);
-    equal(320, b.remaining(0, 100), "timer full");
-    equal(1, b.activeCount(100), "one active");
-    equal(0, b.remaining(0, 420), "timer expires");
-    b.start(1, 0, 10);
-    b.clearAll();
-    equal(0, b.activeCount(0), "clearAll");
-    truth("9.5s".equals(dev.cbui.hud.TimerBook.format(190)), "format tenths");
-    truth("0.1s".equals(dev.cbui.hud.TimerBook.format(2)), "format last tenth");
-    truth("10s".equals(dev.cbui.hud.TimerBook.format(200)), "format whole");
-    truth("16s".equals(dev.cbui.hud.TimerBook.format(320)), "format 16s");
-  }
-
   private static void hudEditorSnapping() {
     float[] d = LayoutMath.snap(new float[] {-4, 10, 40, 19}, Collections.<float[]>emptyList(), 427, 240, 3, 2);
     truth(d[0] == 7 && d[1] == 0, "editor clamps to the left margin");
@@ -235,6 +205,28 @@ public final class CheckSuite {
     truth(d[0] == -1 && d[1] == 0, "editor snaps left edges");
     d = LayoutMath.snap(new float[] {100, 60, 40, 19}, Collections.singletonList(new float[] {10, 61.5f, 20, 19}), 427, 240, 3, 2);
     truth(d[0] == 0 && d[1] == 1.5f, "editor snaps top edges");
+  }
+
+  /** 2026-12-30: three cards became Ambiance; what was on stays on, with its values, in a config and in a profile code. */
+  private static void ambianceCard() {
+    for (String key : new String[] {"settings", "s"}) {
+      JsonObject cards = new JsonObject(), clock = new JsonObject(), rows = new JsonObject(), fog = new JsonObject();
+      rows.addProperty("Hour of day", 18);
+      rows.addProperty("Background", true);
+      clock.add(key, rows);
+      if (key.equals("settings")) clock.addProperty("enabled", true);
+      fog.addProperty("enabled", false);
+      cards.add("Time Changer", clock);
+      if (key.equals("settings")) cards.add("Fog Control", fog);
+      for (int twice = 0; twice < 2; twice++) dev.cbui.config.CardRenames.moveCards(cards);
+      JsonObject joined = cards.getAsJsonObject("Ambiance").getAsJsonObject(key);
+      truth(joined.get("Change the time").getAsBoolean() && joined.get("Hour of day").getAsInt() == 18, "Time Changer stays on inside Ambiance: " + key);
+      truth(!joined.has("Background"), "the shared look does not move: " + key);
+      truth(!joined.has("Change sky and fog") || !joined.get("Change sky and fog").getAsBoolean(), "Fog Control stays off: " + key);
+    }
+    JsonObject fresh = new JsonObject();
+    dev.cbui.config.CardRenames.moveCards(fresh);
+    truth(!fresh.has("Ambiance"), "nothing saved, nothing made");
   }
 
   /** 2026-11-22 card renames: old saved entries, hold keys and bound keys move to the new names. */
@@ -251,6 +243,7 @@ public final class CheckSuite {
     truth(!modules.has("PolyZoom") && modules.has("Zoom"), "old card entry moves to the new name");
     truth(!modules.getAsJsonObject("Zoom").get("enabled").getAsBoolean(), "moved entry keeps its values");
     truth(modules.getAsJsonObject("Time Changer").get("enabled").getAsBoolean(), "an entry under the new name wins");
+    ambianceCard();
     JsonObject shake = new JsonObject();
     shake.addProperty("enabled", false);
     modules.add("Shake Tweaks", shake);

@@ -41,6 +41,8 @@ final class StudioThumbs {
         int count;
         String ext = "jpg";
         boolean done, failed, queued;
+        /** The recording's own pictures (TimelineShots): 0 not looked for yet, 1 looking, 2 there are none. */
+        volatile int own;
         long lastCount;
 
         Strip(File frames, File status) {
@@ -101,6 +103,28 @@ final class StudioThumbs {
     }
 
     private static void poll(Strip s, File rec, String key) {
+        if (s.own < 2) {
+            if (s.own == 0) {
+                s.own = 1;
+                Thread t = new Thread(() -> {
+                    boolean found = false;
+                    try {
+                        found = unpack(rec, s.frames);
+                    } catch (Throwable e) {
+                        SubFrameMod.LOG.warn("[studio] could not read the pictures of " + rec.getName() + ": " + e);
+                    }
+                    if (found) {
+                        s.done = true;
+                        s.lastCount = 0;
+                    } else {
+                        s.own = 2;
+                    }
+                }, "SubFrame timeline pictures");
+                t.setDaemon(true);
+                t.start();
+            }
+            return;
+        }
         if (!s.queued) {
             s.queued = true;
             Properties job = new Properties();
@@ -132,6 +156,29 @@ final class StudioThumbs {
         }
     }
 
+    /**
+     * Writes the pictures taken while recording as this strip's files, one per second of the recording. False when the
+     * recording has none (made before 5.2, or on a graphics card that could not).
+     */
+    static boolean unpack(File rec, File frames) throws java.io.IOException {
+        java.util.TreeMap<Long, byte[]> pictures = new java.util.TreeMap<Long, byte[]>();
+        double seconds = RecordingLength.read(rec, pictures);
+        if (pictures.isEmpty()) {
+            return false;
+        }
+        frames.mkdirs();
+        int n = Math.max(1, (int) Math.ceil(seconds));
+        for (int i = 0; i < n; i++) {
+            // the one nearest to the middle of this second
+            long t = i * 1_000_000_000L + 500_000_000L;
+            Long a = pictures.floorKey(t), b = pictures.ceilingKey(t);
+            byte[] jpeg = pictures.get(a == null || b != null && b - t < t - a ? b : a);
+            java.nio.file.Files.write(new File(frames, String.format(java.util.Locale.ROOT, "%06d.jpg", i + 1)).toPath(), jpeg);
+        }
+        BackgroundRender.touch(new File(frames, "done"));
+        return true;
+    }
+
     private static int count(File frames) {
         String[] names = frames.list();
         int n = 0;
@@ -144,6 +191,12 @@ final class StudioThumbs {
         }
         // the newest picture may still be being written
         return n > 0 && !new File(frames, "done").isFile() ? n - 1 : n;
+    }
+
+    /** While a strip has no pictures yet: the recording's cover, or null. */
+    static ResourceLocation meanwhile(File rec) {
+        File cover = ReplayCovers.file(rec);
+        return cover.isFile() ? picture(cover.getPath()) : null;
     }
 
     /** The picture for a second of the recording, or null while it is not made or loaded yet. */

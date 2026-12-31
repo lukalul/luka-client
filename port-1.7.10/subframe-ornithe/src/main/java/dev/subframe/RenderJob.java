@@ -176,6 +176,10 @@ final class RenderJob {
             RenderLook.applyResourcePack(Minecraft.getMinecraft());
             SubFrameMod.LOG.info("[job] " + clips + " clip(s) to " + (preview ? "preview frames" : output) + " at " + SubFrameMod.outputFps + " fps");
             write("starting", null);
+            if (!preview && SubFrameMod.renderWidth > 0) {
+                Encoders.warm(SubFrameMod.blend, dbl("clip.0.end", 0) - dbl("clip.0.start", 0), SubFrameMod.renderWidth, SubFrameMod.renderHeight,
+                        SubFrameMod.outputFps);
+            }
         } catch (Throwable t) {
             SubFrameMod.LOG.error("[job] could not read " + jobFile, t);
             fail("Could not read the render job: " + t.getMessage());
@@ -224,8 +228,8 @@ final class RenderJob {
         if (mc.theWorld != null || mc.currentScreen == null) {
             return;
         }
-        // let the menu settle (luka's menu, resource reloads) before joining the replay world
-        if (++menuTicks < 40) {
+        // let the menu settle (luka's menu, resource reloads) before joining the replay world: longer in a game that just started
+        if (next < clips && ++menuTicks < (next == 0 && !RenderServer.active() ? 20 : 3)) {
             return;
         }
         if (next < clips) {
@@ -243,8 +247,8 @@ final class RenderJob {
     }
 
     private void startClip(int i) {
-        // the last clip's sound is still being added to its video
-        SoundTrack.awaitWorker();
+        // the last clip's sound may still be on its way into its video; the one before it is waited for
+        SoundTrack.awaitWorkers(i == 0 ? 0 : 1); // a job before this one may have used the same file names
         String file = p.getProperty("clip." + i + ".file");
         double start = dbl("clip." + i + ".start", 0), end = dbl("clip." + i + ".end", -1);
         File seg = preview ? new File(p.getProperty("clip." + i + ".out", file + ".preview.mp4"))
@@ -292,7 +296,7 @@ final class RenderJob {
     /** Joins the clip videos without re-encoding (they share size, frame rate and encoder). */
     private void join() {
         done = true;
-        SoundTrack.awaitWorker();
+        SoundTrack.awaitWorkers(0);
         try {
             write("joining", null);
             output.delete();

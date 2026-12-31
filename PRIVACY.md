@@ -17,7 +17,7 @@ luka has no analytics or tracking. It connects to these places, and only for the
 
 Apart from Luka Online, OptiFine capes and the crash reports described below, these are the downloads and connections luka needs to work, so there is no switch to turn them off. Your Microsoft sign-in stays on your PC and is sent only to Microsoft and Mojang.
 
-luka checks client.luka.wtf for updates every time you press Play. Without an internet connection it still starts for up to a day, with the list from its last check.
+luka checks client.luka.wtf for updates every time you press Play. Without an internet connection it still starts for up to a day, with the list from its last check. The running game asks for the same list about every ten minutes, so an update can go in while you play. It sends nothing about you, and the **Live Updates** mod switches it off.
 
 ## Nvidia graphics cards
 

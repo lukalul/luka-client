@@ -41,4 +41,18 @@ public abstract class WorldSavingMinecraftMixin {
       WorldSaving.await();
     }
   }
+
+  /**
+   * Leaving the world can still draw or free something after the last picture was shown. The Vulkan renderer then has a
+   * frame that is begun and never sent, and waited for it when the window closed (30 seconds, seen when quitting inside a
+   * replay). Showing one more picture sends it.
+   */
+  @Inject(method = "shutdownMinecraftApplet", at = @At(value = "INVOKE", target = "Lorg/lwjgl/opengl/Display;destroy()V", remap = false), require = 0)
+  private void cbui$lastPicture(CallbackInfo ci) {
+    try {
+      org.lwjgl.opengl.Display.update();
+    } catch (Throwable closing) {
+      // the window goes away either way
+    }
+  }
 }

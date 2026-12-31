@@ -17,6 +17,8 @@ import net.minecraft.client.Minecraft;
  */
 public final class OnyxOptions {
   private static long stamp = Long.MIN_VALUE;
+  /** When the file was last looked at (nanoTime): asking for its time costs more than the options themselves. */
+  private static long looked = System.nanoTime() - 1_000_000_000L;
   private static JsonObject options = new JsonObject();
 
   private static File file() {
@@ -24,6 +26,9 @@ public final class OnyxOptions {
   }
 
   private static synchronized JsonObject options() {
+    long clock = System.nanoTime();
+    if (clock - looked < 500_000_000L) return options;
+    looked = clock;
     File f = file();
     long now = f.lastModified();
     if (now != stamp) {
@@ -35,7 +40,7 @@ public final class OnyxOptions {
           if (root.isJsonObject() && root.getAsJsonObject().has("options") && root.getAsJsonObject().get("options").isJsonObject())
             options = root.getAsJsonObject().getAsJsonObject("options");
         } catch (Throwable ignored) {
-          // a file being written: the next frame reads it again
+          // a file being written: the next look reads it again
           stamp = Long.MIN_VALUE;
         }
       }

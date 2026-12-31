@@ -95,6 +95,33 @@ public final class CardRenames {
     byCard.add("Sky Shader", moved);
   }
 
+  /** 2026-12-30: Time Changer, Custom Weather and Fog Control became the Ambiance card, one switch and its rows for each. */
+  private static void joinAmbiance(JsonObject byCard) {
+    if (byCard.has("Ambiance")) return;
+    String[][] parts = {{"Time Changer", "Change the time"}, {"Custom Weather", "Change the weather"}, {"Fog Control", "Change sky and fog"}};
+    JsonObject settings = new JsonObject();
+    String key = "settings";
+    boolean any = false;
+    for (String[] part : parts) {
+      JsonObject old = card(byCard, part[0]);
+      if (old == null) continue;
+      any = true;
+      if (old.has("s") || !old.has("enabled")) key = "s"; // a profile code: it names only cards that are on
+      settings.addProperty(part[1], on(old, "enabled", true));
+      JsonObject rows = card(old, old.has("s") ? "s" : "settings");
+      if (rows != null) for (Map.Entry<String, com.google.gson.JsonElement> row : rows.entrySet())
+        if (!SHARED.contains(row.getKey())) settings.add(row.getKey(), row.getValue());
+    }
+    if (!any) return;
+    JsonObject joined = new JsonObject();
+    joined.addProperty("enabled", true);
+    joined.add(key, settings);
+    byCard.add("Ambiance", joined);
+  }
+
+  /** The rows every card has: they do not move with a card. */
+  private static final java.util.Set<String> SHARED = ConfigStore.SHARED_LOOK;
+
   /** 2026-12-29: FOVChanger's sprint row got a clearer name and goes past 100. */
   private static void sprintRow(JsonObject byCard) {
     JsonObject card = card(byCard, "FOVChanger"), rows = card == null ? null : card(card, card.has("s") ? "s" : "settings");
@@ -127,6 +154,7 @@ public final class CardRenames {
       }
     for (String[] rename : CARDS)
       if (byCard.has(rename[0]) && !byCard.has(rename[1])) byCard.add(rename[1], byCard.remove(rename[0]));
+    joinAmbiance(byCard);
   }
 
   /** Two switches of a card shared one saved name: the second one gets its own, starting from what was saved. */

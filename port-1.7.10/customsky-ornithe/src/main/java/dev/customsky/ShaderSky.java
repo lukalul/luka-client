@@ -139,6 +139,9 @@ public final class ShaderSky {
         return 1.0F - (1.0F - MINE[3 + i]) * (1.0F - MINE[21 + i] * mine[15] / 100.0F);
     }
 
+    /** Whether {@link #lastFrame} is a time in a recording. */
+    private static boolean inReplay;
+
     /** Once a frame, before the world is drawn: reads the settings, works out the strength and paints some tiles. */
     public static void frame(float partialTicks) {
         long now = System.nanoTime();
@@ -146,8 +149,12 @@ public final class ShaderSky {
             lastRead = now;
             read();
         }
-        double seconds = Math.max(0.0, Math.min(0.25, (now - lastFrame) / 1.0E9));
-        lastFrame = now;
+        // in a replay the sky moves with the recording: a video drawn slower or faster than it plays kept its own time
+        Object replay = System.getProperties().get("luka.replay.nanos");
+        long at = replay instanceof Long ? (Long) replay : now;
+        double seconds = inReplay != replay instanceof Long ? 0.0 : Math.max(0.0, Math.min(0.25, (at - lastFrame) / 1.0E9));
+        inReplay = replay instanceof Long;
+        lastFrame = at;
         float wanted = wantedLook < 0 || broken ? 0.0F : wanted(partialTicks);
         if (wanted <= 0.0F) {
             strength = 0.0F;

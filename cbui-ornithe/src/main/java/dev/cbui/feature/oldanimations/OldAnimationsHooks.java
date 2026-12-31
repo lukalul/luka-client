@@ -151,9 +151,6 @@ public final class OldAnimationsHooks {
 
   private static volatile String lastFlash = "none";
 
-  /** Test rig (callstatic): the last flash computed while hurt. */
-  public static String debugFlash() { return lastFlash; }
-
   // ---- sneaking pose: no vanilla 1.8 body shift while smooth sneaking is on ----
   public static boolean sneakPose(boolean original) {
     if (!original) return false;

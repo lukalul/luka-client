@@ -10,8 +10,8 @@ import net.minecraft.client.gui.GuiIngameMenu;
 import net.minecraft.client.gui.GuiScreen;
 
 /**
- * The normal pause screen with one extra button, Mods, in the free row between the statistics and the options. Settings > Menus > "Pause menu" turns it into luka's own:
- * Mods & HUD, Friends, Rejoin, the logo and the server. The game's buttons stay the game's, so the confirm-disconnect feature and other mods hooking the screen keep working.
+ * The pause screen: Back to Game, Mods & HUD, Friends, Rejoin, the logo and the server. Settings > Menus > "Pause menu" gives the game's own back, with one
+ * extra button, Mods, in the free row between the statistics and the options. The game's buttons stay the game's, so the confirm-disconnect feature and other mods hooking the screen keep working.
  */
 public final class LukaPauseMenu extends GuiIngameMenu {
     private static final int HUD_BUTTON = 9101, FRIENDS_BUTTON = 9102, REJOIN_BUTTON = 9103;
@@ -41,9 +41,9 @@ public final class LukaPauseMenu extends GuiIngameMenu {
         catch (Throwable error) { Cbui.reportOnce("pause menu layout", error); }
     }
 
-    /** Settings > Menus > "Pause menu": Minecraft's own pause menu, unless luka's is chosen. */
+    /** Settings > Menus > "Pause menu": Minecraft's own pause menu instead of luka's. */
     public static boolean plain() {
-        return !"luka".equalsIgnoreCase(OnyxOptions.text("pauseMenu", "minecraft"));
+        return "minecraft".equalsIgnoreCase(OnyxOptions.text("pauseMenu", "luka"));
     }
 
     /** Settings > Menus > "Pause menu buttons": the buttons where the game puts them, instead of luka's column. */
@@ -68,8 +68,8 @@ public final class LukaPauseMenu extends GuiIngameMenu {
         if (server && mc.getCurrentServerData() != null) this.buttonList.add(new GuiButton(REJOIN_BUTTON, 0, 0, 98, 20, "Rejoin"));
         // {id, row, half (0 the whole width, 1 left, 2 right)}
         int[][] places = { {4, 0, 0}, {HUD_BUTTON, 1, 0}, {FRIENDS_BUTTON, 2, 1}, {0, 2, 2}, {5, 3, 1}, {6, 3, 2}, {7, 4, 0}, {REJOIN_BUTTON, 4, 0}, {1, 5, 0} };
-        float unit = 1 / Onyx.units(1000) * 1000;
-        int gap = Math.max(2, Math.round(10 * unit)), h = Math.max(12, Math.round(44 * unit));
+        float unit = 1 / Onyx.units(1000, Onyx.SCREEN) * 1000;
+        int gap = Math.max(2, Math.round(8 * unit)), h = Math.max(12, Math.round(40 * unit));
         int w = Math.max(120, Math.round(PausePanel.COLUMN_W * unit)), x = (this.width - w) / 2, rows = 6 * (h + gap);
         int over = Math.round(PausePanel.ABOVE * unit), under = Math.round(PausePanel.BELOW * unit);
         // the whole stack in the middle; on a low window the buttons alone
@@ -94,11 +94,32 @@ public final class LukaPauseMenu extends GuiIngameMenu {
         }
     }
 
+    private static String glyph(int id) {
+        switch (id) {
+            case 4: return "play";
+            case HUD_BUTTON: return "list";
+            case FRIENDS_BUTTON: return "people";
+            case 0: return "gear";
+            case 5: return "trophy";
+            case 6: return "chart";
+            case 7: return "signal";
+            case REJOIN_BUTTON: return "reset";
+            case 1: return "door";
+            default: return null;
+        }
+    }
+
     @Override public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         if (!GameSkin.on()) { super.drawScreen(mouseX, mouseY, partialTicks); return; }
         try { PausePanel.draw(); }
         catch (Throwable error) { Onyx.recover(); Cbui.reportOnce("pause menu panel", error); }
-        for (Object b : this.buttonList) ((GuiButton) b).drawButton(this.mc, mouseX, mouseY);
+        try {
+            for (Object o : this.buttonList) {
+                GuiButton b = (GuiButton) o;
+                GameSkin.glyph = glyph(b.id);
+                b.drawButton(this.mc, mouseX, mouseY);
+            }
+        } finally { GameSkin.glyph = null; }
     }
 
     /** Leaves and joins the same server again. */

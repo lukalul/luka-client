@@ -30,6 +30,11 @@ public final class Emotes {
   private static final Map<UUID, Play> plays = new ConcurrentHashMap<>();
   /** While set, every player model drawn plays this (the wheel's small figures). */
   static Play preview;
+
+  /** The emote wheel is drawing its figures: no name over them. */
+  public static boolean previewing() {
+    return preview != null;
+  }
   private static final float[] A = new float[6];
 
   /** Whose emote ended here because they moved, and when that emote had begun: the service says so a moment later. */

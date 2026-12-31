@@ -1,6 +1,5 @@
 package dev.cbui.feature.customweather;
 
-import dev.cbui.feature.FeatureModule;
 import dev.cbui.feature.Features;
 import dev.cbui.hud.Setting;
 import net.minecraft.entity.Entity;
@@ -8,13 +7,13 @@ import net.minecraft.util.MathHelper;
 
 /**
  * Custom Weather: the rain or snow the player sees falling, on this screen only. Nothing is sent to the server and the world's
- * own weather is never changed: sky colour, light and thunder keep following the server. Only the drawing of the falling
+ * own weather is never changed; sky and light are told the chosen weather when "Sky and light too" is on. The drawing of the falling
  * columns is steered ({@code CustomWeatherMixin}): Clear draws none and also stops the ground splashes and the rain sound;
  * Rain and Snow draw with the Opacity row as strength and pick rain or snow whatever the biome's temperature says; the
  * Intensity row leaves out a fixed share of the falling columns. Deserts get it too.
  * Splashes and the rain sound in Rain mode still come from the server's real rain, their number scaled by Intensity.
  */
-public final class CustomWeatherModule extends FeatureModule implements Features.Synced {
+public final class CustomWeatherModule extends dev.cbui.feature.ambiance.AmbianceModule.Part implements Features.Synced {
   static final String CLEAR = "Clear";
   static final String RAIN = "Rain";
   static final String SNOW = "Snow";
@@ -28,7 +27,13 @@ public final class CustomWeatherModule extends FeatureModule implements Features
   private static final int ABOVE = 4096;
 
   private final Setting.Choice weather = add(Setting.tip(new Setting.Choice("Current Weather", CLEAR, CLEAR, RAIN, SNOW),
-      "Only on your screen. Sky, light and thunder follow the server."));
+      "Only on your screen."));
+  private final Setting.Toggle skyToo = add(new Setting.Toggle("Sky and light too", true,
+      "The sky and the light follow this weather. Off: they follow the server."));
+  private final Setting.Slider dark = Setting.showWhen(add(new Setting.Slider("Cloudy sky (%)", 100, 0, 100, 5,
+      "How far the rain or snow greys the sky and dims the light. 100 is a full rain.")), () -> skyToo.get() && falling());
+  private final Setting.Slider storm = Setting.showWhen(add(new Setting.Slider("Thunderstorm (%)", 0, 0, 100, 5,
+      "Darker still, as in a thunderstorm.")), () -> skyToo.get() && falling());
   private final Setting.Toggle throughBlocks = add(new Setting.Toggle("Allow Through Blocks", false,
       "Rain and snow also fall under roofs and indoors."));
   private final Setting.Slider intensity = Setting.showWhen(add(new Setting.Slider("Intensity (%)", 100, 0, 100, 5,
@@ -36,7 +41,7 @@ public final class CustomWeatherModule extends FeatureModule implements Features
   private final Setting.Slider opacity = Setting.showWhen(add(new Setting.Slider("Opacity (%)", 100, 0, 100, 5,
       "How solid the falling rain or snow looks. Lower is more see-through. 100 is the game's own look.")), this::falling);
 
-  public CustomWeatherModule() { super("Custom Weather", false); }
+  public CustomWeatherModule() { super("Custom Weather"); }
 
   /** Rain or Snow is chosen, so something falls and the Intensity and Opacity rows apply. */
   private boolean falling() { return !CLEAR.equals(weather.get()); }
@@ -71,6 +76,32 @@ public final class CustomWeatherModule extends FeatureModule implements Features
     if (replay >= 0) return replay == 0 ? CLEAR : replay == 1 ? RAIN : SNOW;
     CustomWeatherModule module = active();
     return module == null ? null : module.weather.get();
+  }
+
+  /** The card while it also decides the sky and the light of this world; replay clips set the world's own weather. */
+  private static CustomWeatherModule forSky(Object world) {
+    if (replay >= 0 || world != net.minecraft.client.Minecraft.getMinecraft().theWorld) return null;
+    CustomWeatherModule module = active();
+    return module != null && module.skyToo.get() ? module : null;
+  }
+
+  /** The rain strength the world reports, which greys the sky and dims the light. */
+  public static float worldRain(Object world, float real) {
+    CustomWeatherModule module = forSky(world);
+    return module == null ? real : module.falling() ? fraction(module.dark) : 0F;
+  }
+
+  /** The same for thunder. */
+  public static float worldThunder(Object world, float real) {
+    CustomWeatherModule module = forSky(world);
+    return module == null ? real : module.falling() ? fraction(module.storm) : 0F;
+  }
+
+  /** Changes with every choice that changes which columns fall and how. */
+  public static int look() {
+    CustomWeatherModule module = replay >= 0 ? null : active();
+    if (module == null) return replay;
+    return module.weather.get().hashCode() * 31 + module.intensity.get().intValue() * 1009 + module.opacity.get().intValue() * 7 + (module.throughBlocks.get() ? 1 : 0);
   }
 
   private static float solidity() {

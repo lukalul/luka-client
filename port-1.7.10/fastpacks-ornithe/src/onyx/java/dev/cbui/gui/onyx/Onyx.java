@@ -18,6 +18,7 @@ public final class Onyx {
   public static native void begin();
   public static native void end();
   public static native float k();
+  public static native float unitsPerGui();
   public static native float width();
   public static native float height();
   public static native float units(int gui);
@@ -32,6 +33,7 @@ public final class Onyx {
   public static native void circle(float cx, float cy, float r, int argb);
   public static native void chevron(float cx, float cy, float open, int argb);
   public static native void backArrow(float cx, float cy, int argb);
+  public static native void imageRound(ResourceLocation texture, float x, float y, float w, float h, float u0, float v0, float u1, float v1, float r);
   public static native int fade(int argb, float f);
   public static native void slider(Theme th, float x, float y, float w, float f, boolean hover);
   public static native void gradientAcross(float x, float y, float w, float h, int left, int right);

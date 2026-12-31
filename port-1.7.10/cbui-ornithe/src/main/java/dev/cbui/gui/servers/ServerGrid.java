@@ -1,5 +1,6 @@
 package dev.cbui.gui.servers;
 
+import dev.cbui.gui.onyx.Onyx;
 import dev.cbui.Cbui;
 import dev.cbui.font.Fonts;
 import dev.cbui.font.LukaFontRenderer;
@@ -294,7 +295,7 @@ public final class ServerGrid {
         owner.getServerList().saveServerList();
       }
       if (scanY >= 0 && dev.cbui.gui.onyx.GameSkin.on()) {
-        Fonts.regular().drawString("Looking for games on your network...", left + 2, top + 8 + scanY - Math.round(scroll), 0xFFB4B9C4);
+        Fonts.screen().drawString("Looking for games on your network...", left + 2, top + 8 + scanY - Math.round(scroll), 0xFFB4B9C4);
       } else if (scanY >= 0) {
         int y = top + 4 + scanY - Math.round(scroll);
         net.minecraft.client.gui.GuiListExtended$IGuiListEntry scan = access().cbui$scan();
@@ -305,7 +306,7 @@ public final class ServerGrid {
         }
       }
       if (tiles.isEmpty() && ServerCategories.open() != null) {
-        LukaFontRenderer font = Fonts.regular();
+        LukaFontRenderer font = Fonts.screen();
         float cy = top + viewH() / 2f - 12;
         font.drawCenteredWithShadow("No servers in " + ServerCategories.open() + " yet.", width / 2f, cy, 0xFFFFFFFF);
         font.drawCenteredWithShadow("Open All, then right-click a server or drag it onto this tab.", width / 2f, cy + 13, MUTED);
@@ -317,7 +318,7 @@ public final class ServerGrid {
       drawBar(mouseX, mouseY);
       drawHeader(mouseX, mouseY, blocked);
       if (!note.isEmpty() && System.currentTimeMillis() < noteUntil) {
-        LukaFontRenderer font = Fonts.regular();
+        LukaFontRenderer font = Fonts.screen();
         float w = font.getStringWidth(note) + 14;
         Draw.rounded(width / 2f - w / 2, bottom - 20, width / 2f + w / 2, bottom - 6, 3, 0xE0141018);
         font.drawCentered(note, width / 2f, bottom - 17, 0xFFFFFFFF);
@@ -340,8 +341,8 @@ public final class ServerGrid {
 
   /** A tab or small button of the header: flat, the open one lit. */
   private static void tab(String label, float x, float y, float w, float h, boolean active, boolean hover) {
-    Draw.rounded(x, y, x + w, y + h, 1.6f, active ? 0xE6F4F5F8 : hover ? 0xE02B2D35 : 0xC40E0F14);
-    Fonts.regular().drawCentered(label, x + w / 2, y + (h - 9) / 2 + 0.5f, active ? 0xFF111216 : 0xFFF0F1F4);
+    Draw.rounded(x, y, x + w, y + h, 3.4f, active ? 0xFF000000 | Onyx.theme().primary : hover ? 0xF02B2D35 : 0xDC0E0F14);
+    Fonts.screen().drawCentered(label, x + w / 2, y + (h - 9) / 2 + 0.5f, active ? Onyx.theme().primaryText : 0xFFF0F1F4);
   }
 
   private void drawBar(int mouseX, int mouseY) {
@@ -375,7 +376,7 @@ public final class ServerGrid {
 
   private void drawHeader(int mouseX, int mouseY, boolean blocked) {
     header.clear();
-    LukaFontRenderer font = Fonts.regular();
+    LukaFontRenderer font = Fonts.screen();
     final String open = ServerCategories.open();
     List<String> names = ServerCategories.names();
     // the view switch, top right: grid and list
@@ -442,8 +443,8 @@ public final class ServerGrid {
 
   private void viewButton(float x, float y, final boolean gridButton, boolean active, int mouseX, int mouseY, boolean blocked) {
     boolean hover = !blocked && !dragging && Draw.inside(mouseX, mouseY, x, y, 14, 14);
-    Draw.rounded(x, y, x + 14, y + 14, 1.6f, active ? 0xE6F4F5F8 : hover ? 0xE02B2D35 : 0xC40E0F14);
-    int c = active ? 0xFF111216 : 0xFFF0F1F4;
+    Draw.rounded(x, y, x + 14, y + 14, 3.4f, active ? 0xFF000000 | Onyx.theme().primary : hover ? 0xF02B2D35 : 0xDC0E0F14);
+    int c = active ? Onyx.theme().primaryText : 0xFFF0F1F4;
     if (gridButton) {
       // whole pixels: Draw.rect rounds, half-pixel gaps would close
       int ix = Math.round(x), iy = Math.round(y);
@@ -487,9 +488,9 @@ public final class ServerGrid {
   private static final int ITEM_H = 13;
 
   private void drawMenu(int mouseX, int mouseY) {
-    LukaFontRenderer font = Fonts.regular();
+    LukaFontRenderer font = Fonts.screen();
     float h = menu.size() * ITEM_H + 4;
-    Draw.rounded(menuX, menuY, menuX + menuW, menuY + h, 1.6f, 0xFA15171D);
+    Draw.rounded(menuX, menuY, menuX + menuW, menuY + h, 3.4f, 0xFA121216);
     float y = menuY + 2;
     for (Item item : menu) {
       boolean hover = !item.title && Draw.inside(mouseX, mouseY, menuX, y, menuW, ITEM_H);
@@ -506,7 +507,7 @@ public final class ServerGrid {
   }
 
   private void openMenu(List<Item> items, int mx, int my) {
-    LukaFontRenderer font = Fonts.regular();
+    LukaFontRenderer font = Fonts.screen();
     float w = 60;
     for (Item i : items) w = Math.max(w, font.getStringWidth(i.label) + (i.checked != null ? 25 : 14));
     float h = items.size() * ITEM_H + 4;
@@ -608,8 +609,8 @@ public final class ServerGrid {
 
   private void drawField(int mouseX, int mouseY) {
     Draw.rect(0, 0, width, height, 0x80000000);
-    Draw.rounded(fx, fy, fx + FW, fy + FH, 2, 0xFA15171D);
-    LukaFontRenderer font = Fonts.regular();
+    Draw.rounded(fx, fy, fx + FW, fy + FH, 5, 0xFA121216);
+    LukaFontRenderer font = Fonts.screen();
     font.drawString(renaming != null ? "Rename category" : "New category", fx + 10, fy + 8, 0xFFFFFFFF);
     GlStateManager.enableTexture2D();
     GlStateManager.color(1f, 1f, 1f, 1f);

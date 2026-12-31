@@ -27,12 +27,12 @@ public final class TeamModule {
     private static void acceptRoster(Any envelope) throws Exception {
         List<TeamState.Member> replacement = decodeRoster(envelope.getValue().newCodedInput());
         // servers send the whole list again every second or faster: only a change of its size is logged
-        if (replacement.size() != TeamState.members().size()) Envoy.LOGGER.info("[TeamView] {} teammate(s)", replacement.size());
+        if (replacement.size() != TeamState.members().size()) Envoy.LOGGER.debug("[TeamView] {} teammate(s)", replacement.size());
         TeamState.update(replacement);
     }
 
     private static void clearRoster() {
-        if (!TeamState.members().isEmpty()) Envoy.LOGGER.info("[TeamView] reset");
+        if (!TeamState.members().isEmpty()) Envoy.LOGGER.debug("[TeamView] reset");
         TeamState.reset();
     }
 

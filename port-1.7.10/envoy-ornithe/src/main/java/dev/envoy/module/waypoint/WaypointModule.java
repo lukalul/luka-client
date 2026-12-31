@@ -37,7 +37,7 @@ public final class WaypointModule {
             packet.style.distance, packet.hidden, packet.preventRemoval);
         waypoint.world = packet.location.world;
         WaypointState.display(waypoint);
-        Envoy.LOGGER.info("[Waypoint] display '{}' ({}, {}, {}) world={} beam={}", packet.name,
+        Envoy.LOGGER.debug("[Waypoint] display '{}' ({}, {}, {}) world={} beam={}", packet.name,
             packet.location.x, packet.location.y, packet.location.z, packet.location.world, packet.beam);
     }
 
@@ -94,7 +94,7 @@ public final class WaypointModule {
         String world = readFirstString(envelope);
         if (world == null) return;
         WaypointState.currentWorld = world;
-        Envoy.LOGGER.info("[Waypoint] player world is '{}'", world);
+        Envoy.LOGGER.debug("[Waypoint] player world is '{}'", world);
     }
 
     private static void changeNamed(Any envelope, NameAction action) throws Exception {
@@ -102,7 +102,7 @@ public final class WaypointModule {
         if (name == null) return;
         if (action == NameAction.REMOVE) {
             WaypointState.remove(name);
-            Envoy.LOGGER.info("[Waypoint] remove '{}'", name);
+            Envoy.LOGGER.debug("[Waypoint] remove '{}'", name);
         } else {
             WaypointState.setHidden(name, action == NameAction.HIDE);
         }
@@ -121,7 +121,7 @@ public final class WaypointModule {
 
     private static void reset() {
         WaypointState.resetAll();
-        Envoy.LOGGER.info("[Waypoint] reset");
+        Envoy.LOGGER.debug("[Waypoint] reset");
     }
 
     private enum NameAction { REMOVE, SHOW, HIDE }

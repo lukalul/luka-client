@@ -277,7 +277,7 @@ final class SelfTest {
         if (sec > 6 && !pressedEsc && mc.currentScreen != null) {
             pressedEsc = true;
             SubFrameMod.LOG.info("[view] before Esc: screen=" + mc.currentScreen.getClass().getName() + " pumps=" + (r == null ? -1 : r.inputPumps));
-            mc.displayGuiScreen(new ReplayMenuScreen()); // what Esc does in the viewer
+            openExport();
         }
         if (sec > 9 && pressedEsc && !loggedAfter) {
             loggedAfter = true;
@@ -291,51 +291,24 @@ final class SelfTest {
         }
     }
 
-    private boolean boxOpened;
+    private void openExport() {
+        Replay r = Replay.active;
+        if (r != null) {
+            mc.displayGuiScreen(new ReplayMenuScreen(mc.currentScreen, r.recordingFile()));
+        }
+    }
 
-    /** Viewer menu check (-Dsubframe.viewmenu): types into the custom video fps box the way a player would and logs each result. */
+    /** Export page check (-Dsubframe.viewmenu): what typed frame rates become, and the question before a big export. */
     private void fpsBoxCheck(double sec) {
         if (sec < 6) {
             return;
         }
-        if (!boxOpened) {
-            boxOpened = true;
-            mc.displayGuiScreen(new ReplayMenuScreen());
-            return;
-        }
         finishedView = true;
-        if (!(mc.currentScreen instanceof ReplayMenuScreen)) {
-            SubFrameMod.LOG.info("[fpsbox] FAIL: the viewer menu did not open (" + mc.currentScreen + ")");
-        } else {
-            ReplayMenuScreen s = (ReplayMenuScreen) mc.currentScreen;
-            int fx = s.fpsBoxPoint()[0], fy = s.fpsBoxPoint()[1];
-            SubFrameMod.LOG.info("[fpsbox] start: fps=" + SubFrameMod.outputFps + " box='" + s.fpsText() + "'");
-            s.mouseClicked(fx, fy, 0);
-            boxType(s, "####144!");
-            SubFrameMod.LOG.info("[fpsbox] typed 144 + Enter: fps=" + SubFrameMod.outputFps + " box='" + s.fpsText() + "'");
-            s.mouseClicked(fx, fy, 0);
-            boxType(s, "###25000ab");
-            SubFrameMod.LOG.info("[fpsbox] while typing 25000ab: fps=" + SubFrameMod.outputFps + " box='" + s.fpsText() + "'");
-            s.mouseClicked(5, 5, 0);
-            SubFrameMod.LOG.info("[fpsbox] clicked away: fps=" + SubFrameMod.outputFps + " box='" + s.fpsText() + "'");
-            s.mouseClicked(fx, fy, 0);
-            boxType(s, "###75!");
-            SubFrameMod.LOG.info("[fpsbox] typed 75 + Enter: fps=" + SubFrameMod.outputFps + " box='" + s.fpsText() + "'");
-            s.mouseClicked(fx, fy, 0);
-            boxType(s, "###333");
-            s.mouseClicked(s.fpsPresetPoint()[0], s.fpsPresetPoint()[1], 0);
-            SubFrameMod.LOG.info("[fpsbox] typed 333 then clicked the preset button: fps=" + SubFrameMod.outputFps + " box='" + s.fpsText() + "'");
-            s.mouseClicked(fx, fy, 0);
-            boxType(s, "#####5000!");
-            SubFrameMod.LOG.info("[fpsbox] typed 5000 + Enter: fps=" + SubFrameMod.outputFps);
+        for (String typed : new String[] {"144", "25000ab", "75", "0", "1000001", "5 000", "1,000,000"}) {
+            int fps = ReplayMenuScreen.rigTyped(typed);
             Replay rp = Replay.active;
             String[] big = rp == null ? null : ReplayMenuScreen.bigRender(rp, 1920, 1080);
-            SubFrameMod.LOG.info("[fpsbox] large-render check at 1920x1080: " + (big == null ? "none" : String.join(" | ", big)));
-            s.mouseClicked(fx, fy, 0);
-            boxType(s, "#####1000000!");
-            SubFrameMod.LOG.info("[fpsbox] typed 1000000 + Enter: fps=" + SubFrameMod.outputFps + " box='" + s.fpsText() + "'");
-            String[] huge = rp == null ? null : ReplayMenuScreen.bigRender(rp, 1920, 1080);
-            SubFrameMod.LOG.info("[fpsbox] large-render check at 1,000,000 fps: " + (huge == null ? "none" : String.join(" | ", huge)));
+            SubFrameMod.LOG.info("[fpsbox] typed " + typed + ": fps=" + fps + ", question at 1920x1080: " + (big == null ? "none" : String.join(" | ", big)));
         }
         Replay.abort();
         mc.shutdown();
@@ -361,34 +334,11 @@ final class SelfTest {
         }
         int scale = SHOT_SCALES[shotStep];
         if (mc.currentScreen instanceof ReplayMenuScreen) {
-            ReplayMenuScreen s = (ReplayMenuScreen) mc.currentScreen;
-            SubFrameMod.LOG.info("[menushot] scale " + (scale == 0 ? "auto" : scale) + ": " + s.layoutReport());
+            SubFrameMod.LOG.info("[menushot] scale " + (scale == 0 ? "auto" : scale));
             try {
                 net.minecraft.util.ScreenShotHelper.saveScreenshot(mc.mcDataDir, "subframe-menu-scale" + scale + ".png", mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
             } catch (Throwable t) {
                 SubFrameMod.LOG.error("[menushot] screenshot failed", t);
-            }
-            if (scale == 0) {
-                // the new buttons respond: two clicks on Intensity, three on Weighting (advanced page), then the hints over them
-                double i0 = SubFrameMod.shutter;
-                String w0 = SubFrameMod.weighting;
-                s.showAdvanced(true);
-                SubFrameMod.LOG.info("[menushot] advanced page: " + s.layoutReport());
-                s.mouseClicked(s.intensityPoint()[0], s.intensityPoint()[1], 0);
-                String i1 = ReplayMenuScreen.intensityText(SubFrameMod.shutter);
-                s.mouseClicked(s.intensityPoint()[0], s.intensityPoint()[1], 0);
-                String i2 = ReplayMenuScreen.intensityText(SubFrameMod.shutter);
-                StringBuilder w = new StringBuilder();
-                for (int k = 0; k < 3; k++) {
-                    s.mouseClicked(s.weightPoint()[0], s.weightPoint()[1], 0);
-                    w.append(k == 0 ? "" : " -> ").append(SubFrameMod.weighting);
-                }
-                SubFrameMod.LOG.info("[menushot] intensity " + ReplayMenuScreen.intensityText(i0) + " -> " + i1 + " -> " + i2 + "; weighting " + w0 + " -> " + w);
-                SubFrameMod.LOG.info("[menushot] hint over Intensity: " + s.hintAt(s.intensityPoint()[0], s.intensityPoint()[1]));
-                SubFrameMod.LOG.info("[menushot] hint over Weighting: " + s.hintAt(s.weightPoint()[0], s.weightPoint()[1]));
-                SubFrameMod.shutter = i0;
-                SubFrameMod.weighting = w0;
-                s.showAdvanced(false);
             }
         } else {
             SubFrameMod.LOG.info("[menushot] FAIL: the viewer menu is not open at scale " + scale + " (" + mc.currentScreen + ")");
@@ -407,20 +357,7 @@ final class SelfTest {
     private void openMenuAt(int scale) {
         mc.gameSettings.guiScale = scale;
         shotFrames = 0;
-        mc.displayGuiScreen(new ReplayMenuScreen());
-    }
-
-    /** \b is Backspace, \n is Enter, anything else is typed as a character. */
-    private static void boxType(ReplayMenuScreen s, String keys) {
-        for (char c : keys.toCharArray()) {
-            if (c == '#') {
-                s.keyTyped((char) 8, org.lwjgl.input.Keyboard.KEY_BACK);
-            } else if (c == '!') {
-                s.keyTyped((char) 13, org.lwjgl.input.Keyboard.KEY_RETURN);
-            } else {
-                s.keyTyped(c, 0);
-            }
-        }
+        openExport();
     }
 
     /** Called at the start of every rendered frame (the Forge version's render-tick START phase). */
@@ -476,7 +413,6 @@ final class SelfTest {
         VolumeSlider.set(Integer.parseInt(p[0].trim()), Float.parseFloat(p[1].trim()));
     }
 
-    /** Rig: moves the viewer to a second of the recording. */
     /** Other players in the replay world: name, entity id, block position (and whether the tab list knows them). */
     public static String rigPlayers() {
         net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getMinecraft();
@@ -496,6 +432,7 @@ final class SelfTest {
         return (rp == null ? "-" : String.format(java.util.Locale.ROOT, "%.2f", rp.posNs() / 1e9)) + (rp != null && rp.isPaused() ? " paused " : " playing ") + n + " players, tab " + tab + ", entities " + mc.theWorld.loadedEntityList.size() + ", " + mc.renderGlobal.getDebugInfoEntities() + ", me@" + (mc.thePlayer == null ? "-" : (int) mc.thePlayer.posX + "," + (int) mc.thePlayer.posZ) + ": " + b;
     }
 
+    /** Rig: moves the viewer to a second of the recording. */
     public static void rigSeek(String seconds) {
         // runs inside a replay tick, as a click on the timeline does
         Replay r = Replay.active;
@@ -545,25 +482,100 @@ final class SelfTest {
         SubFrameMod.LOG.info("[timing] fps " + net.minecraft.client.Minecraft.getDebugFPS() + " on " + net.minecraft.client.Minecraft.getMinecraft().currentScreen);
     }
 
-    /** Rig: "x,y[,button]" clicks there in the studio (window pixels from the top left). */
-    public static void rigClick(String where) throws Exception {
-        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getMinecraft();
+    /** Rig: "x,y[,button]" clicks there in a replay screen (window pixels from the top left); "x,y,x2,y2" drags from there to the second place. */
+    public static String rigClick(String where) throws Exception {
+        net.minecraft.client.gui.GuiScreen g = net.minecraft.client.Minecraft.getMinecraft().currentScreen;
         String[] p = where.split(",");
-        if (mc.currentScreen instanceof StudioScreen) {
-            StudioScreen s = (StudioScreen) mc.currentScreen;
-            s.mouseClicked(Integer.parseInt(p[0].trim()) * s.width / mc.displayWidth, Integer.parseInt(p[1].trim()) * s.height / mc.displayHeight,
-                    p.length > 2 ? Integer.parseInt(p[2].trim()) : 0);
+        int x = guiX(g, p[0]), y = guiY(g, p[1]), button = p.length == 3 ? Integer.parseInt(p[2].trim()) : 0;
+        if (g instanceof ReplayScreen) {
+            ReplayScreen s = (ReplayScreen) g;
+            s.mouseClicked(x, y, button);
+            if (p.length == 4) {
+                s.mouseClickMove(guiX(g, p[2]), guiY(g, p[3]), 0, 100);
+                x = guiX(g, p[2]);
+                y = guiY(g, p[3]);
+            }
+            s.mouseReleased(x, y, button);
+        } else if (g instanceof UiScreen) {
+            ((UiScreen) g).mouseClicked(x, y, button);
+        }
+        g = net.minecraft.client.Minecraft.getMinecraft().currentScreen;
+        return g == null ? "none" : g.getClass().getSimpleName();
+    }
+
+    /** Rig: "on" notes where the parts of the replay screens are; "a_label" clicks that part; "?a_label" says where it is; "all" lists them. */
+    public static String rigPart(String what) throws Exception {
+        if (Ui.marks == null || "on".equals(what)) {
+            Ui.marks = new java.util.TreeMap<String, float[]>();
+            return "noting";
+        }
+        if ("clear".equals(what)) {
+            Ui.marks.clear();
+            return "cleared";
+        }
+        if ("all".equals(what)) {
+            return Ui.marks.keySet().toString();
+        }
+        float[] at = Ui.marks.get(what.replace("?", "").replace('_', ' '));
+        if (at == null) {
+            return "not there";
+        }
+        return what.startsWith("?") ? java.util.Arrays.toString(at) : rigClick(Math.round(at[0]) + "," + Math.round(at[1]));
+    }
+
+    private static int guiX(net.minecraft.client.gui.GuiScreen g, String px) {
+        return Integer.parseInt(px.trim()) * g.width / net.minecraft.client.Minecraft.getMinecraft().displayWidth;
+    }
+
+    private static int guiY(net.minecraft.client.gui.GuiScreen g, String px) {
+        return Integer.parseInt(px.trim()) * g.height / net.minecraft.client.Minecraft.getMinecraft().displayHeight;
+    }
+
+    /** Rig: types a text in a replay screen ("<" deletes a letter, ">" is Enter). */
+    public static void rigType(String text) throws Exception {
+        for (char c : text.toCharArray()) {
+            press(c == '<' ? '\b' : c == '>' ? '\n' : c, c == '<' ? org.lwjgl.input.Keyboard.KEY_BACK : c == '>' ? org.lwjgl.input.Keyboard.KEY_RETURN : 0);
         }
     }
 
-    /** Rig: types a text in the studio ("<" deletes a letter). */
-    public static void rigType(String text) throws Exception {
+    /** Rig: presses a key in a replay screen by its name ("N", "ESCAPE", "DELETE"). */
+    public static String rigPress(String key) throws Exception {
+        int code = org.lwjgl.input.Keyboard.getKeyIndex(key.trim());
+        press(key.length() == 1 ? Character.toLowerCase(key.charAt(0)) : 0, code);
         net.minecraft.client.gui.GuiScreen g = net.minecraft.client.Minecraft.getMinecraft().currentScreen;
-        if (g instanceof StudioScreen) {
-            for (char c : text.toCharArray()) {
-                ((StudioScreen) g).keyTyped(c == '<' ? '\b' : c, c == '<' ? org.lwjgl.input.Keyboard.KEY_BACK : 0);
-            }
+        return code + " " + (g == null ? "none" : g.getClass().getSimpleName());
+    }
+
+    private static void press(int c, int code) throws Exception {
+        net.minecraft.client.gui.GuiScreen g = net.minecraft.client.Minecraft.getMinecraft().currentScreen;
+        if (g instanceof ReplayScreen) {
+            ((ReplayScreen) g).keyTyped((char) c, code);
+        } else if (g instanceof UiScreen) {
+            ((UiScreen) g).keyTyped((char) c, code);
         }
+    }
+
+    /** Rig: undoes ("") or makes again ("redo") the last change to the camera's points. */
+    public static String rigUndo(String what) {
+        Replay.active.undoPath("redo".equals(what));
+        return rigPoints();
+    }
+
+    /** Rig: every camera point: its time, place and look. */
+    public static String rigPoints() {
+        Replay r = Replay.active;
+        StringBuilder b = new StringBuilder();
+        for (CameraPath.Key k : r.cameraPath().keys) {
+            b.append(String.format(java.util.Locale.ROOT, "%.2fs@%.1f,%.1f,%.1f/%.0f,%.0f%s ", r.nsAtTicks(k.t) / 1e9, k.x, k.y, k.z, k.yaw, k.pitch, k == r.cameraPath().picked ? "*" : ""));
+        }
+        return b + (r.cameraPath().straight ? "straight" : "smooth") + (r.isPaused() ? " paused" : " playing") + (r.pathOn() ? " moving" : "");
+    }
+
+    /** Rig: opens the export page of a recording ("" for the viewer's). */
+    public static void rigExport(String path) {
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getMinecraft();
+        java.io.File f = path == null || path.isEmpty() ? Replay.active.recordingFile() : new java.io.File(path);
+        mc.displayGuiScreen(new ReplayMenuScreen(mc.currentScreen, f));
     }
 
     /** Rig: "degrees,entity" sets the free camera's zoom (0: none) and who it keeps looking at (-1: nobody). */
@@ -589,7 +601,7 @@ final class SelfTest {
         return "not here";
     }
 
-    /** Rig: a camera keyframe here, or "clear", or "on" / "off" for following the path. */
+    /** Rig: a camera point here, or "clear", or "on" / "off" for following the path. */
     public static void rigKey(String what) {
         Replay r = Replay.active;
         if (r == null) {
@@ -627,6 +639,19 @@ final class SelfTest {
         SubFrameMod.LOG.info("[timing] pointer at none");
     }
 
+    /** Rig: "old>new" renames a recording's other files, "name" deletes them; answers with what the folder of the name holds. */
+    public static String rigFiles(String what) {
+        String[] n = what.split(">");
+        java.io.File a = new java.io.File(ReplayManagerScreen.dir(), n[0] + ".sfr"), b = new java.io.File(ReplayManagerScreen.dir(), n[n.length - 1] + ".sfr");
+        if (n.length == 2) {
+            a.renameTo(b);
+            SideFiles.renamed(a, b);
+        } else {
+            SideFiles.deleted(a);
+        }
+        return java.util.Arrays.toString(SideFiles.folder(a).list()) + " > " + java.util.Arrays.toString(SideFiles.folder(b).list());
+    }
+
     /** Rig: the replay list's scroll and pick ("scroll,row" scrolls and picks; "delete" deletes the pick; "" logs). */
     public static void rigListDo(String what) {
         net.minecraft.client.gui.GuiScreen g = net.minecraft.client.Minecraft.getMinecraft().currentScreen;
@@ -645,5 +670,49 @@ final class SelfTest {
         }
         g = net.minecraft.client.Minecraft.getMinecraft().currentScreen;
         SubFrameMod.LOG.info("[rig] list " + (g instanceof ReplayManagerScreen ? ((ReplayManagerScreen) g).rigState() : String.valueOf(g)));
+    }
+
+    /** Rig: "blend,subframes,shutter,fps,start,end;name=value;..." sets up the next render ({@link #rigRender}), size=WxH, scale=N, discord=true and system switches. */
+    public static String rigSetup(String what) {
+        String[] parts = what.split(";");
+        boolean discord = false;
+        for (int i = 1; i < parts.length; i++) {
+            String[] kv = parts[i].split("=");
+            if (kv[0].equals("size")) {
+                SubFrameMod.renderWidth = Integer.parseInt(kv[1].split("x")[0]);
+                SubFrameMod.renderHeight = Integer.parseInt(kv[1].split("x")[1]);
+            } else if (kv[0].equals("scale")) {
+                SubFrameMod.renderScale = Integer.parseInt(kv[1]);
+            } else if (kv[0].equals("discord")) {
+                discord = kv[1].equals("true");
+            } else {
+                System.setProperty(kv[0], kv[1]);
+            }
+        }
+        String[] p = parts[0].split(",");
+        SubFrameMod.blend = Boolean.parseBoolean(p[0]);
+        SubFrameMod.subframes = Integer.parseInt(p[1]);
+        SubFrameMod.shutter = Double.parseDouble(p[2]);
+        SubFrameMod.outputFps = Integer.parseInt(p[3]);
+        SubFrameMod.discord = discord;
+        rigStart = Double.parseDouble(p[4]);
+        rigEnd = Double.parseDouble(p[5]);
+        return "blend " + SubFrameMod.blend + " x" + SubFrameMod.subframes + " " + SubFrameMod.outputFps + " fps";
+    }
+
+    private static double rigStart, rigEnd;
+
+    /** Rig: renders the part of this recording set up before. */
+    public static String rigRenderPart(String what) {
+        RenderRange r = new RenderRange();
+        r.start = rigStart;
+        r.end = rigEnd;
+        r.save(new java.io.File(what));
+        Replay.start(new java.io.File(what));
+        return Replay.active != null ? "rendering" : "not started";
+    }
+
+    public static String rigBusy() {
+        return Replay.active != null ? "busy" : "free";
     }
 }

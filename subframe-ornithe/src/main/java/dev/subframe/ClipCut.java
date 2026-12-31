@@ -94,6 +94,8 @@ final class ClipCut {
                     keep = started && n >= inTick && n <= outTick;
                 } else if (type == Recorder.REC_FRAME) {
                     keep = started && len >= 17 && longAt(rec, 1) <= tOut && Math.floor(doubleAt(rec, 9)) >= inTick;
+                } else if (type == Recorder.REC_PICTURE) {
+                    keep = started && len >= 9 && longAt(rec, 1) >= tIn && longAt(rec, 1) <= tOut;
                 } else if (type == Recorder.REC_INPUT) {
                     long t = len >= 9 ? longAt(rec, 1) : Long.MIN_VALUE;
                     keep = started && t >= tIn - 1_000_000_000L && t <= tOut;
@@ -118,10 +120,10 @@ final class ClipCut {
             if (AudioTracks.load(src) == null) return;
             for (String t : AudioTracks.NAMES) {
                 File f = AudioTracks.trackFile(src, t);
-                if (f.isFile()) Files.copy(f.toPath(), AudioTracks.trackFile(out, t).toPath(), StandardCopyOption.REPLACE_EXISTING);
+                if (f.isFile()) Files.copy(f.toPath(), SideFiles.toWrite(out, t + ".opus").toPath(), StandardCopyOption.REPLACE_EXISTING);
             }
             File side = AudioTracks.sidecar(src);
-            if (side.isFile()) Files.copy(side.toPath(), AudioTracks.sidecar(out).toPath(), StandardCopyOption.REPLACE_EXISTING);
+            if (side.isFile()) Files.copy(side.toPath(), SideFiles.toWrite(out, "audio").toPath(), StandardCopyOption.REPLACE_EXISTING);
         } catch (Exception e) {
             SubFrameMod.LOG.warn("Clip saved without its sound tracks: " + e);
         }

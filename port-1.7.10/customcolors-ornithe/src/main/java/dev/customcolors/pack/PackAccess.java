@@ -40,7 +40,7 @@ public final class PackAccess {
         return Minecraft.getMinecraft().getResourceManager();
     }
 
-    private static InputStream open(ResourceLocation loc) throws IOException {
+    public static InputStream open(ResourceLocation loc) throws IOException {
         return manager().getResource(loc).getInputStream();
     }
 

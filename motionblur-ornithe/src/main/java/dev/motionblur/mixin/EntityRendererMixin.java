@@ -8,7 +8,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-@Mixin(EntityRenderer.class)
+/** After luka's Colour Correction, which hooks the same place with the usual priority: the trail is made of corrected frames. */
+@Mixin(value = EntityRenderer.class, priority = 1100)
 public abstract class EntityRendererMixin {
     @Inject(
         method = "updateCameraAndRender",

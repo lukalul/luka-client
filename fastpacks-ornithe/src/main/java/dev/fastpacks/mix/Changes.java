@@ -27,6 +27,8 @@ public final class Changes {
     /** Colours that are kept in the blocks of the world. */
     public boolean colours;
     public boolean sky, fonts, language, soundList;
+    /** The programs of the graphics card for the views of mobs and the like. */
+    public boolean shaders;
     /** Something this class does not know. */
     public boolean everything;
 
@@ -34,7 +36,11 @@ public final class Changes {
 
     /** Either file may be null: no mix. */
     public static Changes between(File before, File after) throws IOException {
-        Map<String, Long> a = sums(before), b = sums(after);
+        return between(sums(before), sums(after));
+    }
+
+    /** The files of two lists of packs, by their names in the packs, with a number that tells what is in them. */
+    public static Changes between(Map<String, Long> a, Map<String, Long> b) {
         Set<String> names = new TreeSet<String>(a.keySet());
         names.addAll(b.keySet());
         Changes c = new Changes();
@@ -64,6 +70,16 @@ public final class Changes {
         if (!name.startsWith("assets/")) return; // the pack's own picture and texts
         if (!name.startsWith(PackFiles.ASSETS)) {
             everything = true;
+            String path = name.substring(7);
+            int end = path.indexOf('/');
+            if (end < 0) return;
+            path = path.substring(end + 1);
+            if (path.endsWith(".png.mcmeta")) path = path.substring(0, path.length() - 7);
+            if (path.startsWith("models/") || path.startsWith("blockstates/") || path.startsWith("textures/blocks/") || path.startsWith("textures/items/")) sheet = true;
+            else if (path.endsWith(".png")) textures.add(name.substring(7, 7 + end) + ":" + path);
+            else if (path.startsWith("sounds/")) sounds.add(name.substring(7, 7 + end) + ":" + path);
+            else if (path.equals("sounds.json")) soundList = true;
+            else if (path.startsWith("lang/")) language = true;
             return;
         }
         String path = name.substring(PackFiles.ASSETS.length());
@@ -89,7 +105,13 @@ public final class Changes {
         } else if (path.startsWith("sounds/")) sounds.add(path);
         else if (path.equals("sounds.json")) soundList = true;
         else if (path.startsWith("lang/")) language = true;
+        else if (path.startsWith("shaders/")) everything = shaders = true;
         else if (!path.startsWith("texts/") && !path.startsWith("textures/")) everything = true;
+    }
+
+    /** Whether a picture of its own is another one now. */
+    public boolean shows(String domain, String path) {
+        return textures.contains(domain.equals("minecraft") ? path : domain + ":" + path);
     }
 
     @Override

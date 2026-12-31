@@ -20,6 +20,7 @@ final class GuiPackFolders extends GuiScreen {
     private final GuiScreen parent;
     private final PackIndex index;
     private GuiTextField path;
+    private FastPacksLayout.Rect box;
     private List<String> folders = new ArrayList<String>();
     private String error = "";
 
@@ -40,18 +41,24 @@ final class GuiPackFolders extends GuiScreen {
             folders = ExtraPacks.userFolders(root());
             int top = height / 2 - 20 - folders.size() * 12;
             for (int i = 0; i < folders.size(); i++)
-                buttonList.add(new GuiButton(REMOVE + i, width / 2 + 128, top + i * 24, 60, 20, "Remove"));
+                buttonList.add(new Finish.Button(REMOVE + i, at(width / 2 + 128, top + i * 24, 60), "Remove", false));
             int y = top + folders.size() * 24 + 10;
             String typed = path == null ? "" : path.getText();
-            path = new GuiTextField(fontRendererObj, width / 2 - 188, y, 312, 20);
+            box = at(width / 2 - 188, y, 312);
+            FastPacksLayout.Rect in = Finish.inside(box);
+            path = new GuiTextField(fontRendererObj, in.left, in.top, in.width(), in.height());
             path.setMaxStringLength(400);
             path.setText(typed);
             path.setFocused(true);
-            buttonList.add(new GuiButton(ADD, width / 2 + 128, y, 60, 20, "Add"));
-            buttonList.add(new GuiButton(DONE, width / 2 - 50, y + 44, 100, 20, "Done"));
+            buttonList.add(new Finish.Button(ADD, at(width / 2 + 128, y, 60), "Add", false));
+            buttonList.add(new Finish.Button(DONE, at(width / 2 - 50, y + 44, 100), "Done", true));
         } catch (Throwable t) {
             fail("pack folders init", t);
         }
+    }
+
+    private static FastPacksLayout.Rect at(int x, int y, int width) {
+        return new FastPacksLayout.Rect(x, y, x + width, y + 20);
     }
 
     @Override
@@ -119,6 +126,7 @@ final class GuiPackFolders extends GuiScreen {
         try {
             super.mouseClicked(x, y, b);
             path.mouseClicked(x, y, b);
+            if (box.contains(x, y)) path.setFocused(true);
         } catch (Throwable t) {
             fail("pack folders mouse", t);
         }
@@ -130,19 +138,22 @@ final class GuiPackFolders extends GuiScreen {
             drawDefaultBackground();
             int top = height / 2 - 20 - folders.size() * 12;
             drawCenteredString(fontRendererObj, "Extra pack folders", width / 2, top - 36, 0xffffff);
-            drawCenteredString(fontRendererObj, "Their packs show in the list under @<folder name>. luka only reads them.", width / 2, top - 22, 0xa0a0a0);
+            drawCenteredString(fontRendererObj, Finish.fit(fontRendererObj, "Their packs show in the list under @<folder name>. luka only reads them.", width - 8), width / 2, top - 22, 0xa0a0a0);
             for (int i = 0; i < folders.size(); i++) {
                 String f = folders.get(i);
                 boolean there = new File(f).isDirectory();
                 // a long path keeps its end, the folder's own name
-                String shown = fontRendererObj.trimStringToWidth(f, 300, true);
-                if (shown.length() < f.length()) shown = "..." + fontRendererObj.trimStringToWidth(f, 290, true);
-                drawString(fontRendererObj, shown + (there ? "" : "  (missing)"), width / 2 - 188, top + i * 24 + 6, there ? 0xffffff : 0xff7777);
+                String missing = there ? "" : "  (missing)";
+                int room = 304 - fontRendererObj.getStringWidth(missing);
+                String shown = fontRendererObj.trimStringToWidth(f, room, true);
+                if (shown.length() < f.length()) shown = "..." + fontRendererObj.trimStringToWidth(f, room - fontRendererObj.getStringWidth("..."), true);
+                if (Finish.there()) Finish.row(width / 2 - 192, top + i * 24, width / 2 + 124, top + i * 24 + 20, false, false);
+                drawString(fontRendererObj, shown + missing, width / 2 - 188, top + i * 24 + 6, there ? 0xffffff : 0xff7777);
             }
             if (folders.isEmpty()) drawCenteredString(fontRendererObj, "No extra folders yet", width / 2, top + 2, 0xa0a0a0);
             int fieldY = top + folders.size() * 24 + 10;
             drawString(fontRendererObj, "Folder path (paste with Ctrl+V):", width / 2 - 188, fieldY - 11, 0xa0a0a0);
-            path.drawTextBox();
+            Finish.field(box, path);
             drawCenteredString(fontRendererObj, error, width / 2, fieldY + 28, 0xff5555);
             super.drawScreen(x, y, p);
         } catch (Throwable t) {

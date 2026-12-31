@@ -1,198 +1,46 @@
 package dev.subframe;
 
 import java.io.File;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Date;
 import java.util.List;
 import java.util.Locale;
-import net.minecraft.client.gui.ScaledResolution;
+import net.minecraft.client.renderer.GlStateManager;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
 
 /**
- * The replay studio's screen (see {@link Studio}): a top bar, the game's own picture of the moment as the preview, the
- * clip and render settings on the right, and the transport and the timeline (tracks T1 to T3, T3 on top) at the bottom.
- * Laid out in 1280 x 720 units scaled to the window, like luka's Onyx menus, drawn with plain rectangles and the game's
- * font, so the 1.7.10 copy is the same code.
+ * The replay editor's screen (see {@link Studio}): a top line with Add replay and Export, the game's own picture of the
+ * moment, the picked clip's settings beside it, and the timeline (tracks T1 to T3, T3 on top) below. What belongs to the
+ * video file is in the Export window.
  */
 final class StudioScreen extends ReplayScreen {
-    private static final float TOP = 46, BOTTOM_H = 252, RIGHT_W = 290, TRACK_H = 46, RULER_H = 22, LABEL_W = 46;
-    private static final int PANEL = 0xFF0B0B0B, LINE = 0xFF262626, TEXT = 0xFFF5F5F5, MUTED = 0xFF8A8A8A, BUTTON = 0xFF161616,
-            HOVER = 0xFF222222, PRIMARY = 0xFFFFFFFF, PRIMARY_TEXT = 0xFF000000, SELECTED = 0xFFFFFFFF, PLAYHEAD = 0xFFFF5555;
-    private static final int[] CLIP_COLOURS = {0xFF3B5B8C, 0xFF4F7A4A, 0xFF8C5A3B, 0xFF6E4C8C, 0xFF3B7F86, 0xFF8C3B5A, 0xFF7A7A3B};
-
-    private interface Action {
-        void run();
-    }
-
-    private static final class Hit {
-        final float x, y, w, h;
-        final Action action;
-
-        Hit(float x, float y, float w, float h, Action action) {
-            this.x = x;
-            this.y = y;
-            this.w = w;
-            this.h = h;
-            this.action = action;
-        }
-    }
+    private static final float RULER_H = 20, LABEL_W = 30, GAP = 5;
 
     private enum Drag { NONE, SCRUB, MOVE, TRIM_IN, TRIM_OUT }
 
-    private float k = 1, W = 1280, H = 720, mx, my;
-    private int gui = 2;
-    private List<Hit> hits = new ArrayList<>();
+    private final Ui ui = controls.ui;
     // timeline view: seconds at the left edge and units per second
     private static double viewStart, pps = -1;
-    /** The timeline length the view was last fitted to; the view refits when it changes, until the player zooms. */
+    /** The timeline length the view was last fitted to; the view refits when it changes, until it is zoomed. */
     private static double fittedTo = -1;
     private static boolean zoomed;
     /** H: the panels are hidden, the whole picture shows. */
     private static boolean hidden;
+    private static boolean keys;
     private Drag drag = Drag.NONE;
     private Studio.Clip dragClip;
     private double grab;
     private boolean dragMoved;
-    private boolean picker;
+    /** The window over the editor: the replays to add, the export. (The sound and the players have their own.) */
+    private boolean picker, export;
+    /** What to say before a very big export, or null. */
+    private String[] big;
     private List<File> files = new ArrayList<>();
-    private float pickerScroll;
-
-    // ---- units ----
-
-    private int guiScale() {
-        return Math.max(1, new ScaledResolution(mc).getScaleFactor());
-    }
-
-    private void layout() {
-        gui = guiScale();
-        k = Math.max(0.5f, Math.min(6f, Math.min(mc.displayWidth / 1280f, mc.displayHeight / 720f)));
-        W = mc.displayWidth / k;
-        H = mc.displayHeight / k;
-    }
-
-    /**
-     * A pointer coordinate the game handed over, in units. The game scaled the window pixels by the screen's own size,
-     * which is stale when the window or the GUI scale changed while the screen was open: undone with that same size.
-     */
-    private float unitsX(int guiX) {
-        return guiX * (Math.max(1, mc.displayWidth) / (float) Math.max(1, this.width)) / k;
-    }
-
-    private float unitsY(int guiY) {
-        return guiY * (Math.max(1, mc.displayHeight) / (float) Math.max(1, this.height)) / k;
-    }
-
-    // ---- drawing ----
-
-    private void rect(float x, float y, float w, float h, int c) {
-        int x0 = Math.round(x * k), y0 = Math.round(y * k), x1 = Math.round((x + w) * k), y1 = Math.round((y + h) * k);
-        if (x1 > x0 && y1 > y0) {
-            drawRect(x0, y0, x1, y1, c);
-        }
-    }
-
-    /** A rectangle with round corners: the corners are rows one screen pixel high. */
-    private void round(float x, float y, float w, float h, float r, int c) {
-        r = Math.max(0, Math.min(r, Math.min(w, h) / 2));
-        int px = Math.max(1, Math.round(r * k));
-        if (px <= 1) {
-            rect(x, y, w, h, c);
-            return;
-        }
-        int x0 = Math.round(x * k), y0 = Math.round(y * k), x1 = Math.round((x + w) * k), y1 = Math.round((y + h) * k);
-        if (y1 - y0 > 2 * px) {
-            drawRect(x0, y0 + px, x1, y1 - px, c);
-        }
-        for (int i = 0; i < px; i++) {
-            double dy = px - (i + 0.5);
-            int inset = (int) Math.round(px - Math.sqrt(Math.max(0, px * px - dy * dy)));
-            drawRect(x0 + inset, y0 + i, x1 - inset, y0 + i + 1, c);
-            drawRect(x0 + inset, y1 - i - 1, x1 - inset, y1 - i, c);
-        }
-    }
-
-    private void outline(float x, float y, float w, float h, int c) {
-        float t = 1 / k;
-        rect(x, y, w, t, c);
-        rect(x, y + h - t, w, t, c);
-        rect(x, y, t, h, c);
-        rect(x + w - t, y, t, h, c);
-    }
-
-    private float text(String s, float x, float y, float size, int c) {
-        if (s == null || s.isEmpty()) {
-            return 0;
-        }
-        GL11.glPushMatrix();
-        GL11.glTranslatef(x * k, y * k, 0);
-        float f = size * k / 9f;
-        GL11.glScalef(f, f, 1);
-        fontRendererObj.drawString(s, 0, 0, c);
-        GL11.glPopMatrix();
-        GL11.glEnable(GL11.GL_BLEND);
-        return width(s, size);
-    }
-
-    private float width(String s, float size) {
-        return fontRendererObj.getStringWidth(s) * size / 9f;
-    }
-
-    private void centred(String s, float cx, float y, float size, int c) {
-        text(s, cx - width(s, size) / 2, y, size, c);
-    }
-
-    private String fit(String s, float size, float max) {
-        if (width(s, size) <= max) {
-            return s;
-        }
-        while (s.length() > 1 && width(s + "...", size) > max) {
-            s = s.substring(0, s.length() - 1);
-        }
-        return s + "...";
-    }
-
-    private boolean over(float x, float y, float w, float h) {
-        return mx >= x && mx < x + w && my >= y && my < y + h;
-    }
-
-    private void hit(float x, float y, float w, float h, Action a) {
-        hits.add(new Hit(x, y, w, h, a));
-    }
-
-    /** A button; returns its width. */
-    private float button(String label, float x, float y, float h, boolean primary, Action a) {
-        float w = width(label, 13) + 26;
-        boolean hover = over(x, y, w, h);
-        round(x, y, w, h, 8, primary ? (hover ? 0xFFDDDDDD : PRIMARY) : hover ? HOVER : BUTTON);
-        if (!primary) {
-            outline(x, y, w, h, LINE);
-        }
-        centred(label, x + w / 2, y + (h - 13) / 2 + 1, 13, primary ? PRIMARY_TEXT : TEXT);
-        hit(x, y, w, h, a);
-        return w;
-    }
-
-    /** "Label   < value >": a press on the left half steps back, on the right half forward. */
-    /** The distance between two rows of choices, smaller in a low window. */
-    private float row = 30;
-
-    private void choice(String label, String value, float x, float y, float w, final Action back, final Action forward) {
-        float high = Math.min(26, row - 2), in = (high - 12) / 2;
-        text(label, x, y + in, 13, TEXT);
-        float bw = Math.max(80, width(value, 13) + 40), bx = x + w - bw;
-        boolean hover = over(bx, y, bw, high);
-        round(bx, y, bw, high, high / 2, hover ? HOVER : BUTTON);
-        outline(bx, y, bw, high, LINE);
-        centred(value, bx + bw / 2, y + in, 13, TEXT);
-        text("<", bx + 9, y + in, 13, MUTED);
-        text(">", bx + bw - 16, y + in, 13, MUTED);
-        hit(bx, y, bw / 2, high, back);
-        hit(bx + bw / 2, y, bw / 2, high, forward);
-    }
+    private final ReplayGrid pictures = new ReplayGrid();
+    private final Ui.Scroll pickerScroll = new Ui.Scroll(), sideScroll = new Ui.Scroll(), peopleScroll = new Ui.Scroll(), personScroll = new Ui.Scroll();
+    private float trackH = 44, bottomH = 230, sideW = 250, sideC = 124;
 
     private static String time(double s) {
         s = Math.max(0, s);
@@ -200,16 +48,20 @@ final class StudioScreen extends ReplayScreen {
         return String.format(Locale.ROOT, "%d:%05.2f", m, s - m * 60);
     }
 
+
     // ---- the screen ----
 
     @Override
     public void initGui() {
-        Keyboard.enableRepeatEvents(true);
     }
 
     @Override
     public void onGuiClosed() {
-        Keyboard.enableRepeatEvents(false);
+        ui.forget();
+    }
+
+    private boolean window() {
+        return picker || export || soundPanel || people != null;
     }
 
     @Override
@@ -219,62 +71,83 @@ final class StudioScreen extends ReplayScreen {
         } catch (Throwable t) {
             SubFrameMod.LOG.error("[studio] preview step failed", t);
         }
-        layout();
-        mx = unitsX(mouseX);
-        my = unitsY(mouseY);
-        hits = new ArrayList<>();
         CastSource.poll();
-        // the studio itself names people as recorded
+        // the editor itself names people as recorded
         Cast.plainText = true;
-        // the game's picture of this frame (the world and its HUD), taken before the studio covers the window
+        // the game's picture of this frame (the world and its HUD), taken before the editor covers the window
         boolean live = !hidden && mc.theWorld != null && Studio.top(Studio.playhead) != null && copyFrame();
-        GL11.glPushMatrix();
-        GL11.glScalef(1f / gui, 1f / gui, 1);
-        // flat shapes, all at the same depth: with the depth test on, a shape drawn over another one could lose to it
-        // along its diagonal and leave thin cracks showing the world behind
-        GL11.glDisable(GL11.GL_DEPTH_TEST);
+        ui.begin(this, mouseX, mouseY);
         try {
-            hit(0, 0, W, H, null);
             if (hidden) {
                 // the whole window shows the game as it drew itself
                 if (mc.theWorld == null || Studio.top(Studio.playhead) == null) {
-                    rect(0, 0, W, H, 0xFF060606);
-                    centred(emptyMessage(), W / 2, H / 2 - 6, 15, MUTED);
+                    ui.rect(0, 0, ui.sw, ui.sh, 0xFF050609);
+                    ui.centred(emptyMessage(), ui.sw / 2, ui.sh / 2, 14, false, 0xFFB0B0B8);
                 }
-                text("H: show the studio", 10, H - 20, 11, 0xAAFFFFFF);
+                ui.popup(12, ui.sh - 42, ui.width("H: show the editor", 12.5f, false) + 22, 30);
+                ui.mid("H: show the editor", 23, ui.sh - 27, 12.5f, false, Ui.text);
                 return;
             }
+            trackH = Math.max(30, Math.min(52, (ui.sh * 0.42f - 44 - RULER_H - 16) / Studio.TRACKS - GAP));
+            bottomH = 44 + RULER_H + 6 + Studio.TRACKS * (trackH + GAP) + 8;
+            sideW = Math.max(226, Math.min(280, ui.sw * 0.2f));
+            sideC = Math.max(124, Math.min(sideW - 88, ui.width("As recorded", 13.5f, false) + 44)); // room for its longest words in either font
+            ui.under(window());
             preview(live);
-            topBar();
-            rightPanel();
-            bottomPanel();
-            if (picker) {
-                pickerPopup();
+            side();
+            bottom();
+            top();
+            if (keys) {
+                keyList();
             }
-            if (soundPanel) {
-                soundPopup();
+            String msg = Studio.message();
+            if (!msg.isEmpty() && people == null) {
+                msg = ui.fit(msg, 13.5f, false, ui.sw - 60);
+                float w = ui.width(msg, 13.5f, false) + 28, x = (ui.sw - w) / 2, y = ui.sh - bottomH - 42;
+                ui.popup(x, y, w, 32);
+                ui.mid(msg, x + 14, y + 16, 13.5f, false, Ui.text);
             }
-            if (people != null) {
-                peoplePopup();
+            if (window()) {
+                ui.over(this::closeWindow);
+                ui.rect(0, 0, ui.sw, ui.sh, 0x80000000);
+                if (picker) {
+                    pickerWindow();
+                } else if (export) {
+                    exportWindow();
+                } else if (soundPanel) {
+                    soundWindow();
+                } else {
+                    peopleWindow();
+                }
             }
         } finally {
             Cast.plainText = false;
-            GL11.glEnable(GL11.GL_DEPTH_TEST);
-            GL11.glPopMatrix();
+            ui.end();
         }
     }
 
-    // ---- the preview ----
+    private void closeWindow() {
+        ui.commit();
+        if (big != null) {
+            big = null;
+            return;
+        }
+        picker = export = soundPanel = false;
+        people = null;
+        Studio.save();
+    }
 
-    /** A copy of the frame the game drew (window sized), shown scaled down in the preview. */
-    private static int frameTex, frameW, frameH;
+    // ---- the preview ----
 
     private String emptyMessage() {
         if (mc.theWorld != null) {
             return "No clip here";
         }
-        return Studio.clips.isEmpty() ? "Add a replay to start" : Studio.top(Studio.playhead) == null ? "No clip at the playhead" : "Loading the replay...";
+        return Studio.clips.isEmpty() ? "Add a replay to start" : Studio.top(Studio.playhead) == null ? "No clip here" : "Loading the replay...";
     }
+
+    /** A copy of the frame the game drew (window sized), shown scaled down in the preview. */
+    private static int frameTex, frameW, frameH;
 
     /**
      * Copies what is drawn so far this frame (the replayed world and its HUD, full window) into {@link #frameTex}. The
@@ -312,32 +185,37 @@ final class StudioScreen extends ReplayScreen {
         }
     }
 
-    /**
-     * The preview area (left of the settings, above the timeline): the whole frame, scaled down to fit with its shape
-     * kept, centred, with dark bars where the area is wider or taller than the frame.
-     */
+    /** The whole frame, scaled down to fit between the panels with its shape kept, on a plain ground. */
     private void preview(boolean live) {
-        float ax = 0, ay = TOP, aw = W - RIGHT_W, ah = H - BOTTOM_H - TOP, pad = 14;
-        rect(ax, ay, aw, ah, 0xFF060606);
+        float ay = Ui.TOP, aw = ui.sw - sideW, ah = ui.sh - bottomH - ay, pad = ui.sh < 520 ? 8 : 14;
+        ui.rect(0, ay, aw, ah, Ui.light ? 0xFFDADAD6 : 0xFF050609);
         float aspect = mc.displayWidth / (float) Math.max(1, mc.displayHeight);
-        float bw = Math.max(1, aw - 2 * pad), bh = Math.max(1, ah - 2 * pad);
-        float pw = bw, ph = bw / aspect;
+        float bw = Math.max(1, aw - 2 * pad), bh = Math.max(1, ah - 2 * pad), pw = bw, ph = bw / aspect;
         if (ph > bh) {
             ph = bh;
             pw = bh * aspect;
         }
-        float px = ax + (aw - pw) / 2, py = ay + (ah - ph) / 2;
-        rect(px, py, pw, ph, 0xFF000000);
+        float px = snapped((aw - pw) / 2), py = snapped(ay + (ah - ph) / 2);
+        pw = snapped(pw);
+        ph = snapped(ph);
+        ui.rect(px, py, pw, ph, 0xFF000000);
         if (live) {
             drawFrame(px, py, pw, ph);
         } else {
-            centred(emptyMessage(), px + pw / 2, py + ph / 2 - 6, 15, MUTED);
+            ui.centred(emptyMessage(), px + pw / 2, py + ph / 2 - (Studio.clips.isEmpty() ? 18 : 0), 14, false, 0xFFB0B0B8);
+            if (Studio.clips.isEmpty()) {
+                float w = ui.buttonWidth("plus", "Add replay");
+                ui.button(px + (pw - w) / 2, py + ph / 2, w, Ui.H, "plus", "Add replay", Ui.PLAIN, this::openPicker);
+            }
         }
-        outline(px - 1 / k, py - 1 / k, pw + 2 / k, ph + 2 / k, LINE);
+    }
+
+    /** On a whole window pixel. */
+    private float snapped(float v) {
+        return Math.round(v * ui.k) / ui.k;
     }
 
     private void drawFrame(float x, float y, float w, float h) {
-        int x0 = Math.round(x * k), y0 = Math.round(y * k), x1 = Math.round((x + w) * k), y1 = Math.round((y + h) * k);
         GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
         try {
             GL11.glDisable(GL11.GL_BLEND);
@@ -352,105 +230,164 @@ final class StudioScreen extends ReplayScreen {
             // the copy's rows run bottom-up
             GL11.glBegin(GL11.GL_QUADS);
             GL11.glTexCoord2f(0, 1);
-            GL11.glVertex2f(x0, y0);
+            GL11.glVertex2f(x, y);
             GL11.glTexCoord2f(0, 0);
-            GL11.glVertex2f(x0, y1);
+            GL11.glVertex2f(x, y + h);
             GL11.glTexCoord2f(1, 0);
-            GL11.glVertex2f(x1, y1);
+            GL11.glVertex2f(x + w, y + h);
             GL11.glTexCoord2f(1, 1);
-            GL11.glVertex2f(x1, y0);
+            GL11.glVertex2f(x + w, y);
             GL11.glEnd();
         } finally {
             GL11.glPopAttrib();
         }
     }
 
-    private void topBar() {
-        rect(0, 0, W, TOP, PANEL);
-        rect(0, TOP - 1 / k, W, 1 / k, LINE);
-        round(18, 14, 18, 18, 5, PRIMARY);
-        float x = 44 + text("luka studio", 44, 15, 16, TEXT) + 18;
+    // ---- the top line ----
+
+    private void top() {
+        ui.rect(0, 0, ui.sw, Ui.TOP, 0xFF000000 | Ui.panel);
         int n = Studio.clips.size();
-        x += text(n + (n == 1 ? " clip" : " clips") + "  ·  " + time(Studio.length()), x, 17, 13, MUTED) + 18;
-        String msg = Studio.message();
-        if (!msg.isEmpty()) {
-            text(fit(msg, 13, W - x - 260), x, 17, 13, TEXT);
-        }
-        float bx = W - 18;
-        bx -= width("Close", 13) + 26;
-        button("Close", bx, 9, 28, false, Studio::close);
-        bx -= width("Add replay", 13) + 26 + 8;
-        button("Add replay", bx, 9, 28, true, () -> openPicker());
+        String label = exportLabel();
+        float ew = ui.buttonWidth("share", label), aw = ui.buttonWidth("plus", "Add replay"), x = ui.sw - 12 - ew;
+        ui.topBar(0, 0, x - aw - 8, null, "Editor", n == 0 ? null : n + (n == 1 ? " clip, " : " clips, ") + time(Studio.length()), Studio::close, null);
+        ui.hair(0, Ui.TOP, ui.sw);
+        ui.button(x, 7, ew, Ui.H, "share", label, Ui.MAIN, () -> {
+            export = true;
+            Studio.say("");
+            big = null;
+        });
+        ui.button(x - 8 - aw, 7, aw, Ui.H, "plus", "Add replay", Ui.PLAIN, this::openPicker);
     }
 
-    private void rightPanel() {
-        float x = W - RIGHT_W, y = TOP, w = RIGHT_W, h = H - BOTTOM_H - TOP;
-        rect(x, y, w, h, PANEL);
-        rect(x, y, 1 / k, h, LINE);
-        float px = x + 18, pw = w - 36, py = y + 14;
+    private static String exportLabel() {
+        return Studio.rendering() ? "Exporting " + Math.round(Studio.renderProgress * 100) + "%" : "Export";
+    }
+
+    // ---- the picked clip ----
+
+    private static final String[] VIEWS = {"As recorded", "First person", "Behind", "In front"}, WEATHER = {"As recorded", "Clear", "Rain", "Snow"};
+
+    private void side() {
+        float x = ui.sw - sideW, y = Ui.TOP, h = ui.sh - bottomH - y;
+        ui.rect(x, y, sideW, h, 0xFF000000 | Ui.panel);
+        ui.hairDown(x, y, h);
         final Studio.Clip c = Studio.selectedClip();
-        // every row fits, also in a low window
-        row = Math.max(20, Math.min(30, c == null ? (h - 166) / 7 : (h - 176) / 11));
-        text("CLIP", px, py, 11, MUTED);
-        py += 18;
+        CameraPath path = c == null ? null : pathOf(c.file);
+        boolean points = path != null && path.size() >= 2;
+        int rows = c == null ? 3 : points ? 8 : 7;
+        ui.scroll(sideScroll, x + 1, y + 1, sideW - 4, h - 1, (c == null ? 46 : 58) + rows * 36 + 8);
+        float lx = x + 14, rx = ui.sw - 14, at = y + 10 - sideScroll.at;
         if (c == null) {
-            text("Select a clip on the timeline", px, py, 13, MUTED);
-            py += 26;
+            ui.mid(Studio.clips.isEmpty() ? "No clips yet" : "Pick a clip to change it", lx, at + 14, 13.5f, false, Ui.muted);
+            at += 36;
         } else {
-            text(fit(c.name(), 14, pw), px, py, 14, TEXT);
-            py += 18;
-            text(time(c.in) + " to " + time(c.out) + " of " + time(Studio.fileLength(c)), px, py, 12, MUTED);
-            py += 20;
-            choice("Speed", speedText(c.speed), px, py, pw, () -> stepSpeed(c, -1), () -> stepSpeed(c, 1));
-            py += row;
-            int n = c.cast.changed();
-            choice("Players", n > 0 ? n + " changed" : c.cast.isEmpty() ? "As recorded" : "Some hidden", px, py, pw, () -> openPeople(c), () -> openPeople(c));
-            py += row;
-            choice("Time of day", TIMES[timeStep(c)], px, py, pw, () -> stepTime(c, -1), () -> stepTime(c, 1));
-            py += row;
-            choice("Weather", new String[] {"As recorded", "Clear", "Rain", "Snow"}[c.weather + 1], px, py, pw, () -> stepWeather(c, -1), () -> stepWeather(c, 1));
-            py += row + 2;
-        }
-        text("CAMERA", px, py + 2, 11, MUTED);
-        py += 18;
-        choice("Free camera (F)", Freecam.on() ? "On" : "Off", px, py, pw, Freecam::toggle, Freecam::toggle);
-        py += row;
-        String[] views = {"As recorded", "First person", "Behind", "Front"};
-        final int view = Math.max(0, Math.min(3, Replay.viewerView + 1));
-        choice("View", views[view], px, py, pw, () -> setView(view + 3), () -> setView(view + 1));
-        py += row + 2;
-        text("RENDER", px, py, 11, MUTED);
-        py += 18;
-        choice("Size", Studio.SIZES[Studio.size], px, py, pw, () -> Studio.size = step(Studio.size, -1, Studio.SIZES.length),
-                () -> Studio.size = step(Studio.size, 1, Studio.SIZES.length));
-        py += row;
-        choice("Frame rate", Studio.FPS[Studio.fps] + " fps", px, py, pw, () -> Studio.fps = step(Studio.fps, -1, Studio.FPS.length),
-                () -> Studio.fps = step(Studio.fps, 1, Studio.FPS.length));
-        py += row;
-        choice("Motion blur", Studio.BLUR[Studio.blur] == 1 ? "Off" : Studio.BLUR[Studio.blur] + " frames", px, py, pw,
-                () -> Studio.blur = step(Studio.blur, -1, Studio.BLUR.length), () -> Studio.blur = step(Studio.blur, 1, Studio.BLUR.length));
-        py += row;
-        choice("HUD", Studio.HUD[Studio.hud], px, py, pw, () -> Studio.hud = step(Studio.hud, -1, Studio.HUD.length),
-                () -> Studio.hud = step(Studio.hud, 1, Studio.HUD.length));
-        py += row;
-        choice("Sound", soundSummary(), px, py, pw, () -> soundPanel = true, () -> soundPanel = true);
-        py += row + 4;
-        row = 30;
-        float by = Math.min(py, y + h - 40);
-        if (Studio.rendering()) {
-            String state = Studio.renderState;
-            String label = state.equals("starting") ? "Starting the render game..." : state.equals("queued") ? "Waiting for the render game..."
-                    : state.equals("joining") ? "Joining the parts..." : "Rendering " + Math.round(Studio.renderProgress * 100) + "%";
-            text(label, px, by, 13, TEXT);
-            round(px, by + 20, pw, 8, 4, BUTTON);
-            round(px, by + 20, Math.max(8, pw * (float) Studio.renderProgress), 8, 4, PRIMARY);
-            if (by + 50 < y + h) text("Runs in a hidden copy of the game: keep playing.", px, by + 36, 11, MUTED);
-        } else {
-            float bw = button("Render video", px, by, 34, true, Studio::render);
-            if ("done".equals(Studio.renderState) && Studio.renderOut != null) {
-                button("Show", px + bw + 8, by, 34, false, () -> showInFolder(Studio.renderOut));
+            ui.mid(ui.fit(ReplayGrid.title(c.file), 14, true, rx - lx), lx, at + 9, 14, true, Ui.text);
+            ui.mid(ui.fit(time(c.in) + " to " + time(c.out) + " of " + time(Studio.fileLength(c)), 12, false, rx - lx), lx, at + 28, 12, false, Ui.faint);
+            at += 48;
+            String[] speeds = new String[Studio.SPEEDS.length];
+            int on = -1;
+            for (int i = 0; i < speeds.length; i++) {
+                speeds[i] = speedText(Studio.SPEEDS[i]);
+                on = Math.abs(Studio.SPEEDS[i] - c.speed) < 1e-6 ? i : on;
             }
-            if (by + 58 < y + h) text("Renders in the background: keep playing.", px, by + 44, 11, MUTED);
+            at = pick("Speed", lx, rx, at, speedText(c.speed), speeds, on, i -> Studio.setSpeed(c, Studio.SPEEDS[i]));
+            int n = c.cast.changed();
+            ui.mid("Players", lx, at + 18, 13.5f, false, Ui.text);
+            ui.button(rx - sideC, at + 3, sideC, Ui.H, null, n > 0 ? n + " changed" : c.cast.isEmpty() ? "As recorded" : "Some hidden", Ui.PLAIN, () -> openPeople(c));
+            at += 36;
+            at = pick("Time", lx, rx, at, TIMES[timeStep(c)], TIMES, timeStep(c), i -> {
+                Studio.remember();
+                c.time = TIME_AT[i];
+                Studio.save();
+            });
+            at = pick("Weather", lx, rx, at, WEATHER[c.weather + 1], WEATHER, c.weather + 1, i -> {
+                Studio.remember();
+                c.weather = i - 1;
+                Studio.save();
+            });
+            if (points) {
+                final CameraPath p = path;
+                at = sw("Camera points", lx, rx, at, p.used, "The clip's camera moves along its " + p.size() + " points", () -> usePoints(c, p));
+            }
+        }
+        int view = Math.max(0, Math.min(3, Replay.viewerView + 1));
+        at = pick("View", lx, rx, at, VIEWS[view], VIEWS, view, i -> {
+            if (!Freecam.on()) {
+                Replay.chooseView(i - 1);
+            }
+        });
+        at = sw("Fly around", lx, rx, at, Freecam.on() && !moving(), "Look at the scene from anywhere (F)", this::toggleFree);
+        ui.mid("Sound", lx, at + 18, 13.5f, false, Ui.text);
+        ui.button(rx - sideC, at + 3, sideC, Ui.H, "sound", soundSummary(), Ui.PLAIN, () -> soundPanel = true);
+        if (ui.hover(rx - sideC, at + 3, sideC, Ui.H)) {
+            ui.tip("Volumes: game, desktop, microphone");
+        }
+        ui.scrollEnd(sideScroll);
+    }
+
+    private float pick(String name, float lx, float rx, float y, String shown, String[] options, int selected, Ui.Pick act) {
+        ui.mid(name, lx, y + 18, 13.5f, false, Ui.text);
+        ui.drop("side " + name, rx - sideC, y + 3, sideC, Ui.H, shown, options, selected, true, act);
+        return y + 36;
+    }
+
+    private float sw(String name, float lx, float rx, float y, boolean on, String hint, Ui.Act act) {
+        ui.mid(name, lx, y + 18, 13.5f, false, Ui.text);
+        ui.hit(lx, y, rx - lx, 36, act);
+        ui.toggle(rx - 38, y + 7, on, act);
+        if (ui.hover(lx, y, rx - lx, 36)) {
+            ui.tip(hint);
+        }
+        return y + 36;
+    }
+
+    /** The camera points of the picked clip's recording, read when it is picked. */
+    private File pathFile;
+    private CameraPath path;
+
+    private CameraPath pathOf(File f) {
+        Replay r = Replay.active;
+        if (r != null && f.equals(r.recordingFile())) {
+            return r.cameraPath();
+        }
+        if (!f.equals(pathFile)) {
+            pathFile = f;
+            path = CameraPath.load(f);
+        }
+        return path;
+    }
+
+    private void usePoints(Studio.Clip c, CameraPath p) {
+        p.used = !p.used;
+        p.save(c.file);
+        Replay r = Replay.active;
+        if (r != null && p == r.cameraPath()) {
+            r.setPathOn(p.used);
+            if (!p.used) {
+                Freecam.exit();
+            }
+        }
+    }
+
+    private static boolean moving() {
+        return Replay.active != null && Replay.active.pathOn();
+    }
+
+    /** The free camera on, or back to what the clip shows. */
+    private void toggleFree() {
+        Replay r = Replay.active;
+        if (r == null) {
+            return;
+        }
+        if (moving()) {
+            r.setPathOn(false);
+            Freecam.start();
+        } else if (Freecam.on()) {
+            Freecam.exit();
+            r.setPathOn(r.cameraPath().used);
+        } else {
+            Freecam.start();
         }
     }
 
@@ -471,46 +408,14 @@ final class StudioScreen extends ReplayScreen {
         return best;
     }
 
-    private static void stepTime(Studio.Clip c, int by) {
-        Studio.remember();
-        c.time = TIME_AT[step(timeStep(c), by, TIMES.length)];
-    }
-
-    private static void stepWeather(Studio.Clip c, int by) {
-        Studio.remember();
-        c.weather = step(c.weather + 1, by, 4) - 1;
-    }
-
-    private void stepSpeed(Studio.Clip c, int by) {
-        int i = 0;
-        for (int j = 0; j < Studio.SPEEDS.length; j++) {
-            if (Math.abs(Studio.SPEEDS[j] - c.speed) < 1e-6) {
-                i = j;
-            }
-        }
-        i = Math.max(0, Math.min(Studio.SPEEDS.length - 1, i + by));
-        Studio.setSpeed(c, Studio.SPEEDS[i]);
-    }
-
-    private static int step(int v, int by, int n) {
-        return ((v + by) % n + n) % n;
-    }
-
-    private void setView(int v) {
-        if (Freecam.on()) {
-            return;
-        }
-        Replay.chooseView(v % 4 - 1);
-    }
-
-    // ---- the bottom: transport and timeline ----
+    // ---- the bottom: the playhead's buttons and the timeline ----
 
     private float tlX0() {
-        return 18 + LABEL_W;
+        return 14 + LABEL_W;
     }
 
     private float tlX1() {
-        return W - 18;
+        return ui.sw - 14;
     }
 
     private void fitView() {
@@ -530,125 +435,116 @@ final class StudioScreen extends ReplayScreen {
     }
 
     private float trackY(int track) {
-        float y0 = H - BOTTOM_H + 50 + RULER_H + 6;
-        return y0 + (Studio.TRACKS - 1 - track) * (TRACK_H + 6);
+        return ui.sh - bottomH + 44 + RULER_H + 6 + (Studio.TRACKS - 1 - track) * (trackH + GAP);
     }
 
-    private void bottomPanel() {
-        if (pps <= 0 || !zoomed && Math.abs(Studio.length() - fittedTo) > 1e-6) {
+    private float tool(float x, float y, String icon, String label, String hint, boolean enabled, Ui.Act act) {
+        float w = label == null ? 34 : ui.buttonWidth(icon, label);
+        ui.button(x, y, w, Ui.H, icon, label, Ui.QUIET, enabled, act);
+        if (ui.hover(x, y, w, Ui.H)) {
+            ui.tip(hint);
+        }
+        return x + w + 2;
+    }
+
+    private void bottom() {
+        if (pps <= 0 || !zoomed && (Math.abs(Studio.length() - fittedTo) > 1e-6 || Math.abs(toX(viewStart + Math.max(20, Studio.length() * 1.08)) - tlX1()) > 1)) {
             fitView();
         }
-        float y = H - BOTTOM_H;
-        rect(0, y, W, BOTTOM_H, PANEL);
-        rect(0, y, W, 1 / k, LINE);
-        // transport
-        float x = 18, ty = y + 10;
-        x += button(Studio.playing ? "Pause" : "Play", x, ty, 30, true, Studio::togglePlay) + 12;
-        x += text(time(Studio.playhead) + " / " + time(Studio.length()), x, ty + 9, 13, TEXT) + 18;
-        x += button("Split (S)", x, ty, 30, false, Studio::split) + 6;
-        x += button("Delete", x, ty, 30, false, Studio::deleteSelected) + 6;
-        x += button("Undo", x, ty, 30, false, Studio::undo) + 6;
-        x += button("Redo", x, ty, 30, false, Studio::redo) + 6;
-        x += button("Fit", x, ty, 30, false, this::fitView) + 6;
-        text("Space play  ·  S split  ·  drag clips, or their ends to trim  ·  wheel zoom  ·  H hide", x + 12, ty + 10, 11, MUTED);
-        // the ruler and the track lanes
-        float ry = y + 50, x0 = tlX0(), x1 = tlX1(), bottom = trackY(0) + TRACK_H;
-        round(x0, ry, x1 - x0, RULER_H, 6, 0xFF141414);
-        hit(x0, ry, x1 - x0, RULER_H, () -> startScrub());
+        float y = ui.sh - bottomH;
+        ui.rect(0, y, ui.sw, bottomH, 0xFF000000 | Ui.panel);
+        ui.hair(0, y, ui.sw);
+        float x = 14, ty = y + 7;
+        boolean words = ui.sw > 760, any = Studio.selectedClip() != null;
+        ui.button(x, ty, 40, Ui.H, Studio.playing ? "pause!" : "play!", null, Ui.PLAIN, Studio::togglePlay);
+        if (ui.hover(x, ty, 40, Ui.H)) {
+            ui.tip(Studio.playing ? "Pause (Space)" : "Play (Space)");
+        }
+        x += 52;
+        x += ui.mid(time(Studio.playhead), x, ty + 15, 14, true, Ui.text);
+        x += ui.mid(" / " + time(Studio.length()), x, ty + 15, 14, false, Ui.faint) + 14;
+        x = tool(x, ty, "split", words ? "Split" : null, "Cut the clip in two at the playhead (S)", !Studio.clips.isEmpty(), Studio::split);
+        x = tool(x, ty, "trash", words ? "Delete" : null, "Take the picked clip off the timeline (Delete)", any, Studio::deleteSelected);
+        x = tool(x, ty, "undo", null, "Undo (Ctrl+Z)", true, Studio::undo);
+        x = tool(x, ty, "redo", null, "Make it again (Ctrl+Y)", true, Studio::redo);
+        x = tool(x, ty, "fit", null, "Show the whole timeline", true, this::fitView);
+        tool(ui.sw - 14 - 34, ty, "keys", null, "Keys", true, () -> keys = !keys);
+        String help = "Drag a clip to move it, its ends to trim it";
+        if (x + ui.width(help, 12.5f, false) + 60 < ui.sw) {
+            ui.right(help, ui.sw - 56, ty + 15, 12.5f, false, Ui.faint);
+        }
+        // the ruler and the tracks
+        float ry = y + 44, x0 = tlX0(), x1 = tlX1(), end = trackY(0) + trackH;
+        ui.hair(0, ry, ui.sw);
+        ui.hit(x0, ry, x1 - x0, RULER_H + 6, this::startScrub);
         for (int i = 0; i < Studio.TRACKS; i++) {
             float yy = trackY(i);
-            round(x0, yy, x1 - x0, TRACK_H, 6, 0xFF101010);
-            text("T" + (i + 1), 18, yy + (TRACK_H - 12) / 2, 12, MUTED);
-            hit(x0, yy, x1 - x0, TRACK_H, () -> {
+            ui.round(x0, yy, x1 - x0, trackH, Math.min(6, Ui.rs), Ui.card);
+            ui.mid("T" + (i + 1), 14, yy + trackH / 2, 12, false, Ui.faint);
+            if (ui.hover(0, yy, x0, trackH)) {
+                ui.tip("A clip on a higher track covers the ones below");
+            }
+            ui.hit(x0, yy, x1 - x0, trackH, () -> {
                 Studio.selected = -1;
                 startScrub();
             });
         }
         // what is out of the view is cut at its edges
-        clip(x0, ry, x1 - x0, bottom - ry);
-        try {
-            double stepS = niceStep(70 / pps);
-            double first = Math.floor(viewStart / stepS) * stepS;
-            for (double t = first; toX(t) < x1; t += stepS) {
-                float tx = toX(t);
-                rect(toX(t + stepS / 2), ry + RULER_H - 4, 1 / k, 4, 0x33FFFFFF);
-                rect(tx, ry + RULER_H - 8, 1 / k, 8, 0x66FFFFFF);
-                text(time(t).replaceAll("\\.00$", ""), tx + 4, ry + 4, 10, MUTED);
-            }
-            // clips, lower tracks first, so the higher ones are drawn over them and their hits win
-            List<Studio.Clip> order = new ArrayList<>(Studio.clips);
-            Collections.sort(order, (a, b) -> Integer.compare(a.track, b.track));
-            for (final Studio.Clip c : order) {
-                drawClip(c, x0, x1);
-            }
-        } finally {
-            unclip();
+        ui.clip(x0, ry, x1 - x0, end - ry);
+        double stepS = niceStep(70 / pps);
+        for (double t = Math.floor(viewStart / stepS) * stepS; toX(t) < x1; t += stepS) {
+            float tx = toX(t);
+            ui.rect(toX(t + stepS / 2), ry + RULER_H - 3, 1 / ui.k, 4, Ui.alpha(Ui.text, 0x30));
+            ui.rect(tx, ry + RULER_H - 7, 1 / ui.k, 8, Ui.alpha(Ui.text, 0x58));
+            ui.mid(time(t).replaceAll("\\.00$", ""), tx + 4, ry + 10, 11, false, Ui.faint);
         }
-        // the playhead: a line over the ruler and the tracks, a small head on the ruler
-        float phx = toX(Studio.playhead);
-        if (phx >= x0 - 1 && phx <= x1 + 1) {
-            int hx = Math.round(phx * k), top = Math.round(ry * k), end = Math.round(bottom * k);
-            int lw = Math.max(2, Math.round(1.5f * k)), l0 = hx - lw / 2;
-            drawRect(l0, top, l0 + lw, end, PLAYHEAD);
-            int hw = Math.max(4, Math.round(6 * k)), hh = Math.max(4, Math.round(8 * k));
-            for (int i = 0; i < hh; i++) {
-                int half = Math.max(lw / 2, Math.round(hw * (1 - (i + 0.5f) / hh)));
-                drawRect(l0 + lw / 2 - half, top + i, l0 + lw / 2 + half + lw % 2, top + i + 1, PLAYHEAD);
-            }
+        // clips, lower tracks first, so the higher ones are drawn over them and their hits win
+        List<Studio.Clip> order = new ArrayList<>(Studio.clips);
+        Collections.sort(order, (a, b) -> Integer.compare(a.track, b.track));
+        for (final Studio.Clip c : order) {
+            drawClip(c, x0, x1);
         }
+        float px = snapped(toX(Studio.playhead));
+        ui.rect(px - 1, ry + 4, 2, end - ry, Ui.light ? Ui.accent : 0xFFFFFFFF);
+        ui.round(px - 4, ry + 3, 8, 13, 3, Ui.light ? Ui.accent : 0xFFFFFFFF);
+        ui.unclip();
     }
 
-    private static int mix(int a, int b, float f) {
-        int r = 0;
-        for (int s = 0; s < 32; s += 8) {
-            int ca = a >>> s & 255, cb = b >>> s & 255;
-            r |= Math.round(ca + (cb - ca) * f) << s;
-        }
-        return r;
-    }
-
-    /** A clip on its track: a rounded block with a rim, the picture strip inside, the name and length on a pill. */
-    private void drawClip(Studio.Clip c, float x0, float x1) {
-        float sx0 = toX(c.at), cw = Math.max(3 / k, toX(c.end()) - sx0), sx1 = sx0 + cw;
+    private void drawClip(final Studio.Clip c, float x0, float x1) {
+        float sx0 = toX(c.at), sx1 = toX(c.end()), cw = Math.max(3, sx1 - sx0);
+        sx1 = sx0 + cw;
         if (sx1 <= x0 || sx0 >= x1) {
             return;
         }
-        float cy = trackY(c.track) + 3, ch = TRACK_H - 6;
-        float vx0 = Math.max(x0, sx0), vx1 = Math.min(x1, sx1);
-        boolean sel = Studio.selectedClip() == c;
-        boolean hover = drag == Drag.NONE && !picker && over(vx0, cy, vx1 - vx0, ch);
-        int colour = CLIP_COLOURS[Math.abs(c.file.getName().hashCode()) % CLIP_COLOURS.length];
-        int fill = hover ? mix(colour, 0xFFFFFFFF, 0.12f) : colour;
-        float rim = (sel ? 2 : 1) / k;
-        round(sx0, cy, cw, ch, 6, sel ? SELECTED : mix(colour, 0xFF000000, 0.5f));
-        round(sx0 + rim, cy + rim, cw - 2 * rim, ch - 2 * rim, 6 - rim, fill);
-        if (!c.placeholder) {
-            float in = rim + 2 / k;
-            strip(c, sx0 + in, cy + in, cw - 2 * in, ch - 2 * in, 6 - in, fill, x0, x1);
+        float cy = trackY(c.track) + 2, ch = trackH - 4, vx0 = Math.max(x0, sx0), vx1 = Math.min(x1, sx1), r = Math.min(6, Ui.rs);
+        boolean sel = Studio.selectedClip() == c, hover = drag == Drag.NONE && ui.hover(vx0, cy, vx1 - vx0, ch);
+        int fill = Ui.mix(0xFF000000 | Ui.panel, Ui.accent, hover ? 0.4f : 0.3f);
+        ui.round(sx0, cy, cw, ch, r, fill);
+        if (!c.placeholder && cw > 8) {
+            GlStateManager.pushMatrix();
+            GlStateManager.scale(1 / ui.k, 1 / ui.k, 1);
+            strip(c, sx0 + 1, cy + 1, cw - 2, ch - 2, r - 1, fill, x0, x1);
+            GlStateManager.popMatrix();
+            GlStateManager.enableBlend();
         }
+        ui.outline(sx0, cy, cw, ch, r, sel ? 2 : 1, sel ? Ui.ink() : hover ? Ui.alpha(Ui.text, 0x90) : Ui.alpha(Ui.accent, 0x70));
         // trimming: a grip shows at the end under the pointer
         if (hover && cw > 24) {
-            if (Math.abs(mx - sx0) <= 7) {
-                round(sx0 + 3, cy + 7, 3, ch - 14, 1.5f, 0xFFFFFFFF);
-            } else if (Math.abs(mx - sx1) <= 7) {
-                round(sx1 - 6, cy + 7, 3, ch - 14, 1.5f, 0xFFFFFFFF);
+            if (Math.abs(ui.mx - sx0) <= 7) {
+                ui.round(sx0 + 3, cy + 6, 3, ch - 12, 1.5f, 0xFFFFFFFF);
+            } else if (Math.abs(ui.mx - sx1) <= 7) {
+                ui.round(sx1 - 6, cy + 6, 3, ch - 12, 1.5f, 0xFFFFFFFF);
             }
         }
-        String label = c.name() + (c.speed != 1 ? "  " + speedText(c.speed) : "") + (c.placeholder ? "  (reading...)" : "");
-        String len = time(c.length());
-        float lx = vx0 + 6, room = vx1 - lx - 6, pad = 6, lenW = width(len, 10);
+        String label = ReplayGrid.title(c.file) + (c.speed != 1 ? "  " + speedText(c.speed) : "") + (c.placeholder ? "  (reading...)" : "");
+        float lx = vx0 + 5, room = vx1 - lx - 5;
         if (room > 22) {
-            boolean showLen = room - 2 * pad >= lenW + 8 + 24;
-            String name = fit(label, 11, Math.max(4, room - 2 * pad - (showLen ? lenW + 8 : 0)));
-            float pw = Math.min(room, width(name, 11) + (showLen ? lenW + 8 : 0) + 2 * pad), py = cy + 5;
-            round(lx, py, pw, 16, 8, 0xC8000000);
-            float tx = lx + pad + text(name, lx + pad, py + 3.5f, 11, TEXT);
-            if (showLen) {
-                text(len, tx + 8, py + 4.5f, 10, 0xFFB4B4B4);
-            }
+            String name = ui.fit(label, 11, false, room - 12);
+            ui.round(lx, cy + 4, Math.min(room, ui.width(name, 11, false) + 12), 17, 5, 0xB8000000);
+            ui.mid(name, lx + 6, cy + 12.5f, 11, false, 0xFFFFFFFF);
         }
         final int index = Studio.clips.indexOf(c);
-        hit(vx0, cy, vx1 - vx0, ch, () -> pressClip(index));
+        ui.hit(vx0, cy, vx1 - vx0, ch, () -> pressClip(index));
     }
 
     private static double niceStep(double s) {
@@ -669,12 +565,13 @@ final class StudioScreen extends ReplayScreen {
      */
     private void strip(Studio.Clip c, float x, float y, float w, float h, float r, int under, float viewX0, float viewX1) {
         StudioThumbs.Strip s = StudioThumbs.strip(c.file);
-        if (s.count <= 0) {
+        net.minecraft.util.ResourceLocation cover = s.done ? null : StudioThumbs.meanwhile(c.file);
+        if (s.count <= 0 && cover == null) {
             return;
         }
-        int px0 = Math.round(x * k), px1 = Math.round((x + w) * k), py0 = Math.round(y * k), py1 = Math.round((y + h) * k);
+        int px0 = Math.round(x * ui.k), px1 = Math.round((x + w) * ui.k), py0 = Math.round(y * ui.k), py1 = Math.round((y + h) * ui.k);
         int th = py1 - py0;
-        int vx0 = Math.max(px0, (int) Math.floor(viewX0 * k)), vx1 = Math.min(px1, (int) Math.ceil(viewX1 * k));
+        int vx0 = Math.max(px0, (int) Math.floor(viewX0 * ui.k)), vx1 = Math.min(px1, (int) Math.ceil(viewX1 * ui.k));
         if (th < 6 || vx1 - vx0 < 2) {
             return;
         }
@@ -691,8 +588,9 @@ final class StudioScreen extends ReplayScreen {
             if (b1 <= b0) {
                 continue;
             }
-            double mid = c.in + ((a0 + tw / 2.0) / k - start) / pps * c.speed;
-            net.minecraft.util.ResourceLocation pic = StudioThumbs.at(s, Math.max(0, Math.min(c.out - 1e-3, mid)));
+            double mid = c.in + ((a0 + tw / 2.0) / ui.k - start) / pps * c.speed;
+            double at = Math.max(0, Math.min(c.out - 1e-3, mid));
+            net.minecraft.util.ResourceLocation pic = s.done || at < s.count ? StudioThumbs.at(s, at) : cover;
             if (pic == null) {
                 continue;
             }
@@ -710,7 +608,7 @@ final class StudioScreen extends ReplayScreen {
             float u0 = cu0 + (cu1 - cu0) * (b0 - a0) / shown, u1 = cu0 + (cu1 - cu0) * (b1 - a0) / shown;
             StudioThumbs.blit(pic, b0, py0, b1, py1, u0, cv0, u1, cv1, 255);
         }
-        corners(px0, py0, px1, py1, Math.round(r * k), under);
+        corners(px0, py0, px1, py1, Math.round(r * ui.k), under);
     }
 
     /** Fills what lies outside round corners of radius px (screen pixels) in a rectangle, in a colour. */
@@ -729,21 +627,10 @@ final class StudioScreen extends ReplayScreen {
         }
     }
 
-    /** Drawing is cut to a rectangle until {@link #unclip}. */
-    private void clip(float x, float y, float w, float h) {
-        int x0 = Math.round(x * k), y0 = Math.round(y * k), x1 = Math.round((x + w) * k), y1 = Math.round((y + h) * k);
-        GL11.glEnable(GL11.GL_SCISSOR_TEST);
-        GL11.glScissor(x0, mc.displayHeight - y1, Math.max(0, x1 - x0), Math.max(0, y1 - y0));
-    }
-
-    private void unclip() {
-        GL11.glDisable(GL11.GL_SCISSOR_TEST);
-    }
-
     private void startScrub() {
         drag = Drag.SCRUB;
         Studio.playing = false;
-        Studio.seek(toT(mx));
+        Studio.seek(toT(ui.mx));
     }
 
     private void pressClip(int index) {
@@ -756,13 +643,13 @@ final class StudioScreen extends ReplayScreen {
         float cx0 = toX(c.at), cx1 = toX(c.end());
         dragClip = c;
         dragMoved = false;
-        if (Math.abs(mx - cx0) <= edge) {
+        if (Math.abs(ui.mx - cx0) <= edge) {
             drag = Drag.TRIM_IN;
-        } else if (Math.abs(mx - cx1) <= edge) {
+        } else if (Math.abs(ui.mx - cx1) <= edge) {
             drag = Drag.TRIM_OUT;
         } else {
             drag = Drag.MOVE;
-            grab = toT(mx) - c.at;
+            grab = toT(ui.mx) - c.at;
         }
     }
 
@@ -792,7 +679,7 @@ final class StudioScreen extends ReplayScreen {
 
     private void dragTo() {
         if (drag == Drag.SCRUB) {
-            Studio.seek(toT(mx));
+            Studio.seek(toT(ui.mx));
             return;
         }
         Studio.Clip c = dragClip;
@@ -803,7 +690,7 @@ final class StudioScreen extends ReplayScreen {
             Studio.remember();
             dragMoved = true;
         }
-        double t = toT(mx);
+        double t = toT(ui.mx);
         if (drag == Drag.MOVE) {
             double at = Math.max(0, t - grab);
             double snapped = snap(at, c);
@@ -814,7 +701,7 @@ final class StudioScreen extends ReplayScreen {
             c.at = Math.max(0, snapped);
             for (int i = 0; i < Studio.TRACKS; i++) {
                 float ty = trackY(i);
-                if (my >= ty - 3 && my < ty + TRACK_H + 3) {
+                if (ui.my >= ty - 3 && ui.my < ty + trackH + 3) {
                     c.track = i;
                 }
             }
@@ -831,6 +718,23 @@ final class StudioScreen extends ReplayScreen {
         }
     }
 
+    private void keyList() {
+        String[][] list = {
+                {"Space", "Play, pause"},
+                {"Left, Right", "A little back, on (Shift: 1 s)"},
+                {"Home, End", "Go to the start, the end"},
+                {"S", "Split at the playhead"},
+                {"Delete", "Take the clip off"},
+                {"Ctrl+Z, Ctrl+Y", "Undo, make again"},
+                {"Shift", "While dragging: no snapping"},
+                {"Wheel, + and -", "Zoom the timeline"},
+                {"F", "Fly around, back"},
+                {"Tab", "Steer with the mouse, or stop"},
+                {"H", "Hide the editor"},
+                {"Esc", "Back"}};
+        ReplayControls.keyTable(ui, list, ui.sh - bottomH, () -> keys = false);
+    }
+
     // ---- adding replays ----
 
     private void openPicker() {
@@ -844,8 +748,133 @@ final class StudioScreen extends ReplayScreen {
             }
         }
         Collections.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
-        pickerScroll = 0;
+        pictures.files(files, Collections.<String>emptySet());
+        pickerScroll.jump(0);
         picker = true;
+    }
+
+    private void pickerWindow() {
+        float w = Math.min(520, ui.sw - 24), h = Math.min(480, ui.sh - 24), x = (ui.sw - w) / 2, y = (ui.sh - h) / 2, rowH = 52;
+        ui.hit(x, y, w, h, () -> { });
+        ui.panel(x, y, w, h);
+        ui.topBar(x, y, w, "plus", "Add replay", files.isEmpty() ? null : "It goes behind the last clip", null, this::closeWindow);
+        if (files.isEmpty()) {
+            ui.centred("No replays yet", ui.sw / 2, ui.sh / 2, 14, false, Ui.muted);
+            return;
+        }
+        float top = y + Ui.TOP + 1, room = h - Ui.TOP - 2;
+        ui.scroll(pickerScroll, x + 1, top, w - 4, room, files.size() * rowH + 12);
+        for (int i = (int) (pickerScroll.at / rowH); i < files.size(); i++) {
+            float ry = top + 6 + i * rowH - pickerScroll.at;
+            if (ry > top + room) {
+                break;
+            }
+            final File f = files.get(i);
+            boolean hv = ui.hover(x + 8, ry, w - 24, rowH);
+            if (hv) {
+                ui.round(x + 8, ry, w - 24, rowH, Ui.rs, Ui.card);
+            }
+            pictures.picture(ui, f, x + 14, ry + 6, 71, 40);
+            ui.mid(ui.fit(ReplayGrid.title(f), 14, false, w - 200), x + 98, ry + 18, 14, false, Ui.text);
+            String len = pictures.length(f);
+            ui.mid((len == null || len.isEmpty() ? "" : len + ", ") + pictures.lineOf(f), x + 98, ry + 36, 12, false, Ui.faint);
+            ui.right("Add", x + w - 30, ry + rowH / 2, 13.5f, false, hv ? Ui.ink() : Ui.muted);
+            ui.hit(x + 8, ry, w - 24, rowH, () -> {
+                picker = false;
+                Studio.add(f);
+                Studio.save();
+                zoomed = false;
+            });
+        }
+        ui.scrollEnd(pickerScroll);
+    }
+
+    // ---- the video file ----
+
+    private void exportWindow() {
+        float row = 50, w = Math.min(600, ui.sw - 24), h = Ui.TOP + 4 * row + 4 + 56, x = (ui.sw - w) / 2, y = (ui.sh - h) / 2, lx = x + 20, rx = x + w - 20;
+        if (big != null) {
+            ReplayMenuScreen.question(ui, "This is a big export", big, "Export anyway", this::startExport, () -> big = null);
+            return;
+        }
+        ui.hit(x, y, w, h, () -> { });
+        ui.panel(x, y, w, h);
+        ui.topBar(x, y, w, "share", "Export", time(Studio.length()), null, this::closeWindow);
+        float at = y + Ui.TOP + 2, room = w - 40 - 172;
+        boolean blur = Studio.BLUR[Studio.blur] > 1;
+        int[] order = {0, 1, 2, 4, 3};
+        String[] names = new String[order.length];
+        int on = 0;
+        for (int i = 0; i < order.length; i++) {
+            names[i] = Studio.SIZES[order[i]];
+            on = order[i] == Studio.size ? i : on;
+        }
+        int[] px = Studio.SIZE_PX[Studio.size];
+        ui.label(lx, at, 170, row, "Resolution", px[0] == 0 ? mc.displayWidth + " x " + mc.displayHeight : px[0] + " x " + px[1]);
+        ui.choice("studio size", rx, at + 10, room, names, on, null, true, i -> {
+            Studio.size = order[i];
+            Studio.save();
+        });
+        at += row;
+        ui.hair(lx, at, w - 40);
+        ui.label(lx, at, 170, row, "Frame rate", blur ? "30 or 60 with motion blur" : "Up to 1,000,000");
+        ReplayMenuScreen.rates(ui, "studio fps", rx, at + 10, room, blur ? SubFrameMod.BLEND_FPS : ReplayMenuScreen.FPS, Studio.outputFps(), !blur, v -> {
+            Studio.rate = v;
+            Studio.save();
+        }, () -> Studio.say("Type a frame rate from 1 to 1,000,000"));
+        at += row;
+        ui.hair(lx, at, w - 40);
+        ui.label(lx, at, 200, row, "Motion blur", blur ? "Moments in each frame" : "Sharp frames, any frame rate");
+        String[] blurs = new String[Studio.BLUR.length];
+        for (int i = 0; i < blurs.length; i++) {
+            blurs[i] = Studio.BLUR[i] == 1 ? "Off" : String.valueOf(Studio.BLUR[i]);
+        }
+        ui.choice("studio blur", rx, at + 10, room - 30, blurs, Studio.blur, null, true, i -> {
+            Studio.blur = i;
+            Studio.save();
+        });
+        at += row;
+        ui.hair(lx, at, w - 40);
+        ui.label(lx, at, 300, row, "Show the HUD", "Hearts, items, chat and the crosshair");
+        Ui.Act hud = () -> {
+            Studio.hud = 1 - Studio.hud;
+            Studio.save();
+        };
+        ui.hit(lx, at, w - 40, row, hud);
+        ui.toggle(rx - 38, at + 14, Studio.hud == 0, hud);
+        at += row + 2;
+        ui.hair(x, at, w);
+        float cy = at + 29, bw = 118;
+        if (Studio.rendering()) {
+            String s = Studio.renderState;
+            String label = s.equals("starting") ? "Starting..." : s.equals("queued") ? "Waiting..." : s.equals("joining") ? "Joining the parts..." : "Exporting " + Math.round(Studio.renderProgress * 100) + "%";
+            ui.mid(label, lx, cy - 9, 13.5f, false, Ui.text);
+            ui.right("You can keep playing", rx, cy - 9, 12.5f, false, Ui.faint);
+            ui.round(lx, cy + 7, w - 40, 6, 3, Ui.off);
+            ui.round(lx, cy + 7, Math.max(6, (w - 40) * (float) Studio.renderProgress), 6, 3, Ui.accent);
+            return;
+        }
+        boolean done = "done".equals(Studio.renderState) && Studio.renderOut != null;
+        String said = Studio.message();
+        String line = !said.isEmpty() ? said : done ? "Saved " + Studio.renderOut.getName() : "Runs in the background, you can keep playing";
+        ui.button(rx - bw, cy - 18, bw, 36, "share", "Export", Ui.MAIN, !Studio.clips.isEmpty(), () -> {
+            big = Studio.bigRender();
+            if (big == null) {
+                startExport();
+            }
+        });
+        float end = rx - bw - 10;
+        if (done) {
+            ui.button(end - 90, cy - Ui.H / 2, 90, Ui.H, "folder", "Show", Ui.PLAIN, () -> showInFolder(Studio.renderOut));
+            end -= 100;
+        }
+        ui.mid(ui.fit(line, 12.5f, false, end - lx), lx, cy, 12.5f, false, Ui.muted);
+    }
+
+    private void startExport() {
+        big = null;
+        Studio.save();
+        Studio.render();
     }
 
     // ---- sound: the game, desktop audio and microphone volumes of this timeline ----
@@ -860,85 +889,71 @@ final class StudioScreen extends ReplayScreen {
     }
 
     private static String soundSummary() {
-        return percent(Studio.volGame) + " / " + percent(Studio.volDesktop) + " / " + percent(Studio.volMic);
+        return Studio.volGame == 1 && Studio.volDesktop == 1 && Studio.volMic == 1 ? "All 100%" : Studio.volGame + Studio.volDesktop + Studio.volMic <= 0 ? "Off" : "Changed";
     }
 
-    private static float stepVolume(float v, int by) {
-        return Math.max(0f, Math.min(2f, Math.round(v * 10 + by) / 10f));
+    private void volume(String name, float x, float y, float w, float v, Ui.Slide set) {
+        ui.mid(name, x, y + 18, 14, false, Ui.text);
+        ui.slider("studio " + name, x + 130, y + 7, w - 130 - 60, v / 2, f -> {
+            float to = Math.round(f * 40) / 20f;
+            set.run(Math.abs(to - 1f) < 0.06f ? 1f : to);
+        }, Studio::save);
+        ui.right(percent(v), x + w, y + 18, 13, false, Ui.muted);
     }
 
-    private void soundPopup() {
-        rect(0, 0, W, H, 0x80000000);
-        hit(0, 0, W, H, () -> soundPanel = false);
-        float pw = 420, ph = 250, px = (W - pw) / 2, py = (H - ph) / 2;
-        round(px, py, pw, ph, 14, 0xF40B0B0B);
-        outline(px, py, pw, ph, LINE);
-        hit(px, py, pw, ph, () -> { });
-        text("Sound", px + 20, py + 18, 16, TEXT);
-        text("Volumes of this timeline's preview and its video", px + 20, py + 40, 12, MUTED);
-        float rx = px + 20, rw = pw - 40, ry = py + 66;
-        choice("Game sound", percent(Studio.volGame), rx, ry, rw, () -> Studio.volGame = stepVolume(Studio.volGame, -1),
-                () -> Studio.volGame = stepVolume(Studio.volGame, 1));
-        ry += 32;
-        choice("Desktop audio", percent(Studio.volDesktop), rx, ry, rw, () -> Studio.volDesktop = stepVolume(Studio.volDesktop, -1),
-                () -> Studio.volDesktop = stepVolume(Studio.volDesktop, 1));
-        ry += 32;
-        choice("Microphone", percent(Studio.volMic), rx, ry, rw, () -> Studio.volMic = stepVolume(Studio.volMic, -1),
-                () -> Studio.volMic = stepVolume(Studio.volMic, 1));
-        ry += 40;
-        // the selected clip's recording: its tracks can be deleted (for every timeline and the viewer)
+    private void soundWindow() {
+        float w = Math.min(430, ui.sw - 24), h = Ui.TOP + 8 + 3 * 36 + 8 + 48, x = (ui.sw - w) / 2, y = (ui.sh - h) / 2, lx = x + 20, lw = w - 40;
+        ui.hit(x, y, w, h, () -> { });
+        ui.panel(x, y, w, h);
+        ui.topBar(x, y, w, "sound", "Sound", "Here and in the video", null, this::closeWindow);
+        float at = y + Ui.TOP + 6;
+        volume("Game", lx, at, lw, Studio.volGame, v -> Studio.volGame = v);
+        volume("Desktop", lx, at + 36, lw, Studio.volDesktop, v -> Studio.volDesktop = v);
+        volume("Microphone", lx, at + 72, lw, Studio.volMic, v -> Studio.volMic = v);
+        at = y + h - 48;
+        ui.hair(x, at, w);
+        // the picked clip's recording: its tracks can be deleted (for every timeline and the viewer)
         final Studio.Clip c = Studio.selectedClip();
         AudioTracks a = c == null ? null : AudioTracks.load(c.file);
         if (a == null) {
-            text(c == null ? "Select a clip to delete its recording's tracks" : "This clip's recording has no desktop or mic track", rx, ry + 8, 12, MUTED);
-        } else {
-            float bx = rx;
-            for (final String t : a.tracks) {
-                final String key = c.file.getAbsolutePath() + "|" + t;
-                boolean armed = key.equals(armedDelete) && System.currentTimeMillis() - armedAt < 4000;
-                String name = AudioTracks.label(t).toLowerCase(Locale.ROOT);
-                bx += button(armed ? "Sure? Delete " + name : "Delete " + name, bx, ry, 30, false, () -> {
-                    if (key.equals(armedDelete) && System.currentTimeMillis() - armedAt < 4000) {
-                        AudioTracks.deleteTrack(c.file, t);
-                        AudioPlayer.reload();
-                        armedDelete = null;
-                        Studio.say(AudioTracks.label(t) + " track deleted");
-                    } else {
-                        armedDelete = key;
-                        armedAt = System.currentTimeMillis();
-                    }
-                }) + 8;
-            }
+            ui.mid(ui.fit(c == null ? "Pick a clip to delete a sound from its replay" : "Desktop and microphone were not recorded", 12.5f, false, lw), lx, at + 24, 12.5f, false, Ui.faint);
+            return;
         }
-        button("Done", px + pw - 20 - width("Done", 13) - 26, py + ph - 48, 30, true, () -> {
-            soundPanel = false;
-            Studio.save();
-        });
+        float bx = lx;
+        for (final String t : a.tracks) {
+            final String key = c.file.getAbsolutePath() + "|" + t;
+            final boolean armed = key.equals(armedDelete) && System.currentTimeMillis() - armedAt < 4000;
+            String label = armed ? "Sure? Gone for good" : "Delete " + AudioTracks.label(t).toLowerCase(Locale.ROOT);
+            float bw = Math.min(lw / 2 - 4, ui.buttonWidth("trash", label));
+            ui.button(bx, at + 9, bw, Ui.H, "trash", label, armed ? Ui.BAD : Ui.PLAIN, () -> {
+                if (armed) {
+                    AudioTracks.deleteTrack(c.file, t);
+                    AudioPlayer.reload();
+                    armedDelete = null;
+                    Studio.say(AudioTracks.label(t) + " deleted");
+                } else {
+                    armedDelete = key;
+                    armedAt = System.currentTimeMillis();
+                }
+            });
+            bx += bw + 8;
+        }
     }
 
-    // ---- the people of a clip ----
+    // ---- the players of a clip ----
 
-    /** The clip whose people window is open, null when it is closed. */
+    /** The clip whose players window is open, null when it is closed. */
     private Studio.Clip people;
-    /** The person picked in the list, and which text field takes the keys. */
+    /** The player picked in the list. */
     private String person;
-    private enum Field { SEARCH, NAME, SKIN }
-    private Field field = Field.SEARCH;
     private String search = "", skinOf = "";
-    private float peopleScroll;
 
     private void openPeople(Studio.Clip c) {
         Studio.remember();
         people = c;
         person = null;
-        field = Field.SEARCH;
         search = skinOf = "";
-        peopleScroll = 0;
-    }
-
-    private void closePeople() {
-        people = null;
-        Studio.save();
+        peopleScroll.jump(0);
     }
 
     /** The change of the picked person, made when there is none yet. */
@@ -958,71 +973,11 @@ final class StudioScreen extends ReplayScreen {
         Cast.use(people.cast);
     }
 
-    private void textField(String value, String hint, Field f, float x, float y, float w) {
-        boolean on = field == f;
-        round(x, y, w, 28, 8, on ? HOVER : BUTTON);
-        outline(x, y, w, 28, on ? PRIMARY : LINE);
-        String shown = value;
-        while (width(shown, 13) > w - 24) {
-            shown = shown.substring(1);
+    private void skinOfPlayer(final Studio.Clip c, final String who, String name) {
+        name = name.trim().replaceAll("[^A-Za-z0-9_]", "");
+        if (!name.isEmpty()) {
+            CastSource.ofPlayer(name, (file, slim) -> setSkin(c, who, file, slim));
         }
-        boolean caret = on && System.currentTimeMillis() / 500 % 2 == 0;
-        if (shown.isEmpty() && !on) {
-            text(hint, x + 10, y + 8, 13, MUTED);
-        } else {
-            float end = text(shown, x + 10, y + 8, 13, TEXT);
-            if (caret) {
-                rect(x + 11 + end, y + 7, 1, 14, TEXT);
-            }
-        }
-        hit(x, y, w, 28, () -> field = f);
-    }
-
-    private void typePeople(char c, int key) {
-        if (key == Keyboard.KEY_ESCAPE) {
-            closePeople();
-            return;
-        }
-        if (field != Field.SEARCH && person == null) {
-            field = Field.SEARCH;
-        }
-        String now = field == Field.SEARCH ? search : field == Field.SKIN ? skinOf : change().name;
-        if (key == Keyboard.KEY_BACK) {
-            now = isCtrlKeyDown() || now.isEmpty() ? "" : now.substring(0, now.length() - 1);
-        } else if (key == Keyboard.KEY_RETURN) {
-            if (field == Field.SKIN) {
-                skinOfPlayer();
-            }
-            return;
-        } else if (isCtrlKeyDown() && key == Keyboard.KEY_V) {
-            for (char p : getClipboardString().toCharArray()) {
-                now = typed(now, p);
-            }
-        } else {
-            now = typed(now, c);
-        }
-        if (field == Field.SEARCH) {
-            search = now;
-            peopleScroll = 0;
-        } else if (field == Field.SKIN) {
-            skinOf = now;
-        } else {
-            change().name = now;
-            peopleChanged();
-        }
-    }
-
-    private String typed(String now, char c) {
-        boolean name = c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_';
-        // a shown name may be anything the game can draw, with & colours
-        boolean ok = field == Field.NAME ? c >= ' ' && c != 127 && c != '\u00a7' : name;
-        return ok && now.length() < (field == Field.NAME ? 40 : 16) ? now + c : now;
-    }
-
-    private void skinOfPlayer() {
-        final Studio.Clip c = people;
-        final String who = person;
-        CastSource.ofPlayer(skinOf, (file, slim) -> setSkin(c, who, file, slim));
     }
 
     private void setSkin(Studio.Clip c, String who, File file, Boolean slim) {
@@ -1035,29 +990,16 @@ final class StudioScreen extends ReplayScreen {
         Studio.save();
     }
 
-    private void peoplePopup() {
-        rect(0, 0, W, H, 0x80000000);
-        hit(0, 0, W, H, this::closePeople);
-        // to the left, so the picture's middle stays in view where there is room
-        float pw = 660, ph = Math.min(470, H - 40), px = (W - pw) / 2, py = (H - ph) / 2;
-        round(px, py, pw, ph, 14, 0xF40B0B0B);
-        outline(px, py, pw, ph, LINE);
-        hit(px, py, pw, ph, () -> { });
-        text("Players in this clip", px + 20, py + 18, 16, TEXT);
-        text("Only the video changes. Nobody's account does.", px + 20, py + 40, 12, MUTED);
-        float lx = px + 20, lw = 230, top = py + 66;
-        textField(search, "Search", Field.SEARCH, lx, top, lw);
-        List<String> found = CastSource.people(people.file);
+    /** The names in the clip: the changed ones first, then who is around at this moment, then the rest. */
+    private List<String> names(List<String> found) {
         List<String> rows = new ArrayList<>();
-        // the changed ones first
         for (java.util.Map.Entry<String, Cast.Change> e : people.cast.people.entrySet()) {
             if (!e.getValue().isEmpty()) {
                 rows.add(e.getKey());
             }
         }
         if (found != null) {
-            // then who is around at this moment
-            for (Object o : mc.theWorld == null ? java.util.Collections.emptyList() : mc.theWorld.playerEntities) {
+            for (Object o : mc.theWorld == null ? Collections.emptyList() : mc.theWorld.playerEntities) {
                 String n = ((net.minecraft.entity.player.EntityPlayer) o).getName();
                 if (found.contains(n) && !rows.contains(n)) {
                     rows.add(n);
@@ -1071,122 +1013,124 @@ final class StudioScreen extends ReplayScreen {
         }
         final String q = search.toLowerCase(Locale.ROOT);
         rows.removeIf(n -> !n.toLowerCase(Locale.ROOT).contains(q));
-        float ly = top + 36, room = ph - (ly - py) - 66, rowH = 28;
-        peopleScroll = Math.max(0, Math.min(peopleScroll, Math.max(0, rows.size() * rowH - room)));
+        return rows;
+    }
+
+    private void peopleWindow() {
+        float w = Math.min(640, ui.sw - 24), h = Math.min(500, ui.sh - 24), x = (ui.sw - w) / 2, y = (ui.sh - h) / 2;
+        ui.hit(x, y, w, h, () -> { });
+        ui.panel(x, y, w, h);
+        ui.topBar(x, y, w, "people", "Players", "Only the video changes, nobody's account does", null, this::closeWindow);
+        float lw = Math.min(220, w * 0.36f), top = y + Ui.TOP, foot = y + h - 48;
+        ui.field("people search", x + 14, top + 12, lw - 28, Ui.H, search, "Search", null, s -> {
+            search = s;
+            peopleScroll.jump(0);
+        }, 16);
+        List<String> found = CastSource.people(people.file), rows = names(found);
+        float ly = top + 12 + Ui.H + 8, room = foot - ly, rowH = 30;
         if (rows.isEmpty()) {
-            text(found == null ? "Reading the recording..." : "Nobody found", lx + 4, ly + 8, 12, MUTED);
+            ui.mid(found == null ? "Reading the replay..." : "Nobody found", x + 18, ly + 14, 12.5f, false, Ui.muted);
         }
-        for (int i = (int) Math.ceil(peopleScroll / rowH); i < rows.size(); i++) {
-            float ry = ly + i * rowH - peopleScroll;
-            if (ry + rowH > ly + room) {
+        ui.scroll(peopleScroll, x + 1, ly, lw - 4, room, rows.size() * rowH + 6);
+        for (int i = (int) (peopleScroll.at / rowH); i < rows.size(); i++) {
+            float ry = ly + i * rowH - peopleScroll.at;
+            if (ry > ly + room) {
                 break;
             }
             final String n = rows.get(i);
             Cast.Change ch = people.cast.people.get(n);
-            boolean hover = over(lx, ry, lw, rowH - 2);
-            if (hover || n.equals(person)) {
-                round(lx, ry, lw, rowH - 2, 6, n.equals(person) ? BUTTON : HOVER);
-            }
-            String mark = ch == null || ch.isEmpty() ? "" : ch.hide ? "hidden" : "changed";
-            text(fit(n, 13, lw - 70), lx + 8, ry + 7, 13, TEXT);
-            text(mark, lx + lw - 8 - width(mark, 11), ry + 8, 11, MUTED);
-            hit(lx, ry, lw, rowH - 2, () -> {
+            ui.row(x + 8, ry, lw - 22, rowH, null, n, ch == null || ch.isEmpty() ? null : ch.hide ? "hidden" : "changed", n.equals(person), 0, () -> {
                 person = n;
-                field = Field.NAME;
                 skinOf = "";
             });
         }
-        float rx = lx + lw + 24, rw = pw - 40 - lw - 24, ry = top;
-        if (person == null) {
-            text("Pick a player to change the name or skin", rx, ry + 8, 12, MUTED);
-            ry += 40;
+        ui.scrollEnd(peopleScroll);
+        ui.hairDown(x + lw, top, foot - top);
+        ui.hair(x, foot, w);
+        personSide(x + lw, top + 1, w - lw, foot - top - 1);
+        ui.button(x + 12, foot + 9, 90, Ui.H, null, "Reset all", Ui.QUIET, () -> {
+            people.cast = new Cast();
+            Cast.use(people.cast);
+            Studio.save();
+        });
+        String all = "Use for all clips of this replay";
+        ui.button(x + 108, foot + 9, Math.min(ui.buttonWidth(null, all), w - 108 - 100), Ui.H, null, all, Ui.QUIET, () -> {
+            Studio.castForAll(people);
+            Studio.save();
+        });
+        ui.button(x + w - 14 - 80, foot + 9, 80, Ui.H, null, "Done", Ui.MAIN, this::closeWindow);
+    }
+
+    /** The picked player's name, skin and whether they show; below it, who is shown at all. */
+    private void personSide(float x, float y, float w, float h) {
+        final Cast cast = people.cast;
+        final Studio.Clip clip = people;
+        final String who = person;
+        final Cast.Change ch = who != null && cast.people.containsKey(who) ? cast.people.get(who) : new Cast.Change();
+        float rowH = 38, lx = x + 18, rx = x + w - 20;
+        int rows = who == null ? 4 : ch.skin == null ? 8 : 9;
+        ui.scroll(personScroll, x + 1, y, w - 4, h, 16 + rows * rowH);
+        float at = y + 6 - personScroll.at, fw = Math.min(190, (rx - lx) * 0.6f);
+        if (who == null) {
+            ui.mid("Pick a player to change their name or skin", lx, at + rowH / 2, 13, false, Ui.muted);
+            at += rowH;
         } else {
-            final Studio.Clip clip = people;
-            final String who = person;
-            final Cast.Change ch = people.cast.people.containsKey(person) ? people.cast.people.get(person) : new Cast.Change();
-            text("Name to show", rx, ry, 11, MUTED);
-            textField(ch.name, person, Field.NAME, rx, ry + 15, rw);
-            ry += 54;
-            text("Skin: " + (ch.skin == null ? "as recorded" : fit(ch.skin.getName().replaceAll("-[0-9a-f]{8}\\.png$", ""), 11, rw - 40)), rx, ry, 11, MUTED);
-            float bw = button("Get", rx + rw - width("Get", 13) - 26, ry + 15, 28, false, this::skinOfPlayer);
-            textField(skinOf, "Skin of this player name", Field.SKIN, rx, ry + 15, rw - bw - 8);
-            float bx = rx + button("Choose a picture", rx, ry + 50, 28, false, () -> CastSource.pick((file, slim) -> setSkin(clip, who, file, slim))) + 8;
+            ui.mid("Name", lx, at + rowH / 2, 13.5f, false, Ui.text);
+            ui.field("person name " + who, rx - fw, at + 4, fw, Ui.H, ch.name, who, null, s -> {
+                change().name = s;
+                peopleChanged();
+            }, 40);
+            at += rowH;
+            ui.mid("Skin", lx, at + rowH / 2, 13.5f, false, Ui.text);
+            String skin = ch.skin == null ? "As recorded" : ch.skin.getName().replaceAll("-[0-9a-f]{8}\\.png$", "");
             if (ch.skin != null) {
-                button("As recorded", bx, ry + 50, 28, false, () -> {
+                ui.button(rx - 70, at + 4, 70, Ui.H, null, "Reset", Ui.QUIET, () -> {
                     change().skin = null;
                     change().slim = null;
                     peopleChanged();
                 });
-                choice("Arms", ch.slim == null ? "Automatic" : ch.slim ? "Slim" : "Wide", rx, ry + 86, rw, () -> stepArms(-1), () -> stepArms(1));
             }
-            ry += 120;
-            Runnable flip = () -> {
+            ui.right(ui.fit(skin, 13, false, rx - lx - 60 - (ch.skin == null ? 0 : 78)), rx - (ch.skin == null ? 0 : 78), at + rowH / 2, 13, false, Ui.muted);
+            at += rowH;
+            ui.field("person skin " + who, lx, at + 4, rx - lx - 52, Ui.H, skinOf, "Skin of a player: type a name", s -> {
+                skinOf = s;
+                skinOfPlayer(clip, who, s);
+            }, s -> skinOf = s, 16);
+            ui.button(rx - 46, at + 4, 46, Ui.H, null, "Get", Ui.PLAIN, () -> {
+                if (ui.typing()) {
+                    ui.commit();
+                } else {
+                    skinOfPlayer(clip, who, skinOf);
+                }
+            });
+            at += rowH;
+            ui.button(lx, at + 4, ui.buttonWidth("folder", "Choose a picture"), Ui.H, "folder", "Choose a picture", Ui.PLAIN, () -> CastSource.pick((file, slim) -> setSkin(clip, who, file, slim)));
+            at += rowH;
+            if (ch.skin != null) {
+                ui.mid("Arms", lx, at + rowH / 2, 13.5f, false, Ui.text);
+                ui.choice("arms", rx, at + 4, rx - lx - 60, new String[] {"Automatic", "Slim", "Wide"}, ch.slim == null ? 0 : ch.slim ? 1 : 2, null, true, i -> {
+                    change().slim = i == 0 ? null : (Boolean) (i == 1);
+                    peopleChanged();
+                });
+                at += rowH;
+            }
+            at = show("Show " + who, lx, rx, at, rowH, !ch.hide, () -> {
                 change().hide = !change().hide;
                 peopleChanged();
-            };
-            choice("Show this player", ch.hide ? "No" : "Yes", rx, ry, rw, flip::run, flip::run);
-            ry += 42;
-        }
-        final Cast cast = people.cast;
-        text("EVERYONE", rx, ry, 11, MUTED);
-        ry += 16;
-        Action a = () -> cast.hidePlayers = !cast.hidePlayers, b = () -> cast.hideMobs = !cast.hideMobs, d = () -> cast.hideItems = !cast.hideItems;
-        choice("Other players", cast.hidePlayers ? "Hidden" : "Shown", rx, ry, rw, a, a);
-        choice("Mobs", cast.hideMobs ? "Hidden" : "Shown", rx, ry + 30, rw, b, b);
-        choice("Items on the ground", cast.hideItems ? "Hidden" : "Shown", rx, ry + 60, rw, d, d);
-        float by = py + ph - 48;
-        float x = px + 20;
-        x += button("Reset all", x, by, 30, false, () -> {
-            people.cast = new Cast();
-        }) + 8;
-        button("Use for all clips of this recording", x, by, 30, false, () -> Studio.castForAll(people));
-        String m = Studio.message();
-        button("Done", px + pw - 20 - width("Done", 13) - 26, by, 30, true, this::closePeople);
-        text(fit(m, 11, rw), rx, by - 16, 11, MUTED);
-    }
-
-    private void stepArms(int by) {
-        Boolean s = change().slim;
-        int at = step((s == null ? 0 : s ? 1 : 2) + by, 0, 3);
-        change().slim = at == 0 ? null : (Boolean) (at == 1);
-    }
-
-    private void pickerPopup() {
-        rect(0, 0, W, H, 0x80000000);
-        hit(0, 0, W, H, () -> picker = false);
-        float pw = 560, ph = Math.min(520, H - 120), px = (W - pw) / 2, py = (H - ph) / 2;
-        round(px, py, pw, ph, 14, 0xF40B0B0B);
-        outline(px, py, pw, ph, LINE);
-        hit(px, py, pw, ph, () -> { });
-        text("Add a replay", px + 20, py + 18, 16, TEXT);
-        text("Your recordings, newest first", px + 20, py + 40, 12, MUTED);
-        float top = py + 66, room = ph - 66 - 16, rowH = 40;
-        pickerScroll = Math.max(0, Math.min(pickerScroll, Math.max(0, files.size() * rowH - room)));
-        if (files.isEmpty()) {
-            text("No recordings yet: press F6 in a game to record, or save an instant replay clip.", px + 20, top + 8, 12, MUTED);
-        }
-        SimpleDateFormat date = new SimpleDateFormat("d MMM, HH:mm", Locale.ROOT);
-        int first = (int) (pickerScroll / rowH);
-        for (int i = first; i < files.size(); i++) {
-            float ry = top + i * rowH - pickerScroll;
-            if (ry + rowH > top + room) {
-                break;
-            }
-            final File f = files.get(i);
-            boolean hover = over(px + 10, ry, pw - 20, rowH - 4);
-            if (hover) {
-                round(px + 10, ry, pw - 20, rowH - 4, 8, HOVER);
-            }
-            text(fit(f.getName().replaceAll("\\.sfr$", ""), 13, pw - 200), px + 22, ry + 6, 13, TEXT);
-            text(date.format(new Date(f.lastModified())) + "  ·  " + Math.max(1, f.length() / 1024) + " KB", px + 22, ry + 22, 11, MUTED);
-            String add = "Add";
-            text(add, px + pw - 30 - width(add, 13), ry + 12, 13, hover ? TEXT : MUTED);
-            hit(px + 10, ry, pw - 20, rowH - 4, () -> {
-                picker = false;
-                Studio.add(f);
-                zoomed = false;
             });
         }
+        ui.hair(lx, at, rx - lx);
+        at = show("Show other players", lx, rx, at, rowH, !cast.hidePlayers, () -> cast.hidePlayers = !cast.hidePlayers);
+        at = show("Show mobs", lx, rx, at, rowH, !cast.hideMobs, () -> cast.hideMobs = !cast.hideMobs);
+        show("Show items on the ground", lx, rx, at, rowH, !cast.hideItems, () -> cast.hideItems = !cast.hideItems);
+        ui.scrollEnd(personScroll);
+    }
+
+    private float show(String name, float lx, float rx, float y, float h, boolean on, Ui.Act act) {
+        ui.mid(ui.fit(name, 13.5f, false, rx - lx - 50), lx, y + h / 2, 13.5f, false, Ui.text);
+        ui.hit(lx, y, rx - lx, h, act);
+        ui.toggle(rx - 38, y + h / 2 - 11, on, act);
+        return y + h;
     }
 
     private void showInFolder(File f) {
@@ -1210,9 +1154,8 @@ final class StudioScreen extends ReplayScreen {
 
     @Override
     protected void mouseClicked(int x, int y, int button) {
-        layout();
-        mx = unitsX(x);
-        my = unitsY(y);
+        ui.layout();
+        ui.pointer(this, x, y);
         if (lookingAround() || hidden) {
             if (button == 1 && lookingAround()) {
                 Freecam.rightClick();
@@ -1224,24 +1167,18 @@ final class StudioScreen extends ReplayScreen {
         if (button != 0) {
             return;
         }
-        for (int i = hits.size() - 1; i >= 0; i--) {
-            Hit h = hits.get(i);
-            if (mx >= h.x && mx < h.x + h.w && my >= h.y && my < h.y + h.h) {
-                if (h.action != null) {
-                    h.action.run();
-                    // render settings and the like are kept with the timeline
-                    Studio.save();
-                }
-                return;
-            }
+        if (ui.click()) {
+            // settings are kept with the timeline
+            Studio.save();
+        } else if (Freecam.on() && !moving() && !window() && ui.mx < ui.sw - sideW && ui.my > Ui.TOP && ui.my < ui.sh - bottomH) {
+            Freecam.look(true);
         }
     }
 
     @Override
     protected void mouseClickMove(int x, int y, int button, long timeSinceLastClick) {
-        layout();
-        mx = unitsX(x);
-        my = unitsY(y);
+        ui.layout();
+        ui.pointer(this, x, y);
         if (drag != Drag.NONE) {
             dragTo();
         }
@@ -1249,6 +1186,7 @@ final class StudioScreen extends ReplayScreen {
 
     @Override
     protected void mouseReleased(int x, int y, int button) {
+        Freecam.look(false);
         if (drag != Drag.NONE && drag != Drag.SCRUB && dragMoved) {
             Studio.changed();
         }
@@ -1260,41 +1198,29 @@ final class StudioScreen extends ReplayScreen {
     public void handleMouseInput() {
         super.handleMouseInput();
         int wheel = Mouse.getEventDWheel();
-        if (wheel == 0 || lookingAround()) {
+        if (wheel == 0 || lookingAround() || hidden || ui.wheel(wheel) || window()) {
             return;
         }
-        if (people != null) {
-            peopleScroll -= Math.signum(wheel) * 56;
-            return;
-        }
-        if (picker) {
-            pickerScroll -= Math.signum(wheel) * 80;
-            return;
-        }
-        if (my > H - BOTTOM_H && pps > 0) {
+        if (ui.my > ui.sh - bottomH && pps > 0) {
             // zoom around the pointer, so the moment under it stays put
-            double anchor = toT(Math.max(tlX0(), mx));
+            double anchor = toT(Math.max(tlX0(), ui.mx));
             pps = Math.max(0.5, Math.min(2000, wheel > 0 ? pps * 1.25 : pps / 1.25));
             zoomed = true;
-            viewStart = Math.max(0, anchor - (mx - tlX0()) / pps);
+            viewStart = Math.max(0, anchor - (ui.mx - tlX0()) / pps);
         }
     }
 
     @Override
     protected void keyTyped(char c, int key) {
+        if (ui.key(c, key)) {
+            return;
+        }
         boolean ctrl = isCtrlKeyDown(), shift = isShiftKeyDown();
-        if (people != null) {
-            typePeople(c, key);
-            return;
-        }
-        if (key == Keyboard.KEY_ESCAPE && soundPanel) {
-            soundPanel = false;
-            Studio.save();
-            return;
-        }
         if (key == Keyboard.KEY_ESCAPE) {
-            if (picker) {
-                picker = false;
+            if (window()) {
+                closeWindow();
+            } else if (keys) {
+                keys = false;
             } else if (lookingAround()) {
                 Freecam.toggleCursor();
             } else if (Studio.selected >= 0) {
@@ -1304,11 +1230,14 @@ final class StudioScreen extends ReplayScreen {
             }
             return;
         }
+        if (window()) {
+            return;
+        }
         if (key == Keyboard.KEY_H) {
             hidden = !hidden;
             return;
         }
-        if (picker || hidden) {
+        if (hidden) {
             return;
         }
         double tick = 0.05, sec = 1;
@@ -1334,7 +1263,7 @@ final class StudioScreen extends ReplayScreen {
         } else if (key == Keyboard.KEY_END) {
             Studio.seek(Studio.length());
         } else if (key == Keyboard.KEY_F) {
-            Freecam.toggle();
+            toggleFree();
         } else if (key == Keyboard.KEY_TAB) {
             Freecam.toggleCursor();
         } else if (key == Keyboard.KEY_EQUALS || key == Keyboard.KEY_ADD) {
@@ -1345,6 +1274,7 @@ final class StudioScreen extends ReplayScreen {
             zoomed = true;
         }
     }
+
 
     @Override
     public boolean doesGuiPauseGame() {

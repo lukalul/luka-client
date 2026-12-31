@@ -24,17 +24,17 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * A replay's camera path: keyframes (a moment on the recording's tick clock, a camera eye position and look) that the
- * free camera follows when the path is switched on, along a Catmull-Rom curve through the positions and the look (the
- * yaw unwrapped, so it turns the short way round). Before the first keyframe the camera holds the first one, after the
- * last the last one. Kept beside the recording as {@code <name>.sfr.path.json}, so a seek, a later viewing and a
+ * A replay's camera points: each a moment on the recording's tick clock, a camera eye position and a look. The free
+ * camera moves through them when the path is switched on, along a Catmull-Rom curve through the positions and the look
+ * (the yaw unwrapped, so it turns the short way round), or straight from one to the next. Before the first point the
+ * camera holds the first one, after the last the last one. Kept beside the recording as its other files ({@link SideFiles}), so a seek, a later viewing and a
  * render use it.
  *
  * <p>Times are game ticks (whole and partial) as {@link Recording#gameTimeAt} gives them; the viewer's own clock is in
  * nanoseconds and is turned into ticks through the recorded frames.
  */
 public final class CameraPath {
-    /** One keyframe: {@code t} in ticks on the recording's clock, the eye position and the look. */
+    /** One camera point: {@code t} in ticks on the recording's clock, the eye position and the look. */
     static final class Key {
         final double t, x, y, z;
         final float yaw, pitch;
@@ -42,6 +42,11 @@ public final class CameraPath {
         final float fov;
         /** The recorded entity (its number) the camera keeps looking at; -1: none. */
         final int aim;
+
+        /** The same view at another moment. */
+        Key at(double time) {
+            return new Key(time, x, y, z, yaw, pitch, fov, aim);
+        }
 
         Key(double t, double x, double y, double z, float yaw, float pitch, float fov, int aim) {
             this.fov = fov;
@@ -66,11 +71,76 @@ public final class CameraPath {
     final List<Key> keys = new ArrayList<Key>();
 
     static File file(File recording) {
-        return new File(recording.getPath() + ".path.json");
+        return SideFiles.file(recording, "path.json");
     }
+
+    /** Straight from point to point instead of along a curve. */
+    boolean straight;
+    /** Whether a video's camera moves along the points; off: the video shows what the player saw. */
+    boolean used = true;
+    /** The point that is picked in the viewer, or null. */
+    Key picked;
 
     int size() {
         return keys.size();
+    }
+
+    // ---- changing it, with a way back ----
+
+    private static final class State {
+        final List<Key> keys;
+        final boolean straight;
+
+        State(CameraPath p) {
+            keys = new ArrayList<Key>(p.keys);
+            straight = p.straight;
+        }
+    }
+
+    private final List<State> undo = new ArrayList<State>(), redo = new ArrayList<State>();
+
+    /** Before a change: how it was goes on the undo list. */
+    void remember() {
+        undo.add(new State(this));
+        if (undo.size() > 100) {
+            undo.remove(0);
+        }
+        redo.clear();
+    }
+
+    boolean canUndo() {
+        return !undo.isEmpty();
+    }
+
+    boolean canRedo() {
+        return !redo.isEmpty();
+    }
+
+    /** Takes back the last change ({@code again}: makes it once more); false when there is none. */
+    boolean undo(boolean again) {
+        List<State> from = again ? redo : undo, to = again ? undo : redo;
+        if (from.isEmpty()) {
+            return false;
+        }
+        to.add(new State(this));
+        State was = from.remove(from.size() - 1);
+        keys.clear();
+        keys.addAll(was.keys);
+        straight = was.straight;
+        if (!keys.contains(picked)) {
+            picked = null;
+        }
+        return true;
+    }
+
+    /** Puts {@code now} in the place of a point. */
+    void put(Key old, Key now) {
+        keys.remove(old);
+        keys.add(now);
+        Collections.sort(keys, BY_TIME);
+        if (picked == old) {
+            picked = now;
+        }
     }
 
     /** The recording's path (empty when it has none or the file cannot be read). */
@@ -85,6 +155,10 @@ public final class CameraPath {
             try {
                 JsonElement root = new JsonParser().parse(in);
                 JsonElement list = root.isJsonObject() ? root.getAsJsonObject().get("keys") : null;
+                if (root.isJsonObject()) {
+                    p.straight = flag(root.getAsJsonObject(), "straight", false);
+                    p.used = flag(root.getAsJsonObject(), "used", true);
+                }
                 if (list != null && list.isJsonArray()) {
                     JsonArray a = list.getAsJsonArray();
                     for (int i = 0; i < a.size(); i++) {
@@ -105,7 +179,7 @@ public final class CameraPath {
         return p;
     }
 
-    /** A keyframe from the file, or null when a field is missing or not a number. */
+    /** A camera point from the file, or null when a field is missing or not a number. */
     private static Key read(JsonElement e) {
         if (e == null || !e.isJsonObject()) {
             return null;
@@ -128,6 +202,11 @@ public final class CameraPath {
                 fov >= 5 && fov <= 130 ? (float) fov : 0, aim >= 0 && aim <= Integer.MAX_VALUE ? (int) aim : -1);
     }
 
+    private static boolean flag(JsonObject o, String name, boolean other) {
+        JsonElement f = o.get(name);
+        return f != null && f.isJsonPrimitive() && f.getAsJsonPrimitive().isBoolean() ? f.getAsBoolean() : other;
+    }
+
     private static double optional(JsonObject o, String name, double other) {
         JsonElement f = o.get(name);
         return f != null && f.isJsonPrimitive() && f.getAsJsonPrimitive().isNumber() ? f.getAsDouble() : other;
@@ -145,7 +224,14 @@ public final class CameraPath {
             }
             return;
         }
-        StringBuilder b = new StringBuilder("{\n  \"keys\": [");
+        StringBuilder b = new StringBuilder("{\n");
+        if (straight) {
+            b.append("  \"straight\": true,\n");
+        }
+        if (!used) {
+            b.append("  \"used\": false,\n");
+        }
+        b.append("  \"keys\": [");
         for (int i = 0; i < keys.size(); i++) {
             Key k = keys.get(i);
             b.append(i == 0 ? "\n" : ",\n");
@@ -166,6 +252,7 @@ public final class CameraPath {
             b.append("    }");
         }
         b.append("\n  ]\n}");
+        f.getParentFile().mkdirs();
         File tmp = new File(f.getPath() + ".tmp");
         try {
             Writer w = new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8);
@@ -195,7 +282,7 @@ public final class CameraPath {
         return s.indexOf('E') < 0 ? s : new java.math.BigDecimal(s).toPlainString();
     }
 
-    /** Adds a keyframe; one less than half a tick from it is replaced. */
+    /** Adds a camera point; one less than half a tick from it is replaced. */
     void add(Key k) {
         for (int i = keys.size() - 1; i >= 0; i--) {
             if (Math.abs(keys.get(i).t - k.t) < 0.5) {
@@ -206,7 +293,7 @@ public final class CameraPath {
         Collections.sort(keys, BY_TIME);
     }
 
-    /** The index of the keyframe nearest to {@code t}, if it is within {@code within} ticks; else -1. */
+    /** The index of the point nearest to {@code t}, if it is within {@code within} ticks; else -1. */
     int nearest(double t, double within) {
         int best = -1;
         double bestD = Double.MAX_VALUE;
@@ -226,8 +313,8 @@ public final class CameraPath {
     }
 
     /**
-     * The camera at {@code t} ticks: {x, y, z, yaw, pitch, view angle (0: the game's)}, held at the first and last keyframes outside them. Null
-     * with fewer than two keyframes.
+     * The camera at {@code t} ticks: {x, y, z, yaw, pitch, view angle (0: the game's)}, held at the first and last points outside them. Null
+     * with fewer than two points.
      */
     double[] at(double t) {
         int n = keys.size();
@@ -265,6 +352,10 @@ public final class CameraPath {
         int a = Math.max(0, i - 1), b = i, c = i + 1, d = Math.min(n - 1, i + 2);
         Key ka = keys.get(a), kb = keys.get(b), kc = keys.get(c), kd = keys.get(d);
         double s = (t - kb.t) / (kc.t - kb.t);
+        if (straight) {
+            return new double[] {kb.x + (kc.x - kb.x) * s, kb.y + (kc.y - kb.y) * s, kb.z + (kc.z - kb.z) * s,
+                    yaws[b] + (yaws[c] - yaws[b]) * s, kb.pitch + (kc.pitch - kb.pitch) * s, angle(kb, kc, s)};
+        }
         double pitch = catmull(ka.pitch, kb.pitch, kc.pitch, kd.pitch, s);
         return new double[] {
                 catmull(ka.x, kb.x, kc.x, kd.x, s),
@@ -275,7 +366,7 @@ public final class CameraPath {
                 angle(kb, kc, s)};
     }
 
-    /** The view angle between two keyframes, easing in and out; one without its own counts as the game's. */
+    /** The view angle between two points, easing in and out; one without its own counts as the game's. */
     private static double angle(Key a, Key b, double s) {
         if (a.fov <= 0 && b.fov <= 0) {
             return 0;
@@ -286,7 +377,7 @@ public final class CameraPath {
     }
 
     /**
-     * {@link #at} with the look turned to the entity a keyframe keeps in view: fully between two keyframes that name
+     * {@link #at} with the look turned to the entity a point keeps in view: fully between two points that name
      * the same one, else turning from the one's look to the other's.
      */
     double[] view(double t, float partial) {
@@ -320,22 +411,57 @@ public final class CameraPath {
 
     // ---- drawn in the world ----
 
+    /** Where each point is in the window (x, y pairs in pixels from the top left), NaN for one behind the camera; for the numbers. */
+    static float[] spots = {};
+    private static final java.nio.FloatBuffer VIEW = org.lwjgl.BufferUtils.createFloatBuffer(16), SHAPE = org.lwjgl.BufferUtils.createFloatBuffer(16);
+
     /**
-     * While the viewer's controls show and the camera is not following the path: the curve in yellow, each keyframe a
-     * small white box with a blue line a block along its look, over everything. Never in a render. Called just
-     * before the hand is drawn, with the world's projection and the camera's turn in place.
+     * While the viewer's controls show and the camera is not moving along the path: the way it takes as a line and a
+     * small camera at each point, over everything. Never in a video. Called just before the hand is drawn, with the
+     * world's projection and the camera's turn in place.
      */
     public static void drawInWorld(float partialTicks) {
         try {
+            spots = NONE;
             draw(partialTicks);
         } catch (Throwable t) {
             SubFrameMod.problem("camera path drawing", t);
         }
     }
 
+    private static final float[] NONE = {};
+
+    /** Notes where the points are in the window, from the matrices the world is drawn with. */
+    private static void locate(List<Key> keys, double ox, double oy, double oz, float eye) {
+        VIEW.clear();
+        SHAPE.clear();
+        GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, VIEW);
+        GL11.glGetFloat(GL11.GL_PROJECTION_MATRIX, SHAPE);
+        Minecraft mc = Minecraft.getMinecraft();
+        float[] out = new float[keys.size() * 2];
+        for (int i = 0; i < keys.size(); i++) {
+            Key k = keys.get(i);
+            float[] p = {(float) (k.x - ox), (float) (k.y - oy), (float) (k.z - oz), 1};
+            p = times(SHAPE, times(VIEW, p));
+            // not the one the camera is in, nor one behind it
+            boolean front = p[3] > 0.05f && Math.abs(k.x - ox) + Math.abs(k.y - oy - eye) + Math.abs(k.z - oz) >= 0.3;
+            out[i * 2] = front ? (p[0] / p[3] + 1) / 2 * mc.displayWidth : Float.NaN;
+            out[i * 2 + 1] = front ? (1 - p[1] / p[3]) / 2 * mc.displayHeight : Float.NaN;
+        }
+        spots = out;
+    }
+
+    private static float[] times(java.nio.FloatBuffer m, float[] v) {
+        float[] out = new float[4];
+        for (int r = 0; r < 4; r++) {
+            out[r] = m.get(r) * v[0] + m.get(4 + r) * v[1] + m.get(8 + r) * v[2] + m.get(12 + r) * v[3];
+        }
+        return out;
+    }
+
     private static void draw(float partialTicks) {
         Replay r = Replay.active;
-        if (r == null || !r.isWatching() || r.followsPath() || !ReplayControls.shown(r)) {
+        if (r == null || !r.isWatching() || r.followsPath() || !ReplayControls.showsWay(r)) {
             return;
         }
         CameraPath p = r.cameraPath();
@@ -350,6 +476,7 @@ public final class CameraPath {
         double ox = view.lastTickPosX + (view.posX - view.lastTickPosX) * partialTicks;
         double oy = view.lastTickPosY + (view.posY - view.lastTickPosY) * partialTicks;
         double oz = view.lastTickPosZ + (view.posZ - view.lastTickPosZ) * partialTicks;
+        locate(p.keys, ox, oy, oz, view.getEyeHeight());
 
         // what is switched off here is put back as it was (left off, what is drawn after comes out untextured)
         boolean depthWas = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
@@ -370,34 +497,33 @@ public final class CameraPath {
             GlStateManager.disableDepth();
             GlStateManager.disableLighting();
             GlStateManager.disableCull();
-            GlStateManager.disableBlend();
+            GlStateManager.enableBlend();
+            GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
             GlStateManager.disableAlpha();
             GlStateManager.disableFog();
-            GL11.glLineWidth(2.0F);
+            // a dark line under each coloured one, so they show against any sky
+            int under = Ui.light ? 0xB0FFFFFF : 0x90000000;
             if (p.keys.size() >= 2) {
                 double a = p.keys.get(0).t, b = p.keys.get(p.keys.size() - 1).t;
-                int steps = (int) Math.max(8, Math.min(2000, Math.ceil((b - a) * 2)));
-                GL11.glColor4f(1.0F, 0.85F, 0.2F, 1.0F);
-                GL11.glBegin(GL11.GL_LINE_STRIP);
+                int steps = (int) Math.max(8, Math.min(1000, Math.ceil(b - a)));
+                float[] way = new float[(steps + 1) * 3];
                 for (int i = 0; i <= steps; i++) {
                     double[] c = p.at(a + (b - a) * i / steps);
-                    if (c != null) {
-                        GL11.glVertex3f((float) (c[0] - ox), (float) (c[1] - oy), (float) (c[2] - oz));
-                    }
+                    way[i * 3] = (float) (c[0] - ox);
+                    way[i * 3 + 1] = (float) (c[1] - oy);
+                    way[i * 3 + 2] = (float) (c[2] - oz);
                 }
-                GL11.glEnd();
+                lines(GL11.GL_LINE_STRIP, way, 5, under);
+                lines(GL11.GL_LINE_STRIP, way, 2, Ui.ink());
             }
             for (Key k : p.keys) {
-                float cx = (float) (k.x - ox), cy = (float) (k.y - oy), cz = (float) (k.z - oz);
-                GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-                box(cx - 0.15F, cy - 0.15F, cz - 0.15F, cx + 0.15F, cy + 0.15F, cz + 0.15F);
-                double yaw = Math.toRadians(k.yaw), pitch = Math.toRadians(k.pitch);
-                GL11.glColor4f(0.3F, 0.6F, 1.0F, 1.0F);
-                GL11.glBegin(GL11.GL_LINES);
-                GL11.glVertex3f(cx, cy, cz);
-                GL11.glVertex3f((float) (cx - Math.sin(yaw) * Math.cos(pitch)), (float) (cy - Math.sin(pitch)),
-                        (float) (cz + Math.cos(yaw) * Math.cos(pitch)));
-                GL11.glEnd();
+                // the camera itself is in the point it was just put at: it would be drawn around the eye
+                if (Math.abs(k.x - ox) + Math.abs(k.y - oy - view.getEyeHeight()) + Math.abs(k.z - oz) < 0.3) {
+                    continue;
+                }
+                float[] shape = camera((float) (k.x - ox), (float) (k.y - oy), (float) (k.z - oz), k.yaw, k.pitch, k == p.picked ? 0.8F : 0.6F);
+                lines(GL11.GL_LINES, shape, k == p.picked ? 6 : 5, under);
+                lines(GL11.GL_LINES, shape, k == p.picked ? 3 : 2, k == p.picked ? 0xFF000000 | Ui.text : Ui.ink());
             }
         } finally {
             GL11.glLineWidth(1.0F);
@@ -435,14 +561,37 @@ public final class CameraPath {
         }
     }
 
-    /** The twelve edges of a box. */
-    private static void box(float x0, float y0, float z0, float x1, float y1, float z1) {
-        GL11.glBegin(GL11.GL_LINES);
-        float[][] c = {{x0, y0, z0}, {x1, y0, z0}, {x1, y0, z1}, {x0, y0, z1}, {x0, y1, z0}, {x1, y1, z0}, {x1, y1, z1}, {x0, y1, z1}};
-        int[] edges = {0, 1, 1, 2, 2, 3, 3, 0, 4, 5, 5, 6, 6, 7, 7, 4, 0, 4, 1, 5, 2, 6, 3, 7};
-        for (int e : edges) {
-            GL11.glVertex3f(c[e][0], c[e][1], c[e][2]);
+    private static void lines(int mode, float[] p, float width, int argb) {
+        GL11.glLineWidth(width);
+        GL11.glColor4f((argb >> 16 & 255) / 255F, (argb >> 8 & 255) / 255F, (argb & 255) / 255F, (argb >>> 24) / 255F);
+        GL11.glBegin(mode);
+        for (int i = 0; i < p.length; i += 3) {
+            GL11.glVertex3f(p[i], p[i + 1], p[i + 2]);
         }
         GL11.glEnd();
+    }
+
+    /** What a camera there sees, as lines: from the eye to the corners of its picture, with a mark on top. */
+    private static float[] camera(float x, float y, float z, float yawDeg, float pitchDeg, float size) {
+        double yaw = Math.toRadians(yawDeg), pitch = Math.toRadians(pitchDeg);
+        double[] f = {-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)};
+        double[] s = {-Math.cos(yaw), 0, -Math.sin(yaw)};
+        double[] u = {s[1] * f[2] - s[2] * f[1], s[2] * f[0] - s[0] * f[2], s[0] * f[1] - s[1] * f[0]};
+        // across, up: four corners, then the mark's three
+        float[][] at = {{-0.55F, -0.31F}, {0.55F, -0.31F}, {0.55F, 0.31F}, {-0.55F, 0.31F}, {-0.16F, 0.36F}, {0.16F, 0.36F}, {0, 0.52F}};
+        float[][] c = new float[8][];
+        for (int i = 0; i < at.length; i++) {
+            c[i] = new float[] {
+                    (float) (x + (f[0] * 0.8 + s[0] * at[i][0] + u[0] * at[i][1]) * size),
+                    (float) (y + (f[1] * 0.8 + s[1] * at[i][0] + u[1] * at[i][1]) * size),
+                    (float) (z + (f[2] * 0.8 + s[2] * at[i][0] + u[2] * at[i][1]) * size)};
+        }
+        c[7] = new float[] {x, y, z};
+        int[] edges = {0, 1, 1, 2, 2, 3, 3, 0, 7, 0, 7, 1, 7, 2, 7, 3, 4, 5, 5, 6, 6, 4};
+        float[] out = new float[edges.length * 3];
+        for (int i = 0; i < edges.length; i++) {
+            System.arraycopy(c[edges[i]], 0, out, i * 3, 3);
+        }
+        return out;
     }
 }

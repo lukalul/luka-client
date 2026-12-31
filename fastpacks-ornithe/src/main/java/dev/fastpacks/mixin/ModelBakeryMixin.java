@@ -3,11 +3,13 @@ package dev.fastpacks.mixin;
 import dev.fastpacks.FastPacks;
 import dev.fastpacks.ItemShapes;
 import dev.fastpacks.Prepared;
+import dev.fastpacks.ReadySheet;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import net.minecraft.client.renderer.block.model.ModelBlock;
 import net.minecraft.client.renderer.block.model.ModelBlockDefinition;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.renderer.texture.TextureMap;
 import net.minecraft.client.resources.IResourceManager;
 import net.minecraft.client.resources.model.IBakedModel;
 import net.minecraft.client.resources.model.ModelBakery;
@@ -30,6 +32,7 @@ public abstract class ModelBakeryMixin implements ItemShapes.Bakery {
     @Shadow @Final private Map<ResourceLocation, ModelBlock> models;
     @Shadow private Map<String, ResourceLocation> itemLocations;
     @Shadow @Final private IResourceManager resourceManager;
+    @Shadow @Final private TextureMap textureMap;
     @Shadow @Final private Map<ResourceLocation, ModelBlockDefinition> blockDefinitions;
     @Unique private Map<ModelBlock, Boolean> fastpacks$fromPicture;
 
@@ -60,19 +63,29 @@ public abstract class ModelBakeryMixin implements ItemShapes.Bakery {
         fastpacks$fromPicture.put(cir.getReturnValue(), true);
     }
 
+    /** Models that were made ready in the background, with the sheet they belong to. */
+    @Inject(method = "setupModelRegistry", at = @At("HEAD"), cancellable = true, require = 0)
+    private void fastpacks$ready(CallbackInfoReturnable<IRegistry<ModelResourceLocation, IBakedModel>> cir) {
+        ReadySheet.hooks |= ReadySheet.MODELS;
+        if (ReadySheet.active == null || textureMap instanceof ReadySheet) return;
+        IRegistry<ModelResourceLocation, IBakedModel> ready = ReadySheet.active.into(textureMap, resourceManager);
+        if (ready != null) cir.setReturnValue(ready);
+    }
+
     @Inject(method = "setupModelRegistry", at = @At("RETURN"), require = 0)
     private void fastpacks$shapes(CallbackInfoReturnable<IRegistry<ModelResourceLocation, IBakedModel>> cir) {
+        if (ReadySheet.active != null && !(textureMap instanceof ReadySheet)) return;
         try {
-            ItemShapes.start();
-            ItemShapes.madeFrom(models.keySet(), blockDefinitions.keySet());
-            if (fastpacks$fromPicture == null) return;
-            for (Map.Entry<String, ResourceLocation> e : itemLocations.entrySet()) {
+            ItemShapes.Made made = new ItemShapes.Made(models.keySet(), blockDefinitions.keySet());
+            if (fastpacks$fromPicture != null) for (Map.Entry<String, ResourceLocation> e : itemLocations.entrySet()) {
                 ModelBlock m = models.get(e.getValue());
-                if (m != null && fastpacks$fromPicture.containsKey(m)) ItemShapes.add(e.getKey(), ((ModelBlockAccessor) m).fastpacks$textures(), m.getAllTransforms());
+                if (m != null && fastpacks$fromPicture.containsKey(m)) made.add(e.getKey(), ((ModelBlockAccessor) m).fastpacks$textures(), m.getAllTransforms());
             }
             fastpacks$fromPicture = null;
+            if (textureMap instanceof ReadySheet) ((ReadySheet) textureMap).shapes = made;
+            else made.use();
         } catch (Throwable error) {
-            ItemShapes.start();
+            if (!(textureMap instanceof ReadySheet)) ItemShapes.start();
             FastPacks.reportOnce("item shapes", error);
         }
     }

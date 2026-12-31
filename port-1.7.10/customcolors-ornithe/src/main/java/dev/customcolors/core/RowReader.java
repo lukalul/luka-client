@@ -2,7 +2,9 @@ package dev.customcolors.core;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.EOFException;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.zip.DataFormatException;
 import java.util.zip.Inflater;
 import javax.imageio.ImageIO;
@@ -18,9 +20,11 @@ public final class RowReader {
     private int next;
 
     // ordinary PNG
-    private byte[] file;
-    private int at;
+    private InputStream in;
+    /** Bytes of the open pixel block still in the stream; -1 behind the last block. */
     private int left;
+    private final byte[] part = new byte[1 << 16];
+    private IOException failed;
     private Inflater inflater;
     private int kind;
     private int bpp;
@@ -29,13 +33,16 @@ public final class RowReader {
     private byte[] row;
     private byte[] last;
     private final byte[] one = new byte[1];
+    private final byte[] one8 = new byte[8];
+    private int headerWidth;
+    private int headerHeight;
 
     // anything else
     private BufferedImage whole;
 
     public RowReader(byte[] file) throws IOException {
-        this.file = file;
         int[] size = size(file);
+        in = new ByteArrayInputStream(file);
         if (size != null && header()) {
             width = size[0];
             height = size[1];
@@ -44,13 +51,47 @@ public final class RowReader {
             inflater = new Inflater();
         } else {
             whole = ImageIO.read(new ByteArrayInputStream(file));
-            this.file = null;
+            in = null;
             if (whole == null) {
                 throw new IOException("not a readable image");
             }
             width = whole.getWidth();
             height = whole.getHeight();
         }
+    }
+
+    /** Reads an ordinary PNG straight from a stream, which is closed with this reader; throws for any other picture. */
+    public RowReader(InputStream stream) throws IOException {
+        in = stream;
+        if (!header()) {
+            throw new IOException("not an ordinary PNG");
+        }
+        width = headerWidth;
+        height = headerHeight;
+        row = new byte[width * bpp];
+        last = new byte[width * bpp];
+        inflater = new Inflater();
+    }
+
+    /** Whether a picture can be read from a stream; closes it. */
+    public static boolean streams(InputStream stream) {
+        try {
+            new RowReader(stream).close();
+            return true;
+        } catch (IOException e) {
+            return false;
+        } finally {
+            try {
+                stream.close();
+            } catch (IOException ignored) {
+                // nothing to do
+            }
+        }
+    }
+
+    /** Why the stream broke off, or null. */
+    public IOException failed() {
+        return failed;
     }
 
     /** Width and height of a PNG file, or null for any other file. */
@@ -68,23 +109,40 @@ public final class RowReader {
     }
 
     /** Reads everything before the pixels; false when this is not an ordinary PNG. */
-    private boolean header() {
-        kind = file[25];
-        if (file[24] != 8 || file[28] != 0) {
+    private boolean header() throws IOException {
+        byte[] head = new byte[33];
+        if (!full(head, 33) || size(head) == null) {
+            return false;
+        }
+        headerWidth = num(head, 16);
+        headerHeight = num(head, 20);
+        kind = head[25];
+        if (head[24] != 8 || head[28] != 0) {
             return false;
         }
         bpp = kind == 0 || kind == 3 ? 1 : kind == 4 ? 2 : kind == 2 ? 3 : kind == 6 ? 4 : 0;
         if (bpp == 0) {
             return false;
         }
-        int i = 8;
-        while (i + 12 <= file.length) {
-            int n = num(file, i);
-            int type = num(file, i + 4);
-            if (n < 0 || n > file.length - i - 12) {
+        while (full(head, 8)) {
+            int n = num(head, 0);
+            int type = num(head, 4);
+            if (n < 0) {
                 return false;
             }
-            int d = i + 8;
+            if (type == 0x49444154) { // IDAT
+                left = n;
+                return kind != 3 || palette != null;
+            }
+            boolean wanted = type == 0x504C5445 || type == 0x74524E53;
+            if (wanted && n > 1 << 16) {
+                return false;
+            }
+            byte[] file = new byte[wanted ? n : 0];
+            int d = 0;
+            if (wanted ? !full(file, n) : !skip(n)) {
+                return false;
+            }
             if (type == 0x504C5445) { // PLTE
                 palette = new int[256];
                 for (int k = 0; k < 256; k++) {
@@ -103,13 +161,34 @@ public final class RowReader {
                 } else if (kind == 2 && n >= 6) {
                     key = (file[d + 1] & 255) << 16 | (file[d + 3] & 255) << 8 | file[d + 5] & 255;
                 }
-            } else if (type == 0x49444154) { // IDAT
-                at = i;
-                return kind != 3 || palette != null;
             }
-            i += n + 12;
+            if (!skip(4)) {
+                return false;
+            }
         }
         return false;
+    }
+
+    private boolean full(byte[] to, int n) throws IOException {
+        for (int got = 0; got < n; ) {
+            int k = in.read(to, got, n - got);
+            if (k < 0) {
+                return false;
+            }
+            got += k;
+        }
+        return true;
+    }
+
+    private boolean skip(int n) throws IOException {
+        while (n > 0) {
+            int k = in.read(part, 0, Math.min(n, part.length));
+            if (k < 0) {
+                return false;
+            }
+            n -= k;
+        }
+        return true;
     }
 
     /** The next {@code rows} rows as ARGB pixels into {@code out}; rows past the end of a damaged file stay empty. */
@@ -211,30 +290,43 @@ public final class RowReader {
 
     /** Hands the next pixel block of the file to the inflater. */
     private boolean feed() {
-        if (!inflater.needsInput()) {
+        if (!inflater.needsInput() || left < 0) {
             return false;
         }
-        while (at + 12 <= file.length) {
-            int n = num(file, at);
-            if (n < 0 || n > file.length - at - 12) {
-                n = file.length - at - 12;
+        try {
+            while (left == 0) {
+                // behind a block: its check sum, then the head of the next one
+                if (!skip(4) || !full(one8, 8) || num(one8, 4) != 0x49444154 || num(one8, 0) < 0) {
+                    left = -1;
+                    return false;
+                }
+                left = num(one8, 0);
             }
-            boolean pixels = num(file, at + 4) == 0x49444154;
-            int d = at + 8;
-            at += n + 12;
-            if (pixels && n > 0) {
-                inflater.setInput(file, d, n);
-                return true;
+            int k = in.read(part, 0, Math.min(left, part.length));
+            if (k < 0) {
+                throw new EOFException("the picture ends too early");
             }
+            left -= k;
+            inflater.setInput(part, 0, k);
+            return true;
+        } catch (IOException e) {
+            failed = e;
+            left = -1;
+            return false;
         }
-        return false;
     }
 
     public void close() {
         if (inflater != null) {
             inflater.end();
         }
-        file = null;
         whole = null;
+        try {
+            if (in != null) {
+                in.close();
+            }
+        } catch (IOException ignored) {
+            // nothing to do
+        }
     }
 }

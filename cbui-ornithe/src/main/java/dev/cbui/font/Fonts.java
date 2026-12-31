@@ -36,5 +36,32 @@ public final class Fonts {
         return font;
     }
 
+    private static final String[] MENU_FILES = {"BeVietnamPro-Regular", "BeVietnamPro-Medium", "BeVietnamPro-SemiBold"};
+    private static final LukaFontRenderer SCREEN = new LukaFontRenderer(new ResourceLocation("cbui", "font/BeVietnamPro-Medium.ttf"), 8.5f);
+    private static final LukaFontRenderer SCREEN_BOLD = new LukaFontRenderer(new ResourceLocation("cbui", "font/BeVietnamPro-SemiBold.ttf"), 9.5f);
+
+    /** The small text of every screen in the menus' typeface, on the line where {@link #regular()} stands. HUD boxes keep that one. */
+    public static LukaFontRenderer screen() { return SCREEN; }
+    public static LukaFontRenderer screenBold() { return SCREEN_BOLD; }
+
+    private static final Map<Float, LukaFontRenderer> MENU = new java.util.LinkedHashMap<>(32, .75f, true);
+    private static final int MENU_KEPT = 40;
+
+    /** The menus' typeface: weight 0 regular, 1 medium, 2 semibold. The sizes used last are kept. */
+    public static synchronized LukaFontRenderer menu(int weight, float size) {
+        Float key = size + weight * 1000;
+        LukaFontRenderer font = MENU.get(key);
+        if (font == null) {
+            if (MENU.size() >= MENU_KEPT) {
+                java.util.Iterator<LukaFontRenderer> oldest = MENU.values().iterator();
+                oldest.next().close();
+                oldest.remove();
+            }
+            font = new LukaFontRenderer(new ResourceLocation("cbui", "font/" + MENU_FILES[weight] + ".ttf"), size);
+            MENU.put(key, font);
+        }
+        return font;
+    }
+
     private Fonts() { }
 }

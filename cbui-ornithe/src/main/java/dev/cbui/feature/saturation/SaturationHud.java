@@ -127,7 +127,7 @@ public final class SaturationHud {
     }
     int newFood = Math.min(20, food + gainFood);
     float newSat = Math.min(newFood, saturation + gainSat);
-    float flash = 0.45f + 0.35f * (float) Math.sin(System.currentTimeMillis() / 160.0);
+    float flash = 0.45f + 0.35f * (float) Math.sin(dev.cbui.render.ReplayClock.hudMillis() % 1005310L / 160.0);
     try {
       if (m.saturation.get() && saturation >= 0.5f) outline(0f, saturation, r, t, 1f);
       if (gainFood > 0 && m.foodValues.get()) {

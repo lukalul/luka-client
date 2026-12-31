@@ -161,7 +161,7 @@ public final class ClientImport {
   private static final List<String> ROWS = Arrays.asList("TOP", "MIDDLE", "BOTTOM");
 
   /** Cards that hide the thing completely when off, while the other client then shows the game's own: only switched on. */
-  private static final Set<String> HIDES_WHEN_OFF = set("Chat", "Scoreboard", "Boss bar", "Tab List");
+  private static final Set<String> HIDES_WHEN_OFF = set("Chat", "Chat place", "Game titles", "Scoreboard", "Boss bar", "Tab List");
   /** Switches of other clients that are no loss: plumbing, or something luka does anyway. */
   private static final Set<String> NOT_WORTH_NAMING = set("tcpNoDelay", "antiXray", "sponsoredBy", "guiMod", "TITLES", "ACTION_BAR");
   /** OneClient boxes for parts of the game that luka leaves where they are. */

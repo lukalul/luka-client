@@ -13,6 +13,9 @@ public interface TextureMapAccessor {
     @Accessor("mapRegisteredSprites")
     Map<String, TextureAtlasSprite> fastpacks$registered();
 
+    @Accessor("anisotropicFiltering")
+    int fastpacks$anisotropy();
+
     @Accessor("mipmapLevels")
     int fastpacks$mipmaps();
 

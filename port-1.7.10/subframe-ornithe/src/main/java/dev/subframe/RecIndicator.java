@@ -1,10 +1,9 @@
 package dev.subframe;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Gui;
-
-/** A small red "REC" in the corner while a take is being recorded. */
+/** A small card with a red dot and "REC" in the corner while a take is being recorded. */
 final class RecIndicator {
+    private static final Ui UI = new Ui();
+
     static void render() {
         try {
             renderImpl();
@@ -18,7 +17,14 @@ final class RecIndicator {
         if (!SubFrameMod.showIndicator || SubFrameMod.captureLive || !Recorder.isCapturing()) {
             return;
         }
-        Gui.drawRect(4, 4, 10, 10, 0xFFE03030);
-        Minecraft.getMinecraft().fontRendererObj.drawStringWithShadow("REC", 14, 3, 0xFFFFFF);
+        UI.begin(null, 0, 0);
+        try {
+            float w = 34 + UI.width("REC", 12, true);
+            UI.round(8, 8, w, 22, Math.min(7, Ui.rs), Ui.alpha(Ui.panel, 0xD0));
+            UI.circle(20, 19, 4, Ui.RED);
+            UI.mid("REC", 30, 19, 12, true, Ui.text);
+        } finally {
+            UI.end();
+        }
     }
 }

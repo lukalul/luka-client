@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.cbui.chat.ChatAccess;
 import dev.cbui.feature.chat.ChatModule;
+import dev.cbui.feature.chat.ChatPlaceModule;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.ChatLine;
@@ -50,7 +51,50 @@ public abstract class ChatFeaturesMixin implements ChatAccess {
   private void cbui$hidden(int updateCounter, CallbackInfo ci) {
     this.cbui$tick = updateCounter;
     this.cbui$boxDrawn = false;
-    if (ChatModule.hidden()) ci.cancel();
+    ChatPlaceModule place = ChatPlaceModule.get();
+    if (ChatModule.hidden() || place != null && place.away(((GuiNewChat) (Object) this).getChatOpen())) ci.cancel();
+  }
+
+  // ---- place ----
+
+  @Unique private float cbui$moveX, cbui$moveY;
+
+  @Unique
+  private void cbui$findPlace() {
+    this.cbui$moveX = this.cbui$moveY = 0;
+    ChatPlaceModule place = ChatPlaceModule.get();
+    if (place == null) return;
+    GuiNewChat chat = (GuiNewChat) (Object) this;
+    try {
+      place.place(new ScaledResolution(this.mc), chat.getChatOpen() ? Math.min(chat.getLineCount(), this.drawnChatLines.size()) : 0);
+      this.cbui$moveX = place.moveX();
+      this.cbui$moveY = place.moveY();
+    } catch (Throwable error) {
+      dev.cbui.Cbui.reportOnce("chat place", error);
+    }
+  }
+
+  @WrapMethod(method = "drawChat", require = 0)
+  private void cbui$atPlace(int updateCounter, Operation<Void> original) {
+    cbui$findPlace();
+    if (this.cbui$moveX == 0 && this.cbui$moveY == 0) {
+      original.call(updateCounter);
+      return;
+    }
+    GlStateManager.pushMatrix();
+    GlStateManager.translate(this.cbui$moveX, this.cbui$moveY, 0);
+    try {
+      original.call(updateCounter);
+    } finally {
+      GlStateManager.popMatrix();
+    }
+  }
+
+  /** The words under the mouse, where the chat stands now (the mouse counts from the bottom of the window). */
+  @WrapMethod(method = "getChatComponent(II)Lnet/minecraft/util/IChatComponent;", require = 0)
+  private IChatComponent cbui$componentAt(int mouseX, int mouseY, Operation<IChatComponent> original) {
+    int scale = new ScaledResolution(this.mc).getScaleFactor();
+    return original.call(mouseX - Math.round(this.cbui$moveX * scale), mouseY + Math.round(this.cbui$moveY * scale));
   }
 
   // ---- background and text shadow ----
@@ -123,8 +167,8 @@ public abstract class ChatFeaturesMixin implements ChatAccess {
   /** How far the lines still have to travel, in chat pixels. */
   @Unique
   private float cbui$slideLeft() {
-    float t = (System.currentTimeMillis() - this.cbui$slideAt) / cbui$SLIDE_MS;
-    if (t >= 1f || this.cbui$slideFrom <= 0f) return 0f;
+    float t = (dev.cbui.render.ReplayClock.hudMillis() - this.cbui$slideAt) / cbui$SLIDE_MS;
+    if (t < 0f || t >= 1f || this.cbui$slideFrom <= 0f) return 0f; // under 0: a replay jumped back
     float rest = 1f - t;
     return this.cbui$slideFrom * rest * rest * rest;
   }
@@ -140,7 +184,7 @@ public abstract class ChatFeaturesMixin implements ChatAccess {
     float left = cbui$slideLeft();
     if (left <= 0f) return;
     GlStateManager.translate(0f, left, 0f);
-    int bottom = 28 * new ScaledResolution(this.mc).getScaleFactor();
+    int bottom = Math.max(0, Math.round((28 - this.cbui$moveY) * new ScaledResolution(this.mc).getScaleFactor()));
     GL11.glEnable(GL11.GL_SCISSOR_TEST);
     GL11.glScissor(0, bottom, this.mc.displayWidth, Math.max(0, this.mc.displayHeight - bottom));
     this.cbui$clipping = true;
@@ -179,7 +223,7 @@ public abstract class ChatFeaturesMixin implements ChatAccess {
       dev.cbui.Cbui.reportOnce("chat mentions", error);
     }
     if (module.timestamps.get()) {
-      IChatComponent stamped = new ChatComponentText("\u00a77[" + cbui$CLOCK.format(new java.util.Date()) + "] \u00a7r");
+      IChatComponent stamped = new ChatComponentText("\u00a77[" + cbui$CLOCK.format(new java.util.Date(dev.cbui.render.ReplayClock.wallMillis())) + "] \u00a7r");
       stamped.appendSibling(message);
       message = stamped;
     }
@@ -189,7 +233,7 @@ public abstract class ChatFeaturesMixin implements ChatAccess {
     int added = 0;
     while (added < this.drawnChatLines.size() && this.drawnChatLines.get(added) != newest) added++;
     this.cbui$slideFrom = cbui$slideLeft() + added * this.mc.fontRendererObj.FONT_HEIGHT;
-    this.cbui$slideAt = System.currentTimeMillis();
+    this.cbui$slideAt = dev.cbui.render.ReplayClock.hudMillis();
   }
 
   // ---- stacking ----
@@ -262,6 +306,8 @@ public abstract class ChatFeaturesMixin implements ChatAccess {
     ScaledResolution resolution = new ScaledResolution(this.mc);
     GuiNewChat chat = (GuiNewChat) (Object) this;
     int scale = resolution.getScaleFactor();
+    rawMouseX -= Math.round(this.cbui$moveX * scale);
+    rawMouseY += Math.round(this.cbui$moveY * scale);
     float chatScale = chat.getChatScale();
     int x = MathHelper.floor_float((rawMouseX / scale - 3) / chatScale);
     int y = MathHelper.floor_float((rawMouseY / scale - 27) / chatScale);

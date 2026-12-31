@@ -3,6 +3,7 @@
   "package": "dev.fastpacks.mixin",
   "compatibilityLevel": "JAVA_8",
   "client": ["MinecraftMixin", "ResourcePackEntryInvoker", "FileResourcePackMixin", "ResourcePackRepositoryMixin", "ResourcePackEntryMixin",
-    "TextureManagerAccessor", "TextureMapAccessor", "SoundHandlerAccessor", "SoundManagerMixin", "TextureUtilMixin", "PictureReadMixin", "SheetReadMixin"],
+    "TextureManagerAccessor", "TextureMapAccessor", "SoundHandlerAccessor", "SoundManagerMixin", "TextureUtilMixin", "PictureReadMixin", "SheetReadMixin",
+    "MinecraftAccessor", "ResourceManagerInvoker", "SheetMixin", "SpriteMixin", "SpriteAccessor", "ProgressMixin"],
   "injectors": { "defaultRequire": 1 }
 }

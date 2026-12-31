@@ -45,6 +45,8 @@ public final class SoundsModule extends FeatureModule {
   private long seenTime = Long.MIN_VALUE, seenSize = -1;
   private boolean unsaved;
 
+  /** -Dluka.soundlog=true: every started sound goes to the log, for tests. */
+  private static final boolean LOG = Boolean.getBoolean("luka.soundlog");
   /** Names in the order they were last heard, newest at the end. */
   private static final LinkedHashSet<String> HEARD = new LinkedHashSet<String>();
   /** The sound played from the list, heard even when its rule is silent. */
@@ -170,6 +172,7 @@ public final class SoundsModule extends FeatureModule {
   /** Every sound the game started, silent ones too. */
   public static void heard(ISound sound) {
     if (sound == null || sound == preview || sound.getSoundLocation() == null) return;
+    if (LOG) org.apache.logging.log4j.LogManager.getLogger("luka").info("[sound] " + sound.getSoundLocation().getResourcePath());
     if (Minecraft.getMinecraft().currentScreen instanceof dev.cbui.gui.onyx.OnyxSounds) return; // the list stands still while it is open
     String name = NameTable.normal(sound.getSoundLocation().getResourcePath());
     synchronized (HEARD) {

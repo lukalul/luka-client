@@ -77,10 +77,10 @@ public final class EmoteWheel extends GuiScreen {
     float dt = last == 0 ? 0 : Math.min(0.1f, (now - last) / 1000f), in = Math.min(1, (now - opened) / 140f);
     last = now;
     in = in * in * (3 - 2 * in);
-    Onyx.begin();
+    Onyx.begin(Onyx.OVERLAY);
     Onyx.Theme th = Onyx.theme();
     float cx = Onyx.width() / 2, cy = Onyx.height() / 2, toGui = 1 / Onyx.unitsPerGui();
-    float px = Onyx.units(mouseX) - cx, py = Onyx.units(mouseY) - cy, ring = RING * (0.82f + 0.18f * in);
+    float px = Onyx.units(mouseX, Onyx.OVERLAY) - cx, py = Onyx.units(mouseY, Onyx.OVERLAY) - cy, ring = RING * (0.82f + 0.18f * in);
     hovered = at(px, py);
     Onyx.rect(0, 0, Onyx.width(), Onyx.height(), Onyx.fade(0x70000000, in));
     for (int i = 0; i < emotes.length; i++) {
@@ -111,7 +111,7 @@ public final class EmoteWheel extends GuiScreen {
         Emotes.preview = null;
       }
     }
-    Onyx.begin();
+    Onyx.begin(Onyx.OVERLAY);
     String name = hovered < 0 ? "Emotes" : emotes[hovered].name;
     Onyx.centred(name, cx, cy - 16, 22, true, Onyx.fade(0xFFFFFFFF, in));
     Onyx.centred(hovered < 0 ? "Point at one" : tapped ? "Click to play" : "Let go to play", cx, cy + 12, 12.5f, false, Onyx.fade(0xFFB8B8C0, in));

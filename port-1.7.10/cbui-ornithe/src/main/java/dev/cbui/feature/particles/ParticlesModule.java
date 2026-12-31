@@ -307,12 +307,6 @@ public final class ParticlesModule extends FeatureModule {
     return best;
   }
 
-  /** The weapon's extra damage from sharpness, smite or bane against this target (what makes the game throw blue stars). */
-  private static float damageBonus(EntityPlayer attacker, Entity target) {
-    if (attacker.getHeldItem() == null || !(target instanceof EntityLivingBase)) return 0f;
-    return EnchantmentHelper.getEnchantmentModifierLiving(attacker, (EntityLivingBase) target);
-  }
-
   private float multiplier(boolean sharp) {
     float times = (sharp ? sharpnessMultiplier : critMultiplier).get();
     return Math.max(0f, Math.min(10f, times));

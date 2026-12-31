@@ -15,10 +15,10 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 
 /**
- * Named looks for the STYLE tab: each preset holds the global style values ({@link GlobalStyle}) and the client-wide
- * text shadow, one JSON file per preset in {@code config/cbui/style-presets/} (next to the profiles). The name of the
- * preset last applied or saved is kept in {@code active.txt} in the same folder. Dark and Light are written the first
- * time the folder is made; after that they are ordinary presets the player can rename or delete.
+ * HUD presets: which boxes are on the HUD, where they stand, how big they are and how they look, with the text shadow and the
+ * menus' colours; one JSON file each in {@code config/cbui/style-presets/} (next to the profiles). A preset from before holds
+ * only the look every box shares ({@link GlobalStyle}) and changes nothing else. The preset put on or saved last is kept in
+ * {@code active.txt} in the same folder. Dark and Light are written the first time the folder is made.
  */
 public final class StylePresets {
   /** The client-wide shadow switch shown on the STYLE tab; also every module's own "Text shadow". */
@@ -86,6 +86,141 @@ public final class StylePresets {
     active(name);
   }
 
+  /** Writes the HUD of now into a preset that exists. */
+  public static void update(String name, List<AbstractHudModule> modules) throws IOException {
+    files().save(name, snapshot(modules));
+    active(name);
+  }
+
+  // ---- the boxes ----
+
+  /** The menus' colours a preset carries (kept in onyx.json). */
+  private static final String[] MENUS = {"menuTheme", "menuLook", "menuOwnAccent", "menuAccent", "menuOpacity", "menuRadius"};
+  private static JsonObject before;
+  private static String beforeName = "";
+  /** The shared look settings of cards without a box (Chat), which a plain style changes too: {setting, value}. */
+  private static final List<Object[]> beforeLooks = new java.util.ArrayList<>();
+
+  private static void looks(List<AbstractHudModule> modules) {
+    beforeLooks.clear();
+    for (Setting<?> global : GlobalStyle.build(modules))
+      for (AbstractHudModule m : modules)
+        if (!m.hasHud()) for (Setting<?> s : m.settings()) if (s.name().equals(global.name())) beforeLooks.add(new Object[] {s, s.get()});
+  }
+
+  private static List<AbstractHudModule> boxes(List<AbstractHudModule> modules) {
+    List<AbstractHudModule> out = new java.util.ArrayList<>();
+    for (AbstractHudModule m : modules) if (m.hasHud()) out.add(m);
+    return out;
+  }
+
+  private static JsonObject all() {
+    return Cbui.config().snapshot(Cbui.hud());
+  }
+
+  /** Takes the boxes of a preset over into the settings as they are; keys stay the player's own. */
+  private static void put(JsonObject hud, List<AbstractHudModule> modules) {
+    JsonObject mine = all(), cards = mine.getAsJsonObject("modules");
+    CardRenames.moveCards(hud);
+    for (AbstractHudModule box : boxes(modules)) {
+      JsonObject from = hud.has(box.name()) && hud.get(box.name()).isJsonObject() ? hud.getAsJsonObject(box.name()) : null;
+      JsonObject to = cards.getAsJsonObject(box.name());
+      if (from == null || to == null) continue;
+      for (String key : new String[] {"enabled", "hudVisible", "anchor", "x", "y", "scale"}) if (from.has(key)) to.add(key, from.get(key));
+      JsonObject saved = from.has("settings") && from.get("settings").isJsonObject() ? from.getAsJsonObject("settings") : null, now = to.getAsJsonObject("settings");
+      if (saved == null || now == null) continue;
+      for (Setting<?> s : box.settings()) if (!(s instanceof Setting.Key) && saved.has(s.name())) now.add(s.name(), saved.get(s.name()));
+    }
+    Cbui.config().apply(Cbui.hud(), mine);
+  }
+
+  private static JsonObject menus() {
+    JsonObject out = new JsonObject();
+    for (String key : MENUS) {
+      String value = dev.cbui.gui.onyx.OnyxOptions.text(key, "");
+      if (!value.isEmpty()) out.addProperty(key, value);
+    }
+    return out;
+  }
+
+  /** The menus' colours of a preset; what it does not name goes back to luka's own. */
+  private static void menus(JsonObject from) {
+    String[] own = {"luka", dev.cbui.gui.onyx.Onyx.LOOK, "false", String.format("#%08X", dev.cbui.gui.onyx.Onyx.DEFAULT_ACCENT), "100", String.valueOf(Math.round(dev.cbui.gui.onyx.Onyx.RADIUS))};
+    for (int i = 0; i < MENUS.length; i++) {
+      String value = own[i];
+      try {
+        if (from.has(MENUS[i])) value = from.get(MENUS[i]).getAsString();
+      } catch (RuntimeException badValue) {
+        // a hand-edited file: luka's own
+      }
+      if (value.length() > 24) value = own[i];
+      if (!value.equals(dev.cbui.gui.onyx.OnyxOptions.text(MENUS[i], own[i]))) dev.cbui.gui.onyx.OnyxOptions.set(MENUS[i], value);
+    }
+  }
+
+  /** Whether there is a HUD to go back to from the preset put on last. */
+  public static boolean canUndo() {
+    return before != null;
+  }
+
+  @SuppressWarnings("unchecked")
+  public static void undo(List<AbstractHudModule> modules) {
+    JsonObject was = before;
+    before = null;
+    if (was == null) return;
+    apply(was, modules);
+    for (Object[] look : beforeLooks) ((Setting<Object>) look[0]).set(look[1]);
+    beforeLooks.clear();
+    active(beforeName);
+  }
+
+  /** The preset as a line of text for a friend. */
+  public static String code(String name, List<AbstractHudModule> modules) throws IOException {
+    JsonObject root = files().load(name);
+    if (root == null) throw new IOException("Not a preset: " + name);
+    JsonObject whole = all();
+    if (root.has("hud")) {
+      whole.add("modules", root.getAsJsonObject("hud"));
+      shadowInto(whole, root);
+    } else { // one from before: the look on the boxes of now
+      JsonObject now = snapshot(modules);
+      try {
+        apply(root, modules);
+        whole = all();
+      } finally {
+        apply(now, modules);
+      }
+    }
+    return ProfileCode.writeHud(name, whole, boxes(modules), root.has("menus") ? root.getAsJsonObject("menus") : null);
+  }
+
+  private static void shadowInto(JsonObject whole, JsonObject root) {
+    JsonObject style = root.getAsJsonObject("style"), options = whole.getAsJsonObject("options");
+    if (style != null && options != null && style.has(TEXT_SHADOW) && options.has("textShadow")) options.add("textShadow", style.get(TEXT_SHADOW));
+  }
+
+  /** Makes a preset of the code in {@code text}; returns its name. */
+  public static String add(String text, List<AbstractHudModule> modules) throws IOException {
+    JsonObject code = ProfileCode.readHud(text);
+    String clean = ProfileCode.name(code), name = clean;
+    for (int n = 2; files().existing(name) != null; n++) name = clean + " " + n;
+    JsonObject mine = ProfileCode.profile(code, all(), boxes(modules)), root = new JsonObject(), style = new JsonObject();
+    root.addProperty("version", 2);
+    JsonObject options = mine.getAsJsonObject("options");
+    if (options != null && options.has("textShadow")) style.add(TEXT_SHADOW, options.get("textShadow"));
+    root.add("style", style);
+    root.add("hud", only(mine.getAsJsonObject("modules"), modules));
+    if (code.has("t") && code.get("t").isJsonObject()) root.add("menus", code.getAsJsonObject("t"));
+    files().create(name, root);
+    return name;
+  }
+
+  private static JsonObject only(JsonObject cards, List<AbstractHudModule> modules) {
+    JsonObject out = new JsonObject();
+    for (AbstractHudModule box : boxes(modules)) if (cards.has(box.name())) out.add(box.name(), cards.get(box.name()));
+    return out;
+  }
+
   public static void rename(String from, String to) throws IOException {
     files().rename(from, to);
     if (from.equals(active)) active(to);
@@ -99,8 +234,22 @@ public final class StylePresets {
   /** Writes a preset's values to every HUD module (and the text shadow switch) and marks it active. */
   public static void apply(String name, List<AbstractHudModule> modules) throws IOException {
     JsonObject root = files().load(name);
-    JsonObject values = root == null ? null : root.getAsJsonObject("style");
-    if (values == null) throw new IOException("Not a style preset: " + name);
+    if (root == null || root.getAsJsonObject("style") == null) throw new IOException("Not a preset: " + name);
+    before = snapshot(modules);
+    looks(modules);
+    beforeName = active();
+    apply(root, modules);
+    active(name);
+  }
+
+  private static void apply(JsonObject root, List<AbstractHudModule> modules) {
+    JsonObject values = root.getAsJsonObject("style");
+    if (root.has("hud")) {
+      put(root.getAsJsonObject("hud"), modules);
+      if (root.has("menus")) menus(root.getAsJsonObject("menus"));
+      if (values.has(TEXT_SHADOW)) GlobalOptions.textShadow = !"false".equals(values.get(TEXT_SHADOW).getAsString());
+      return;
+    }
     for (Setting<?> global : GlobalStyle.build(modules)) {
       if (!values.has(global.name())) continue;
       if (read(global, values.get(global.name()))) GlobalStyle.apply(global, modules);
@@ -111,7 +260,6 @@ public final class StylePresets {
       } catch (RuntimeException badValue) {
         // a hand-edited file: keep the current shadow
       }
-    active(name);
   }
 
   /** The STYLE tab's text shadow row: the client-wide switch plus every module's own shadow. */
@@ -148,7 +296,11 @@ public final class StylePresets {
       else if (v instanceof String) values.addProperty(s.name(), (String) v);
     }
     values.addProperty(TEXT_SHADOW, GlobalOptions.textShadow);
-    return wrap(values);
+    JsonObject root = wrap(values);
+    root.addProperty("version", 2);
+    root.add("hud", only(all().getAsJsonObject("modules"), modules));
+    root.add("menus", menus());
+    return root;
   }
 
   private static JsonObject wrap(JsonObject values) {

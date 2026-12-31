@@ -106,7 +106,7 @@ public final class OnyxSkins extends GuiScreen {
     worker.submit(this::loadRecent);
     if (!SkinApi.usable(token)) {
       loadingCurrent = false;
-      say("Sign in with a Microsoft account in the launcher to change your skin.", true);
+      say("Needs a Microsoft account", true);
       return;
     }
     worker.submit(() -> {

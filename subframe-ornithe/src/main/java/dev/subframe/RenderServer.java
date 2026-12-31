@@ -65,6 +65,7 @@ final class RenderServer {
             BackgroundRender.lowerOwnPriority();
             server.dir.mkdirs();
             server.writeState("starting", null);
+            Encoders.warm(new File(server.dir, "encoders.txt"));
         }
         server.step();
     }

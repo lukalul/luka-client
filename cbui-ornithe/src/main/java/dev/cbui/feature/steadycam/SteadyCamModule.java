@@ -39,6 +39,8 @@ public final class SteadyCamModule extends FeatureModule implements Features.Syn
   private final Setting.Toggle rigidHand;
   /** Parallax Fix (MC-1846): the first-person camera at the eyes instead of 0.1 block behind them. Last row of the card. */
   private final Setting.Toggle parallaxFix;
+  /** How far behind the player the camera stands; walls still stop it as they always did. */
+  private final Setting.Slider distance;
 
   public SteadyCamModule(BetterHurtCamModule hurtCam) {
     // the card was "Shake Tweaks" (UTILITY) before 2026-12-02; CardRenames moves its saved entry
@@ -53,12 +55,13 @@ public final class SteadyCamModule extends FeatureModule implements Features.Syn
         "Hand follows the view rigidly", false, "The held item no longer trails behind quick mouse turns")));
     parallaxFix = grouped(VIEW, add(new Setting.Toggle(
         "Parallax Fix", false, "Puts the first-person camera at your eyes, not slightly behind your head (MC-1846)")));
+    distance = grouped(VIEW, add(new Setting.Slider("Third-person distance", 4, 1, 12, 0.5f, "Blocks between you and the camera in third person. Minecraft's own is 4.")));
   }
 
   @Override public String category() { return "VISUALS"; }
 
   @Override public String searchWords() {
-    return "shake tweaks steady cam bob bobbing hurtcam hurt cam better hurt cam damage tilt health bar hearts blink parallax fix eyes camera too far back mc-1846";
+    return "shake tweaks steady cam bob bobbing hurtcam hurt cam better hurt cam damage tilt health bar hearts blink parallax fix eyes camera too far back mc-1846 f5 third person camera distance";
   }
 
   /** The module when it exists and is switched on, else null. */
@@ -94,6 +97,12 @@ public final class SteadyCamModule extends FeatureModule implements Features.Syn
 
   /** True when the first-person camera should sit at the eyes (vanilla puts it 0.1 block behind them). */
   public boolean parallaxFix() { return parallaxFix.get(); }
+
+  /** The third-person distance as a share of the game's own. */
+  public static float distanceScale() {
+    SteadyCamModule module = active();
+    return module == null ? 1f : module.distance.get() / 4f;
+  }
 
   /** True while the hurt tilt shows on the view or the hand. */
   public boolean hurtTiltShown() { return !viewHurtOff.get() || !handHurtOff.get(); }

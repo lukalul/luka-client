@@ -84,6 +84,11 @@ How well you timed your jump after a hit.
 The server's scoreboard, in the size and place you want.
 front: Hide red score numbers; Hide Hypixel date and address; Hide scoreboard key
 
+[Game titles]
+The big words servers show in the middle of the screen. Move, size or hide them.
+Game titles = Titles
+front: Title; Title size (%); Subtitle; Subtitle size (%); Fit to the screen; Opacity (%); Longest time (s)
+
 [Boss bar]
 Moves and sizes the server's boss bars.
 
@@ -126,7 +131,7 @@ FOVChanger = FOV Changer
 Turns off view bobbing and the shake when you are hit.
 key: Toggle HurtCam = Hurt shake on/off key
 front: Camera walking bob off; Hand walking bob off; Camera hurt tilt off; Hand hurt tilt off; HurtCam multiplier; Health bar blinking
-More: Hurt shake on/off key; Hand still while holding a map; Up-and-down bob only; Use OLD HurtCam type; HurtCam tilt; Hand follows the view rigidly; Parallax Fix
+More: Hurt shake on/off key; Hand still while holding a map; Up-and-down bob only; Use OLD HurtCam type; HurtCam tilt; Hand follows the view rigidly; Third-person distance; Parallax Fix
 Camera walking bob off = No walking bob
 Hand walking bob off = No hand bob
 Camera hurt tilt off = No hurt shake
@@ -200,23 +205,22 @@ Look: Start colour; Done colour; Outline; Outline width; Label follows progress 
 Chunk borders and light levels in the world.
 front: Chunk borders; Light levels; On/off key
 
-[Time Changer]
-Sets the time of day, only for you.
+[Ambiance]
+Your own time, weather, sky and fog, only on your screen.
 key: Time Changer - push clock ahead = Later key (hold)
 key: Time Changer - pull clock back = Earlier key (hold)
-front: Hour of day; Moon; Run the day fast; Day speed; Follow real sun
-Keys and more: Later key (hold); Earlier key (hold); Use today's real moon phase; Hold-key speed
+Time+: Change the time; Hour of day; Run the day fast; Day speed; Moon; Follow real sun; Use today's real moon phase; Later key (hold); Earlier key (hold); Hold-key speed
+Weather+: Change the weather; Current Weather; Sky and light too; Cloudy sky (%); Thunderstorm (%); Intensity (%); Opacity (%); Allow Through Blocks
+Sky and fog+: Change sky and fog; Own sky colour; Sky colour; Custom fog distance; Fog distance (blocks); Render distance fog density; Render distance fog colour; Fog colour; Water fog density
+Current Weather = What falls
+Allow Through Blocks = Also under roofs
+Custom fog distance = Own fog distance
+Render distance fog density = Fog density
+Render distance fog colour = Own fog colour
 
 [Mouse Sensitivity]
 Your sensitivity in cm for a full turn.
 say: §7Move your mouse §f30 cm|§7and you turn §fonce around
-
-[Custom Weather]
-Clear sky, rain or snow, only for you.
-Current Weather = Weather
-
-[Fog Control]
-How thick the fog is and its colour.
 
 [Sounds]
 The volume of every single sound in the game.
@@ -230,11 +234,13 @@ TNTCountdown = TNT Countdown
 [Nametags]
 How names over players look.
 front: Show my own name; Hide all nametags; Blocked by walls; Box behind name; Shadow under letters; Vertical shift; Name colour; Force this colour
-Label box: Box colour; Round box corners; Corner roundness; Side padding; Top and bottom padding
+Label box: Box colour; Box in the team's colour; Box opacity (%); Round box corners; Corner roundness; Side padding; Top and bottom padding
 Hide with F1: Hide players' names; Hide armor stand names; Hide mob and other names
 Server tags: Show the server's tags; Visible through walls; On inventory model
 Box behind name = Background
 Box colour = Background colour
+Box in the team's colour = Team colour
+Box opacity (%) = Background opacity (%)
 Shadow under letters = Text shadow
 Vertical shift = Height
 
@@ -257,6 +263,9 @@ tabs: Default; Ally; Foe
 @When: Low health tint; Bow spread; Third person; Always in spectator
 Reach = Length
 
+[Live Updates]
+Gets new builds while you play.
+say: §aUpdated to a new build while you play|§7No restart needed
 [Old Animations]
 Hand and sword animations as in 1.7.
 
@@ -319,7 +328,8 @@ key: Toggle Fullbright = On/off key
 
 [Chat]
 How the chat looks and what it marks.
-front: Background; Text shadow; Smooth chat; Stack repeated messages; Timestamps; Highlight your name; Mention sound; Hide chat key
+front: Size (%); Width; Background; Text shadow; Smooth chat; Stack repeated messages; Timestamps; Highlight your name; Mention sound; Hide chat key
+Height and opacity: Height; Height while typing; Opacity (%)
 Box: Background color; Corner radius; Padding; Border
 Mentions: Also highlight words; Highlight colour
 More: Long chat history; Ctrl+click copies

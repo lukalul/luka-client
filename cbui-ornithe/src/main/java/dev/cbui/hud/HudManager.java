@@ -23,7 +23,7 @@ public final class HudManager {
   public HudManager() {
     // Direction, Resource packs, Memory and Server address boxes were removed 2026-12-09 (Coordinates shows the facing)
     modules.add(new KeystrokesModule()); modules.add(new MouseMovementModule()); modules.add(new CpsModule()); modules.add(new FpsModule()); modules.add(new CoordinatesModule());
-    modules.add(new ArmourModule()); modules.add(new PotionModule()); modules.add(new ToggleSprintModule()); modules.add(new PotionCounterModule()); modules.add(new ItemCounterModule()); modules.add(new PingModule()); modules.add(new TpsModule()); modules.add(new ClockModule()); modules.add(new InputLatencyModule()); modules.add(new ComboModule()); modules.add(new ReachModule()); modules.add(new JumpResetModule()); modules.add(new ScoreboardModule()); modules.add(new BossBarModule()); modules.add(new GuiBlurModule()); modules.add(new AlertsModule());
+    modules.add(new ArmourModule()); modules.add(new PotionModule()); modules.add(new ToggleSprintModule()); modules.add(new PotionCounterModule()); modules.add(new ItemCounterModule()); modules.add(new PingModule()); modules.add(new TpsModule()); modules.add(new ClockModule()); modules.add(new InputLatencyModule()); modules.add(new ComboModule()); modules.add(new ReachModule()); modules.add(new JumpResetModule()); modules.add(new ScoreboardModule()); modules.add(new BossBarModule()); modules.add(new TitlesModule()); modules.add(new dev.cbui.feature.chat.ChatPlaceModule()); modules.add(new GuiBlurModule()); modules.add(new AlertsModule());
     modules.add(new PaperDollModule()); modules.add(new SpeedModule()); modules.add(new StopwatchModule()); modules.add(new InventoryModule());
     try { modules.addAll(dev.cbui.feature.Features.create()); } catch (Throwable error) { Cbui.reportOnce("feature modules", error); }
     // the block being broken, for Block Break Progress and replays (InputTrack)
@@ -74,6 +74,8 @@ public final class HudManager {
         catch (Throwable error) { failed(module); Cbui.reportOnce("module tick: " + module.name(), error); }
     }
     dev.cbui.gui.onyx.PausePanel.tick();
+    try { dev.cbui.feature.chat.ChatPlaceModule.endTick(); }
+    catch (Throwable error) { Cbui.reportOnce("chat place", error); }
     try { dev.cbui.config.ServerProfiles.tick(); }
     catch (Throwable error) { Cbui.reportOnce("server profiles", error); }
     try { dev.cbui.hud.module.SprintKey.endTick(net.minecraft.client.Minecraft.getMinecraft()); }
@@ -180,7 +182,7 @@ public final class HudManager {
   public List<HudElement> editorElements() {
     List<HudElement> out = new ArrayList<>();
     for (AbstractHudModule module : modules) {
-      if (!module.hasHud() || !module.enabled()) continue;
+      if (!module.hasHud() || !module.enabled() || home && underButtons(module)) continue;
       HudElement e = nativeElements.get(module);
       if (e == null) nativeElements.put(module, e = new NativeHudElement(module));
       out.add(e);
@@ -188,10 +190,25 @@ public final class HudManager {
     return out;
   }
 
+  /** The titles' usual place is under the menu key's buttons: their box is only in the whole editor, unless it was moved. */
+  private static boolean underButtons(AbstractHudModule module) {
+    return module instanceof TitlesModule && module.anchor() == Anchor.CENTER;
+  }
+
+  private static boolean home;
+
+  /** The menu key's screen with its buttons in the middle is open. */
+  public static void home(boolean open) { home = open; }
+
+  private static boolean editing;
+
+  /** Whether a HUD editor is open and shows samples in place of the real thing. */
+  public static boolean editing() { return editing; }
+
   /** The CBUI HUD editor opened or closed. */
   public void editorOpen(boolean open) {
     if (editorOpen == open) return;
-    editorOpen = open;
+    editing = editorOpen = open;
     HudCache.dirty = true;
   }
 

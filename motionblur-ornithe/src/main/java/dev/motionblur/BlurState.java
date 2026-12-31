@@ -47,12 +47,12 @@ public final class BlurState {
         resetHistory();
     }
 
-    public boolean hasHistory() {
-        return historyValid;
-    }
-
     private void resetHistory() {
         historyValid = false;
         frame = 0;
+    }
+
+    public boolean hasHistory() {
+        return historyValid;
     }
 }

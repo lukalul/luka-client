@@ -79,6 +79,33 @@ public final class VulkanApi {
     }
   }
 
+  private static java.lang.invoke.MethodHandle packOn;
+  private static boolean packOnLooked;
+
+  /** Whether a shader pack draws the world, cheap enough for every frame. */
+  public static boolean packDraws() {
+    if (!packOnLooked) {
+      packOnLooked = true;
+      try {
+        Class<?> type = own != null ? own : find(FORK_PACKS);
+        if (type != null) {
+          java.lang.reflect.Method asked = type.getMethod(own != null ? "shaderPackActive" : "active");
+          if (asked.getReturnType() == boolean.class) packOn = java.lang.invoke.MethodHandles.publicLookup().unreflect(asked);
+        }
+      } catch (ReflectiveOperationException | LinkageError older) {
+        // a renderer without it
+      }
+    }
+    if (packOn == null) return false;
+    try {
+      return (boolean) packOn.invokeExact();
+    } catch (Throwable error) {
+      packOn = null;
+      Cbui.reportOnce("asking for the shader pack", error);
+      return false;
+    }
+  }
+
   /** The same question to either renderer: its name on luka's own, and class and name on the fork. */
   private static Object ask(String ownName, String forkClass, String forkName) {
     if (own != null) return call(ownName);

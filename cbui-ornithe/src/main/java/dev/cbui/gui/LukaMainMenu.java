@@ -95,7 +95,7 @@ public class LukaMainMenu extends GuiMainMenu {
         float bx = centerX - 50;
         mainButtons.get(0).set(bx, height / 2f + 5, 100, 12);
         mainButtons.get(1).set(bx, height / 2f + 24, 100, 12);
-        LukaFontRenderer font = Fonts.regular();
+        LukaFontRenderer font = Fonts.screen();
         float limit = width - 40;
         float x = 124;
         for (int i = 0; i < topButtons.size(); i++) {
@@ -141,7 +141,7 @@ public class LukaMainMenu extends GuiMainMenu {
             for (Button b : mainButtons) b.drawGradient(mouseX, mouseY, now, guiFactor);
             drawLogo(now, slide);
 
-            LukaFontRenderer small = Fonts.regular();
+            LukaFontRenderer small = Fonts.screen();
             String version = "luka " + displayVersion();
             small.drawStringWithShadow(version, 5, height - 14, 0x70FFFFFF);
             // SEND LOGS, bottom right: opens SendLogsScreen
@@ -169,7 +169,7 @@ public class LukaMainMenu extends GuiMainMenu {
 
         // account name, top right; a click opens the account switcher
         String shown = mc.getSession().getUsername();
-        LukaFontRenderer font = Fonts.regular();
+        LukaFontRenderer font = Fonts.screen();
         float shownW = font.getStringWidth(shown);
         float nameLeft = width - 35 - shownW;
         Button last = topButtons.get(topButtons.size() - 1);
@@ -272,6 +272,11 @@ public class LukaMainMenu extends GuiMainMenu {
 
     private static String scene() {
         return dev.cbui.gui.onyx.OnyxOptions.text("titleScene", "valley").toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** Whether the picture is dark by itself. */
+    protected static boolean darkScene() {
+        return pictures() == 1;
     }
 
     /** The chosen set of pictures (the last one is Minecraft's own or the resource pack's), or -1 for the violet background. */
@@ -495,11 +500,6 @@ public class LukaMainMenu extends GuiMainMenu {
         // Escape does nothing here: the luka menu is the title screen
     }
 
-    private void unusedKeyHook(int keyCode) {
-        try { if (keyCode == -1) { Cbui.openVanillaMenuOnce(); mc.displayGuiScreen(new GuiMainMenu()); } }
-        catch (Throwable error) { fallback("keyboard input", error); }
-    }
-
     protected void fallback(String area, Throwable error) {
         Cbui.reportOnce("main-menu " + area, error);
         Cbui.openVanillaMenuOnce();
@@ -573,12 +573,12 @@ public class LukaMainMenu extends GuiMainMenu {
             int right = Draw.lerpColor(0xFF323232, 0xFF8C64B9, hover);
             Draw.gradientH(x, y, x + w / 2f, y + h, left, mid);
             Draw.gradientH(x + w / 2f, y, x + w, y + h, mid, right);
-            drawCentredOnPixels(Fonts.regular(), label, x + w / 2f, y + 0.5f, 0xFFFFFFFF, false, factor);
+            drawCentredOnPixels(Fonts.screen(), label, x + w / 2f, y + 0.5f, 0xFFFFFFFF, false, factor);
         }
 
         void drawText(int mx, int my, long now) {
             fade(inside(mx, my), now);
-            LukaFontRenderer font = Fonts.regular();
+            LukaFontRenderer font = Fonts.screen();
             font.drawCentered(label, x + w / 2f, y + 6, Draw.lerpColor(0xFFFFFFFF, RED, hover));
             if (hover > 0.01f) Draw.rect(x + 4, y + 17, x + w - 4, y + 18, (((int)(255 * hover)) << 24) | (RED & 0xFFFFFF));
         }

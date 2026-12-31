@@ -31,6 +31,30 @@ final class BlurProgram {
         + "    gl_FragColor = texture2D(picture, place) * weight.x + texture2D(second, place) * weight.y;\n"
         + "}\n";
 
+    // the same with the frame's colours corrected on the way (BlurRenderer.gradeSource holds the function "grade")
+    private static final String GRADED_ONE = "uniform sampler2D picture;\n"
+        + "uniform vec2 weight;\n" // unused, opacity
+        + "varying vec2 place;\n"
+        + "void main() {\n"
+        + "    gl_FragColor = vec4(grade(texture2D(picture, place).rgb), weight.y);\n"
+        + "}\n";
+    /** The corrected frame with the history laid over it, the alpha of the frame kept. */
+    private static final String GRADED_MIX = "uniform sampler2D picture;\n"
+        + "uniform sampler2D second;\n"
+        + "uniform vec2 weight;\n" // of the history; 1 = the brighter one wins (V1)
+        + "varying vec2 place;\n"
+        + "void main() {\n"
+        + "    vec4 frame = texture2D(picture, place);\n"
+        + "    vec3 now = grade(frame.rgb), old = texture2D(second, place).rgb;\n"
+        + "    gl_FragColor = vec4(weight.y > 0.5 ? max(now, old * weight.x) : mix(now, old, weight.x), frame.a);\n"
+        + "}\n";
+
+    /** The two programs made for one text of the colour function, and where their weights are. */
+    private static final class Graded {
+        int one, mix, oneWeight, mixWeight;
+    }
+
+    private static final java.util.Map<String, Graded> GRADED = new java.util.HashMap<String, Graded>();
     private static boolean tried;
     private static int one, two, oneWeight, twoWeight;
 
@@ -70,6 +94,71 @@ final class BlurProgram {
             pass.quad(picture, 1F, 1F);
         } finally {
             GL20.glUseProgram(before);
+        }
+    }
+
+    /** The programs for this colour function; null when they cannot be made (then the colours are corrected on their own). */
+    private static Graded graded(String source) {
+        if (GRADED.containsKey(source)) return GRADED.get(source);
+        int before = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
+        Graded made = null;
+        try {
+            Graded g = new Graded();
+            g.one = link("#version 120\n" + source + GRADED_ONE);
+            g.mix = link("#version 120\n" + source + GRADED_MIX);
+            g.oneWeight = GL20.glGetUniformLocation(g.one, "weight");
+            g.mixWeight = GL20.glGetUniformLocation(g.mix, "weight");
+            GL20.glUseProgram(g.one);
+            GL20.glUniform1i(GL20.glGetUniformLocation(g.one, "picture"), 0);
+            GL20.glUseProgram(g.mix);
+            GL20.glUniform1i(GL20.glGetUniformLocation(g.mix, "picture"), 0);
+            GL20.glUniform1i(GL20.glGetUniformLocation(g.mix, "second"), 1);
+            made = g;
+        } catch (Throwable t) {
+            MotionBlur.report("blur shaders with colour correction unavailable", t);
+        } finally {
+            GL20.glUseProgram(before);
+        }
+        GRADED.put(source, made);
+        return made;
+    }
+
+    static boolean canGrade(String source) {
+        return source != null && ready() && graded(source) != null;
+    }
+
+    /** The picture bound to unit 0, corrected, over the whole target. */
+    static void gradedQuad(BlurRenderer.Pass pass, int picture, float opacity) {
+        Graded g = graded(BlurRenderer.source);
+        int before = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
+        try {
+            GL20.glUseProgram(g.one);
+            GL20.glUniform2f(g.oneWeight, 1F, opacity);
+            BlurRenderer.uniforms.accept(g.one);
+            pass.quad(picture, 1F, 1F);
+        } finally {
+            GL20.glUseProgram(before);
+        }
+    }
+
+    /** The picture, corrected, and the history over it. */
+    static void gradedQuad(BlurRenderer.Pass pass, int picture, int history, float keep, boolean phosphor) {
+        Graded g = graded(BlurRenderer.source);
+        int before = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
+        GL13.glActiveTexture(GL13.GL_TEXTURE1);
+        int bound = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        try {
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, history);
+            GL13.glActiveTexture(GL13.GL_TEXTURE0);
+            GL20.glUseProgram(g.mix);
+            GL20.glUniform2f(g.mixWeight, keep, phosphor ? 1F : 0F);
+            BlurRenderer.uniforms.accept(g.mix);
+            pass.quad(picture, 1F, 1F);
+        } finally {
+            GL20.glUseProgram(before);
+            GL13.glActiveTexture(GL13.GL_TEXTURE1);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, bound);
+            GL13.glActiveTexture(GL13.GL_TEXTURE0);
         }
     }
 

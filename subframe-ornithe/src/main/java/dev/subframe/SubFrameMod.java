@@ -69,6 +69,18 @@ public final class SubFrameMod implements ClientModInitializer {
     /** Discord compatibility for rendered videos (Encoders.discordArgs), and the size a blended render aims under. */
     static boolean discord = false;
     static int discordMb = 10;
+    /** The highest frame rate a video for Discord has. */
+    static final int DISCORD_FPS = 60;
+
+    /** Whether the chosen frame rate goes with Discord: with motion blur always, raw frames only up to {@link #DISCORD_FPS}. */
+    static boolean discordFits() {
+        return allowedFps(outputFps) <= DISCORD_FPS;
+    }
+
+    /** Discord is chosen and the frame rate allows it. The choice itself is kept for when the rate is lower again. */
+    static boolean discordOn() {
+        return discord && discordFits();
+    }
     /** The sizes the Discord size button steps through: Discord's free limit, then common Nitro and server limits. */
     static final int[] DISCORD_SIZES = {10, 25, 50, 100, 500};
     static boolean captureLive = Boolean.getBoolean("subframe.diff");
@@ -95,7 +107,7 @@ public final class SubFrameMod implements ClientModInitializer {
                 return f;
             }
         }
-        return recording.getParentFile();
+        return SideFiles.videos(recording);
     }
     static String encoderArgs = Encoders.CPU_BLENDED;
     static String encoderMode = "auto";
@@ -128,6 +140,7 @@ public final class SubFrameMod implements ClientModInitializer {
             loadConfig();
             if (!RenderJob.active()) {
                 TakeRescue.atStart(new File(Minecraft.getMinecraft().mcDataDir, "subframe"));
+                SideFiles.tidyLater(new File(Minecraft.getMinecraft().mcDataDir, "subframe"));
             }
             if (SelfTest.enabled()) {
                 selfTest = new SelfTest();
@@ -174,11 +187,6 @@ public final class SubFrameMod implements ClientModInitializer {
     /** Called by luka's Instant Replay card when its key is pressed: saves the last seconds as subframe/clip-<time>.sfr. */
     public static void saveClip() {
         Recorder.saveClipKey();
-    }
-
-    /** True while instant replay keeps a rolling take (for luka's card and tests). */
-    public static boolean instantReplayRunning() {
-        return Recorder.instantRunning();
     }
 
     /** Whether the desktop sound and a microphone can be recorded here (Windows and 64-bit Linux). */
@@ -379,6 +387,7 @@ public final class SubFrameMod implements ClientModInitializer {
             if (Replay.active != null) {
                 Replay.keepPointerVisible();
             }
+            holdGame();
             if (!renderGame()) {
                 AudioPlayer.frame();
             } else {
@@ -398,11 +407,42 @@ public final class SubFrameMod implements ClientModInitializer {
             }
             Replay replay = Replay.active;
             if (replay != null) {
-                replay.onRenderEnd();
+                if (gameHeld) { // the game's own drawing asks for it too, and the video's frames go through that
+                    Minecraft.getMinecraft().skipRenderWorld = false;
+                }
+                replay.frames();
             }
+            TimelineShots.frameEnd(recorder != null && recorder.keeps() ? recorder : null);
             ReplayCovers.frame();
         } catch (Throwable t) {
             problem("onRenderEnd", t);
+        }
+    }
+
+    /** True when this subframe goes without the overlay. */
+    public static boolean holdHud() {
+        Replay r = Replay.active;
+        return r != null && r.holdHud();
+    }
+
+    private static boolean gameHeld;
+
+    /** While a render draws its own frames the game draws none in between: nobody sees them and they cost as much. */
+    private static void holdGame() {
+        Replay r = Replay.active;
+        boolean hold = r != null && r.drawsForGame();
+        if (hold || gameHeld) {
+            Minecraft.getMinecraft().skipRenderWorld = hold;
+        }
+        gameHeld = hold;
+    }
+
+    /** The view is finished and the HUD comes next. */
+    public static void beforeHud() {
+        try {
+            TimelineShots.beforeHud();
+        } catch (Throwable t) {
+            problem("beforeHud", t);
         }
     }
 

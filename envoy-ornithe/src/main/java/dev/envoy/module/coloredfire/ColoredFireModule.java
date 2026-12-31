@@ -36,20 +36,20 @@ public final class ColoredFireModule {
     private static void set(FireOrder order) {
         if (order.player == null || order.color == null) return;
         ColoredFireState.override(order.player, order.color.intValue());
-        Envoy.LOGGER.info("[ColoredFire] override {} #{}", order.player,
+        Envoy.LOGGER.debug("[ColoredFire] override {} #{}", order.player,
             String.format("%06X", order.color.intValue() & 0xFFFFFF));
     }
 
     private static void unset(UUID player) {
         if (player != null) {
             ColoredFireState.reset(player);
-            Envoy.LOGGER.info("[ColoredFire] reset {}", player);
+            Envoy.LOGGER.debug("[ColoredFire] reset {}", player);
         }
     }
 
     private static void clear() {
         ColoredFireState.resetAll();
-        Envoy.LOGGER.info("[ColoredFire] reset all");
+        Envoy.LOGGER.debug("[ColoredFire] reset all");
     }
 
     private static final class FireOrder { private UUID player; private Integer color; }

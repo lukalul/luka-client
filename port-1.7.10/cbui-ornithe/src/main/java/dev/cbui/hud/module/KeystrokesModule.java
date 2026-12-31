@@ -24,7 +24,7 @@ import org.lwjgl.opengl.GL11;
  * mouse keys. With the Custom layout the keys are the player's own: any key or game action, its own label, placed and
  * sized freely in the key editor ({@link KeystrokesEditorScreen}).
  */
-public final class KeystrokesModule extends AbstractHudModule {
+public final class KeystrokesModule extends AbstractHudModule implements dev.cbui.hud.Sample {
   private static final int FORWARD = 0, LEFT = 1, BACK = 2, RIGHT = 3, LMB = 4, RMB = 5, JUMP = 6, SNEAK = 7, KEYS = 8;
   /** Extra keys (the "Extra keys" row) take the slots after the fixed keys. */
   private static final int EXTRA = 6, SLOTS = KEYS + EXTRA;
@@ -150,6 +150,9 @@ public final class KeystrokesModule extends AbstractHudModule {
   private static int styleIndex(String s) {
     return ROUNDED.equals(s) ? S_ROUNDED : OUTLINE.equals(s) ? S_OUTLINE : GLASS.equals(s) ? S_GLASS : SMOOTH.equals(s) ? S_SMOOTH : S_CLASSIC;
   }
+
+  /** The keys and the box's size, for the menu's picture of a switched-off box. */
+  @Override public void sample() { tick(); }
 
   @Override public void tick() {
     String current = layout.get();

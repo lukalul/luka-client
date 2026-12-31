@@ -62,14 +62,14 @@ public final class ReachModule extends ValueModule {
         }
         if (hit == null) return;
         last = eyes.distanceTo(hit);
-        lastHit = System.currentTimeMillis();
+        lastHit = dev.cbui.render.ReplayClock.hudMillis();
         dirty = true;
     }
 
     @Override public void tick() {
         if (mc.thePlayer == null) return;
         float clear = clearAfter.get();
-        if (clear > 0 && last >= 0 && System.currentTimeMillis() - lastHit > clear * 1000f) {
+        if (clear > 0 && last >= 0 && Math.abs(dev.cbui.render.ReplayClock.hudMillis() - lastHit) > clear * 1000f) {
             last = -1;
             dirty = true;
         }

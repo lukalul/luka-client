@@ -453,8 +453,8 @@ final class KeystrokesEditorScreen extends GuiScreen {
       if (mc.theWorld == null) drawGradientRect(0, 0, width, height, 0xFF100C13, 0xFF1A1522);
       else drawGradientRect(0, 0, width, height, 0x90000000, 0xC0000000);
       UiWidgets.glass(px, py, px + pw, py + ph, 6, 0xF0080709);
-      LukaFontRenderer font = Fonts.regular();
-      Fonts.bold().drawStringWithShadow("KEYSTROKES KEYS", px + 12, py + 9, 0xFFFFFFFF);
+      LukaFontRenderer font = Fonts.screen();
+      Fonts.screenBold().drawStringWithShadow("KEYSTROKES KEYS", px + 12, py + 9, 0xFFFFFFFF);
       String count = keys.size() + " / " + KeystrokesModule.MAX_CUSTOM + " keys";
       font.drawStringWithShadow(count, canvasX + canvasW - font.getStringWidth(count), py + 9, MUTED);
       drawCanvas(mx, my, partialTicks);
@@ -523,13 +523,13 @@ final class KeystrokesEditorScreen extends GuiScreen {
     }
     if (keys.isEmpty()) {
       String hint = "No keys yet: add one on the right";
-      Fonts.regular().drawStringWithShadow(hint, canvasX + (canvasW - Fonts.regular().getStringWidth(hint)) / 2f,
+      Fonts.screen().drawStringWithShadow(hint, canvasX + (canvasW - Fonts.screen().getStringWidth(hint)) / 2f,
           canvasY + canvasH / 2f - 4, MUTED);
     }
   }
 
   private void drawColumn(int mx, int my) {
-    LukaFontRenderer font = Fonts.regular();
+    LukaFontRenderer font = Fonts.screen();
     int x = px + pw - 12 - COLUMN, y = py + 26, half = (COLUMN - 4) / 2;
     font.drawStringWithShadow("Add", x, y, MUTED);
     y += 10;
@@ -597,7 +597,7 @@ final class KeystrokesEditorScreen extends GuiScreen {
 
   /** The game action list in the side column: click one to bind the selected key to it. */
   private void drawActions(int mx, int my) {
-    LukaFontRenderer font = Fonts.regular();
+    LukaFontRenderer font = Fonts.screen();
     int x = px + pw - 12 - COLUMN, y = py + 26;
     button("Back", x, y, COLUMN, BUTTON_H, mx, my, false, () -> picking = false);
     int top = y + BUTTON_H + 4, bottom = py + ph - 28;
@@ -611,7 +611,7 @@ final class KeystrokesEditorScreen extends GuiScreen {
       for (Object row : actionRows) {
         if (yy + LIST_ROW > top && yy < bottom) {
           if (row instanceof String) {
-            Fonts.bold().drawStringWithShadow(fitText((String) row, COLUMN), x, yy + 2, MUTED);
+            Fonts.screenBold().drawStringWithShadow(fitText((String) row, COLUMN), x, yy + 2, MUTED);
           } else {
             final KeyBinding b = (KeyBinding) row;
             boolean on = b.getKeyDescription().equals(current);
@@ -652,7 +652,7 @@ final class KeystrokesEditorScreen extends GuiScreen {
 
   private static String fitText(String s, int max) {
     if (s == null) return "";
-    LukaFontRenderer font = Fonts.regular();
+    LukaFontRenderer font = Fonts.screen();
     if (font.getStringWidth(s) <= max) return s;
     String out = s;
     while (out.length() > 1 && font.getStringWidth(out + "..") > max) out = out.substring(0, out.length() - 1);

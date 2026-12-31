@@ -56,7 +56,7 @@ final class Downscaler {
         progOut = o;
     }
 
-    private static int texture(int w, int h, int format, int type) {
+    static int texture(int w, int h, int format, int type) {
         int t = GL11.glGenTextures();
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, t);
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);

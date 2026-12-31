@@ -1,0 +1,24 @@
+plugins { id 'java' }
+
+version = '0.1.0'
+group = 'dev.live'
+
+repositories {
+    mavenCentral()
+    maven { url = 'https://maven.fabricmc.net/' }
+}
+
+dependencies {
+    compileOnly 'net.fabricmc:fabric-loader:0.20.1'
+    compileOnly 'net.fabricmc:sponge-mixin:0.17.5+mixin.0.8.7'
+    compileOnly 'org.ow2.asm:asm:9.8'
+    compileOnly 'org.ow2.asm:asm-tree:9.8'
+    compileOnly 'org.ow2.asm:asm-commons:9.8'
+    compileOnly 'org.ow2.asm:asm-analysis:9.8'
+    compileOnly 'com.google.code.gson:gson:2.2.4'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 21
+}

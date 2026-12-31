@@ -28,9 +28,8 @@ import net.minecraft.client.Minecraft;
 final class Studio {
     static final int TRACKS = 3;
     static final double[] SPEEDS = {0.25, 0.5, 0.75, 1, 1.5, 2};
-    static final String[] SIZES = {"720p", "1080p", "1440p", "Window"};
-    static final int[][] SIZE_PX = {{1280, 720}, {1920, 1080}, {2560, 1440}, {0, 0}};
-    static final int[] FPS = {30, 60, 120};
+    static final String[] SIZES = {"720p", "1080p", "1440p", "Window", "4K"};
+    static final int[][] SIZE_PX = {{1280, 720}, {1920, 1080}, {2560, 1440}, {0, 0}, {3840, 2160}};
     static final int[] BLUR = {1, 2, 4, 8};
     static final String[] HUD = {"Full", "Off"};
 
@@ -96,7 +95,25 @@ final class Studio {
     static int selected = -1;
     static double playhead;
     static boolean playing;
-    static int size = 1, fps = 1, blur, hud;
+    static int size = 1, blur, hud;
+    /** The frame rate asked for, 1 to 1,000,000; {@link #outputFps} is what a video gets. */
+    static int rate = 60;
+
+    /** The video's frame rate: with motion blur 30 or 60, as on the export page. */
+    static int outputFps() {
+        return BLUR[blur] == 1 ? rate : rate <= 30 ? 30 : 60;
+    }
+
+    /** What to ask before a very big export, or null. */
+    static String[] bigRender() {
+        Minecraft mc = Minecraft.getMinecraft();
+        int[] px = SIZE_PX[size][0] == 0 ? new int[] {mc.displayWidth, mc.displayHeight} : SIZE_PX[size];
+        double seconds = 0;
+        for (Part p : parts()) {
+            seconds += p.clip == null ? 0 : p.b - p.a;
+        }
+        return ReplayMenuScreen.bigRender(seconds, px[0], px[1], outputFps(), BLUR[blur]);
+    }
     static String message = "";
     private static long messageAt;
     private static int nextId = 1;
@@ -117,7 +134,20 @@ final class Studio {
 
     // ---- opening and closing ----
 
-    /** Opens the studio; with an empty timeline the recording picked in the manager (if any) is put on it. */
+    /** Opens the editor with this recording on its timeline: at the end, unless it is there already. */
+    static void edit(File f) {
+        load();
+        boolean there = false;
+        for (Clip c : clips) {
+            there |= f.equals(c.file);
+        }
+        if (!there && !clips.isEmpty()) {
+            addCut(f);
+        }
+        openStudio(f);
+    }
+
+    /** Opens the editor; with an empty timeline the recording picked in the list (if any) is put on it. */
     static void openStudio(File picked) {
         Minecraft mc = Minecraft.getMinecraft();
         load();
@@ -495,7 +525,7 @@ final class Studio {
                 playing = false;
             } else if (System.currentTimeMillis() - switchAt > 300) {
                 switchAt = System.currentTimeMillis();
-                say("Loading " + c.name());
+                say("Loading " + ReplayGrid.title(c.file));
                 Replay.previewSpeed = c.speed;
                 Replay.startPreviewAt(c.file, ns);
                 if (Replay.active == null) {
@@ -597,11 +627,10 @@ final class Studio {
             n++;
         }
         if (n == 0) {
-            say("Add a replay to the timeline first");
+            say("Add a replay first");
             return;
         }
-        File renders = SubFrameMod.videoDir == null || SubFrameMod.videoDir.trim().isEmpty()
-                ? new File(ReplayManagerScreen.dir(), "renders") : SubFrameMod.videoDirFor(new File(ReplayManagerScreen.dir(), "x.sfr"));
+        File renders = SubFrameMod.videoDirFor(new File(ReplayManagerScreen.dir(), "x.sfr"));
         renders.mkdirs();
         String name = "studio-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date());
         File out = new File(renders, name + ".mp4");
@@ -613,7 +642,7 @@ final class Studio {
         job.setProperty("volume.mic", String.valueOf(volMic));
         job.setProperty("output", out.getAbsolutePath());
         job.setProperty("status", status.getAbsolutePath());
-        job.setProperty("fps", String.valueOf(FPS[fps]));
+        job.setProperty("fps", String.valueOf(outputFps()));
         job.setProperty("width", String.valueOf(SIZE_PX[size][0]));
         job.setProperty("height", String.valueOf(SIZE_PX[size][1]));
         job.setProperty("scale", String.valueOf(SubFrameMod.renderScale));
@@ -624,14 +653,14 @@ final class Studio {
             job.setProperty("hide.hud", "true");
         }
         if (BackgroundRender.submit(job) == null) {
-            say(BackgroundRender.failure() != null ? BackgroundRender.failure() : "Could not start the render");
+            say(BackgroundRender.failure() != null ? BackgroundRender.failure() : "Could not start the export");
             return;
         }
         renderStatus = status;
         renderOut = out;
         renderState = "queued";
         renderProgress = 0;
-        say("Rendering in the background" + (gaps ? " (gaps between clips are left out)" : ""));
+        say("Exporting in the background" + (gaps ? " (gaps between clips are left out)" : ""));
         SubFrameMod.LOG.info("[studio] render of " + n + " part(s) to " + out.getName());
     }
 
@@ -648,7 +677,7 @@ final class Studio {
             String server = BackgroundRender.state();
             renderState = !BackgroundRender.running() && !"done".equals(renderState) ? "error" : server.isEmpty() || server.equals("starting") ? "starting" : "queued";
             if ("error".equals(renderState)) {
-                say("The render game stopped before it started (see subframe/.studio-render/render-game.log)");
+                say("The export stopped before it started, see subframe/.studio-render/render-game.log");
             }
             return;
         }
@@ -657,9 +686,9 @@ final class Studio {
         double progress = parseDouble(p.getProperty("progress"), 0);
         renderProgress = "done".equals(state) ? 1 : Math.max(0, Math.min(1, (clip - 1 + progress) / count));
         if ("error".equals(state)) {
-            say("Render failed: " + p.getProperty("message", "see subframe/.studio-render/render-game.log"));
+            say("The export failed: " + p.getProperty("message", "see subframe/.studio-render/render-game.log"));
         } else if ("done".equals(state)) {
-            say("Rendered " + renderOut.getName());
+            say("Saved " + renderOut.getName());
         }
     }
 
@@ -711,7 +740,7 @@ final class Studio {
             }
         }
         p.setProperty("size", String.valueOf(size));
-        p.setProperty("fps", String.valueOf(fps));
+        p.setProperty("rate", String.valueOf(rate));
         p.setProperty("blur", String.valueOf(blur));
         p.setProperty("hud", String.valueOf(hud));
         p.setProperty("volume.game", String.valueOf(volGame));
@@ -781,7 +810,9 @@ final class Studio {
             lengthOf(c.file);
         }
         size = clamp(parseInt(p.getProperty("size"), 1), SIZES.length);
-        fps = clamp(parseInt(p.getProperty("fps"), 1), FPS.length);
+        // before there were typed rates: the place in a list
+        int[] old = {30, 60, 120, 240, 480, 960};
+        rate = Math.max(1, Math.min(ReplayMenuScreen.MAX_FPS, parseInt(p.getProperty("rate"), old[clamp(parseInt(p.getProperty("fps"), 1), old.length)])));
         volGame = (float) Math.max(0, Math.min(2, parseDouble(p.getProperty("volume.game"), 1)));
         volDesktop = (float) Math.max(0, Math.min(2, parseDouble(p.getProperty("volume.desktop"), 1)));
         volMic = (float) Math.max(0, Math.min(2, parseDouble(p.getProperty("volume.mic"), 1)));

@@ -136,7 +136,7 @@ public final class MessagePopups {
         now = new ArrayList<>(popups);
       }
       if (now.isEmpty() || Minecraft.getMinecraft().currentScreen instanceof OnyxFriends) return;
-      Onyx.begin();
+      Onyx.begin(Onyx.OVERLAY);
       Onyx.Theme th = Onyx.theme();
       float y = 14;
       for (Popup p : now) y += one(th, p, y);

@@ -3,6 +3,43 @@
 The launcher shows the notes below on its News page, and https://client.luka.wtf/changelog/ shows all of them. Add a new `## version`
 heading at the top for each release. A picture line right above a note belongs to that note.
 
+## 6.0.0
+**New**
+- New look: the title screen, the Esc menu, the mod menu, the replay screens and every other luka menu got a cleaner design. Everything is still where it was, and windows take up less of your screen. Multiplayer is now the highlighted button on the title screen.
+![HUD presets with a list of saved looks and a preview](https://client.luka.wtf/changelog/6.0.0/hud-presets.jpg)
+- HUD presets: save how your whole HUD looks, switch between looks and share them with a code.
+![The search with Minecraft settings and mod settings in one list](https://client.luka.wtf/changelog/6.0.0/search.jpg)
+- Search finds every setting: Minecraft's own, the ones in mods and the client's. Change it right there, or click its name to go to its page, where it lights up for a moment.
+- Chat and titles can be moved and resized in the HUD editor.
+- Name tags: pick the background colour and how see-through it is, or let it follow the team colour.
+- Ambiance: one mod for the time of day, the weather, the sky colour and the fog, only on your screen. It takes the place of Time Changer, Custom Weather and Fog Control. What you had on stays on.
+- Live updates: after this version, new luka versions go into your running game on 1.8.9 and 1.7.10. It waits for a quiet moment, never in a fight, and the chat tells you. Some updates still need a restart. You can switch it off with the Live Updates mod.
+- Texture packs change while you keep playing, without the loading screen. Very large packs and packs a server sends still load the old way.
+- Camera: third-person distance from 1 to 12 blocks.
+- Colour Correction: five new looks, Cinematic, Sunset, Pastel, Faded and Night.
+**Replays**
+- Camera points are easier: numbered cameras stand in the world with a line between them, and the timeline shows each one.
+- Rendering is a lot faster. On Vulkan a clip with heavy motion blur renders about six times as fast as before.
+- Render at any frame rate from 1 to 1,000,000 FPS.
+- When you export a video, Discord can only be picked up to 60 FPS.
+- Long recordings open faster, and the timeline is there at once for new ones.
+- The replays folder is tidy: one file for each replay, and videos go to "Videos".
+- Launcher 4.1.0 has a new, faster replay editor.
+**FPS**
+- Full lobbies run a lot better on Vulkan. With 80 players on an RTX 3070: 3,370 to 4,990 FPS on 1.8.9 and 2,910 to 4,050 FPS on 1.7.10.
+- Motion Blur and Colour Correction cost a lot less FPS on Vulkan. With both on, on an RTX 3070: 3,840 to 5,960 FPS on 1.8.9 and 4,310 to 7,040 FPS on 1.7.10.
+- Hitboxes, name tags, floating text and rain cost less FPS.
+- On Vulkan every frame the FPS counter counts now reaches your screen. Before, most of them were skipped at very high FPS, so in an empty place the number can be lower than it was while you really see many more frames.
+**Fixed**
+- The game could freeze for good or crash while closing on some graphics cards.
+- The game could close by itself on Vulkan when a menu was open while signs loaded.
+- Texture packs could bring the FPS down to almost nothing on Snapdragon laptops.
+- The team view of servers that use it works again.
+- No hit delay from a server always ends when you leave that server (1.8.9).
+- Animated skies in some packs flickered or showed thin lines at the edges.
+- Some text had coloured edges behind it.
+- Eating made its sound twice, and holding food could make noise on some servers.
+
 ## 5.1.1
 - Team HUD is gone: the list, the marks on the XP bar and the marks through walls. It showed how far away players are, and that gave away invisible ones.
 - The Combat 1.7 Feel card is gone (1.8.9). In the game only the server can switch these things on or off. Your own choice is in the launcher: Settings > Game > No hit delay, which now also covers "Disable block miss penalty". Using an item while digging works only where the server allows it.

@@ -55,10 +55,6 @@ public final class ApolloNetwork {
         Envoy.LOGGER.info("[Apollo] handler registered for {}", messageType);
     }
 
-    public void setLogAllIncoming(boolean logAllIncoming) {
-        this.logAllIncoming = logAllIncoming;
-    }
-
     public void onConnect(NetworkManager manager) {
         registrationTarget = manager;
     }
@@ -66,6 +62,8 @@ public final class ApolloNetwork {
     public void onJoinGame(NetworkManager manager) {
         playConnection = manager;
         dev.envoy.rules.ServerRules.reset();
+        // the last connection may close only after this one joined, and is then ignored: what it allowed ends here
+        CombatState.clearServer();
         forgetServer(null);
         respawnAt = 0L;
         lastRespawnAt = 0L;

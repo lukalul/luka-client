@@ -131,15 +131,5 @@ public final class GlobalOptions {
     return 1 << Math.max(0, Math.min(3, chunkPace));
   }
 
-  /** Finished chunks shown per frame under lazy chunk loading; 0 means no limit. */
-  public static int lazyUploadsPerFrame() {
-    switch (chunkPace) {
-      case 1: return 16;
-      case 2: return 8;
-      case 3: return 3;
-      default: return 0;
-    }
-  }
-
   private GlobalOptions() {}
 }

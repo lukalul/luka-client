@@ -67,13 +67,15 @@ public final class LukaFontRenderer {
         for(ListEntry e:lists.values())GL11.glDeleteLists(e.id,1);
         lists.clear();widthCache.clear();lastText=null;
     }
+    /** Frees the atlas of a size that is no longer used. */
+    void close(){try{release();}catch(Throwable error){Cbui.reportOnce("font close",error);}}
     private void build(int m)throws Exception{texture=raster(m,glyphs);built=m;}
     /**
      * Rasterises the 256 glyphs at size x m into {@code into}; returns the atlas texture. Big multipliers (a HUD box scaled
      * up) get a bigger atlas.
      */
     private DynamicTexture raster(int m,Glyph[] into)throws Exception{
-        int atlas=(m<=2&&requestedSize*m<=32)?512:requestedSize*m<=48?1024:2048;
+        int atlas=(m<=2&&requestedSize*m<=26)?512:requestedSize*m<=48?1024:2048;
         Font font;try(InputStream in=Minecraft.getMinecraft().getResourceManager().getResource(source).getInputStream()){font=Font.createFont(Font.TRUETYPE_FONT,in).deriveFont(requestedSize*m);}
         BufferedImage image=new BufferedImage(atlas,atlas,BufferedImage.TYPE_INT_ARGB);Graphics2D g=image.createGraphics();
         // transparent white, not transparent black: bilinear filtering then never blends a dark fringe into glyph edges
@@ -219,6 +221,12 @@ public final class LukaFontRenderer {
     private int vanillaWidth(String text){int scale=vanillaScale();long now=System.currentTimeMillis();if(now-vanillaWidthsAt>1000L||scale!=vanillaWidthsScale||vanillaWidths.size()>2048){vanillaWidths.clear();vanillaWidthsAt=now;vanillaWidthsScale=scale;}Integer w=vanillaWidths.get(text);if(w==null){w=Minecraft.getMinecraft().fontRendererObj.getStringWidth(vanillaText(text))*scale;vanillaWidths.put(text,w);}return w;}
     public int getStringWidth(String text){if(text==null)return 0;if(vanilla(text))return vanillaWidth(text);if(text==lastText)return lastWidth;int w=measure(text);lastText=text;lastWidth=w;return w;}
     private int measure(String text){Integer cached=widthCache.get(text);if(cached!=null)return cached;ensure();int width=0;for(int i=0;i<text.length();i++){char c=text.charAt(i);if(c=='\u00a7'&&i+1<text.length()){i++;continue;}if(c>=COUNT)c='?';Glyph g=glyphs[c];if(g!=null)width+=g.advance;}width=(int)Math.ceil(width/(float)built);if(widthCache.size()>1024)widthCache.clear();widthCache.put(text,width);return width;}
+    /** As {@link #getStringWidth} without rounding up to a whole unit. */
+    public float exactWidth(String text){
+        if(text==null)return 0;if(vanilla(text))return vanillaWidth(text);ensure();float width=0;
+        for(int i=0,n=text.length();i<n;i++){char c=text.charAt(i);if(c=='\u00a7'&&i+1<n){i++;continue;}if(c>=COUNT)c='?';Glyph g=glyphs[c];if(g!=null)width+=g.adv2;}
+        return width;
+    }
     public int lineHeight(){if(vanilla())return Minecraft.getMinecraft().fontRendererObj.FONT_HEIGHT*vanillaScale();ensure();return lineHeight;}
     private static int formatColor(char c,int fallback){int i="0123456789abcdef".indexOf(Character.toLowerCase(c));if(i<0)return c=='r'?fallback:fallback;int dark=(i>>3)*85,r=(i>>2&1)*170+dark,g=(i>>1&1)*170+dark,b=(i&1)*170+dark;if(i==6)r+=85;return (fallback&0xFF000000)|(r<<16)|(g<<8)|b;}
     private static final class Glyph{final int x,y,w,h,advance;final float u,v,u2,v2,w2,h2,adv2,/** The empty pixel left of the letter in the atlas. */pad;Glyph(int x,int y,int w,int h,int advance,int atlas,int m){this.x=x;this.y=y;this.w=w;this.h=h;this.advance=advance;u=x/(float)atlas;v=y/(float)atlas;u2=(x+w)/(float)atlas;v2=(y+h)/(float)atlas;w2=w/(float)m;h2=h/(float)m;adv2=advance/(float)m;pad=1f/m;}}

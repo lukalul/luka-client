@@ -30,7 +30,7 @@ public final class CooldownModule {
         DisplayDraft draft = DisplayDraft.read(envelope.getValue().newCodedInput());
         if (!draft.valid()) return;
         CooldownState.display(draft.name, draft.millis, draft.icon, draft.style[0], draft.style[1], draft.style[2], draft.style[3]);
-        Envoy.LOGGER.info("[Cooldown] display '{}' {}ms icon={}", draft.name, draft.millis,
+        Envoy.LOGGER.debug("[Cooldown] display '{}' {}ms icon={}", draft.name, draft.millis,
             draft.icon == null ? "none" : draft.icon.getItem());
     }
 
@@ -40,10 +40,10 @@ public final class CooldownModule {
         for (int tag = wire.readTag(); tag != 0; tag = wire.readTag()) {
             if (WireFormat.getTagFieldNumber(tag) == 1) key = wire.readString(); else wire.skipField(tag);
         }
-        if (key != null) { CooldownState.remove(key); Envoy.LOGGER.info("[Cooldown] remove '{}'", key); }
+        if (key != null) { CooldownState.remove(key); Envoy.LOGGER.debug("[Cooldown] remove '{}'", key); }
     }
 
-    private static void reset() { CooldownState.resetAll(); Envoy.LOGGER.info("[Cooldown] reset all"); }
+    private static void reset() { CooldownState.resetAll(); Envoy.LOGGER.debug("[Cooldown] reset all"); }
 
     private static final class DisplayDraft {
         String name;

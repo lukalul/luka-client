@@ -36,6 +36,8 @@ public final class Freecam {
     private static long lastNs;
     private static int savedView;
     private static boolean cursor;
+    /** The pointer is free but holds the world: moving it turns the view. */
+    private static boolean look;
     private static int moveLogs;
 
     private Freecam() {}
@@ -67,9 +69,31 @@ public final class Freecam {
         }
         if (pov == null && (aim >= 0 || fov > 0)) {
             Entity e = aim < 0 || mc.theWorld == null ? null : mc.theWorld.getEntityByID(aim);
-            return "Freecam" + (e == null ? "" : ", looking at " + Cast.text(e.getCommandSenderName())) + (fov > 0 ? ", zoom " + Math.round(fov) : "");
+            String s = (e == null ? "" : "looking at " + Cast.text(e.getCommandSenderName())) + (e != null && fov > 0 ? ", " : "") + (fov > 0 ? "zoomed to " + Math.round(fov) + " degrees" : "");
+            return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1);
         }
-        return pov != null ? "POV: " + pov.getCommandSenderName() : "Freecam";
+        return pov != null ? "Eyes of " + pov.getCommandSenderName() : "Free camera";
+    }
+
+    /** Turns the camera on and leaves the pointer free. */
+    static void start() {
+        if (!on) {
+            enter(false);
+            stepBack();
+        }
+    }
+
+    static void look(boolean held) {
+        look = held && on;
+        if (look) {
+            Mouse.getDX();
+            Mouse.getDY();
+        }
+    }
+
+    /** Whether the camera does more than fly: looks through someone, keeps looking at someone, or is zoomed. */
+    static boolean special() {
+        return on && (pov != null || aim >= 0 || fov > 0);
     }
 
     static void toggle() {
@@ -77,7 +101,28 @@ public final class Freecam {
             exit();
         } else {
             enter(true);
+            stepBack();
         }
+    }
+
+    /** Out of the player's head: three blocks behind and one above their eyes, or as far as there is room. */
+    private static void stepBack() {
+        if (!on || mc.theWorld == null) {
+            return;
+        }
+        Vec3 look = lookVector(), eye = Vec3.createVectorHelper(x, y, z);
+        double tx = -look.xCoord * 3, ty = -look.yCoord * 3 + 1, tz = -look.zCoord * 3, far = Math.sqrt(tx * tx + ty * ty + tz * tz), room = far;
+        if (far < 0.01) {
+            return;
+        }
+        net.minecraft.util.MovingObjectPosition wall = mc.theWorld.rayTraceBlocks(eye, Vec3.createVectorHelper(x + tx, y + ty, z + tz));
+        if (wall != null && wall.hitVec != null) {
+            room = Math.max(0, Vec3.createVectorHelper(x, y, z).distanceTo(wall.hitVec) - 0.3);
+        }
+        x += tx / far * room;
+        y += ty / far * room;
+        z += tz / far * room;
+        apply();
     }
 
     /** Turns the camera on; {@code grab}: the mouse steers it at once, else the pointer stays free (Tab steers). */
@@ -117,6 +162,7 @@ public final class Freecam {
         on = false;
         pov = null;
         cursor = false;
+        look = false;
         fov = 0;
         aim = -1;
         SubFrameMod.LOG.info("[freecam] off");
@@ -309,7 +355,7 @@ public final class Freecam {
                 return;
             }
         }
-        if (!cursor) {
+        if (!cursor || look) {
             int dx = Mouse.getDX();
             int dy = Mouse.getDY();
             float f = gs.mouseSensitivity * 0.6F + 0.2F;

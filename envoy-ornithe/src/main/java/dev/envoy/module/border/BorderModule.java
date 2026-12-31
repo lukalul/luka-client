@@ -66,20 +66,20 @@ public final class BorderModule {
         if (order.id == null || order.rectangle == null) return;
         double[] b = order.rectangle;
         BorderState.display(order.id, b[0], b[1], b[2], b[3], order.argb, order.animated, order.ticks);
-        Envoy.LOGGER.info("[Border] display '{}' ({}, {}) -> ({}, {}) color={} anim={}", order.id,
+        Envoy.LOGGER.debug("[Border] display '{}' ({}, {}) -> ({}, {}) color={} anim={}", order.id,
             b[0], b[1], b[2], b[3], String.format("#%06X", order.argb & 0xFFFFFF), order.animated && order.ticks > 0);
     }
 
     private static void remove(String id) {
         if (id != null) {
             BorderState.remove(id);
-            Envoy.LOGGER.info("[Border] remove '{}'", id);
+            Envoy.LOGGER.debug("[Border] remove '{}'", id);
         }
     }
 
     private static void reset() {
         BorderState.resetAll();
-        Envoy.LOGGER.info("[Border] reset");
+        Envoy.LOGGER.debug("[Border] reset");
     }
 
     private static final class BorderOrder {

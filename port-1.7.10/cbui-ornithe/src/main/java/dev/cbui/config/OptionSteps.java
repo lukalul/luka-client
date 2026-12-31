@@ -47,7 +47,7 @@ public final class OptionSteps {
   }
 
   /** The sensitivity the game shows as this many percent; it cuts the decimals off, so a value just below shows one less. */
-  static float percent(int shown) {
+  public static float percent(int shown) {
     int wanted = Math.max(0, Math.min(200, shown));
     float value = wanted / 200f;
     return (int) (value * 200f) < wanted ? Math.nextUp(value) : value;

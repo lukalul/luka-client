@@ -84,6 +84,8 @@ public final class SkyShaderModule extends FeatureModule implements Features.Syn
   private final Setting.Toggle paste = grouped(SHARE, add(new Setting.Toggle("Use a sky code you copied", false, "").button("Paste")));
 
   private String sent = "";
+  /** The settings as they were when {@link #sent} was written. */
+  private long seen;
   private int ticks;
   /** When the words on the two buttons go back to what they do. */
   private long said;
@@ -162,6 +164,10 @@ public final class SkyShaderModule extends FeatureModule implements Features.Syn
     if (!THERE) return;
     buttons();
     if (PICTURE.equals(style.get()) && ++ticks % 20 == 0) pictures();
+    long state = enabled() ? 1 : 0;
+    for (Setting<?> setting : settings()) state = state * 1000003 + setting.get().hashCode();
+    if (state == seen && !sent.isEmpty()) return; // twenty times a second: writing it all out is only worth it after a change
+    seen = state;
     String look = !enabled() ? "off" : MINE.equals(style.get()) ? "mine" : PICTURE.equals(style.get()) ? "picture" : style.get().toLowerCase(Locale.ROOT);
     boolean own = OWN.equals(colours.get());
     List<String> parts = new ArrayList<>();
@@ -176,7 +182,7 @@ public final class SkyShaderModule extends FeatureModule implements Features.Syn
         "stars", whole(stars), "starColor", hex(starColour), "sun", String.valueOf(sun.get()), "fog", String.valueOf(fog.get()),
         "when", "At night".equals(when.get()) ? "night" : "By day".equals(when.get()) ? "day" : "always",
         "pack", pack.get().startsWith("Mix") ? "mix" : pack.get().startsWith("Keep") ? "keep" : "replace",
-        "end", String.valueOf(end.get()), "mine", String.join(",", parts), "picture", OwnSky.path(picture.get()),
+        "end", String.valueOf(end.get()), "mine", String.join(",", parts), "picture", "picture".equals(look) ? OwnSky.path(picture.get()) : "",
         "fit", fit.get().startsWith("A d") ? "drawing" : fit.get().startsWith("A p") ? "around" : fit.get().startsWith("Six") ? "box" : "auto"};
     String now = look + String.join("/", values);
     if (now.equals(sent)) return;

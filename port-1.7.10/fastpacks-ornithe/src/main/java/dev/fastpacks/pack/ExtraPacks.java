@@ -187,10 +187,6 @@ public final class ExtraPacks {
         }
     }
 
-    public static boolean isExtra(File ownRoot, File pack) {
-        return nameOf(ownRoot, pack) != null;
-    }
-
     /** True for an extra folder itself and anything listed below it (".minecraft", "@Packs/sub"). */
     public static boolean isExtraPath(String relativePath) {
         if (relativePath == null) return false;

@@ -39,6 +39,11 @@ Third-party parts and credits
   (MIT); their licence is kept in that mod's jar (LICENSE-customsky.txt).
 - Roboto Regular and Bold, copyright 2011 Google LLC, under the Apache License 2.0, unchanged. The licence text is in
   the luka UI mod's jar (META-INF/LICENSE.roboto-apache-2.0).
+- Be Vietnam Pro Regular, Medium and SemiBold, copyright 2021 The Be Vietnam Pro Project Authors, under the SIL Open
+  Font License 1.1, converted to TrueType outlines. The licence text is in the luka UI mod's jar
+  (META-INF/LICENSE.bevietnampro-ofl).
+- The look of the menus follows Anib0se's design system (https://github.com/B0SEmc/design-system), used with the
+  author's permission; the code is luka's own.
 - Protocol Buffers for Java (protobuf-java 3.25.5), copyright 2008 Google Inc., under the BSD 3-Clause licence, bundled
   unchanged in the luka Envoy mod's jar; its licence text is kept there (META-INF/LICENSE.protobuf).
 - Cheater Alerts: written for luka. Ideas came from Iustitia (https://github.com/ThoriaDevelopment/Iustitia),

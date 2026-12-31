@@ -14,16 +14,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class SkinFontMixin {
   @Inject(method = "drawString(Ljava/lang/String;IIIZ)I", at = @At("HEAD"), cancellable = true, require = 0)
   private void cbui$draw(String text, int x, int y, int color, boolean shadow, CallbackInfoReturnable<Integer> cir) {
-    if (GameSkin.font && text != null && !text.isEmpty() && GameSkin.covers(text)) cir.setReturnValue(GameSkin.draw(text, x, y, color, shadow));
+    if (GameSkin.fontHere() && text != null && !text.isEmpty() && GameSkin.covers(text)) cir.setReturnValue(GameSkin.draw(text, x, y, color, shadow));
   }
 
   @Inject(method = "getStringWidth", at = @At("HEAD"), cancellable = true, require = 0)
   private void cbui$width(String text, CallbackInfoReturnable<Integer> cir) {
-    if (GameSkin.font && text != null && !text.isEmpty() && GameSkin.covers(text)) cir.setReturnValue(GameSkin.width(text));
+    if (GameSkin.fontHere() && text != null && !text.isEmpty() && GameSkin.covers(text)) cir.setReturnValue(GameSkin.width(text));
   }
 
   @Inject(method = "getCharWidth", at = @At("HEAD"), cancellable = true, require = 0)
   private void cbui$char(char c, CallbackInfoReturnable<Integer> cir) {
-    if (GameSkin.font && c < 256 && c != 167) cir.setReturnValue(Fonts.regular().getStringWidth(String.valueOf(c)));
+    if (GameSkin.fontHere() && c < 256 && c != 167) cir.setReturnValue(Fonts.screen().getStringWidth(String.valueOf(c)));
   }
 }

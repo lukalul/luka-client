@@ -33,14 +33,6 @@ final class FrameDiff {
         return (r / n) + "," + (g / n) + "," + (b / n);
     }
 
-    private static double meanAbs(byte[] a, byte[] b) {
-        long sum = 0;
-        for (int i = 0; i < a.length; i++) {
-            sum += Math.abs((a[i] & 255) - (b[i] & 255));
-        }
-        return sum / (double) a.length;
-    }
-
     private int worstIndex = -1;
     private double worstMean = -1;
     private byte[] worstLive, worstReplay;

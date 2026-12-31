@@ -158,26 +158,30 @@ final class ServerTile {
     if (k == null) KEPT.put(d, k = new Kept());
     icon(k, d);
     String tip = null;
-    Onyx.begin();
+    Onyx.begin(Onyx.SCREEN);
     try {
-      Onyx.Theme th = Onyx.theme().light ? Onyx.SOLID : Onyx.theme();
+      Onyx.Theme th = Onyx.theme().light ? Onyx.dark(false) : Onyx.theme();
       float u = Onyx.unitsPerGui(), x = gx * u, y = gy * u, w = gw * u, h = gh * u;
       boolean waiting = d.pingToServer == -2, off = !waiting && d.pingToServer < 0 && d.f_94322754;
       int solid = 0xFF000000 | th.panel;
       int plate = selected ? Onyx.mix(solid, th.accent, 0.3f) : hover ? Onyx.mix(solid, th.text, 0.12f) : solid;
-      Onyx.round(x, y, w, h, 1.6f * u, Onyx.alpha(plate, selected || hover ? 0xF0 : 0xC4));
+      Onyx.round(x, y, w, h, 3.6f * u, Onyx.alpha(plate, selected || hover ? 0xF4 : 0xD8));
+      Onyx.outline(x, y, w, h, 3.6f * u, 1, selected ? Onyx.alpha(th.accent, 0xB0) : Onyx.alpha(th.text, hover ? 0x38 : 0x1C));
 
       float ix = x + 2 * u, iy = y + 2 * u, is = 32 * u;
-      if (k.icon != null) Onyx.image(k.icon, ix, iy, is, is, 0, 0, 1, 1, off ? 0x70FFFFFF : 0xFFFFFFFF);
+      if (k.icon != null) {
+        Onyx.imageRound(k.icon, ix, iy, is, is, 0, 0, 1, 1, 2.2f * u);
+        if (off) Onyx.round(ix, iy, is, is, 2.2f * u, Onyx.alpha(solid, 0x90));
+      }
       else {
-        Onyx.rect(ix, iy, is, is, Onyx.alpha(th.text, 0x14));
+        Onyx.round(ix, iy, is, is, 2.2f * u, Onyx.alpha(th.text, 0x14));
         String name = d.serverName == null || d.serverName.trim().isEmpty() ? "?" : d.serverName.trim().substring(0, 1).toUpperCase();
         Onyx.centred(name, ix + is / 2, iy + is / 2 - 14 * u * 0.6f, 14 * u, true, Onyx.alpha(th.text, off ? 0x50 : 0x90));
       }
       if (hover && mx >= gx + 2 && mx < gx + 34) {
         // the game's click areas on the icon: the left half moves the server up or down, the right half joins
         boolean play = mx >= gx + 18, up = my < gy + 18;
-        Onyx.rect(ix, iy, is, is, 0x98000000);
+        Onyx.round(ix, iy, is, is, 2.2f * u, 0x98000000);
         int on = 0xFFFFFFFF, rest = 0x80FFFFFF;
         float cx = ix + is * 0.27f, a = 3.2f * u, t = 1.4f * u;
         float y1 = iy + is * 0.3f, y2 = iy + is * 0.7f;

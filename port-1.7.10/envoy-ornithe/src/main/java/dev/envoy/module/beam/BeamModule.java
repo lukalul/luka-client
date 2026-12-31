@@ -75,20 +75,20 @@ public final class BeamModule {
         }
         int[] p = order.position.coordinates;
         BeamState.display(order.name, new BeamState.Beam(p[0], p[1], p[2], order.color));
-        Envoy.LOGGER.info("[Beam] display '{}' ({}, {}, {}) color={}", order.name, p[0], p[1], p[2],
+        Envoy.LOGGER.debug("[Beam] display '{}' ({}, {}, {}) color={}", order.name, p[0], p[1], p[2],
             String.format("#%06X", order.color & 0xFFFFFF));
     }
 
     private static void discard(String id) {
         if (id != null) {
             BeamState.remove(id);
-            Envoy.LOGGER.info("[Beam] remove '{}'", id);
+            Envoy.LOGGER.debug("[Beam] remove '{}'", id);
         }
     }
 
     private static void clear() {
         BeamState.resetAll();
-        Envoy.LOGGER.info("[Beam] reset");
+        Envoy.LOGGER.debug("[Beam] reset");
     }
 
     private static final class DisplayOrder {

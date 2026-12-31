@@ -339,9 +339,4 @@ public final class HypixelState {
     }
   }
 
-  /** Blocks left between your feet and the limit, or Integer.MAX_VALUE when not known. */
-  static int blocksToLimit() {
-    if (heightLimit < 0 || mc.thePlayer == null) return Integer.MAX_VALUE;
-    return heightLimit - (int) Math.floor(mc.thePlayer.boundingBox.minY + 1e-3);  // posY is the eye height here
-  }
 }

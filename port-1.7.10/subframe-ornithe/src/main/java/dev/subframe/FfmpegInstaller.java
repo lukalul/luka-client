@@ -13,7 +13,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 
 /**
@@ -202,7 +201,7 @@ final class FfmpegInstaller {
     }
 
     /** Asks, downloads, then runs {@code then}; Back returns to {@code parent}. */
-    static final class Screen extends GuiScreen {
+    static final class Screen extends UiScreen {
         private final GuiScreen parent;
         private final Runnable then;
         private Job job;
@@ -212,76 +211,67 @@ final class FfmpegInstaller {
             this.then = then;
         }
 
+        /** Checked every frame: a replay stops the game's ticks, so updateScreen does not run there. */
         @Override
-        public void initGui() {
-            buttonList.clear();
-            int y = height / 2 + 30;
-            if (job == null && canDownload()) {
-                buttonList.add(new GuiButton(1, width / 2 - 102, y, 100, 20, "Download"));
-                buttonList.add(new GuiButton(2, width / 2 + 2, y, 100, 20, "Back"));
-            } else if (job != null && !job.finished) {
-                buttonList.add(new GuiButton(3, width / 2 - 50, y, 100, 20, "Cancel"));
-            } else {
-                buttonList.add(new GuiButton(2, width / 2 - 50, y, 100, 20, "Back"));
+        boolean ready() {
+            if (job != null && job.finished && job.error == null) {
+                then.run();
+                return false;
             }
+            return super.ready();
         }
 
         @Override
-        protected void actionPerformed(GuiButton b) {
-            if (b.id == 1) {
-                job = new Job();
-                Thread t = new Thread(job, "SubFrame ffmpeg download");
-                t.setDaemon(true);
-                t.start();
-                initGui();
-            } else if (b.id == 3 && job != null) {
+        void back() {
+            if (job != null && !job.finished) {
                 job.cancelled = true;
-            } else if (b.id == 2) {
+            } else {
                 mc.displayGuiScreen(parent);
             }
         }
 
-        /** Checked every frame: a replay stops the game's ticks, so updateScreen does not run there. */
-        private void afterDownload() {
-            if (job != null && job.finished) {
-                if (job.error == null) {
-                    then.run();
-                    return;
-                }
-                if (buttonList.size() != 1 || ((GuiButton) buttonList.get(0)).id != 2) initGui();
-            }
+        private void download() {
+            job = new Job();
+            Thread t = new Thread(job, "SubFrame ffmpeg download");
+            t.setDaemon(true);
+            t.start();
         }
 
         @Override
-        public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-            afterDownload();
-            if (mc.currentScreen != this) return;
-            drawDefaultBackground();
-            int y = height / 2 - 40;
-            drawCenteredString(fontRendererObj, "Rendering videos needs ffmpeg", width / 2, y, 0xFFFFFF);
+        void paint() {
+            float w = Math.min(440, ui.sw - 32), h = 178, x = (ui.sw - w) / 2, y = (ui.sh - h) / 2, lx = x + 16, by = y + h - 16 - Ui.H, end = x + w - 16;
+            ui.panel(x, y, w, h);
+            ui.topBar(x, y, w, "film", "Videos need ffmpeg", null, null, this::back);
+            boolean running = job != null && !job.finished;
             if (!canDownload()) {
-                drawCenteredString(fontRendererObj, "Install it with your package manager, for example:", width / 2, y + 16, 0xA0A0A0);
-                drawCenteredString(fontRendererObj, "sudo apt install ffmpeg   (or dnf / pacman / brew)", width / 2, y + 28, 0xA0A0A0);
+                line("Install it with your package manager, for example:", lx, y + 66, w - 32, Ui.text);
+                line("sudo apt install ffmpeg   (or dnf, pacman, brew)", lx, y + 90, w - 32, Ui.muted);
             } else if (job == null) {
-                drawCenteredString(fontRendererObj, poor ? "This PC's own ffmpeg cannot write H.264 video. luka can download one that does" : "It was not found on this PC. luka can download it once", width / 2, y + 16, 0xA0A0A0);
-                drawCenteredString(fontRendererObj, String.format(Locale.ROOT, "(ffmpeg %s from GitHub, %.0f MB, checked before use).", VERSION, SIZE / 1048576.0), width / 2, y + 28, 0xA0A0A0);
+                line(poor ? "This PC's ffmpeg cannot write H.264 video." : "It is not on this PC yet.", lx, y + 66, w - 32, Ui.text);
+                line(String.format(Locale.ROOT, "Download ffmpeg %s from GitHub once, %.0f MB, checked before use.", VERSION, SIZE / 1048576.0), lx, y + 90, w - 32, Ui.muted);
             } else if (job.error != null) {
-                drawCenteredString(fontRendererObj, "The download failed: " + job.error, width / 2, y + 16, 0xFF7070);
-                drawCenteredString(fontRendererObj, "Check your connection and try Render again.", width / 2, y + 28, 0xA0A0A0);
+                line("The download failed: " + job.error, lx, y + 66, w - 32, Ui.RED);
+                line("Check your connection and try again.", lx, y + 90, w - 32, Ui.muted);
             } else {
-                drawCenteredString(fontRendererObj, job.status, width / 2, y + 16, 0xA0A0A0);
-                int pct = (int) Math.min(100, job.done * 100 / SIZE);
-                drawCenteredString(fontRendererObj, String.format(Locale.ROOT, "%d%%  (%.0f of %.0f MB)", pct, job.done / 1048576.0, SIZE / 1048576.0), width / 2, y + 28, 0xFFFFFF);
-                int bw = 200, bx = width / 2 - bw / 2, by = y + 44;
-                drawRect(bx, by, bx + bw, by + 6, 0xFF303030);
-                drawRect(bx, by, bx + bw * pct / 100, by + 6, 0xFF4CAF50);
+                float part = Math.min(1, job.done / (float) SIZE);
+                line(job.status, lx, y + 66, w - 32, Ui.text);
+                line(String.format(Locale.ROOT, "%.0f of %.0f MB", job.done / 1048576.0, SIZE / 1048576.0), lx, y + 86, w - 32, Ui.muted);
+                ui.round(lx, y + 102, w - 32, 6, 3, Ui.off);
+                if (part > 0) {
+                    ui.round(lx, y + 102, (w - 32) * part, 6, 3, Ui.accent);
+                }
             }
-            super.drawScreen(mouseX, mouseY, partialTicks);
+            if (canDownload() && !running) {
+                String s = job == null ? "Download" : "Try again";
+                float bw = ui.buttonWidth(null, s) + 8;
+                ui.button(end - bw, by, bw, Ui.H, null, s, Ui.MAIN, this::download);
+                end -= bw + 8;
+            }
+            ui.button(end - 84, by, 84, Ui.H, null, running ? "Cancel" : "Back", Ui.QUIET, this::back);
         }
 
-        @Override
-        public boolean doesGuiPauseGame() {
-            return false;
+        private void line(String s, float x, float cy, float w, int colour) {
+            ui.mid(ui.fit(s, 13.5f, false, w), x, cy, 13.5f, false, colour);
         }
     }
 }

@@ -92,7 +92,7 @@ public final class FriendsScreen extends GuiScreen {
       if (mc.theWorld == null) drawGradientRect(0, 0, width, height, 0xFF100C13, 0xFF1A1522);
       else drawGradientRect(0, 0, width, height, 0x90000000, 0xC0000000);
       Draw.rounded(px, py, px + pw, py + ph, 6, 0xF0080709);
-      LukaFontRenderer font = Fonts.regular();
+      LukaFontRenderer font = Fonts.screen();
       dev.cbui.social.RankIcon.blit(px + 8, py + 7, 14, 0xD9C2FF, 1f);
       Fonts.bold(14).drawStringWithShadow("FRIENDS", px + 27, py + 8, 0xFFD9C2FF);
       String status = !moduleOn() ? "Luka Online is off" : LukaNet.status();
@@ -166,9 +166,9 @@ public final class FriendsScreen extends GuiScreen {
   private void drawFriends(LukaNet.FriendsData data, float top, float bottom, int mx, int my) {
     List<LukaNet.Person> list = sorted(data.friends);
     if (list.isEmpty()) {
-      Fonts.regular().drawCenteredWithShadow(LukaNet.friendsLoaded() ? "No friends yet. Use ADD to send a request." : LukaNet.connected() ? "Loading..." : LukaNet.needsMicrosoftAccount() ? "Friends need a Microsoft account." : "Can't reach luka online right now.", px + pw / 2f, top + 20, MUTED);
+      Fonts.screen().drawCenteredWithShadow(LukaNet.friendsLoaded() ? "No friends yet. Use ADD to send a request." : LukaNet.connected() ? "Loading..." : LukaNet.needsMicrosoftAccount() ? "Friends need a Microsoft account." : "Can't reach luka online right now.", px + pw / 2f, top + 20, MUTED);
       if (!LukaNet.friendsLoaded() && LukaNet.needsMicrosoftAccount()) {
-        Fonts.regular().drawCenteredWithShadow("Offline accounts can't sign in to Luka Online.", px + pw / 2f, top + 34, MUTED);
+        Fonts.screen().drawCenteredWithShadow("Offline accounts can't sign in to Luka Online.", px + pw / 2f, top + 34, MUTED);
       }
       return;
     }
@@ -202,7 +202,7 @@ public final class FriendsScreen extends GuiScreen {
     List<LukaNet.Person> in = sorted(data.incoming), out = sorted(data.outgoing);
     int total = in.size() + out.size();
     if (total == 0) {
-      Fonts.regular().drawCenteredWithShadow("No pending requests.", px + pw / 2f, top + 20, MUTED);
+      Fonts.screen().drawCenteredWithShadow("No pending requests.", px + pw / 2f, top + 20, MUTED);
       return;
     }
     int fit = rowsFit(top, bottom);
@@ -231,7 +231,7 @@ public final class FriendsScreen extends GuiScreen {
   }
 
   private void drawAdd(float top, int mx, int my) {
-    LukaFontRenderer font = Fonts.regular();
+    LukaFontRenderer font = Fonts.screen();
     font.drawStringWithShadow(fit(font, "Add a friend by Minecraft name. They need luka too.", pw - 24), px + 12, top + 2, MUTED);
     float fy = top + 18;
     Draw.rounded(px + 10, fy, px + pw - 80, fy + 16, 3, 0xFF1A151F);
@@ -296,7 +296,7 @@ public final class FriendsScreen extends GuiScreen {
     int rgb = Ranks.get(p.rank).color, color = 0xFF000000 | rgb;
     Draw.rounded(px + 10, y + 5, px + 24, y + 19, 3, (online ? 0xFF000000 : 0x90000000) | rgb);
     dev.cbui.social.RankIcon.blit(px + 11, y + 6, 12, 0x14101C, online ? 0.95f : 0.5f);
-    LukaFontRenderer font = Fonts.regular();
+    LukaFontRenderer font = Fonts.screen();
     font.drawStringWithShadow(p.name, px + 30, y + 3, 0xFFFFFFFF);
     float nameW = font.getStringWidth(p.name);
     font.drawStringWithShadow(Ranks.get(p.rank).label, px + 30 + nameW + 5, y + 3, color);
@@ -310,7 +310,7 @@ public final class FriendsScreen extends GuiScreen {
 
   /** As above; a danger button is red (a REMOVE? waiting for its second click). */
   private float rowButton(String label, float right, float rowY, float fixedWidth, int mx, int my, boolean subtle, boolean danger, Runnable action) {
-    float w = fixedWidth > 0 ? fixedWidth : Fonts.regular().getStringWidth(label) + 12;
+    float w = fixedWidth > 0 ? fixedWidth : Fonts.screen().getStringWidth(label) + 12;
     float x = right - w;
     button(label, x, rowY + 5, w, 14, mx, my, false, danger, action);
     return x - 3;
@@ -326,7 +326,7 @@ public final class FriendsScreen extends GuiScreen {
     int c = over ? hot : idle;
     Draw.gradientH(x, y, x + w / 2f, y + h, Draw.lerpColor(c, 0xFF000000, .12f), c);
     Draw.gradientH(x + w / 2f, y, x + w, y + h, c, Draw.lerpColor(c, 0xFFFFFFFF, .06f));
-    Fonts.regular().drawCenteredWithShadow(label, x + w / 2f, y + (h - 8) / 2f, 0xFFFFFFFF);
+    Fonts.screen().drawCenteredWithShadow(label, x + w / 2f, y + (h - 8) / 2f, 0xFFFFFFFF);
     hits.add(new Hit(x, y, w, h, action));
   }
 

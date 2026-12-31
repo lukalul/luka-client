@@ -11,10 +11,11 @@ import dev.cbui.hud.Setting;
  * one of those rows by hand turns the preset to Custom.
  */
 public final class ColourCorrectionModule extends FeatureModule implements Features.Synced {
-  static final String NONE = "None", VIVID = "Vivid", WARM = "Warm", COOL = "Cool", GREYSCALE = "Greyscale", CUSTOM = "Custom";
+  static final String NONE = "None", VIVID = "Vivid", WARM = "Warm", COOL = "Cool", CINEMATIC = "Cinematic", SUNSET = "Sunset",
+      PASTEL = "Pastel", FADED = "Faded", NIGHT = "Night", GREYSCALE = "Greyscale", CUSTOM = "Custom";
   private static final int WHITE = 0xFFFFFFFF;
 
-  final Setting.Choice preset = add(Setting.tip(new Setting.Choice("Preset", NONE, NONE, VIVID, WARM, COOL, GREYSCALE, CUSTOM),
+  final Setting.Choice preset = add(Setting.tip(new Setting.Choice("Preset", NONE, NONE, VIVID, WARM, COOL, CINEMATIC, SUNSET, PASTEL, FADED, NIGHT, GREYSCALE, CUSTOM),
       "Sets the rows below to a ready-made look. None puts them back to normal"));
   final Setting.Slider saturation = add(new Setting.Slider("Saturation (%)", 100, 0, 200, 5,
       "0 is black and white, 100 is normal, 200 is very vivid"));
@@ -46,7 +47,7 @@ public final class ColourCorrectionModule extends FeatureModule implements Featu
 
   @Override
   public String searchWords() {
-    return "color correction colour grading saturation vibrance vibrancy contrast brightness gamma tint vivid warm cool greyscale grayscale filter";
+    return "color correction colour grading saturation vibrance vibrancy contrast brightness gamma tint vivid warm cool cinematic sunset pastel faded night greyscale grayscale filter";
   }
 
   /** The module when it exists and is switched on, else null. */
@@ -115,6 +116,11 @@ public final class ColourCorrectionModule extends FeatureModule implements Featu
     if (VIVID.equals(name)) return new float[] {150, 110, 100, 1.0F, 0xFFFFFF, 0, 0};
     if (WARM.equals(name)) return new float[] {110, 100, 100, 1.0F, 0xFFA040, 25, 0};
     if (COOL.equals(name)) return new float[] {95, 100, 100, 1.0F, 0x60A0FF, 25, 0};
+    if (CINEMATIC.equals(name)) return new float[] {90, 115, 100, 1.0F, 0xFFC890, 15, 20};
+    if (SUNSET.equals(name)) return new float[] {115, 105, 100, 1.0F, 0xFF8058, 30, 10};
+    if (PASTEL.equals(name)) return new float[] {90, 85, 105, 1.15F, 0xFFD8F0, 20, 10};
+    if (FADED.equals(name)) return new float[] {70, 85, 105, 1.1F, 0xFFE4C0, 20, 0};
+    if (NIGHT.equals(name)) return new float[] {80, 110, 80, 1.0F, 0x6080FF, 30, 0};
     if (GREYSCALE.equals(name)) return new float[] {0, 105, 100, 1.0F, 0xFFFFFF, 0, 0};
     return null;
   }

@@ -43,12 +43,12 @@ public final class NotificationModule {
             headings, body, packet.item, texture, dev.envoy.net.ReplayFeed.millis(), duration));
         String loggedTitle = packet.plainTitle != null ? packet.plainTitle
             : packet.richTitles.isEmpty() ? "" : packet.richTitles.get(0);
-        Envoy.LOGGER.info("[Notification] display title='{}' ({}ms)", loggedTitle, duration);
+        Envoy.LOGGER.debug("[Notification] display title='{}' ({}ms)", loggedTitle, duration);
     }
 
     private static void clearQueue() {
         NotificationState.resetAll();
-        Envoy.LOGGER.info("[Notification] reset");
+        Envoy.LOGGER.debug("[Notification] reset");
     }
 
     private static final class NotificationPacket {

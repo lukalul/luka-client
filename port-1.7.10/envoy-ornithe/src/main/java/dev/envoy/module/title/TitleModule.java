@@ -44,7 +44,7 @@ public final class TitleModule {
         final int fadeOutTicks = durationTicks(packet.fadeOutMillis, DEFAULT_FADE_OUT);
         final boolean subtitle = packet.kind == TYPE_SUBTITLE;
         scheduleOverlay(text, subtitle, fadeInTicks, stayTicks, fadeOutTicks);
-        Envoy.LOGGER.info("[Title] {} '{}' ({}/{}/{} ticks)",
+        Envoy.LOGGER.debug("[Title] {} '{}' ({}/{}/{} ticks)",
             subtitle ? "subtitle" : "title", text, fadeInTicks, stayTicks, fadeOutTicks);
     }
 
@@ -63,7 +63,7 @@ public final class TitleModule {
         Minecraft.getMinecraft().addScheduledTask(() -> {
             TitleRenderer.clear();
         });
-        Envoy.LOGGER.info("[Title] reset");
+        Envoy.LOGGER.debug("[Title] reset");
     }
 
     private static int durationTicks(long millis, int fallback) {

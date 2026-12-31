@@ -33,12 +33,16 @@ final class LabelPainter {
   private static final java.util.HashMap<String, Object[]> PREPARED = new java.util.HashMap<>();
   private static long preparedAt;
 
-  static Object[] prepared(FontRenderer font, String raw, boolean forceColour) {
+  /** Forgets the prepared texts once a second. Asked once a frame for a batch, for every tag drawn by itself. */
+  static void tidy() {
     long now = System.currentTimeMillis();
     if (now - preparedAt > 1000L || PREPARED.size() > 4096) {
       PREPARED.clear();
       preparedAt = now;
     }
+  }
+
+  static Object[] prepared(FontRenderer font, String raw, boolean forceColour) {
     String key = forceColour ? "" + raw : raw;
     Object[] hit = PREPARED.get(key);
     if (hit == null || hit[2] != font) {
@@ -54,6 +58,7 @@ final class LabelPainter {
       double x, double y, double z, boolean batched) {
     boolean scoreLine = RankIcon.isBelowNameScore(raw); // no luka icon on the "20 ❤" line under a name
     boolean sneaking = owner.isSneaking();
+    if (!batched) tidy();
     Object[] prepared = prepared(font, raw, card.forceColour.get());
     String text = (String) prepared[0];
     float scale = BASE_SCALE;
@@ -87,7 +92,7 @@ final class LabelPainter {
       if (card.box.get()) {
         float padX = card.padSides.get(), padY = card.padEnds.get();
         float radius = card.rounded.get() ? card.roundness.get() : 0f;
-        box(-half - 1 - padX - logo, -1 + lift - padY, half + 1 + padX, 8 + lift + padY, radius, card.boxColour.get());
+        box(-half - 1 - padX - logo, -1 + lift - padY, half + 1 + padX, 8 + lift + padY, radius, card.boxColour(owner));
       }
 
       // faint copy first (seen through blocks unless they block labels), then the solid text on top

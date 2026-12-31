@@ -71,6 +71,19 @@ public final class VideoSettingsScreen extends GuiScreen implements GuiYesNoCall
   }
 
   @SuppressWarnings("unchecked")
+  /** The page with this row, scrolled to it and with a light on it (a result of the luka menu's search). */
+  public static void showRow(Setting<?> wanted) {
+    VideoSettingsScreen screen = new VideoSettingsScreen(Minecraft.getMinecraft().currentScreen);
+    for (String[] one : PAGES) if (Arrays.asList(one).subList(2, one.length).contains(wanted.group())) screen.page = one;
+    Minecraft.getMinecraft().displayGuiScreen(screen);
+    for (int i = 0; i < screen.rows.size(); i++)
+      if (screen.rows.get(i).name().equals(wanted.name())) {
+        if (i / 2 >= screen.visibleRows()) screen.scroll = i / 2 - screen.visibleRows() / 2;
+        screen.layout();
+        dev.cbui.gui.onyx.ShowOption.button(screen, screen.cells.get(i));
+      }
+  }
+
   @Override public void initGui() {
     buttonList.clear();
     cells.clear();
@@ -302,6 +315,7 @@ public final class VideoSettingsScreen extends GuiScreen implements GuiYesNoCall
     }
     Setting<?> setting = over instanceof RowButton ? ((RowButton) over).setting : over instanceof SliderButton ? ((SliderButton) over).setting : null;
     if (setting == null || setting.tooltip().isEmpty() || Minecraft.getSystemTime() - hoverStart < HOVER_MS) return;
+    if (dev.cbui.gui.onyx.GameSkin.on() && dev.cbui.gui.onyx.GameSkin.tip(setting.name(), setting.tooltip(), mouseX, mouseY)) return;
     List<String> lines = new ArrayList<>();
     lines.add(setting.name());
     lines.addAll(fontRendererObj.listFormattedStringToWidth("§7" + setting.tooltip(), 220));
