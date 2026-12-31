@@ -2443,6 +2443,7 @@ public final class OnyxModMenu extends GuiScreen {
   }
 
   private Drop drop;
+  private final dev.cbui.gui.ScrollGrip dropBar = new dev.cbui.gui.ScrollGrip();
   /** While the list is drawn over the page, nothing under it lights up. */
   private boolean covered;
 
@@ -2493,9 +2494,11 @@ public final class OnyxModMenu extends GuiScreen {
     }
     Onyx.unclip();
     hitBottom = -1;
+    float bar = Math.max(24, shown * shown / Math.max(1, all));
+    d.scroll = dropBar.place(x + w - 10, top, 10, shown, bar, d.scroll, all - shown);
     if (all > shown) {
-      float bar = Math.max(24, shown * shown / all);
-      Onyx.round(x + w - 5, top + (shown - bar) * (d.scroll / (all - shown)), 3, bar, 1.5f, th.off);
+      boolean lit = dropBar.held() || dropBar.over(px, py);
+      Onyx.round(x + w - (lit ? 6 : 5), top + (shown - bar) * (d.scroll / (all - shown)), lit ? 5 : 3, bar, lit ? 2.5f : 1.5f, lit ? th.muted : th.off);
     }
   }
 
@@ -2602,6 +2605,7 @@ public final class OnyxModMenu extends GuiScreen {
       if (button == 0) closePicker();
       return;
     }
+    if (button == 0 && drop != null && dropBar.press(px, py)) return;
     Hit h = at(px, py);
     if (typing >= 0) commitText();
     searching = finding = false;
@@ -2632,6 +2636,7 @@ public final class OnyxModMenu extends GuiScreen {
     if (picker != null) { picker.drag(px, py); return; }
     if (moving) { offX = offFromX + px - moveFromX; offY = offFromY + py - moveFromY; return; }
     if (drag >= 0) slide();
+    dropBar.drag(py);
     if (barGrab >= 0) barDrag();
     if (widgetAt != null) widgetAt.drag(Math.round(px * widgetF), Math.round(py * widgetF));
   }
@@ -2639,6 +2644,7 @@ public final class OnyxModMenu extends GuiScreen {
   @Override protected void mouseReleased(int mouseX, int mouseY, int state) {
     if (picker != null) picker.release();
     moving = false;
+    dropBar.release();
     barGrab = -1;
     if (drag >= 0) { Row r = drag < rows.size() ? rows.get(drag) : null; drag = -1; if (r != null) changed(r); }
     if (widgetAt != null) { widgetAt.release(); widgetAt = null; save(); }

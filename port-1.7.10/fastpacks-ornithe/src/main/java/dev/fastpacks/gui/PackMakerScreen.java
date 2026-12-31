@@ -87,6 +87,7 @@ public final class PackMakerScreen extends GuiScreen {
     private boolean finished, waiting, closed, reveal;
     private String search = "", status = "", name;
     private boolean searching = true, statusBad;
+    private final ScrollGrip listBar = new ScrollGrip(), sideBar = new ScrollGrip();
     private float px, py, scroll, scrollTo, listH, room = 1, sideScroll, sideScrollTo, sideH, sideRoom = 1;
     private float sideX, sideY, gridX, gridY;
     private long last;
@@ -398,7 +399,8 @@ public final class PackMakerScreen extends GuiScreen {
         }
         sideH = ry + sideScroll - top;
         Onyx.unclip();
-        bar(th, x + SIDE - 7, top, sideRoom, sideH, sideScroll);
+        float held = bar(th, sideBar, x + SIDE - 12, 12, x + SIDE - 7, top, sideRoom, sideH, sideScroll);
+        if (sideBar.held()) sideScroll = sideScrollTo = held;
 
         // the switch: the mix on or off, whatever packs are chosen
         float fy = y + h - 66;
@@ -542,7 +544,8 @@ public final class PackMakerScreen extends GuiScreen {
             if (items.isEmpty()) Onyx.centred("No item matches the search.", x + w / 2, top + 30, 14, false, th.muted);
         } else if (finished && list.isEmpty()) Onyx.centred(search.trim().isEmpty() ? "None of your packs changes this." : "No pack matches the search.", x + w / 2, top + CARD_H + 30, 14, false, th.muted);
         Onyx.unclip();
-        bar(th, x + w + 10, top, room, listH, scroll);
+        float held = bar(th, listBar, x + w + 5, 15, x + w + 10, top, room, listH, scroll);
+        if (listBar.held()) scroll = scrollTo = held;
         trim();
     }
 
@@ -795,10 +798,13 @@ public final class PackMakerScreen extends GuiScreen {
         }
     }
 
-    private void bar(Onyx.Theme th, float x, float y, float room, float all, float at) {
-        if (all <= room + 1) return;
-        float h = Math.max(30, room * room / all);
-        Onyx.round(x, y + (room - h) * at / (all - room), 4, h, 2, Onyx.fade(th.muted, 0.6f));
+    private float bar(Onyx.Theme th, ScrollGrip grip, float from, float wide, float x, float y, float room, float all, float at) {
+        float h = Math.max(30, room * room / Math.max(1, all));
+        at = grip.place(from, y, wide, room, h, at, all <= room + 1 ? 0 : all - room);
+        if (all <= room + 1) return at;
+        boolean lit = grip.held() || grip.over(px, py);
+        Onyx.round(lit ? x - 1 : x, y + (room - h) * at / (all - room), lit ? 6 : 4, h, lit ? 3 : 2, Onyx.fade(th.muted, lit ? 1 : 0.6f));
+        return at;
     }
 
     private void nameBox(Onyx.Theme th, float sw, float sh, boolean blink) {
@@ -835,6 +841,7 @@ public final class PackMakerScreen extends GuiScreen {
         px = Onyx.units(mouseX);
         py = Onyx.units(mouseY);
         searching = false;
+        if (name == null && (listBar.press(px, py) || sideBar.press(px, py))) return;
         for (int i = hits.size() - 1; i >= 0; i--) {
             Hit h = hits.get(i);
             if (!Onyx.inside(px, py, h.x, h.y, h.w, h.h)) continue;
@@ -845,6 +852,19 @@ public final class PackMakerScreen extends GuiScreen {
             return;
         }
         mc.displayGuiScreen(parent); // beside the panel
+    }
+
+    @Override protected void mouseClickMove(int mouseX, int mouseY, int button, long since) {
+        listBar.drag(Onyx.units(mouseY));
+        sideBar.drag(Onyx.units(mouseY));
+    }
+
+    @Override protected void mouseReleased(int mouseX, int mouseY, int state) {
+        super.mouseReleased(mouseX, mouseY, state);
+        if (state >= 0) {
+            listBar.release();
+            sideBar.release();
+        }
     }
 
     @Override public void handleMouseInput() {

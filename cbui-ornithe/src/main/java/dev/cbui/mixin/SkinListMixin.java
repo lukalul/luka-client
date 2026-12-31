@@ -26,6 +26,8 @@ public abstract class SkinListMixin implements dev.cbui.gui.onyx.ShowOption.Rows
   @Shadow protected int left;
   @Shadow @Final protected int slotHeight;
   @Shadow protected int headerPadding;
+  @Shadow protected int mouseX;
+  @Shadow protected int mouseY;
   @Shadow protected float amountScrolled;
 
   @Shadow protected int getContentHeight() { return 0; }
@@ -49,6 +51,23 @@ public abstract class SkinListMixin implements dev.cbui.gui.onyx.ShowOption.Rows
     int w = this.getListWidth(), y = this.top + 4 - (int) this.amountScrolled + this.headerPadding + index * this.slotHeight;
     if (y < this.top || y + this.slotHeight > this.bottom) return null;
     return new int[] {this.left + (this.width - w) / 2, y - 2, w, this.slotHeight};
+  }
+
+  /** A press on the bar beside its handle brings the handle to the pointer; the game itself only drags from where the press was. */
+  @Unique
+  private void cbui$jump(int mouseX, int mouseY) {
+    int x = this.getScrollBarX(), view = this.bottom - this.top, most = this.m_40548658();
+    if (most <= 0 || mouseX < x || mouseX > x + 6 || mouseY < this.top || mouseY > this.bottom) return;
+    int length = Math.max(32, Math.min(view - 8, view * view / Math.max(1, this.getContentHeight())));
+    if (view <= length) return;
+    int y = Math.max(this.top, (int) this.amountScrolled * (view - length) / most + this.top);
+    if (mouseY >= y && mouseY < y + length) return;
+    this.amountScrolled = Math.max(0, Math.min(most, (mouseY - length / 2f - this.top) * most / (view - length)));
+  }
+
+  @Inject(method = "handleMouseInput", at = @At("HEAD"), require = 0)
+  private void cbui$press(CallbackInfo ci) {
+    if (org.lwjgl.input.Mouse.getEventButton() == 0 && org.lwjgl.input.Mouse.getEventButtonState()) cbui$jump(this.mouseX, this.mouseY);
   }
 
   @Inject(method = "drawScreen", at = @At("HEAD"), require = 0)

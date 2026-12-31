@@ -36,6 +36,7 @@ public final class OnyxSounds extends GuiScreen {
   private int tab;
   private String search = "";
   private float px, py, scroll, listTop, listH;
+  private final dev.cbui.gui.ScrollGrip bar = new dev.cbui.gui.ScrollGrip();
   /** The slider being dragged: its sound and left end. */
   private String dragging;
   private float dragX;
@@ -147,9 +148,11 @@ public final class OnyxSounds extends GuiScreen {
     }
     Onyx.unclip();
     float content = shown.size() * ROW_H;
+    float handle = Math.max(24, listH * listH / Math.max(1, content));
+    scroll = bar.place(x + w - 12, listTop, 12, listH, handle, scroll, content - listH);
     if (content > listH) {
-      float bar = Math.max(24, listH * listH / content);
-      Onyx.round(x + w - 8, listTop + (listH - bar) * scroll / (content - listH), 3, bar, 1.5f, Onyx.fade(th.muted, 0.6f));
+      boolean lit = bar.held() || bar.over(px, py);
+      Onyx.round(x + w - (lit ? 9 : 8), listTop + (listH - handle) * scroll / (content - listH), lit ? 5 : 3, handle, lit ? 2.5f : 1.5f, Onyx.fade(th.muted, lit ? 1 : 0.6f));
     }
     String foot = module != null && !module.enabled() ? "The Sounds mod is off: changes here do nothing until it is on."
         : "The switch turns one sound off. The rest keep playing.";
@@ -241,7 +244,7 @@ public final class OnyxSounds extends GuiScreen {
       px = Onyx.units(mouseX);
       py = Onyx.units(mouseY);
       keepTyped();
-      if (button != 0) return;
+      if (button != 0 || bar.press(px, py)) return;
       for (int i = hits.size() - 1; i >= 0; i--) {
         Hit h = hits.get(i);
         if (!Onyx.inside(px, py, h.x, h.y, h.w, h.h)) continue;
@@ -256,7 +259,13 @@ public final class OnyxSounds extends GuiScreen {
   @Override protected void mouseClickMove(int mouseX, int mouseY, int button, long since) {
     px = Onyx.units(mouseX);
     py = Onyx.units(mouseY);
+    bar.drag(py);
     drag();
+  }
+
+  @Override protected void mouseReleased(int mouseX, int mouseY, int state) {
+    super.mouseReleased(mouseX, mouseY, state);
+    if (state >= 0) bar.release();
   }
 
   @Override public void handleMouseInput() {

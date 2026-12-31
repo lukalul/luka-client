@@ -88,6 +88,7 @@ public class ModuleMenu extends GuiScreen {
     return s instanceof ModuleMenu && ((ModuleMenu) s).view == View.HUD;
   }
   private float scroll, targetScroll, settingsScroll, settingsTarget;
+  private final ScrollGrip bar = new ScrollGrip();
   private HudElement dragging;
   private float dragX, dragY;
   private float dragGrabX, dragGrabY;
@@ -354,6 +355,7 @@ public class ModuleMenu extends GuiScreen {
 
   @Override
   public void drawScreen(int guiMouseX, int guiMouseY, float partialTicks) {
+    bar.gone();
     applyZoom();
     dev.cbui.font.LukaFontRenderer.menuText = true;
     GlStateManager.pushMatrix();
@@ -618,6 +620,7 @@ public class ModuleMenu extends GuiScreen {
     drawResults(mx, my);
     UiWidgets.endClip();
     drawScrollbar(max, scroll, layout.panelY + strip, layout.panelHeight - strip);
+    if (bar.held()) scroll = targetScroll = barAt;
   }
 
   // ---- category chips: one row, always shown; it scrolls sideways (wheel or the arrows) when the chips do not fit ----
@@ -1143,6 +1146,7 @@ public class ModuleMenu extends GuiScreen {
     else drawBridgeSettings(selected.bridgeMod, mx, my, y);
     UiWidgets.endClip();
     drawScrollbar(max, settingsScroll, layout.panelY + 24, layout.panelHeight - 28);
+    if (bar.held()) settingsScroll = settingsTarget = barAt;
   }
 
   private Setting.Toggle achievementsToggle, textShadowToggle, menuAnimationsToggle;
@@ -1348,6 +1352,7 @@ public class ModuleMenu extends GuiScreen {
     }
     UiWidgets.endClip();
     drawScrollbar(Math.max(0, content - viewport), settingsScroll, layout.panelY + ROWS_Y, viewport);
+    if (bar.held()) settingsScroll = settingsTarget = barAt;
   }
 
   // ---- a module page (fix 6, UI review 2026-12-03): one list per group. A group's basic and fine-tuning rows sit under
@@ -2059,6 +2064,7 @@ public class ModuleMenu extends GuiScreen {
     }
     UiWidgets.endClip();
     drawScrollbar(max, profileScroll, top, viewport);
+    if (bar.held()) profileScroll = profileTarget = barAt;
     if (!lunarStatus.isEmpty())
       Fonts.screen().drawString(ellipsize(lunarStatus, layout.panelWidth - 20), layout.panelX + 10,
           layout.panelY + layout.panelHeight - 14, 0xFFD9C2FF);
@@ -2749,7 +2755,7 @@ public class ModuleMenu extends GuiScreen {
         if (button == 0) closePicker();
         return;
       }
-      if (button != 0) return;
+      if (button != 0 || bar.press(mx, my)) return;
       int center = width / 2;
       if (Draw.inside(mx, my, center - 82, layout.toolbarY, 28, 28)) {
         toolbar(View.PROFILES);
@@ -3515,6 +3521,7 @@ public class ModuleMenu extends GuiScreen {
 
   @Override
   protected void mouseClickMove(int mx, int my, int button, long elapsed) {
+    bar.drag(my);
     if (widgetDrag != null) {
       widgetDrag.drag(mx, my);
       return;
@@ -3543,6 +3550,7 @@ public class ModuleMenu extends GuiScreen {
 
   @Override
   protected void mouseReleased(int mx, int my, int state) {
+    if (state >= 0) bar.release();
     if (widgetDrag != null) {
       widgetDrag.release();
       widgetDrag = null;
@@ -3904,9 +3912,14 @@ public class ModuleMenu extends GuiScreen {
     return h;
   }
 
+  /** Where the bar just drawn stands. */
+  private float barAt;
+
   private void drawScrollbar(int max, float value, int y, int h) {
+    float thumb = Math.max(18, h * h / (float) (h + max));
+    value = barAt = bar.place(layout.panelX + layout.panelWidth - 9, y, 9, h, thumb, value, max);
     if (max <= 0) return;
-    float thumb = Math.max(18, h * h / (float) (h + max)), top = y + (h - thumb) * (value / max);
+    float top = y + (h - thumb) * (value / max);
     Draw.rounded(
         layout.panelX + layout.panelWidth - 5,
         y + 3,

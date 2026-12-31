@@ -106,6 +106,7 @@ public final class PaintScreen extends GuiScreen {
     private float zoom, midX, midY;
     private boolean fitted = true;
     private float px, py;
+    private final ScrollGrip listBar = new ScrollGrip();
     private float areaX, areaY, areaW, areaH, listX, listY, listW, listRoom = 1, listH, scroll, scrollTo, optionsH = 28;
     private float shadeX, shadeY, shadeW, shadeH, hueY, alphaY, sliderX, sliderY, sliderW;
     private int drag, slider, startX, startY, lastX, lastY;
@@ -499,9 +500,11 @@ public final class PaintScreen extends GuiScreen {
         }
         listH = ry + scroll - y;
         Onyx.unclip();
+        float bar = Math.max(30, h * h / Math.max(1, listH)), held = listBar.place(x + w, y, 12, h, bar, scroll, listH > h + 1 ? listH - h : 0);
+        if (listBar.held()) scroll = scrollTo = held;
         if (listH > h + 1) {
-            float bar = Math.max(30, h * h / listH);
-            Onyx.round(x + w + 4, y + (h - bar) * scroll / (listH - h), 4, bar, 2, Onyx.fade(th.muted, 0.6f));
+            boolean lit = listBar.held() || listBar.over(px, py);
+            Onyx.round(x + w + (lit ? 3 : 4), y + (h - bar) * scroll / (listH - h), lit ? 6 : 4, bar, lit ? 3 : 2, Onyx.fade(th.muted, lit ? 1 : 0.6f));
         }
     }
 
@@ -871,6 +874,7 @@ public final class PaintScreen extends GuiScreen {
         if (button == 0) {
             searching = false;
             hex = null;
+            if (pending == null && listBar.press(px, py)) return;
             for (int i = hits.size() - 1; i >= 0; i--) {
                 PackMakerScreen.Hit h = hits.get(i);
                 if (!Onyx.inside(px, py, h.x, h.y, h.w, h.h)) continue;
@@ -967,12 +971,17 @@ public final class PaintScreen extends GuiScreen {
     }
 
     @Override protected void mouseClickMove(int mouseX, int mouseY, int button, long time) {
+        if (listBar.held()) {
+            listBar.drag(Onyx.units(mouseY));
+            return;
+        }
         if (drag == NOTHING) return;
         place(mouseX, mouseY, true);
         moved();
     }
 
     @Override protected void mouseReleased(int mouseX, int mouseY, int button) {
+        if (button >= 0) listBar.release();
         if (drag == NOTHING || button < 0) return;
         if (drag == STROKE && button != 0) return;
         if (drag == STROKE && d != null) d.end();

@@ -59,6 +59,7 @@ public final class SchematicsScreen extends GuiScreen {
     private List<Schematics.Entry> files = Collections.emptyList();
     private boolean listed, closed;
     private String search = "", name, status = "";
+    private final ScrollGrip listBar = new ScrollGrip(), sideBar = new ScrollGrip();
     private float px, py, scroll, scrollTo, all, room = 1, sideScroll, sideScrollTo, sideAll, sideRoom = 1, sideX, sideY;
     /** The slider while it is dragged. */
     private float dragX = -1, dragW;
@@ -218,7 +219,8 @@ public final class SchematicsScreen extends GuiScreen {
             }
         }
         Onyx.unclip();
-        bar(th, x + SIDE - 7, top, sideRoom, sideAll, sideScroll);
+        float held = bar(th, sideBar, x + SIDE - 12, 12, x + SIDE - 7, top, sideRoom, sideAll, sideScroll);
+        if (sideBar.held()) sideScroll = sideScrollTo = held;
         float by = y + h - 92;
         button(th, nx, by, w, 34, "Save from the world", false, by, by + 34, new Runnable() { @Override public void run() { Schematics.pick(Schematics.FIRST); } });
         button(th, nx, by + 42, w, 34, "Open the folder", false, by + 42, by + 76, new Runnable() {
@@ -344,7 +346,8 @@ public final class SchematicsScreen extends GuiScreen {
         at = needed(th, b, x, at, w, top, bottom);
         all = at + scroll - top;
         Onyx.unclip();
-        bar(th, x + w + 12, top, room, all, scroll);
+        float held = bar(th, listBar, x + w + 7, 15, x + w + 12, top, room, all, scroll);
+        if (listBar.held()) scroll = scrollTo = held;
     }
 
     /** The way through the building: on or off, how far it is, and the filler block. */
@@ -475,10 +478,13 @@ public final class SchematicsScreen extends GuiScreen {
         return String.format(Locale.ROOT, "%,d", n);
     }
 
-    private static void bar(Onyx.Theme th, float x, float y, float room, float all, float at) {
-        if (all <= room + 1) return;
-        float h = Math.max(30, room * room / all);
-        Onyx.round(x, y + (room - h) * at / (all - room), 4, h, 2, Onyx.fade(th.muted, 0.6f));
+    private float bar(Onyx.Theme th, ScrollGrip grip, float from, float wide, float x, float y, float room, float all, float at) {
+        float h = Math.max(30, room * room / Math.max(1, all));
+        at = grip.place(from, y, wide, room, h, at, all <= room + 1 ? 0 : all - room);
+        if (all <= room + 1) return at;
+        boolean lit = grip.held() || grip.over(px, py);
+        Onyx.round(lit ? x - 1 : x, y + (room - h) * at / (all - room), lit ? 6 : 4, h, lit ? 3 : 2, Onyx.fade(th.muted, lit ? 1 : 0.6f));
+        return at;
     }
 
     private void drag() {
@@ -534,6 +540,7 @@ public final class SchematicsScreen extends GuiScreen {
         if (button != 0) return;
         px = Onyx.units(mouseX);
         py = Onyx.units(mouseY);
+        if (name == null && (listBar.press(px, py) || sideBar.press(px, py))) return;
         for (int i = hits.size() - 1; i >= 0; i--) {
             Hit h = hits.get(i);
             if (!Onyx.inside(px, py, h.x, h.y, h.w, h.h)) continue;
@@ -544,6 +551,19 @@ public final class SchematicsScreen extends GuiScreen {
             return;
         }
         mc.displayGuiScreen(parent); // beside the panel
+    }
+
+    @Override protected void mouseClickMove(int mouseX, int mouseY, int button, long since) {
+        listBar.drag(Onyx.units(mouseY));
+        sideBar.drag(Onyx.units(mouseY));
+    }
+
+    @Override protected void mouseReleased(int mouseX, int mouseY, int state) {
+        super.mouseReleased(mouseX, mouseY, state);
+        if (state >= 0) {
+            listBar.release();
+            sideBar.release();
+        }
     }
 
     @Override public void handleMouseInput() {

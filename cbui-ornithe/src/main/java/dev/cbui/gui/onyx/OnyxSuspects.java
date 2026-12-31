@@ -28,6 +28,7 @@ public final class OnyxSuspects extends GuiScreen {
   private int tab;
   private UUID open;
   private float px, py, scroll, listTop, listH;
+  private final dev.cbui.gui.ScrollGrip bar = new dev.cbui.gui.ScrollGrip();
 
   public OnyxSuspects(GuiScreen parent) { this.parent = parent; }
 
@@ -103,9 +104,11 @@ public final class OnyxSuspects extends GuiScreen {
       ry += ROW_H;
     }
     Onyx.unclip();
+    float handle = Math.max(24, listH * listH / Math.max(1, content));
+    scroll = bar.place(x + w - 12, listTop, 12, listH, handle, scroll, content - listH);
     if (content > listH) {
-      float bar = Math.max(24, listH * listH / content);
-      Onyx.round(x + w - 8, listTop + (listH - bar) * scroll / (content - listH), 3, bar, 1.5f, Onyx.fade(th.muted, 0.6f));
+      boolean lit = bar.held() || bar.over(px, py);
+      Onyx.round(x + w - (lit ? 9 : 8), listTop + (listH - handle) * scroll / (content - listH), lit ? 5 : 3, handle, lit ? 2.5f : 1.5f, Onyx.fade(th.muted, lit ? 1 : 0.6f));
     }
     Onyx.text(Onyx.fit("Signs can be wrong. The list is kept until you leave the server.", 12, false, w - 36), x + 18, y + h - 28, 12, false, th.muted);
     Onyx.end();
@@ -160,10 +163,20 @@ public final class OnyxSuspects extends GuiScreen {
     if (button != 0) return;
     px = Onyx.units(mouseX);
     py = Onyx.units(mouseY);
+    if (bar.press(px, py)) return;
     for (Hit hit : hits) if (over(hit.x, hit.y, hit.w, hit.h)) {
       hit.action.run();
       return;
     }
+  }
+
+  @Override protected void mouseClickMove(int mouseX, int mouseY, int button, long since) {
+    bar.drag(Onyx.units(mouseY));
+  }
+
+  @Override protected void mouseReleased(int mouseX, int mouseY, int state) {
+    super.mouseReleased(mouseX, mouseY, state);
+    if (state >= 0) bar.release();
   }
 
   @Override public void handleMouseInput() {

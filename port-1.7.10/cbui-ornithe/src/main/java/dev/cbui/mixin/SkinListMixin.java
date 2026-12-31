@@ -38,6 +38,7 @@ public abstract class SkinListMixin implements dev.cbui.gui.onyx.ShowOption.Rows
 
   @Unique private boolean cbui$skin;
   @Unique private int cbui$box;
+  @Unique private boolean cbui$down;
   @Unique private int cbui$row;
 
   @Override
@@ -52,10 +53,25 @@ public abstract class SkinListMixin implements dev.cbui.gui.onyx.ShowOption.Rows
     return new int[] {this.left + (this.width - w) / 2, y - 2, w, this.slotHeight};
   }
 
+  /** A press on the bar beside its handle brings the handle to the pointer; the game itself only drags from where the press was. */
+  @Unique
+  private void cbui$jump(int mouseX, int mouseY) {
+    int x = this.getScrollBarX(), view = this.bottom - this.top, most = this.m_40548658();
+    if (most <= 0 || mouseX < x || mouseX > x + 6 || mouseY < this.top || mouseY > this.bottom) return;
+    int length = Math.max(32, Math.min(view - 8, view * view / Math.max(1, this.getContentHeight())));
+    if (view <= length) return;
+    int y = Math.max(this.top, (int) this.amountScrolled * (view - length) / most + this.top);
+    if (mouseY >= y && mouseY < y + length) return;
+    this.amountScrolled = Math.max(0, Math.min(most, (mouseY - length / 2f - this.top) * most / (view - length)));
+  }
+
   @Inject(method = "drawScreen", at = @At("HEAD"), require = 0)
   private void cbui$begin(int mouseX, int mouseY, float partialTicks, CallbackInfo ci) {
     this.cbui$skin = GameSkin.on();
     this.cbui$box = 0;
+    boolean down = org.lwjgl.input.Mouse.isButtonDown(0);
+    if (down && !this.cbui$down) cbui$jump(mouseX, mouseY);
+    this.cbui$down = down;
   }
 
   @Redirect(method = "drawScreen", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/Tessellator;draw()I"), require = 0)

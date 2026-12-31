@@ -21,6 +21,7 @@ public final class FirstImportScreen extends GuiScreen {
   private final GuiScreen parent;
   private final List<String[]> rows;
   private int first;
+  private final ScrollGrip bar = new ScrollGrip();
   private String done, left = "", problem = "";
 
   private FirstImportScreen(GuiScreen parent, List<String[]> rows) {
@@ -66,9 +67,13 @@ public final class FirstImportScreen extends GuiScreen {
         Onyx.text(Onyx.fit(row[1], 12, false, W - 160), x + 18, ry + 34, 12, false, th.muted);
         Onyx.button(th, x + W - 112, ry + 12, 96, ROW_H - 24, "Import", true, hover);
       }
+      bar.gone();
       if (rows.size() > MOST && done == null) {
-        float all = MOST * (ROW_H + GAP) - GAP, bar = all * MOST / rows.size();
-        Onyx.round(left() + W + 10, y + (all - bar) * first / (rows.size() - MOST), 4, bar, 2, 0x60FFFFFF);
+        float all = MOST * (ROW_H + GAP) - GAP, handle = all * MOST / rows.size();
+        float at = bar.place(left() + W + 4, y, 16, all, handle, first, rows.size() - MOST);
+        first = Math.round(at);
+        boolean lit = bar.held() || Onyx.hover(left() + W + 4, y, 16, all);
+        Onyx.round(left() + W + (lit ? 9 : 10), y + (all - handle) * at / (rows.size() - MOST), lit ? 6 : 4, handle, lit ? 3 : 2, lit ? 0xA0FFFFFF : 0x60FFFFFF);
       }
       float by = buttonY();
       Onyx.button(th, buttonX(), by, BUTTON_W, BUTTON_H, done != null ? "Done" : "Start fresh", done != null, Onyx.hover(buttonX(), by, BUTTON_W, BUTTON_H));
@@ -88,6 +93,7 @@ public final class FirstImportScreen extends GuiScreen {
     Onyx.begin();
     try {
       float s = Onyx.unitsPerGui(), x = mx * s, y = my * s;
+      if (bar.press(x, y)) return;
       for (int i = 0; i < shown(); i++) if (Onyx.inside(x, y, left(), rowY(i), W, ROW_H)) hit = first + i;
       go = Onyx.inside(x, y, buttonX(), buttonY(), BUTTON_W, BUTTON_H);
     } finally {
@@ -95,6 +101,22 @@ public final class FirstImportScreen extends GuiScreen {
     }
     if (hit >= 0) copy(rows.get(hit));
     else if (go) leave();
+  }
+
+  @Override
+  protected void mouseClickMove(int mx, int my, int button, long since) {
+    Onyx.begin();
+    try {
+      bar.drag(my * Onyx.unitsPerGui());
+    } finally {
+      Onyx.end();
+    }
+  }
+
+  @Override
+  protected void mouseReleased(int mx, int my, int state) {
+    super.mouseReleased(mx, my, state);
+    if (state >= 0) bar.release();
   }
 
   private void copy(String[] row) {

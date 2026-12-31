@@ -79,6 +79,7 @@ public final class OnyxCosmetics extends GuiScreen {
   private final Set<String> requested = new HashSet<>();
   private List<Hit> hits = new ArrayList<>();
   private float px, py, scroll, scrollTarget, contentH, viewH;
+  private final dev.cbui.gui.ScrollGrip bar = new dev.cbui.gui.ScrollGrip();
   private float[] grid = new float[4], preview = new float[4];
   private String hoveredId = "";
   private float spin = 180, spinFrom, dragFrom = Float.NaN;
@@ -419,9 +420,12 @@ public final class OnyxCosmetics extends GuiScreen {
     }
     contentH = yy + scroll - gy;
     Onyx.unclip();
+    float handle = Math.max(30, viewH * viewH / Math.max(1, contentH));
+    float held = bar.place(gx + gw + 1, gy, 14, viewH, handle, scroll, contentH - viewH);
+    if (bar.held()) scroll = scrollTarget = held;
     if (contentH > viewH) {
-      float bar = Math.max(30, viewH * viewH / contentH), at = gy + (viewH - bar) * (scroll / Math.max(1, contentH - viewH));
-      Onyx.round(gx + gw + 6, at, 4, bar, 2, Onyx.alpha(th.text, 0x30));
+      boolean lit = bar.held() || bar.over(px, py);
+      Onyx.round(gx + gw + (lit ? 5 : 6), gy + (viewH - handle) * (scroll / (contentH - viewH)), lit ? 6 : 4, handle, lit ? 3 : 2, Onyx.alpha(th.text, lit ? 0x60 : 0x30));
     }
 
     // The preview column.
@@ -658,7 +662,7 @@ public final class OnyxCosmetics extends GuiScreen {
     try {
       px = Onyx.units(mouseX);
       py = Onyx.units(mouseY);
-      if (button != 0) return;
+      if (button != 0 || bar.press(px, py)) return;
       if (Onyx.inside(px, py, preview[0], preview[1], preview[2], preview[3])) {
         dragFrom = px;
         spinFrom = spin;
@@ -678,10 +682,12 @@ public final class OnyxCosmetics extends GuiScreen {
   }
 
   @Override protected void mouseClickMove(int mouseX, int mouseY, int button, long held) {
+    bar.drag(Onyx.units(mouseY));
     if (!Float.isNaN(dragFrom)) spin = spinFrom + (Onyx.units(mouseX) - dragFrom) * 1.2f;
   }
 
   @Override protected void mouseReleased(int mouseX, int mouseY, int state) {
+    if (state >= 0) bar.release();
     dragFrom = Float.NaN;
   }
 

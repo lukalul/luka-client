@@ -22,6 +22,7 @@ public final class MessageScreen extends GuiScreen {
   private GuiTextField field;
   private float px, py, pw, ph;
   private int scroll; // lines scrolled up from the bottom
+  private final ScrollGrip bar = new ScrollGrip();
   private int lastCount = -1;
   private final List<String> lines = new ArrayList<String>();
   private final List<Boolean> mine = new ArrayList<Boolean>();
@@ -129,10 +130,13 @@ public final class MessageScreen extends GuiScreen {
           font.drawStringWithShadow(lines.get(i), px + 12, y, mine.get(i) ? 0xFFD9C2FF : 0xFFFFFFFF);
           y += step;
         }
+        bar.gone();
         if (maxScroll > 0) {
           float track = bottom - top - 8;
           float thumb = Math.max(10, track * fit / lines.size());
-          float ty = top + 4 + (track - thumb) * (maxScroll - scroll) / maxScroll;
+          float at = bar.place(px + pw - 13, top + 4, 9, track, thumb, maxScroll - scroll, maxScroll);
+          scroll = maxScroll - Math.round(at);
+          float ty = top + 4 + (track - thumb) * at / maxScroll;
           Draw.rounded(px + pw - 9, ty, px + pw - 7, ty + thumb, 1, 0xC0FFFFFF);
         }
       }
@@ -164,13 +168,22 @@ public final class MessageScreen extends GuiScreen {
 
   @Override protected void mouseClicked(int mx, int my, int button) {
     try {
-      if (button != 0) return;
+      if (button != 0 || bar.press(mx, my)) return;
       field.mouseClicked(mx, my, button);
       float fy = py + ph - 31;
       if (Draw.inside(mx, my, px + pw - 68, fy, 58, 18)) send();
     } catch (Throwable error) {
       Cbui.reportOnce("message click", error);
     }
+  }
+
+  @Override protected void mouseClickMove(int mx, int my, int button, long since) {
+    bar.drag(my);
+  }
+
+  @Override protected void mouseReleased(int mx, int my, int state) {
+    super.mouseReleased(mx, my, state);
+    if (state >= 0) bar.release();
   }
 
   @Override public void handleMouseInput() {

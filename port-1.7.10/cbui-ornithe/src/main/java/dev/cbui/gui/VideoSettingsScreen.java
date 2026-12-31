@@ -51,6 +51,7 @@ public final class VideoSettingsScreen extends GuiScreen implements GuiYesNoCall
   private Runnable pending;
   private String[] page;
   private int scroll;
+  private final ScrollGrip bar = new ScrollGrip();
   private GuiButton hovered;
   private long hoverStart;
   /** All off asks for a second click; its button shows that while armed. */
@@ -249,8 +250,19 @@ public final class VideoSettingsScreen extends GuiScreen implements GuiYesNoCall
     if (key == Keyboard.KEY_ESCAPE) pending = this::back;
   }
 
+  @Override protected void mouseClickMove(int mouseX, int mouseY, int button, long since) {
+    super.mouseClickMove(mouseX, mouseY, button, since);
+    bar.drag(mouseY);
+  }
+
+  @Override protected void mouseReleased(int mouseX, int mouseY, int state) {
+    super.mouseReleased(mouseX, mouseY, state);
+    if (state >= 0) bar.release();
+  }
+
   /** Right click on a choice goes back one. */
   @Override protected void mouseClicked(int mouseX, int mouseY, int button) {
+    if (button == 0 && pending == null && bar.press(mouseX, mouseY)) return;
     super.mouseClicked(mouseX, mouseY, button);
     if (button != 1 || pending != null) return;
     for (GuiButton cell : cells) {
@@ -294,10 +306,16 @@ public final class VideoSettingsScreen extends GuiScreen implements GuiYesNoCall
 
   private void drawScrollbar() {
     int max = maxScroll();
+    bar.gone();
     if (max == 0) return;
     int x = width / 2 + LEFT + 4, top = top(), bottom = top() + visibleRows() * ROW - 1;
     int span = bottom - top, knob = Math.max(16, span * visibleRows() / (visibleRows() + max));
-    int y = top + (span - knob) * scroll / max;
+    float at = bar.place(x - 2, top, 9, span, knob, scroll, max);
+    if (Math.round(at) != scroll) {
+      scroll = Math.round(at);
+      layout();
+    }
+    int y = top + Math.round((span - knob) * at / max);
     Gui.drawRect(x, top, x + 4, bottom, 0xFF000000);
     Gui.drawRect(x, y, x + 4, y + knob, 0xFF808080);
     Gui.drawRect(x, y, x + 3, y + knob - 1, 0xFFC0C0C0);

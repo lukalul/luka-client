@@ -3,6 +3,10 @@
 The launcher shows the notes below on its News page, and https://client.luka.wtf/changelog/ shows all of them. Add a new `## version`
 heading at the top for each release. A picture line right above a note belongs to that note.
 
+## 6.0.2
+**Fixed**
+- Scroll bars can be clicked and dragged everywhere now: cosmetics, sounds, video settings, schematics, the Pack Maker, drop-down lists and more. Clicking above or below the handle jumps there, also in Minecraft's own lists like Controls and Language.
+
 ## 6.0.1
 **Fixed**
 - The edges of the buttons in the Esc menu and other luka menus no longer flicker.
