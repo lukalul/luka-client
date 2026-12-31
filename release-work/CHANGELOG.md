@@ -3,6 +3,10 @@
 The launcher shows the notes below on its News page, and https://client.luka.wtf/changelog/ shows all of them. Add a new `## version`
 heading at the top for each release. A picture line right above a note belongs to that note.
 
+## 6.0.1
+**Fixed**
+- The edges of the buttons in the Esc menu and other luka menus no longer flicker.
+
 ## 6.0.0
 **New**
 - New look: the title screen, the Esc menu, the mod menu, the replay screens and every other luka menu got a cleaner design. Everything is still where it was, and windows take up less of your screen. Multiplayer is now the highlighted button on the title screen.

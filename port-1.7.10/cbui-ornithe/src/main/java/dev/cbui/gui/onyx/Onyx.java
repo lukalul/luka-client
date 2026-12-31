@@ -333,15 +333,23 @@ public final class Onyx {
   public static void round(float x, float y, float w, float h, float r, int argb) {
     if ((argb >>> 24) == 0) return;
     stale();
-    Draw.rounded(x, y, x + w, y + h, r, argb);
+    float n = nudge();
+    Draw.rounded(x + n, y + n, x + w + n, y + h + n, r, argb);
+  }
+
+  /** Keeps edges off the exact centres of pixels (a box on half a pixel), where a row flickers with the last digit of a float. */
+  private static float nudge() {
+    return 1 / (64 * k);
   }
 
   public static void outline(float x, float y, float w, float h, float r, float t, int argb) {
     if ((argb >>> 24) == 0) return;
     // never thinner than a screen pixel: thinner edges drop out on small windows
-    t = Math.max(t, 1 / k);
+    // and always whole ones: one and a half were one or two, not the same at the top and the bottom
+    t = Math.max(1, Math.round(t * k - 0.25f)) / k;
     stale();
-    Shapes.roundedOutline(x, y, x + w, y + h, r, t, argb);
+    float n = nudge();
+    Shapes.roundedOutline(x + n, y + n, x + w + n, y + h + n, r, t, argb);
   }
 
   public static void gradientAcross(float x, float y, float w, float h, int left, int right) {

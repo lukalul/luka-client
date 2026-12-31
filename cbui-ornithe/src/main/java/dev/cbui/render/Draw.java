@@ -22,7 +22,9 @@ public final class Draw {
         // follow the size on screen (GUI units x GUI scale x the HUD module's own scale), read from the matrix
         float px = screenPixel();
         int seg = segments(r / px);
-        float feather = smoothEdges ? px : 0f;
+        // a little under a pixel: a whole one ends exactly on pixel centres for a box on whole pixels, and there the
+        // smallest rounding difference between two frames switches the row on and off
+        float feather = smoothEdges ? px * 0.9f : 0f;
         if (batching) { batchRounded(left, top, right, bottom, r, seg, feather, color); return; }
         // one convex triangle fan around the box centre: a single draw call, no per-vertex trigonometry
         GlStateManager.disableTexture2D();
@@ -74,7 +76,7 @@ public final class Draw {
         float w, h, r, f; int s;
         ShapeKey(float w, float h, float r, int s, float f) { set(w, h, r, s, f); }
         void set(float w, float h, float r, int s, float f) { this.w = w; this.h = h; this.r = r; this.s = s; this.f = f; }
-        @Override public int hashCode() { return ((Float.floatToIntBits(w) * 31 + Float.floatToIntBits(h)) * 31 + Float.floatToIntBits(r)) * 31 + s * 17 + Float.floatToIntBits(f); }
+        @Override public int hashCode() { return ((Float.floatToIntBits(w) * 0x6B303B43 + Float.floatToIntBits(h)) * 31 + Float.floatToIntBits(r)) * 31 + s * 17 + Float.floatToIntBits(f); }
         @Override public boolean equals(Object o) {
             if (!(o instanceof ShapeKey)) return false;
             ShapeKey k = (ShapeKey) o;
