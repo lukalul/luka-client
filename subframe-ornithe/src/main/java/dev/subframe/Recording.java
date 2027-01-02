@@ -118,6 +118,11 @@ final class Recording {
     float[] frameVignette = new float[0];
     double[] frameProbe = new double[0];
     int frameCount;
+    /** Aim points between frames, from every mouse report (Recorder.REC_AIM). */
+    long[] aimT = new long[0];
+    float[] aimYaw = new float[0];
+    float[] aimPitch = new float[0];
+    int aimCount;
     /**
      * Live frame number of each kept frame. Players at tens of thousands of fps record that many frames a second (a
      * recording with 5.3 million frames in a 224 s take at 23,850 fps; the loader kept 25 probe values per frame and
@@ -255,6 +260,10 @@ final class Recording {
                     readFrame(in, len);
                     continue;
                 }
+                if (in.buf[in.off] == Recorder.REC_AIM) {
+                    readAim(in, len);
+                    continue;
+                }
                 DataInputStream d = new DataInputStream(new java.io.ByteArrayInputStream(in.buf, in.off, len));
                 switch (d.readByte()) {
                     case Recorder.REC_TICK: {
@@ -341,6 +350,39 @@ final class Recording {
                 frameProbe[(frameCount - 1) * Probe.SIZE + i] = Double.longBitsToDouble(in.int64(37 + 8 * i));
             }
         }
+    }
+
+    /** The aim points between frames: version, count, then time, yaw and pitch of each. Broken ones are ignored. */
+    private void readAim(RecordStream in, int len) throws IOException {
+        if (len < 4 || (in.buf[in.off + 1] & 0xFF) != 1) {
+            return;
+        }
+        int n = (short) (((in.buf[in.off + 2] & 0xFF) << 8) | (in.buf[in.off + 3] & 0xFF));
+        if (n < 0 || len < 4 + n * 16) {
+            return;
+        }
+        for (int i = 0; i < n; i++) {
+            long t = in.int64(4 + i * 16);
+            float y = Float.intBitsToFloat(in.int32(12 + i * 16));
+            float p = Float.intBitsToFloat(in.int32(16 + i * 16));
+            if (aimCount > 0 && t <= aimT[aimCount - 1]) {
+                continue; // times must go forward
+            }
+            addAim(t, y, p);
+        }
+    }
+
+    private void addAim(long t, float yaw, float pitch) {
+        if (aimCount == aimT.length) {
+            int n = Math.max(1024, aimCount + (aimCount >> 1));
+            aimT = java.util.Arrays.copyOf(aimT, n);
+            aimYaw = java.util.Arrays.copyOf(aimYaw, n);
+            aimPitch = java.util.Arrays.copyOf(aimPitch, n);
+        }
+        aimT[aimCount] = t;
+        aimYaw[aimCount] = yaw;
+        aimPitch[aimCount] = pitch;
+        aimCount++;
     }
 
     /** A particle as it was made, by the tick and class that made it. */
@@ -442,7 +484,7 @@ final class Recording {
      * The live loop applies queued packets at the start of an iteration, then runs ticks, then renders. So the
      * moment a frame's world state was settled is the start of its first tick, or its render start if no tick ran.
      */
-    private void computeApplied() {
+    void computeApplied() {
         frameApplied = new long[frameCount];
         for (int k = 0; k < frameCount; k++) {
             long applied = frameStart[k];
@@ -460,6 +502,22 @@ final class Recording {
             }
             frameApplied[k] = applied;
         }
+        stallNs = Math.max(3_000_000L, 4 * usualGap());
+    }
+
+    /** The usual time between two frames: the middle one of up to 4,096 spread over the recording. */
+    private long usualGap() {
+        int n = Math.min(4096, frameCount - 1);
+        if (n < 1) {
+            return 0;
+        }
+        long[] gaps = new long[n];
+        for (int i = 0; i < n; i++) {
+            int k = (int) ((long) i * (frameCount - 1) / n);
+            gaps[i] = frameApplied[k + 1] - frameApplied[k];
+        }
+        java.util.Arrays.sort(gaps);
+        return gaps[n / 2];
     }
 
     long startTime() {
@@ -499,12 +557,16 @@ final class Recording {
         return lo;
     }
 
-    /** Index i such that frameT[i] <= t < frameT[i+1], clamped. */
-    private int segment(long t) {
+    /**
+     * Index i such that at[i] <= t < at[i+1], clamped. Game time and aim belong to frameApplied, the moment the game
+     * read its clock and the mouse, not to frameT, when the frame was done: with frameT a frame that took 10 ms (a
+     * placed block, a new chunk) stood still for 10 ms in the replay and then jumped.
+     */
+    private int segment(long[] at, long t) {
         int lo = 0, hi = frameCount - 2;
         while (lo < hi) {
             int mid = (lo + hi + 1) >>> 1;
-            if (frameT[mid] <= t) {
+            if (at[mid] <= t) {
                 lo = mid;
             } else {
                 hi = mid - 1;
@@ -514,16 +576,16 @@ final class Recording {
     }
 
     private double frac(int i, long t) {
-        double span = frameT[i + 1] - frameT[i];
+        double span = frameApplied[i + 1] - frameApplied[i];
         if (span <= 0) {
             return 0;
         }
-        return Math.max(0, Math.min(1, (t - frameT[i]) / span));
+        return Math.max(0, Math.min(1, (t - frameApplied[i]) / span));
     }
 
     /** Continuous game time (ticks completed + partial tick) at wall-clock time t. */
     double gameTimeAt(long t) {
-        int i = segment(t);
+        int i = segment(frameApplied, t);
         double f = frac(i, t);
         return frameG[i] + (frameG[i + 1] - frameG[i]) * f;
     }
@@ -549,7 +611,8 @@ final class Recording {
         int i = Math.max(0, lo - 1);
         double span = frameG[lo] - frameG[i];
         double f = span <= 0 ? 0 : (g - frameG[i]) / span;
-        return frameT[i] + (long) ((frameT[lo] - frameT[i]) * f);
+        long t = frameApplied[i] + (long) ((frameApplied[lo] - frameApplied[i]) * f);
+        return Math.max(frameT[0], t);
     }
 
     /**
@@ -572,7 +635,7 @@ final class Recording {
 
     /** Vignette brightness going into the live frame drawn at t: the value the previous frame ended with. */
     float vignetteAt(long t) {
-        return frameVignette[segment(t - 1)];
+        return frameVignette[segment(frameT, t - 1)];
     }
 
     /** Packets processed before tick n ran: those that arrived before it started. -1 if unknown. */
@@ -652,23 +715,43 @@ final class Recording {
 
     /** The last recorded frame at or before t: the aim stays as the player's screen showed it until their next frame. */
     private int shown(long t) {
-        int i = segment(t);
-        return i + 1 < frameCount && frameT[i + 1] <= t ? i + 1 : i;
+        int i = segment(frameApplied, t);
+        return i + 1 < frameCount && frameApplied[i + 1] <= t ? i + 1 : i;
+    }
+
+    /** From this gap between two frames on, the game stalled: the aim moves on through it, as the hand did. */
+    private long stallNs;
+
+    /** The aim at t: each frame's own, in between the mouse reports, and a straight way through a stall without any. */
+    private float aimAt(long t, float[] ofFrame, float[] ofReport) {
+        int i = shown(t);
+        int j = AimPoints.at(aimT, aimCount, t);
+        if (j >= 0 && aimT[j] > frameApplied[i]) {
+            return ofReport[j];
+        }
+        if (i + 1 < frameCount) {
+            long gap = frameApplied[i + 1] - frameApplied[i];
+            boolean reports = j + 1 < aimCount && aimT[j + 1] < frameApplied[i + 1];
+            if (!reports && gap >= stallNs && gap <= 250_000_000L) {
+                return (float) (ofFrame[i] + (ofFrame[i + 1] - ofFrame[i]) * frac(i, t));
+            }
+        }
+        return ofFrame[i];
     }
 
     float yawAt(long t) {
         if (!SMOOTH_AIM) {
-            return frameYaw[shown(t)];
+            return aimAt(t, frameYaw, aimYaw);
         }
-        int i = segment(t);
+        int i = segment(frameApplied, t);
         return (float) (frameYaw[i] + (frameYaw[i + 1] - frameYaw[i]) * frac(i, t));
     }
 
     float pitchAt(long t) {
         if (!SMOOTH_AIM) {
-            return framePitch[shown(t)];
+            return aimAt(t, framePitch, aimPitch);
         }
-        int i = segment(t);
+        int i = segment(frameApplied, t);
         return (float) (framePitch[i] + (framePitch[i + 1] - framePitch[i]) * frac(i, t));
     }
 

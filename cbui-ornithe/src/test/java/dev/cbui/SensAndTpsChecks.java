@@ -24,6 +24,16 @@ final class SensAndTpsChecks {
       }
     near(Sensitivity.of(500, 400), 0, 0, "slower than the game can");
     near(Sensitivity.of(0.1, 400), 1, 0, "faster than the game can");
+    near(Sensitivity.shared(Float.NaN, 800, 1600), 1600, 0, "only the second card was ever set");
+    near(Sensitivity.shared(Float.NaN, 400, 1600), 400, 0, "both set differently before they were one");
+    near(Sensitivity.shared(800, 1600, 800), 1600, 0, "changed on the first card");
+    near(Sensitivity.shared(1600, 1600, 800), 800, 0, "changed on the second card");
+    near(Sensitivity.shared(1600, 400, 400), 400, 0, "a profile that changes both");
+    dev.cbui.hud.Setting.Choice key = new dev.cbui.hud.Setting.Choice("Key", "Hold", "Hold", "Toggle").was("Press on / press off", "Toggle").was("While held", "Hold");
+    key.set("Press on / press off");
+    if (!key.get().equals("Toggle")) throw new AssertionError("an old name of a choice: " + key.get());
+    key.set("nonsense");
+    if (!key.get().equals("Toggle")) throw new AssertionError("an unknown choice changes nothing");
   }
 
   private static void ticks() {

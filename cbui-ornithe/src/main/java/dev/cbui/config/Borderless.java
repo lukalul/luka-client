@@ -49,9 +49,20 @@ public final class Borderless {
   }
 
   private static void pylonExclusive(Object display, boolean exclusive) throws Exception {
+    exclusive &= !LinuxWindow.wayland();
     if (pylonExclusive != null && pylonExclusive == exclusive) return;
     pylonSetExclusive.invoke(display, exclusive);
     pylonExclusive = exclusive;
+  }
+
+  /** Wayland: fullscreen is the borderless kind from now on, also when the game started in the other one. */
+  static void neverExclusive(Object display, Minecraft mc) throws Exception {
+    pylon();
+    boolean again = mc.isFullScreen() && (Boolean) display.getClass().getMethod("isExclusiveFullscreen").invoke(display);
+    pylonExclusive(display, false);
+    if (!again) return;
+    org.lwjgl.opengl.Display.setFullscreen(false);
+    org.lwjgl.opengl.Display.setFullscreen(true);
   }
 
   private static void pylonToggle(Minecraft mc) {
@@ -87,16 +98,30 @@ public final class Borderless {
   // then captures through a path that holds the game's frames back (FPS drops to a fraction). Shifted up 1 px and 1 px
   // taller it still covers the whole screen and the taskbar, like the OpenGL window's borderless, and is not taken for
   // exclusive fullscreen. Off with -Dluka.borderless.exact=true.
-  private static final boolean NUDGE = System.getProperty("os.name", "").toLowerCase().contains("win")
-      && !Boolean.getBoolean("luka.borderless.exact");
+  private static final boolean WINDOWS = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win");
+  private static final boolean NUDGE = WINDOWS && !Boolean.getBoolean("luka.borderless.exact");
   private static Method nudgeIsExclusive, nudgeHandle, nudgeProps, nudgePointer, nudgeGetRect, nudgeSetPos, nudgeMonitor,
-      nudgeMonitorInfo, nudgeRectCalloc, nudgeInfoCalloc;
+      nudgeMonitorInfo, nudgeRectCalloc, nudgeInfoCalloc, nudgeMinimised;
   private static long nudgeLast, nudgeWindowStart;
   private static int nudgeCount;
   private static boolean nudgeOff;
+  /** The fullscreen window was seen standing wrong in the check before this one. */
+  private static boolean strayed;
+
+  /**
+   * Where a fullscreen window has to stand, {left, top, width, height}, or null when it stands right. Both rectangles are
+   * {left, top, right, bottom}. {@code taller}: the 1 px taller window described above.
+   * Entering fullscreen can leave the window at its old place with the new size. The graphics card still fills the whole
+   * screen with it, but every click counts from the window's corner: no button answers where it is seen.
+   */
+  public static int[] place(int[] monitor, int[] window, boolean taller) {
+    int up = taller ? 1 : 0;
+    if (window[0] == monitor[0] && window[1] == monitor[1] - up && window[2] == monitor[2] && window[3] == monitor[3]) return null;
+    return new int[] {monitor[0], monitor[1] - up, monitor[2] - monitor[0], monitor[3] - monitor[1] + up};
+  }
 
   private static void pylonNudge(Object display, Minecraft mc) {
-    if (!NUDGE || nudgeOff || !want) return;
+    if (!WINDOWS || nudgeOff) return;
     long now = System.nanoTime();
     if (now - nudgeLast < 250_000_000L) return;
     nudgeLast = now;
@@ -113,17 +138,22 @@ public final class Borderless {
         Class<?> infoClass = Class.forName("org.lwjgl.system.windows.MONITORINFOEX");
         nudgeGetRect = user32.getMethod("GetWindowRect", java.nio.IntBuffer.class, long.class, rectClass);
         nudgeSetPos = user32.getMethod("SetWindowPos", java.nio.IntBuffer.class, long.class, long.class, int.class, int.class, int.class, int.class, int.class);
+        nudgeMinimised = user32.getMethod("IsIconic", long.class);
         nudgeMonitor = user32.getMethod("MonitorFromWindow", long.class, int.class);
         nudgeMonitorInfo = user32.getMethod("GetMonitorInfo", long.class, infoClass);
         nudgeRectCalloc = rectClass.getMethod("calloc");
         nudgeInfoCalloc = infoClass.getMethod("calloc");
       }
-      if (!mc.isFullScreen() || (Boolean) nudgeIsExclusive.invoke(display)) return;
+      if (!mc.isFullScreen()) {
+        strayed = false;
+        return;
+      }
+      boolean exclusive = (Boolean) nudgeIsExclusive.invoke(display);
       long handle = (Long) nudgeHandle.invoke(display);
       if (handle == 0) return;
       int props = (Integer) nudgeProps.invoke(null, handle);
       long hwnd = (Long) nudgePointer.invoke(null, props, "SDL.window.win32.hwnd", 0L);
-      if (hwnd == 0) return;
+      if (hwnd == 0 || (Boolean) nudgeMinimised.invoke(null, hwnd)) return;
       long monitor = (Long) nudgeMonitor.invoke(null, hwnd, 2); // MONITOR_DEFAULTTONEAREST
       rect = nudgeRectCalloc.invoke(null);
       info = nudgeInfoCalloc.invoke(null);
@@ -133,8 +163,22 @@ public final class Borderless {
       Object m = info.getClass().getMethod("rcMonitor").invoke(info);
       int ml = side(m, "left"), mt = side(m, "top"), mr = side(m, "right"), mb = side(m, "bottom");
       int wl = side(rect, "left"), wt = side(rect, "top"), wr = side(rect, "right"), wb = side(rect, "bottom");
-      // only a window that covers the monitor exactly is changed: anything else is not SDL's borderless fullscreen
-      if (wl != ml || wt != mt || wr != mr || wb != mb) return;
+      int[] to = place(new int[] {ml, mt, mr, mb}, new int[] {wl, wt, wr, wb}, NUDGE && want && !exclusive);
+      boolean exact = wl == ml && wt == mt && wr == mr && wb == mb;
+      if (to == null) {
+        strayed = false;
+        return;
+      }
+      if (!exact) {
+        // a window on its way into fullscreen may be seen halfway: only one that is still wrong at the next look is moved
+        if (!strayed) {
+          strayed = true;
+          return;
+        }
+        strayed = false;
+        org.apache.logging.log4j.LogManager.getLogger("luka").info("Fullscreen: the window stood at " + wl + "," + wt + " " + (wr - wl) + "x" + (wb - wt)
+            + ", put at " + to[0] + "," + to[1] + " " + to[2] + "x" + to[3]);
+      }
       if (now - nudgeWindowStart > 10_000_000_000L) {
         nudgeWindowStart = now;
         nudgeCount = 0;
@@ -142,11 +186,11 @@ public final class Borderless {
       if (++nudgeCount > 8) {
         // something puts the exact size back each time: stop instead of fighting over the window
         nudgeOff = true;
-        org.apache.logging.log4j.LogManager.getLogger("luka").info("Borderless: the window keeps returning to the exact monitor size; leaving it");
+        org.apache.logging.log4j.LogManager.getLogger("luka").info("Borderless: the window keeps returning to another place or size; leaving it");
         return;
       }
       // SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER
-      nudgeSetPos.invoke(null, null, hwnd, 0L, ml, mt - 1, mr - ml, mb - mt + 1, 0x0004 | 0x0010 | 0x0200);
+      nudgeSetPos.invoke(null, null, hwnd, 0L, to[0], to[1], to[2], to[3], 0x0004 | 0x0010 | 0x0200);
     } catch (Throwable ignored) {
       // not on pylon's SDL window, or LWJGL without these calls: leave the window as it is
       nudgeOff = true;
@@ -220,6 +264,17 @@ public final class Borderless {
       return true;
     } catch (Throwable t) {
       return false;
+    }
+  }
+
+  /** Once per frame with the setting off: only the place of the fullscreen window is looked after. */
+  public static void keepPlace() {
+    try {
+      Minecraft mc = Minecraft.getMinecraft();
+      Object display = mc == null ? null : pylon();
+      if (display != null) pylonNudge(display, mc);
+    } catch (Throwable ignored) {
+      // no window yet: the next frame looks again
     }
   }
 

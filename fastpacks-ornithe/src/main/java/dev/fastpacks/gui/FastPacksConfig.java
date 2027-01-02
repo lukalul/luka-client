@@ -12,6 +12,8 @@ final class FastPacksConfig {
     /** 2: the clear background became the default; older files get it once. */
     int defaults;
     boolean previews = true;
+    /** The available packs by when they were added, newest on top; else by name. */
+    boolean newestFirst;
 
     static FastPacksConfig load(File gameDir) {
         File file = file(gameDir);

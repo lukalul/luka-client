@@ -30,8 +30,8 @@ public final class MouseMovementModule extends AbstractHudModule {
   private static final int CAP = 512, CLICK_CAP = 16, SPEED_CAP = 64, CURVE_CAP = 1400;
   private static final float FEATHER = 0.9f;
 
-  private final Setting.Slider dpi = grouped("Mouse", add(new Setting.Slider("Mouse DPI", 800, 100, 12800, 50,
-      "The game cannot read it: set it once. Used for cm, speed and cm/360")));
+  private final Setting.Slider dpi = grouped("Mouse", add(new Setting.Slider("Mouse DPI", dev.cbui.feature.mousesens.Sensitivity.DPI, 50, 32000, 50,
+      "The game cannot read it: set it once, here or on Mouse Sensitivity. Used for cm, speed and cm/360")));
   private final Setting.Toggle padBackground = grouped("Pad", add(new Setting.Toggle("Pad background", true,
       "Off: the trail, dot and stats float over the game")));
   private final Setting.Color padColor = Setting.showWhen(grouped("Pad", add(new Setting.Color("Background colour", 0x9A0B0A10,
@@ -132,6 +132,11 @@ public final class MouseMovementModule extends AbstractHudModule {
     super("Mouse Movement", false, Anchor.BOTTOM_LEFT, 5, -60, 120, 72);
     instance = this;
     background.setDefault(false);
+  }
+
+  /** The DPI row, kept the same as the one of Mouse Sensitivity. */
+  public static Setting.Slider dpiRow() {
+    return instance == null ? null : instance.dpi;
   }
 
   @Override protected boolean padded() { return false; }

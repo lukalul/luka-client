@@ -25,6 +25,6 @@ public abstract class EmoteModelMixin {
   private void cbui$pose(float swing, float amount, float age, float yaw, float pitch, float scale, Entity entity, CallbackInfo ci) {
     if (!Emotes.active(entity)) return;
     if (cbui$rest == null) cbui$rest = Emotes.rest((ModelBiped) (Object) this);
-    Emotes.pose((ModelBiped) (Object) this, entity);
+    Emotes.pose((ModelBiped) (Object) this, entity, amount);
   }
 }

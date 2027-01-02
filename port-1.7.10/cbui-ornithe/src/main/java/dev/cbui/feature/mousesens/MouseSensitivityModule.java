@@ -14,7 +14,7 @@ public final class MouseSensitivityModule extends FeatureModule implements Featu
   /** Ticks without a change before options.txt is written: a dragged slider changes every tick. */
   private static final int SETTLED = 20;
 
-  private final Setting.Slider dpi = add(new Setting.Slider("Mouse DPI", 800, 50, 32000, 50,
+  private final Setting.Slider dpi = add(new Setting.Slider("Mouse DPI", Sensitivity.DPI, 50, 32000, 50,
       "What your mouse is set to, in its own software. The game cannot read it"));
   private final Setting.Slider cm = add(new Setting.Slider("cm/360", 7.62f, .5f, 200, .1f,
       "How far you move the mouse for a full turn. Out of the game's reach (0% to 200%): the nearest it can do. Keep Raw Input on, or Windows' pointer speed changes it"));
@@ -36,6 +36,7 @@ public final class MouseSensitivityModule extends FeatureModule implements Featu
   }
 
   @Override public void sync() {
+    shareDpi();
     GameSettings game = mc.gameSettings;
     if (game == null) return;
     if (saveIn > 0 && --saveIn == 0) game.saveOptions();
@@ -60,6 +61,19 @@ public final class MouseSensitivityModule extends FeatureModule implements Featu
       waiting = false;
       follow(game);
     }
+  }
+
+  /** What both DPI rows had last. */
+  private float sharedDpi = Float.NaN;
+
+  /** One mouse, one DPI: the row here and the one of the Mouse Movement box always show the same. */
+  private void shareDpi() {
+    Setting.Slider other = dev.cbui.hud.module.MouseMovementModule.dpiRow();
+    if (other == null) return;
+    float now = Sensitivity.shared(sharedDpi, dpi.get(), other.get());
+    if (dpi.get() != now) dpi.set(now);
+    if (other.get() != now) other.set(now);
+    sharedDpi = now;
   }
 
   private void follow(GameSettings game) {

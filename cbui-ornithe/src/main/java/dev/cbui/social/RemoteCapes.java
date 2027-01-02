@@ -4,11 +4,17 @@ import dev.cbui.Cbui;
 import dev.cbui.feature.Features;
 import dev.cbui.feature.online.LukaOnlineModule;
 import java.awt.image.BufferedImage;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
 import net.minecraft.client.Minecraft;
 import dev.cbui.cosmetics.CapeFrames;
+import dev.cbui.cosmetics.CapePixels;
+import dev.cbui.cosmetics.CapeTexture;
 import net.minecraft.util.ResourceLocation;
 
 /**
@@ -33,6 +39,15 @@ public final class RemoteCapes {
   private static final int MOST = 40;
   private static final long UNSEEN_MS = 5_000L;
   private static final Map<String, Sheet> sheets = new ConcurrentHashMap<String, Sheet>();
+  /** Three download threads at once, a little below normal priority, so a burst of capes does not starve the game. */
+  private static final ExecutorService DOWNLOADS = Executors.newFixedThreadPool(3, new ThreadFactory() {
+    @Override public Thread newThread(Runnable task) {
+      Thread thread = new Thread(task, "luka-cape-download");
+      thread.setDaemon(true);
+      thread.setPriority(Thread.NORM_PRIORITY - 1);
+      return thread;
+    }
+  });
 
   private RemoteCapes() {}
 
@@ -63,12 +78,14 @@ public final class RemoteCapes {
   }
 
   /** Drops the cape that has not been drawn for the longest time; false when all of them are in view. */
-  private static boolean makeRoom() {
+  private static boolean makeRoom(Sheet keep) {
     String oldest = null;
     long at = System.currentTimeMillis() - UNSEEN_MS;
     for (Map.Entry<String, Sheet> e : sheets.entrySet()) {
-      if (e.getValue().used < at && !e.getValue().loading) {
-        at = e.getValue().used;
+      Sheet s = e.getValue();
+      if (s == keep) continue;
+      if (s.used < at && !s.loading) {
+        at = s.used;
         oldest = e.getKey();
       }
     }
@@ -78,12 +95,22 @@ public final class RemoteCapes {
     return true;
   }
 
+  /** Bytes of the pictures of all other sheets that are on the GPU. */
+  private static long usedBytes(Sheet keep) {
+    long total = 0;
+    for (Sheet s : sheets.values()) {
+      if (s == keep || s.textures == null) continue;
+      total += CapePixels.bytes(s.width, s.frameHeight, CapeTexture.levelsFor(s.width, s.frameHeight), Math.max(1, s.frames));
+    }
+    return total;
+  }
+
   public static ResourceLocation texture(LukaNet.CapeRef cape) {
     try {
       if (cape == null) return null;
       Sheet sheet = sheets.get(cape.art);
       if (sheet == null) {
-        if (sheets.size() >= MOST && !makeRoom()) return null;
+        if (sheets.size() >= MOST && !makeRoom(null)) return null;
         sheet = new Sheet();
         sheets.put(cape.art, sheet);
       }
@@ -98,8 +125,22 @@ public final class RemoteCapes {
         return null;
       }
       if (sheet.textures == null) {
+        int frames = Math.max(1, sheet.frames);
+        int levels = CapeTexture.levelsFor(sheet.width, sheet.frameHeight);
+        long needed = CapePixels.bytes(sheet.width, sheet.frameHeight, levels, frames);
+        long used = usedBytes(sheet);
+        while (used + needed > CapePixels.BUDGET) {
+          if (!makeRoom(sheet)) break;
+          used = usedBytes(sheet);
+        }
+        if (frames > 1 && CapePixels.framesThatFit(used, needed, frames) == 1) {
+          // only the first frame fits: keep it on its own so the whole sheet can be freed
+          sheet.pixels = Arrays.copyOf(sheet.pixels, sheet.width * sheet.frameHeight);
+          sheet.frames = 1;
+          frames = 1;
+        }
         sheet.textures = new CapeFrames("cape/remote_" + cape.art.substring(0, 12).toLowerCase(java.util.Locale.ROOT),
-            sheet.pixels, sheet.width, sheet.frameHeight, Math.max(1, sheet.frames));
+            sheet.pixels, sheet.width, sheet.frameHeight, frames);
         sheet.pixels = null; // the textures keep it until every frame is uploaded
       }
       return sheet.textures.at(sheet.frames <= 1 ? 0 : (int) (dev.cbui.render.ReplayClock.hudMillis() / sheet.frameMs % sheet.frames));
@@ -131,7 +172,7 @@ public final class RemoteCapes {
   }
 
   private static void load(final LukaNet.CapeRef cape, final Sheet sheet) {
-    Thread thread = new Thread(new Runnable() {
+    DOWNLOADS.execute(new Runnable() {
       @Override public void run() {
         try {
           BufferedImage image = CapeArt.sheet(cape);
@@ -150,8 +191,6 @@ public final class RemoteCapes {
           sheet.loading = false;
         }
       }
-    }, "luka-cape-download");
-    thread.setDaemon(true);
-    thread.start();
+    });
   }
 }

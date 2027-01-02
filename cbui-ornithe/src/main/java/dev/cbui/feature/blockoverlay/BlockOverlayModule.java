@@ -9,6 +9,7 @@ import dev.cbui.render.Chroma;
  * each with its own colour and opacity, an optional rainbow, and an option to show through other blocks.
  */
 public final class BlockOverlayModule extends FeatureModule {
+  public final Setting.Toggle none = add(new Setting.Toggle("No outline at all", false, "Nothing is drawn around the block you look at, not even the game's thin line"));
   public final Setting.Toggle outline = grouped("Outline", add(new Setting.Toggle("Outline", true, "")));
   public final Setting.Color outlineColor = grouped("Outline", add(new Setting.Color("Outline color", 0xFFFFFFFF, "")));
   public final Setting.Slider width = grouped("Outline", add(new Setting.Slider("Outline width", 2.5f, 1f, 8f, 0.5f, "In pixels.")));
@@ -26,6 +27,8 @@ public final class BlockOverlayModule extends FeatureModule {
   public BlockOverlayModule() { super("Block Overlay", false); } // off by default: vanilla outline until switched on
 
   @Override public String category() { return "VISUALS"; }
+
+  @Override public String searchWords() { return "block outline highlight selection box disable hide remove no outline off"; }
 
   /** The colour to draw with: the chosen one, or chroma at the same opacity. {@code along} and {@code down}: the corner's place on the box, in blocks. */
   public int resolve(int argb, double along, double down) {

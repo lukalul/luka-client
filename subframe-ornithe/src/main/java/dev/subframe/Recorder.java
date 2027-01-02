@@ -44,6 +44,11 @@ final class Recorder {
     static final int REC_LUKA = 9;
     /** A small picture of the view for the timeline: its time, then a JPEG (TimelineShots). Older versions skip it. */
     static final int REC_PICTURE = 10;
+    /**
+     * The aim between two frames from every mouse report (AimPoints): byte version 1, short count, then per point
+     * long time, float yaw, float pitch. Older versions skip it.
+     */
+    static final int REC_AIM = 11;
 
     static volatile Recorder active;
 
@@ -75,6 +80,8 @@ final class Recorder {
     private int particleTick = -1, particleSeq;
     private int frameCount;
     private long renderStart;
+    /** When this frame's game state and aim were settled: its first tick's start, else its render start; 0 between frames. */
+    private long settled;
 
     // statistics for the recording log
     private volatile int packetsSaved, packetsFailed;
@@ -287,6 +294,7 @@ final class Recorder {
             renderDistance = gs.renderDistanceChunks;
             viewBobbing = gs.viewBobbing;
             frameCount = 0;
+            lastAimSet = false;
             takeFrames = gapsOver33 = gapsOver100 = particlesSaved = 0;
             maxGapNs = lastFrameNs = 0;
             takeStartNs = System.nanoTime();
@@ -517,7 +525,7 @@ final class Recorder {
             if (world) {
                 spool.add(rec);
             } else {
-                boolean droppable = type == REC_FRAME || type == REC_PARTICLE;
+                boolean droppable = type == REC_FRAME || type == REC_PARTICLE || type == REC_AIM;
                 RecordWriter t = take;
                 if (t != null && capturing) {
                     if (droppable) {
@@ -711,6 +719,10 @@ final class Recorder {
     /** Start of a rendered frame, after this loop iteration's packets and ticks have run. */
     void onRenderStart() {
         renderStart = now();
+        if (settled == 0) {
+            settled = renderStart;
+        }
+        MouseReports.frameBegins();
     }
 
     int currentTick() {
@@ -774,6 +786,9 @@ final class Recorder {
         }
         final int n = tick + 1;
         final long t = now();
+        if (settled == 0) {
+            settled = t;
+        }
         emit(REC_TICKSTART, new Body() {
             public void write(DataOutputStream d) throws IOException {
                 d.writeInt(n);
@@ -1015,8 +1030,20 @@ final class Recorder {
     /** End of a rendered frame: the camera angles are applied by the mouse during the frame, so read them now. */
     /** Frames the game drew since the recorder started (see onFrame). */
     private int liveFrameNo;
+    /** Aim points between the last written frame and this one, from every mouse report (see AimPoints). */
+    private final AimPoints aim = new AimPoints();
+    private final long[] reportT = new long[MouseReports.CAPACITY];
+    private final double[] reportDx = new double[MouseReports.CAPACITY];
+    private final double[] reportDy = new double[MouseReports.CAPACITY];
+    private long lastAimT;
+    private float lastAimYaw, lastAimPitch;
+    private EntityPlayerSP lastAimPlayer;
+    private net.minecraft.world.World lastAimWorld;
+    private boolean lastAimSet;
 
     void onFrame(float partial) {
+        final long aimed = settled; // the frame shows the aim of this moment, however long it then took to draw
+        settled = 0;
         EntityPlayerSP p = Minecraft.getMinecraft().thePlayer;
         if (p == null || !takeOn()) {
             return;
@@ -1063,6 +1090,36 @@ final class Recorder {
         final float vignette = Minecraft.getMinecraft().ingameGUI.prevVignetteBrightness;
         final double[] probe = Probe.capture(partial);
         final long start = renderStart;
+        // the aim between the last written frame and this one, from every mouse report in between
+        final int reports = MouseReports.drain(reportT, reportDx, reportDy);
+        final Minecraft mc = Minecraft.getMinecraft();
+        if (reports >= 2 && lastAimSet && lastAimPlayer == p && lastAimWorld == mc.theWorld
+                && mc.currentScreen == null && mc.getRenderViewEntity() == p
+                && aimed - lastAimT <= 250_000_000L) {
+            AimPoints.place(reportT, reports, lastAimT, aimed);
+            double s = mc.gameSettings.mouseSensitivity * 0.6 + 0.2;
+            final int count = aim.build(lastAimT, lastAimYaw, lastAimPitch, aimed, yaw, pitch,
+                    reportT, reportDx, reportDy, reports, s * s * s * 8 * 0.15);
+            if (count > 0) {
+                emit(REC_AIM, new Body() {
+                    public void write(DataOutputStream d) throws IOException {
+                        d.writeByte(1);
+                        d.writeShort(count);
+                        for (int i = 0; i < count; i++) {
+                            d.writeLong(aim.t[i]);
+                            d.writeFloat(aim.yaw[i]);
+                            d.writeFloat(aim.pitch[i]);
+                        }
+                    }
+                });
+            }
+        }
+        lastAimT = aimed;
+        lastAimYaw = yaw;
+        lastAimPitch = pitch;
+        lastAimPlayer = p;
+        lastAimWorld = mc.theWorld;
+        lastAimSet = true;
         emit(REC_FRAME, new Body() {
             public void write(DataOutputStream d) throws IOException {
                 d.writeLong(t);
@@ -1116,6 +1173,7 @@ final class Recorder {
             try {
                 ring = new InstantRing(dir, new SimpleDateFormat("yyyyMMdd-HHmmss").format(new Date()), n);
                 lastRingFrameNs = 0;
+                lastAimSet = false;
                 SubFrameMod.LOG.info("Instant replay is keeping the last " + SubFrameMod.instantSeconds + " s");
             } catch (IOException e) {
                 SubFrameMod.LOG.error("Instant replay could not start", e);

@@ -41,7 +41,6 @@ public final class OnyxMainMenu extends LukaMainMenu {
   private static final int RECENT = 3;
   /** The game version this build is for; the other one of the pair is picked in the launcher. */
   private static final String VERSION = "1.8.9";
-  private static final ResourceLocation MARK = new ResourceLocation("cbui", "logo_mark.png");
   private static boolean introPlayed;
 
   private final List<Object[]> hits = new ArrayList<>();
@@ -50,6 +49,7 @@ public final class OnyxMainMenu extends LukaMainMenu {
   private long opened, lastFrame;
   private boolean intro;
   private boolean replays;
+  private float lastPx = Float.NaN, lastPy = Float.NaN;
 
   private final List<ServerData> servers = new ArrayList<>();
   private final ResourceLocation[] icons = new ResourceLocation[RECENT];
@@ -249,6 +249,8 @@ public final class OnyxMainMenu extends LukaMainMenu {
   }
 
   private void draw(float px, float py) {
+    lastPx = px;
+    lastPy = py;
     long now = System.currentTimeMillis();
     float since = now - opened;
     float dt = lastFrame == 0 ? 0 : Math.min(0.1f, (now - lastFrame) / 1000f) / 0.12f;
@@ -266,7 +268,7 @@ public final class OnyxMainMenu extends LukaMainMenu {
     float blockH = logoH + rows + (strip ? GAP + CELL_H : 0);
     float top = Math.round((sh - blockH) / 2 - 22), cx = left ? 72 : Math.round((sw - ROW_W) / 2);
     float word = Onyx.width("luka", ls, true), lx = left ? cx : (sw - mark - 14 - word) / 2;
-    Onyx.image(MARK, lx, top, mark, mark, 0, 0, 1, 1);
+    Onyx.mark(lx, top, mark);
     bare("luka", lx + mark + 14, top + (mark - ls * 1.15f) / 2 - ls * 0.09f, ls, true, 0xFFFFFFFF);
 
     hits.clear();
@@ -327,8 +329,7 @@ public final class OnyxMainMenu extends LukaMainMenu {
         versionHint |= Onyx.inside(px, py, x, yy, w, h);
         continue;
       }
-      boolean main = act == Act.MULTI;
-      Onyx.plate(th, x, yy, w, h, r, main, t);
+      Onyx.plate(th, x, yy, w, h, r, false, t);
       switch (act) {
         case ACCOUNT:
           account(th, name, x, yy, w, corner);
@@ -344,7 +345,7 @@ public final class OnyxMainMenu extends LukaMainMenu {
           if (sure) Onyx.outline(x, yy, w, h, r, 1.5f, 0xFFF96C7E);
           Onyx.iconLabel(act == Act.MULTI ? "globe" : act == Act.SINGLE ? "person" : act == Act.REPLAYS ? "play" : act == Act.MODS ? "list" : act == Act.SETTINGS ? "gear" : "door",
               act == Act.MULTI ? "Multiplayer" : act == Act.SINGLE ? "Singleplayer" : act == Act.REPLAYS ? "Replays" : act == Act.MODS ? "Mods"
-                  : act == Act.SETTINGS ? "Settings" : armed ? "Click again" : "Quit", x, yy, w, h, 15, sure ? 0xFFF96C7E : main ? th.primaryText : th.text);
+                  : act == Act.SETTINGS ? "Settings" : armed ? "Click again" : "Quit", x, yy, w, h, 15, sure ? 0xFFF96C7E : th.text);
           break;
         }
       }
@@ -422,6 +423,14 @@ public final class OnyxMainMenu extends LukaMainMenu {
           default: break;
         }
         return;
+      }
+      for (Object[] hit : hits) {
+        float[] r = (float[]) hit[0];
+        Act act = (Act) hit[1];
+        if (!missing(act) && Onyx.inside(lastPx, lastPy, r[0], r[1], r[2], r[3])) {
+          dev.cbui.ClickWatch.wrongPlace(this, mouseX, mouseY, lastPx, lastPy);
+          break;
+        }
       }
     } catch (Throwable error) { fallback("mouse input", error); }
   }

@@ -91,10 +91,13 @@ public final class ReadySheet {
     void make(Watch watch) throws Exception {
         List<ResourceLocation> all = new ArrayList<ResourceLocation>(pictures);
         int smallest = 1 << levels;
+        java.util.concurrent.CountDownLatch read = files.ahead(all.subList(0, Math.min(all.size(), BATCH)), levels);
         for (int at = 0; at < all.size(); at += BATCH) {
             watch.at((float) at / all.size());
             List<ResourceLocation> some = all.subList(at, Math.min(all.size(), at + BATCH));
-            files.sprites(some, levels);
+            read.await();
+            // the next ones are read while these are taken over
+            if (at + BATCH < all.size()) read = files.ahead(all.subList(at + BATCH, Math.min(all.size(), at + 2 * BATCH)), levels);
             for (ResourceLocation file : some) {
                 TextureAtlasSprite sprite = sprite(file);
                 if (!load(file, sprite)) continue;
@@ -109,6 +112,7 @@ public final class ReadySheet {
         watch.at(1);
         levels = Math.min(levels, 31 - Integer.numberOfLeadingZeros(Math.max(1, smallest)));
         for (TextureAtlasSprite sprite : doubles.values()) sprite.generateMipmaps(levels);
+        files.blended();
         missing = SpriteAccessor.fastpacks$make("missingno");
         missing.setIconWidth(missingSide);
         missing.setIconHeight(missingSide);

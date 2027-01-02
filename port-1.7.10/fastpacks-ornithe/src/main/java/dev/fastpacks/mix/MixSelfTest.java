@@ -421,6 +421,12 @@ public final class MixSelfTest {
             check(q.choice(m.catalogue().part("swords")) == null, "a choice taken back");
         }
         check(Recipe.load(new File(root, "no such file")).isEmpty(), "no file is an empty recipe");
+        Catalogue c = Catalogue.of(modern);
+        Recipe old = Recipe.parse("{\"parts\":{\"particles.crit\":{\"look\":\"c\",\"pack\":\"C:/c.zip\"},\"particles.rest\":{\"look\":\"r\",\"pack\":\"C:/r.zip\"}}}");
+        check("c".equals(old.choice(c.part("particles.sharpness")).look) && "r".equals(old.choice(c.part("particles.bobber")).look), "particles that were one part keep their look");
+        old.clear(c.part("particles.sharpness"));
+        check(Recipe.parse(old.text()).choice(c.part("particles.sharpness")) == null, "only once");
+        check(c.groups().get(0).id.equals("swords") && c.part("particles").children().get(0).id.equals("particles.sharpness") && c.part("tools").children().get(2).id.equals("tools.rod"), "what is used most comes first");
         try {
             Recipe.parse("{\"parts\":");
             check(false, "a damaged recipe was accepted");

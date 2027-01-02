@@ -235,10 +235,14 @@ public class LiveSwap {
 
     /** Loads pictures of their own, a few at a time: skies are large. */
     final void load(Queue<ResourceLocation> textures, final Prepared ready) throws Exception {
-        while (!textures.isEmpty()) {
-            final Queue<ResourceLocation> some = new ArrayDeque<ResourceLocation>();
-            while (!textures.isEmpty() && some.size() < 24) some.add(textures.poll());
-            ready.textures(some);
+        Queue<ResourceLocation> next = some(textures);
+        java.util.concurrent.CountDownLatch read = ready.textures(next);
+        while (!next.isEmpty()) {
+            final Queue<ResourceLocation> some = next;
+            read.await();
+            // the next ones are read while these go into the game
+            next = some(textures);
+            read = ready.textures(next);
             while (!some.isEmpty()) game("", new Step() {
                 @Override public void run() {
                     long end = System.nanoTime() + SLICE;
@@ -246,6 +250,13 @@ public class LiveSwap {
                 }
             });
         }
+    }
+
+    private static Queue<ResourceLocation> some(Queue<ResourceLocation> from) {
+        Queue<ResourceLocation> some = new ArrayDeque<ResourceLocation>();
+        // pictures of a sky take up to 50 MB each while they are read
+        while (!from.isEmpty() && some.size() < (from.peek().getResourcePath().contains("/sky/") ? 4 : 24)) some.add(from.poll());
+        return some;
     }
 
     /** Lets others that wait for resource packs load their files, until all have or the time is over. */

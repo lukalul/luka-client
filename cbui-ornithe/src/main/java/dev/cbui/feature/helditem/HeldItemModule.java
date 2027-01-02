@@ -41,6 +41,11 @@ public final class HeldItemModule extends FeatureModule {
     if (x != 0F || y != 0F || z != 0F) GlStateManager.translate(x, y, -z);
   }
 
+  /** How far the chosen place brings the hand up in the picture, as height at the normal distance. */
+  public float lift() {
+    return Math.max(0F, upDown.get() + 0.72F * depth.get());
+  }
+
   /** Just before the item is drawn: scales it around its own middle. */
   public void resizeItem() {
     float s = size.get();

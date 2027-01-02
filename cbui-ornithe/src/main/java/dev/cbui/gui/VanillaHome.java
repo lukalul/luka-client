@@ -18,7 +18,7 @@ import net.minecraft.util.ResourceLocation;
  * in the corner. The mark opens a short list of what luka's title screen has and the game's does not.
  */
 public final class VanillaHome {
-  private static final ResourceLocation MARK = new ResourceLocation("cbui", "logo_mark.png"), CLICK = new ResourceLocation("gui.button.press");
+  private static final ResourceLocation CLICK = new ResourceLocation("gui.button.press");
   /** Replays are not here: SubFrame puts its own button on this screen. */
   private static final String[] LINKS = {"Mods", "Accounts", "Skins", "Send logs"};
   private static final String VERSION = "Servers: ";
@@ -58,7 +58,7 @@ public final class VanillaHome {
     try {
       Minecraft mc = Minecraft.getMinecraft();
       boolean over = Draw.inside(mouseX, mouseY, EDGE, EDGE, markWidth(mc), SIZE);
-      Draw.texture(MARK, EDGE, EDGE, SIZE, SIZE, over || open ? 1f : .85f);
+      Draw.mark(EDGE, EDGE, SIZE, over || open ? 1f : .85f);
       mc.fontRendererObj.drawStringWithShadow("luka", EDGE + SIZE + 4, EDGE + 3, over || open ? 0xFFFFFF : 0xE0E0E0);
       if (!open) return;
       int y = EDGE + SIZE + 3;

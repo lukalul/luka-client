@@ -33,6 +33,14 @@ public final class CheckSuite {
     WheelAndLevelChecks.run();
     PingChecks.run();
     SensAndTpsChecks.run();
+    dev.cbui.feature.crosshair.CrosshairChecks.run();
+    dev.cbui.cosmetics.CapePixelsChecks.run();
+    dev.cbui.feature.emotes.EmoteWalkChecks.run();
+    dev.cbui.feature.inspect.InspectChecks.run();
+    dev.cbui.feature.labels.PingLineChecks.run();
+    dev.cbui.feature.particles.ParticleAmountChecks.run();
+    ClickWatchChecks.run();
+    WindowPlaceChecks.run();
     System.out.println(
         "CBUI plain-Java checks passed: CPS, atlas packing, GUI scales/layout, config/profile"
             + " round-trips, combined search, HUD editor snapping, renamed-card migration,"

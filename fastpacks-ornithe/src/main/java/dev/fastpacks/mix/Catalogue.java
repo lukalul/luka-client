@@ -205,9 +205,17 @@ public final class Catalogue {
         "- moon | Moon", "~/sky/world0/moon_phases|t:environment/moon_phases",
 
         "# particles | Particles",
-        "- crit | Critical hits", "t:particle/particles[16,64,32,16]",
-        "- potion | Potion swirls", "t:particle/particles[0,128,128,32]",
-        "- rest | Other particles", "t:particle/particles[0,0,128,32;0,32,32,16;64,32,64,64;0,48,32,16;0,64,16,16;0,80,64,16;0,96,32,16;0,112,48,16;0,160,128,16;16,224,240,16;0,240,176,16]",
+        "- sharpness | Sharpness particles", "t:particle/particles[32,64,16,16]",
+        "- crit | Crit particles", "t:particle/particles[16,64,16,16]",
+        "- potion | Potion particles", "t:particle/particles[0,128,128,32]",
+        "- bobber | Fishing bobber", "t:particle/particles[16,32,16,16]",
+        "- smoke | Smoke, clouds and dust", "t:particle/particles[0,0,128,16]",
+        "- fire | Flames and lava", "t:particle/particles[0,48,32,16]",
+        "- hearts | Hearts and villagers", "t:particle/particles[0,80,64,16]",
+        "- water | Water, bubbles and rain", "t:particle/particles[0,16,128,16;0,32,16,16;0,96,32,16;0,112,48,16]",
+        "- fireworks | Firework sparks", "t:particle/particles[0,160,128,16;64,32,64,64]",
+        "- enchant | Enchanting letters", "t:particle/particles[16,224,240,16;0,240,176,16]",
+        "- note | Notes", "t:particle/particles[0,64,16,16]",
         "- explosion | Explosion", "e:explosion",
         "- footprint | Footprint", "t:particle/footprint",
 
@@ -269,6 +277,54 @@ public final class Catalogue {
         "- texts | Splashes, credits, end poem", "@texts/",
         "- shaders | Screen shaders", "@shaders/",
     };
+
+    /**
+     * What is shown first: what players change most. The table keeps an order of its own, because a name of a shared sheet
+     * means the first part that has it there. Smaller parts that are not named follow after the named ones.
+     */
+    private static final String[] SHOWN = {
+        "swords | diamond iron stone wood gold",
+        "tools | diamond iron rod stone wood gold flint shears",
+        "bow |",
+        "armor |",
+        "throwables | pearl fireball snowball egg",
+        "food |",
+        "potions |",
+        "particles | sharpness crit potion bobber explosion",
+        "blocks | wool wood stone glass brick obsidian tnt end grass sand ores metal water lava fire destroy work home ice plants",
+        "crosshair |",
+        "hotbar |",
+        "hearts |",
+        "hunger |",
+        "armorbar |",
+        "xpbar |",
+        "inventory | survival chest creative",
+        "sky |",
+        "sunmoon |",
+        "glint |",
+        "font |",
+        "sounds | player blocks",
+        "items |",
+        "hud | effects",
+        "buttons |",
+        "overlays |",
+        "mobs |",
+        "title |",
+        "colours |",
+        "texts |",
+    };
+
+    private static void inOrder(List<Part> parts, String prefix, List<String> names) {
+        final Map<String, Integer> place = new HashMap<String, Integer>();
+        for (String n : names) place.put(prefix + n, place.size());
+        // sorting keeps the order of those that are not named
+        Collections.sort(parts, new java.util.Comparator<Part>() {
+            @Override public int compare(Part a, Part b) {
+                Integer x = place.get(a.id), y = place.get(b.id);
+                return Integer.compare(x == null ? Integer.MAX_VALUE : x, y == null ? Integer.MAX_VALUE : y);
+            }
+        });
+    }
 
     /** What a name found in a pack means: the slot and which of its alternative paths it is. */
     static final class Hit {
@@ -346,6 +402,14 @@ public final class Catalogue {
             for (String token : line.split(" ")) for (String name : expand(token)) file(owner, name);
         }
         hash = h;
+        List<String> first = new ArrayList<String>();
+        for (String line : SHOWN) {
+            String[] n = line.split(" \\| ?");
+            first.add(n[0]);
+            Part g = byId.get(n[0]);
+            if (n.length > 1) inOrder(g.children, n[0] + ".", java.util.Arrays.asList(n[1].split(" ")));
+        }
+        inOrder(groups, "", first);
     }
 
     private void file(Part part, String name) {

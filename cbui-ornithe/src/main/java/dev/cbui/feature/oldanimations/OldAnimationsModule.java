@@ -26,6 +26,8 @@ public final class OldAnimationsModule extends FeatureModule {
       add(new Setting.Toggle("Block Hitting", true, "Swings your arm even if you're using an item.")));
   public final Setting.Toggle firstPersonTransforms = grouped("Items",
       add(new Setting.Toggle("Item Transforms", true, "Held items use their 1.7 angle and size in first person.")));
+  public final Setting.Toggle packPlacement = grouped("Items",
+      add(new Setting.Toggle("Pack's item position", true, "A texture pack that moves the sword or another item in your hand decides where it is, as in 1.8. Off: always the 1.7 position.")));
   public final Setting.Toggle thirdPersonTransforms = grouped("Items",
       add(new Setting.Toggle("Third Person Item Transforms", true, "Players and mobs hold items the way they did in 1.7.")));
   public final Setting.Toggle alwaysSwing = grouped("Miscellaneous",

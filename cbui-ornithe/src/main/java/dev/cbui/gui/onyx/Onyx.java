@@ -205,9 +205,10 @@ public final class Onyx {
             || Boolean.TRUE.equals(field(screen, "startInHud"))) return screen;
         GuiScreen parent = (GuiScreen) field(screen, "parent");
         // the menu key in a world: the HUD itself, with Mods, Cosmetics and Settings over it
-        if (parent == null && net.minecraft.client.Minecraft.getMinecraft().theWorld != null && OnyxOptions.flag("menuHome", true))
-          return ((dev.cbui.gui.ModuleMenu) screen).inHome();
-        return new OnyxModMenu(parent);
+        boolean home = parent == null && net.minecraft.client.Minecraft.getMinecraft().theWorld != null && OnyxOptions.flag("menuHome", true);
+        GuiScreen first = home ? ((dev.cbui.gui.ModuleMenu) screen).inHome() : parent;
+        GuiScreen left = parent == null ? OnyxModMenu.whereLeft(first) : null;
+        return left != null ? left : home ? first : new OnyxModMenu(parent);
       }
       if (screen.getClass() == dev.cbui.gui.CosmeticsScreen.class) return new OnyxCosmetics((GuiScreen) field(screen, "parent"));
       // the friends screen becomes the friends panel at the right (Shift+Tab, the Open friends key, the menus' friends buttons)
@@ -270,8 +271,33 @@ public final class Onyx {
     GlStateManager.alphaFunc(516, 0.004f); // the faintest fills are under the game's own limit of a tenth
   }
 
+  /**
+   * Between {@link #begin()} and {@link #end()}, for a screen that puts nothing of its own on the matrix while it draws with
+   * these methods: they work their places out instead of asking the graphics driver for the matrix every time, which
+   * took most of a frame on OpenGL. Off around anything that scales or moves the matrix.
+   */
+  public static void steady(boolean on) {
+    steady = on && matrixRead();
+    Draw.knownPixel = steady ? 1 / k : 0;
+  }
+
+  private static boolean steady;
+  private static float baseX, baseY;
+  private static final java.nio.FloatBuffer BASE = org.lwjgl.BufferUtils.createFloatBuffer(16);
+
+  /** Where the menu's own matrix stands, once a frame; false when it is not just moved and scaled by {@link #begin()}. */
+  private static boolean matrixRead() {
+    BASE.clear();
+    org.lwjgl.opengl.GL11.glGetFloat(org.lwjgl.opengl.GL11.GL_MODELVIEW_MATRIX, BASE);
+    baseX = BASE.get(12);
+    baseY = BASE.get(13);
+    return Math.abs(BASE.get(0) - s) < 1e-4f && Math.abs(BASE.get(5) - s) < 1e-4f && BASE.get(1) == 0 && BASE.get(4) == 0;
+  }
+
   public static void end() {
     begun = false;
+    steady = false;
+    Draw.knownPixel = 0;
     GlStateManager.alphaFunc(516, 0.1f);
     if (!CLIPS.isEmpty()) { CLIPS.clear(); org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_SCISSOR_TEST); }
     GlStateManager.popMatrix();
@@ -326,8 +352,11 @@ public final class Onyx {
   }
 
   public static void rect(float x, float y, float w, float h, int argb) {
+    if (w <= 0 || h <= 0) return;
     stale();
-    Draw.rect(x, y, x + w, y + h, argb);
+    // on whole screen pixels, and never thinner than one: whole units made thin lines uneven
+    float x0 = snap(x), y0 = snap(y);
+    Draw.rectExact(x0, y0, Math.max(snap(x + w), x0 + 1 / k), Math.max(snap(y + h), y0 + 1 / k), argb);
   }
 
   public static void round(float x, float y, float w, float h, float r, int argb) {
@@ -379,6 +408,13 @@ public final class Onyx {
     GlStateManager.color(1, 1, 1, 1);
   }
 
+  /** The luka mark, sharp at every size. */
+  public static void mark(float x, float y, float size) {
+    stale();
+    Draw.mark(x, y, size, 1);
+    GlStateManager.enableBlend();
+  }
+
   /** As {@link #image}, the four corners cut round by {@code r}. */
   public static void imageRound(ResourceLocation texture, float x, float y, float w, float h, float u0, float v0, float u1, float v1, float r) {
     r = Math.min(r, Math.min(w, h) / 2);
@@ -386,31 +422,40 @@ public final class Onyx {
       image(texture, x, y, w, h, u0, v0, u1, v1);
       return;
     }
+    // the picture up to half a pixel inside its edge, then a band that fades out
     int steps = 10, n = 4 * (steps + 1);
-    float[] p = new float[n * 2];
+    float half = 0.5f / k;
+    float[] in = new float[n * 2], out = new float[n * 2];
     for (int i = 0; i < n; i++) {
       int corner = i / (steps + 1);
       double a = Math.toRadians(180 + corner * 90 + i % (steps + 1) * 90.0 / steps);
-      p[i * 2] = (corner == 0 || corner == 3 ? x + r : x + w - r) + (float) Math.cos(a) * r;
-      p[i * 2 + 1] = (corner < 2 ? y + r : y + h - r) + (float) Math.sin(a) * r;
+      float cx = corner == 0 || corner == 3 ? x + r : x + w - r, cy = corner < 2 ? y + r : y + h - r;
+      float c = (float) Math.cos(a), s = (float) Math.sin(a);
+      in[i * 2] = cx + c * (r - half);
+      in[i * 2 + 1] = cy + s * (r - half);
+      out[i * 2] = cx + c * (r + half);
+      out[i * 2 + 1] = cy + s * (r + half);
     }
     Minecraft.getMinecraft().getTextureManager().bindTexture(texture);
     GlStateManager.enableTexture2D();
     GlStateManager.enableBlend();
     GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
     GlStateManager.color(1, 1, 1, 1);
-    Tessellator t = Tessellator.getInstance();
-    WorldRenderer wr = t.getWorldRenderer();
-    wr.begin(7, DefaultVertexFormats.POSITION_TEX);
+    GlStateManager.shadeModel(7425);
+    WorldRenderer wr = Tessellator.getInstance().getWorldRenderer();
+    wr.begin(7, DefaultVertexFormats.POSITION_TEX_COLOR);
     for (int i = 0; i < n; i++) {
       int j = (i + 1) % n;
-      wr.pos(x + w / 2, y + h / 2, 0).tex((u0 + u1) / 2, (v0 + v1) / 2).endVertex();
-      for (int at : new int[] {j, i, i}) {
-        float ax = p[at * 2], ay = p[at * 2 + 1];
-        wr.pos(ax, ay, 0).tex(u0 + (u1 - u0) * (ax - x) / w, v0 + (v1 - v0) * (ay - y) / h).endVertex();
+      float[][] corners = {{x + w / 2, y + h / 2, 255}, {in[j * 2], in[j * 2 + 1], 255}, {in[i * 2], in[i * 2 + 1], 255}, {in[i * 2], in[i * 2 + 1], 255},
+          {in[i * 2], in[i * 2 + 1], 255}, {in[j * 2], in[j * 2 + 1], 255}, {out[j * 2], out[j * 2 + 1], 0}, {out[i * 2], out[i * 2 + 1], 0}};
+      for (float[] p : corners) {
+        float u = Math.max(0, Math.min(1, (p[0] - x) / w)), t = Math.max(0, Math.min(1, (p[1] - y) / h));
+        wr.pos(p[0], p[1], 0).tex(u0 + (u1 - u0) * u, v0 + (v1 - v0) * t).color(255, 255, 255, (int) p[2]).endVertex();
       }
     }
-    t.draw();
+    Tessellator.getInstance().draw();
+    GlStateManager.shadeModel(7424);
+    GlStateManager.color(1, 1, 1, 1);
   }
 
   private static final java.util.ArrayDeque<int[]> CLIPS = new java.util.ArrayDeque<>();
@@ -443,30 +488,31 @@ public final class Onyx {
 
   /** A straight stroke {@code t} units thick. */
   public static void line(float x1, float y1, float x2, float y2, float t, int argb) {
-    float dx = x2 - x1, dy = y2 - y1, len = (float) Math.sqrt(dx * dx + dy * dy);
-    if (len < 1e-4f) return;
-    float nx = -dy / len * t / 2, ny = dx / len * t / 2;
-    GlStateManager.disableTexture2D();
-    GlStateManager.enableBlend();
-    GlStateManager.disableAlpha();
-    GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
-    Tessellator tess = Tessellator.getInstance();
-    WorldRenderer wr = tess.getWorldRenderer();
-    int a = argb >>> 24, r = argb >>> 16 & 255, g = argb >>> 8 & 255, b = argb & 255;
-    wr.begin(7, DefaultVertexFormats.POSITION_COLOR);
-    wr.pos(x1 + nx, y1 + ny, 0).color(r, g, b, a).endVertex();
-    wr.pos(x2 + nx, y2 + ny, 0).color(r, g, b, a).endVertex();
-    wr.pos(x2 - nx, y2 - ny, 0).color(r, g, b, a).endVertex();
-    wr.pos(x1 - nx, y1 - ny, 0).color(r, g, b, a).endVertex();
-    tess.draw();
-    GlStateManager.enableAlpha();
-    GlStateManager.enableTexture2D();
+    softLine(t, argb, x1, y1, x2, y2);
   }
 
   /** Strokes through the points (x, y pairs) whose edges fade over a screen pixel, for small shapes with slanted lines. */
   public static void softLine(float t, int argb, float... p) {
     float half = t / 2, fade = 1 / k;
-    int a = argb >>> 24, r = argb >>> 16 & 255, g = argb >>> 8 & 255, b = argb & 255;
+    int a = argb >>> 24;
+    if (t < fade) { // thinner than a pixel: a pixel wide, fainter
+      a = Math.round(a * t / fade);
+      half = fade / 2;
+    }
+    if (Draw.collecting()) {
+      int clear = argb & 0xFFFFFF, full = a << 24 | clear;
+      float in = half - fade / 2, out = half + fade / 2;
+      for (int i = 0; i + 3 < p.length; i += 2) {
+        float x0 = p[i], y0 = p[i + 1], x1 = p[i + 2], y1 = p[i + 3], dx = x1 - x0, dy = y1 - y0, len = (float) Math.sqrt(dx * dx + dy * dy);
+        if (len < 1e-4f) continue;
+        float nx = -dy / len, ny = dx / len;
+        Draw.quad(x0 - nx * in, y0 - ny * in, full, x1 - nx * in, y1 - ny * in, full, x1 - nx * out, y1 - ny * out, clear, x0 - nx * out, y0 - ny * out, clear);
+        Draw.quad(x0 + nx * in, y0 + ny * in, full, x1 + nx * in, y1 + ny * in, full, x1 - nx * in, y1 - ny * in, full, x0 - nx * in, y0 - ny * in, full);
+        Draw.quad(x0 + nx * out, y0 + ny * out, clear, x1 + nx * out, y1 + ny * out, clear, x1 + nx * in, y1 + ny * in, full, x0 + nx * in, y0 + ny * in, full);
+      }
+      return;
+    }
+    int r = argb >>> 16 & 255, g = argb >>> 8 & 255, b = argb & 255;
     GlStateManager.disableTexture2D();
     GlStateManager.enableBlend();
     GlStateManager.disableAlpha();
@@ -503,6 +549,11 @@ public final class Onyx {
 
   /** A filled shape: triangles from (cx, cy) to its outline (x, y pairs clockwise, the last point the first again). */
   public static void fan(float cx, float cy, int argb, float... p) {
+    if (Draw.collecting()) {
+      for (int i = 0; i + 3 < p.length; i += 2) Draw.quad(cx, cy, argb, p[i + 2], p[i + 3], argb, p[i], p[i + 1], argb, p[i], p[i + 1], argb);
+      softLine(1 / k, argb, p);
+      return;
+    }
     GlStateManager.disableTexture2D();
     GlStateManager.enableBlend();
     GlStateManager.disableAlpha();
@@ -520,11 +571,71 @@ public final class Onyx {
     tess.draw();
     GlStateManager.enableAlpha();
     GlStateManager.enableTexture2D();
+    softLine(1 / k, argb, p); // its smooth edge
   }
 
   public static void circle(float cx, float cy, float r, int argb) {
+    if ((argb >>> 24) == 0 || r <= 0) return;
+    if (r < 1.5f) {
+      dot(cx, cy, r, argb);
+      return;
+    }
     stale();
     Draw.rounded(cx - r, cy - r, cx + r, cy + r, r, argb);
+  }
+
+  /** The 16 corners of a small dot (and the first one again), x and y in turn. */
+  private static final float[] ROUND = new float[34];
+  static {
+    for (int i = 0; i <= 16; i++) {
+      ROUND[i * 2] = (float) Math.cos(Math.PI * 2 * i / 16);
+      ROUND[i * 2 + 1] = (float) Math.sin(Math.PI * 2 * i / 16);
+    }
+  }
+
+  /** A small round dot with a smooth edge: line ends and joints ({@link Draw#rounded} makes squares of the smallest). */
+  private static void dot(float cx, float cy, float r, int argb) {
+    float half = 0.5f / k;
+    int a = argb >>> 24, red = argb >>> 16 & 255, g = argb >>> 8 & 255, b = argb & 255, n = 16;
+    if (r < half) {
+      a = Math.round(a * r / half);
+      r = half;
+    }
+    if (Draw.collecting()) {
+      int clear = argb & 0xFFFFFF, full = a << 24 | clear;
+      float in = r - half, out = r + half, c0 = 1, s0 = 0;
+      for (int i = 1; i <= n; i++) {
+        float c1 = ROUND[i * 2], s1 = ROUND[i * 2 + 1];
+        Draw.quad(cx, cy, full, cx + c1 * in, cy + s1 * in, full, cx + c0 * in, cy + s0 * in, full, cx + c0 * in, cy + s0 * in, full);
+        Draw.quad(cx + c0 * in, cy + s0 * in, full, cx + c1 * in, cy + s1 * in, full, cx + c1 * out, cy + s1 * out, clear, cx + c0 * out, cy + s0 * out, clear);
+        c0 = c1;
+        s0 = s1;
+      }
+      return;
+    }
+    GlStateManager.disableTexture2D();
+    GlStateManager.enableBlend();
+    GlStateManager.disableAlpha();
+    GlStateManager.shadeModel(7425);
+    GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
+    WorldRenderer wr = Tessellator.getInstance().getWorldRenderer();
+    wr.begin(7, DefaultVertexFormats.POSITION_COLOR);
+    for (int i = 0; i < n; i++) {
+      double from = Math.PI * 2 * i / n, to = Math.PI * 2 * (i + 1) / n;
+      float c0 = (float) Math.cos(from), s0 = (float) Math.sin(from), c1 = (float) Math.cos(to), s1 = (float) Math.sin(to), in = r - half, out = r + half;
+      wr.pos(cx, cy, 0).color(red, g, b, a).endVertex();
+      wr.pos(cx + c1 * in, cy + s1 * in, 0).color(red, g, b, a).endVertex();
+      wr.pos(cx + c0 * in, cy + s0 * in, 0).color(red, g, b, a).endVertex();
+      wr.pos(cx + c0 * in, cy + s0 * in, 0).color(red, g, b, a).endVertex();
+      wr.pos(cx + c0 * in, cy + s0 * in, 0).color(red, g, b, a).endVertex();
+      wr.pos(cx + c1 * in, cy + s1 * in, 0).color(red, g, b, a).endVertex();
+      wr.pos(cx + c1 * out, cy + s1 * out, 0).color(red, g, b, 0).endVertex();
+      wr.pos(cx + c0 * out, cy + s0 * out, 0).color(red, g, b, 0).endVertex();
+    }
+    Tessellator.getInstance().draw();
+    GlStateManager.shadeModel(7424);
+    GlStateManager.enableAlpha();
+    GlStateManager.enableTexture2D();
   }
 
   public static void ring(float cx, float cy, float r, float t, int argb) {
@@ -554,8 +665,10 @@ public final class Onyx {
 
   /** An on/off switch (36 x 20 in a place of 38 x 22), {@code t} 0 (off) to 1 (on) as it moves. */
   public static void toggle(Theme th, float x, float y, float t) {
+    boolean batch = Draw.beginBatch();
     round(x + 1, y + 1, 36, 20, 10, mix(th.off, th.accent, t));
     circle(x + 11 + 16 * t, y + 11, 8, mix(th.light ? 0xFFFFFFFF : 0xFFCBCAD1, 0xFFFFFFFF, t));
+    endShapes(batch);
   }
 
   public static void button(Theme th, float x, float y, float w, float h, String label, boolean primary, boolean hover) {
@@ -641,22 +754,19 @@ public final class Onyx {
     unclip();
   }
 
-  /** The menus' panel: a soft shadow, the fill and a thin edge. */
+  /** The menus' panel: the fill and a thin edge. */
   public static void panel(Theme th, float x, float y, float w, float h, float r) {
-    for (int i = 5; i >= 1; i--) {
-      float g = i * 7;
-      round(x - g, y - g + 14, w + 2 * g, h + 2 * g, r + g, alpha(0, th.glass ? 0x08 : 0x10));
-    }
+    boolean batch = Draw.beginBatch();
     round(x, y, w, h, r, th.panel);
     outline(x, y, w, h, r, 1, alpha(th.text, 0x24));
+    endShapes(batch);
   }
 
   /**
-   * The body of a big button or card over a picture or the world: dark, a thin edge, a soft shadow under it. {@code main}
+   * The body of a big button or card over a picture or the world: dark, with a thin edge. {@code main}
    * fills it with the accent; {@code hover} goes from 0 to 1.
    */
   public static void plate(Theme th, float x, float y, float w, float h, float r, boolean main, float hover) {
-    round(x, y + 2.5f, w, h, r, 0x30000000);
     int body = main ? mix(th.primary, 0xFFFFFFFF, 0.14f * hover) : alpha(mix(0xFF000000 | th.panel, 0xFF000000 | th.text, 0.13f * hover), 0xE4 + Math.round(0x12 * hover));
     round(x, y, w, h, r, body);
     outline(x, y, w, h, r, 1, main ? 0x30FFFFFF : alpha(th.text, 0x22 + Math.round(0x22 * hover)));
@@ -690,16 +800,42 @@ public final class Onyx {
    * close, back, reset, look, share, plus, person, globe, shirt, door, trophy, chart, signal. Drawn on a grid of 24.
    */
   public static void glyph(String what, float x, float y, float size, int argb) {
-    float u = size / 24, t = 2 * u;
+    boolean batch = Draw.beginBatch();
+    try {
+      shape(what, x, y, size, argb);
+    } finally {
+      endShapes(batch);
+    }
+  }
+
+  /** Draws what was collected since {@link Draw#beginBatch}, and leaves blending on as every shape here does. */
+  static void endShapes(boolean opened) {
+    if (!opened) return;
+    Draw.endBatch(true, true);
+    GlStateManager.enableBlend();
+  }
+
+  private static void shape(String what, float x, float y, float size, int argb) {
+    // strokes a whole number of pixels thick, the picture's middle where such a stroke covers whole pixels
+    float u = size / 24, px = Math.max(1, Math.round(2 * u * k)), t = px / k, half = px % 2 / 2;
+    x = (Math.round((x + 12 * u) * k - half) + half) / k - 12 * u;
+    y = (Math.round((y + 12 * u) * k - half) + half) / k - 12 * u;
     switch (what) {
-      case "list":
-        for (int i = 0; i < 3; i++) {
-          circle(x + 4.5f * u, y + (6 + i * 6) * u, 1.3f * u, argb);
-          grid(x, y, u, t, argb, 9, 6 + i * 6, 20, 6 + i * 6);
+      case "list": {
+        float apart = snap(6 * u);
+        for (int i = -1; i <= 1; i++) {
+          circle(x + 4.5f * u, y + 12 * u + i * apart, 1.3f * u, argb);
+          grid(x, y + i * apart, u, t, argb, 9, 12, 20, 12);
         }
         break;
+      }
       case "pencil":
         grid(x, y, u, t, argb, 4, 20, 5.2f, 15.4f, 16, 4.6f, 19.4f, 8, 8.6f, 18.8f, 4, 20);
+        break;
+      case "cube":
+        grid(x, y, u, t, argb, 12, 3.5f, 19.5f, 7.8f, 19.5f, 16.2f, 12, 20.5f, 4.5f, 16.2f, 4.5f, 7.8f, 12, 3.5f);
+        grid(x, y, u, t, argb, 4.5f, 7.8f, 12, 12, 19.5f, 7.8f);
+        grid(x, y, u, t, argb, 12, 12, 12, 20.5f);
         break;
       case "bookmark":
         grid(x, y, u, t, argb, 6, 4, 18, 4, 18, 20, 12, 15.5f, 6, 20, 6, 4);
@@ -709,8 +845,8 @@ public final class Onyx {
         break;
       case "sparkle":
         grid(x, y, u, t, argb, 10, 5, 12, 11, 18, 13, 12, 15, 10, 21, 8, 15, 2, 13, 8, 11, 10, 5);
-        grid(x, y, u, t, argb, 18.5f, 3, 18.5f, 8);
-        grid(x, y, u, t, argb, 16, 5.5f, 21, 5.5f);
+        grid(x, y, u, t * 0.6f, argb, 18.5f, 2.5f, 18.5f, 8.5f);
+        grid(x, y, u, t * 0.6f, argb, 15.5f, 5.5f, 21.5f, 5.5f);
         break;
       case "people":
         arc(x + 9 * u, y + 8 * u, 3.6f * u, 0, 360, t, argb);
@@ -944,7 +1080,16 @@ public final class Onyx {
     // the baseline stays where the line's size puts it, whatever whole pixel size is drawn
     GlStateManager.translate(x, y + size * BASELINE - pixels(size) / k, 0);
     GlStateManager.scale(st / s, st / s, 1);
-    f.drawString(str, 0, 0, argb);
+    if (steady) {
+      LukaFontRenderer.knownScale = st;
+      LukaFontRenderer.knownX = baseX + x * s;
+      LukaFontRenderer.knownY = baseY + (y + size * BASELINE - pixels(size) / k) * s;
+    }
+    try {
+      f.drawString(str, 0, 0, argb);
+    } finally {
+      LukaFontRenderer.knownScale = 0;
+    }
     GlStateManager.popMatrix();
     GlStateManager.enableBlend();
     return f.exactWidth(str) * st / s;

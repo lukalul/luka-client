@@ -26,6 +26,8 @@ public final class LabelsModule extends FeatureModule {
   final Setting.Toggle shadow = add(new Setting.Toggle("Shadow under letters", false, ""));
   private final Setting.Toggle ownName = add(new Setting.Toggle("Show my own name", true, ""));
   final Setting.Toggle walls = add(new Setting.Toggle("Blocked by walls", false, "Off: a faint label shows through walls, as in vanilla"));
+  private final Setting.Toggle ping = add(new Setting.Toggle("Ping above name", false,
+      "Each player's ping as the tab list has it. Nothing shows where the server does not tell it"));
   private final Setting.Toggle onModel = add(new Setting.Toggle("On inventory model", false,
       "Your name above the model in the inventory screen"));
 
@@ -109,6 +111,12 @@ public final class LabelsModule extends FeatureModule {
   public static LabelsModule active() {
     LabelsModule module = Features.get(LabelsModule.class);
     return module != null && module.enabled() ? module : null;
+  }
+
+  /** True while the line with the ping is drawn above players' names. */
+  public static boolean pings() {
+    LabelsModule module = active();
+    return module != null && module.ping.get() && !module.hideAll.get();
   }
 
   // ---- inventory model ----

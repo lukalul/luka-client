@@ -11,6 +11,10 @@
   "entrypoints": {
     "client": [
       "dev.cbui.Cbui"
+    ],
+    "preLaunch": [
+      "dev.cbui.Warm",
+      "dev.cbui.config.LinuxWindow"
     ]
   },
   "mixins": [

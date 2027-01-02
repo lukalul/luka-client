@@ -15,6 +15,32 @@ public final class Draw {
         Gui.drawRect((int)left, (int)top, (int)Math.ceil(right), (int)Math.ceil(bottom), color);
     }
 
+    /** As {@link #rect}, without rounding to whole GUI units: for edges the caller put on whole screen pixels. */
+    public static void rectExact(float left, float top, float right, float bottom, int color) {
+        if (batching) {
+            batchVertex(left, bottom, color);
+            batchVertex(right, bottom, color);
+            batchVertex(right, top, color);
+            batchVertex(left, top, color);
+            batchLastWasRect = true;
+            batchLastColor = color;
+            return;
+        }
+        GlStateManager.enableBlend();
+        GlStateManager.disableTexture2D();
+        GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
+        GlStateManager.color((color>>>16&255)/255f, (color>>>8&255)/255f, (color&255)/255f, (color>>>24&255)/255f);
+        VertexBuffer wr = VertexBuffer.INSTANCE;
+        wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION);
+        wr.pos(left, bottom, 0).endVertex();
+        wr.pos(right, bottom, 0).endVertex();
+        wr.pos(right, top, 0).endVertex();
+        wr.pos(left, top, 0).endVertex();
+        Tessellator.instance.draw();
+        GlStateManager.enableTexture2D();
+        GlStateManager.disableBlend();
+    }
+
     public static void rounded(float left, float top, float right, float bottom, float radius, int color) {
         float r = Math.max(0, Math.min(radius, Math.min((right-left)/2, (bottom-top)/2)));
         if (r < .75f) { rect(left, top, right, bottom, color); return; }
@@ -76,7 +102,7 @@ public final class Draw {
         float w, h, r, f; int s;
         ShapeKey(float w, float h, float r, int s, float f) { set(w, h, r, s, f); }
         void set(float w, float h, float r, int s, float f) { this.w = w; this.h = h; this.r = r; this.s = s; this.f = f; }
-        @Override public int hashCode() { return ((Float.floatToIntBits(w) * 0x6B303B43 + Float.floatToIntBits(h)) * 31 + Float.floatToIntBits(r)) * 31 + s * 17 + Float.floatToIntBits(f); }
+        @Override public int hashCode() { return ((Float.floatToIntBits(w) * 31 + Float.floatToIntBits(h)) * 31 + Float.floatToIntBits(r)) * 31 + s * 17 + Float.floatToIntBits(f); }
         @Override public boolean equals(Object o) {
             if (!(o instanceof ShapeKey)) return false;
             ShapeKey k = (ShapeKey) o;
@@ -87,9 +113,12 @@ public final class Draw {
     // ---- screen size of a GUI unit: the GUI scale (cached per window size and setting) times the matrix's own scale ----
     private static int pxW = -1, pxH = -1, pxGui = -1, pxFactor = 1;
     private static final java.nio.FloatBuffer MATRIX = org.lwjgl.BufferUtils.createFloatBuffer(16);
+    /** Set by a screen that knows it (0 = read the matrix): reading it back for every shape makes the graphics driver wait. */
+    public static float knownPixel;
 
     /** One screen pixel in the current drawing units (GUI units, divided by any scale the matrix holds). */
     static float screenPixel() {
+        if (knownPixel > 0) return knownPixel;
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.displayWidth != pxW || mc.displayHeight != pxH || mc.gameSettings.guiScale != pxGui) {
             pxW = mc.displayWidth; pxH = mc.displayHeight; pxGui = mc.gameSettings.guiScale;
@@ -112,8 +141,8 @@ public final class Draw {
         return Math.max(2, Math.min(MAX_SEG, (int) Math.ceil(Math.PI / 2 / step)));
     }
 
-    private static final int MAX_SEG = 16;
-    private static final float[][] COS = new float[MAX_SEG + 1][], SIN = new float[MAX_SEG + 1][];
+    static final int MAX_SEG = 16;
+    static final float[][] COS = new float[MAX_SEG + 1][], SIN = new float[MAX_SEG + 1][];
     static {
         for (int s = 1; s <= MAX_SEG; s++) {
             COS[s] = new float[s + 1]; SIN[s] = new float[s + 1];
@@ -158,7 +187,8 @@ public final class Draw {
     private static void edge(float left, float top, float right, float bottom, float r, int seg, float feather, int color) {
         int n = ring(left, top, right, bottom, r, seg, feather / 2);
         int a = color >>> 24, cr = color >>> 16 & 255, cg = color >>> 8 & 255, cb = color & 255;
-        VertexBuffer wr = dev.luka.compat.VertexBuffer.INSTANCE;
+        GlStateManager.shadeModel(7425); // flat shading takes a quad's last corner for all of it: the clear one
+        VertexBuffer wr = VertexBuffer.INSTANCE;
         wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
         for (int i = 0; i < n; i += 2) {
             int j = (i + 2) % n;
@@ -168,6 +198,61 @@ public final class Draw {
             wr.pos(RING[i] + NRM[i]*feather, RING[i+1] + NRM[i+1]*feather, 0).color(cr, cg, cb, 0).endVertex();
         }
         Tessellator.instance.draw();
+        GlStateManager.shadeModel(7424);
+    }
+
+    private static final ResourceLocation MARK = new ResourceLocation("cbui", "logo_mark.png");
+    /** The luka mark scaled to the sizes it is shown at, by size in screen pixels. */
+    private static final java.util.HashMap<Integer, ResourceLocation> MARKS = new java.util.HashMap<Integer, ResourceLocation>();
+
+    /** The luka mark, one dot of the picture on one of the screen: the big picture squeezed into 18 pixels lost parts of its ring. */
+    public static void mark(float x, float y, float size, float alpha) {
+        float px = screenPixel();
+        int side = Math.max(1, Math.round(size / px));
+        texture(marked(side), Math.round(x / px) * px, Math.round(y / px) * px, side * px, side * px, alpha);
+    }
+
+    private static ResourceLocation marked(int side) {
+        ResourceLocation known = MARKS.get(side);
+        if (known != null) return known;
+        Minecraft mc = Minecraft.getMinecraft();
+        ResourceLocation made = MARK;
+        try {
+            java.io.InputStream in = mc.getResourceManager().getResource(MARK).getInputStream();
+            java.awt.image.BufferedImage big;
+            try { big = javax.imageio.ImageIO.read(in); } finally { in.close(); }
+            if (side < big.getWidth()) made = mc.getTextureManager().getDynamicTextureLocation("luka_mark", new net.minecraft.client.renderer.texture.DynamicTexture(smaller(big, side)));
+        } catch (Exception error) {
+            dev.cbui.Cbui.reportOnce("logo at its size", error);
+        }
+        if (MARKS.size() >= 16) { // window resized over and over
+            for (ResourceLocation old : MARKS.values()) if (old != MARK) mc.getTextureManager().deleteTexture(old);
+            MARKS.clear();
+        }
+        MARKS.put(side, made);
+        return made;
+    }
+
+    /** The square picture at {@code side} pixels: every new pixel is the average of all it covers. */
+    static java.awt.image.BufferedImage smaller(java.awt.image.BufferedImage big, int side) {
+        java.awt.image.BufferedImage out = new java.awt.image.BufferedImage(side, side, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        double step = big.getWidth() / (double) side;
+        for (int y = 0; y < side; y++) {
+            for (int x = 0; x < side; x++) {
+                double a = 0, r = 0, g = 0, b = 0;
+                for (int v = (int) (y * step); v < Math.min(big.getHeight(), (y + 1) * step); v++) {
+                    double high = Math.min(v + 1, (y + 1) * step) - Math.max(v, y * step);
+                    for (int u = (int) (x * step); u < Math.min(big.getWidth(), (x + 1) * step); u++) {
+                        double part = high * (Math.min(u + 1, (x + 1) * step) - Math.max(u, x * step));
+                        int c = big.getRGB(u, v);
+                        double w = part * (c >>> 24);
+                        a += w; r += w * (c >> 16 & 255); g += w * (c >> 8 & 255); b += w * (c & 255);
+                    }
+                }
+                if (a > 0) out.setRGB(x, y, (int) Math.min(255, Math.round(a / (step * step))) << 24 | (int) Math.round(r / a) << 16 | (int) Math.round(g / a) << 8 | (int) Math.round(b / a));
+            }
+        }
+        return out;
     }
 
     /** A whole texture drawn into the box at sub-pixel position, tinted with alpha (smooth, nothing snapped to whole pixels). */
@@ -223,10 +308,22 @@ public final class Draw {
     // Gui.drawRect uses. Only around code that draws nothing else in between (UiWidgets.glass, glassButton). ----
 
     private static boolean batching;
-    private static float[] batchXy = new float[2 * 4 * 128];
-    private static int[] batchArgb = new int[4 * 128];
+    /** Four ints a corner, as the game's position-colour format lays them out: x, y and z as float bits, then the colour's bytes red first. */
+    private static int[] batch = new int[4 * 4 * 128];
     private static int batchVerts, batchLastColor;
     private static boolean batchLastWasRect;
+
+    /** Whether shapes are being collected: what draws quads of its own hands them to {@link #quad} then. */
+    public static boolean collecting() { return batching; }
+
+    /** Four corners with a colour each for the open batch, in the order a rectangle has: bottom left, bottom right, top right, top left. */
+    public static void quad(float x1, float y1, int c1, float x2, float y2, int c2, float x3, float y3, int c3, float x4, float y4, int c4) {
+        batchVertex(x1, y1, c1);
+        batchVertex(x2, y2, c2);
+        batchVertex(x3, y3, c3);
+        batchVertex(x4, y4, c4);
+        batchLastWasRect = false;
+    }
 
     /** Starts collecting shapes (nested calls join the open batch). */
     public static boolean beginBatch() {
@@ -237,20 +334,22 @@ public final class Draw {
     }
 
     /** Draws the collected shapes; pass what beginBatch returned. */
-    public static void endBatch(boolean opened) {
+    public static void endBatch(boolean opened) { endBatch(opened, false); }
+
+    /**
+     * As {@link #endBatch(boolean)}. {@code keep}: shapes that came out exactly as in an earlier frame stay on the graphics card
+     * as a display list. For menus, which mostly stand still.
+     */
+    public static void endBatch(boolean opened, boolean keep) {
         if (!opened) return;
         batching = false;
         if (batchVerts == 0) return;
         GlStateManager.enableBlend();
         GlStateManager.disableTexture2D();
         GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
-        VertexBuffer wr = dev.luka.compat.VertexBuffer.INSTANCE;
-        wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
-        for (int v = 0; v < batchVerts; v++) {
-            int c = batchArgb[v];
-            wr.pos(batchXy[v * 2], batchXy[v * 2 + 1], 0).color(c >>> 16 & 255, c >>> 8 & 255, c & 255, c >>> 24 & 255).endVertex();
-        }
-        Tessellator.instance.draw();
+        GlStateManager.shadeModel(7425);
+        if (!keep || !keptDrawn()) upload();
+        GlStateManager.shadeModel(7424);
         GlStateManager.enableTexture2D();
         // the state the last shape drawn on its own would have left
         if (batchLastWasRect) {
@@ -263,14 +362,79 @@ public final class Draw {
         batchVerts = 0;
     }
 
-    private static void batchVertex(float x, float y, int argb) {
-        if (batchVerts * 2 + 2 > batchXy.length) {
-            batchXy = java.util.Arrays.copyOf(batchXy, batchXy.length * 2);
-            batchArgb = java.util.Arrays.copyOf(batchArgb, batchArgb.length * 2);
+    private static void upload() {
+        VertexBuffer wr = VertexBuffer.INSTANCE;
+        wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+        corners(wr);
+        Tessellator.instance.draw();
+    }
+
+    private static void corners(VertexBuffer wr) {
+        for (int i = 0, n = batchVerts * 4; i < n; i += 4) {
+            int c = batch[i + 3];
+            wr.pos(Float.intBitsToFloat(batch[i]), Float.intBitsToFloat(batch[i + 1]), 0).color(c & 255, c >>> 8 & 255, c >>> 16 & 255, c >>> 24).endVertex();
         }
-        batchXy[batchVerts * 2] = x;
-        batchXy[batchVerts * 2 + 1] = y;
-        batchArgb[batchVerts++] = argb;
+    }
+
+    /** Shapes seen before: their corners, and the display list made when they came a second time. */
+    private static final class Kept {
+        final int[] corners;
+        int list;
+        Kept(int[] corners) { this.corners = corners; }
+    }
+
+    private static final int KEPT = 128;
+    private static boolean keptOk = true;
+    private static final java.util.LinkedHashMap<Integer, Kept> KEPT_SHAPES = new java.util.LinkedHashMap<Integer, Kept>(KEPT * 2, .75f, true) {
+        @Override protected boolean removeEldestEntry(java.util.Map.Entry<Integer, Kept> oldest) {
+            if (size() <= KEPT) return false;
+            if (oldest.getValue().list != 0) GL11.glDeleteLists(oldest.getValue().list, 1);
+            return true;
+        }
+    };
+
+    /** Draws the batch from its display list; false when it has to be sent: new shapes, or lists do not work here. */
+    private static boolean keptDrawn() {
+        if (!keptOk || batchVerts < 16) return false;
+        int n = batchVerts * 4, hash = n;
+        for (int i = 0; i < n; i++) hash = hash * 31 + batch[i];
+        try {
+            Kept known = KEPT_SHAPES.get(hash);
+            if (known == null || !same(known.corners, n)) {
+                if (known != null && known.list != 0) GL11.glDeleteLists(known.list, 1);
+                KEPT_SHAPES.put(hash, new Kept(java.util.Arrays.copyOf(batch, n)));
+                return false;
+            }
+            if (known.list == 0) {
+                int fresh = GL11.glGenLists(1);
+                GL11.glNewList(fresh, GL11.GL_COMPILE);
+                try { upload(); } finally { GL11.glEndList(); }
+                known.list = fresh;
+            }
+            GL11.glCallList(known.list);
+            GL11.glColor4f(1, 1, 1, 1); // the list leaves its last colour behind, which GlStateManager does not know
+            GlStateManager.color(1, 1, 1, 1);
+            return true;
+        } catch (Throwable error) {
+            keptOk = false;
+            dev.cbui.Cbui.reportOnce("menu display lists (sent every frame instead)", error);
+            return false;
+        }
+    }
+
+    private static boolean same(int[] corners, int n) {
+        if (corners.length != n) return false;
+        for (int i = 0; i < n; i++) if (corners[i] != batch[i]) return false;
+        return true;
+    }
+
+    private static void batchVertex(float x, float y, int argb) {
+        int at = batchVerts++ * 4;
+        if (at + 4 > batch.length) batch = java.util.Arrays.copyOf(batch, batch.length * 2);
+        batch[at] = Float.floatToRawIntBits(x);
+        batch[at + 1] = Float.floatToRawIntBits(y);
+        batch[at + 2] = 0;
+        batch[at + 3] = argb & 0xFF00FF00 | argb >>> 16 & 0xFF | (argb & 0xFF) << 16;
     }
 
     /** As Gui.drawRect: whole pixels, corners put in order, the same four vertices. */
@@ -288,12 +452,13 @@ public final class Draw {
     /** The same fan as geometry() and the same smooth edge as edge(), with the colour on every vertex. */
     private static void batchRounded(float left, float top, float right, float bottom, float r, int seg, float feather, int color) {
         int n = ring(left, top, right, bottom, r, seg, feather / 2);
-        float cx = (left+right)/2, cy = (top+bottom)/2;
-        for (int i = 0; i < n; i += 2) {
-            int j = (i + 2) % n;
-            batchVertex(cx, cy, color);
-            batchVertex(RING[j], RING[j+1], color);
-            batchVertex(RING[i], RING[i+1], color);
+        // the ring has an even number of points and mirrors top to bottom: bands from one side to the other fill it
+        int half = n / 2;
+        for (int i = 0; i + 2 < half; i += 2) {
+            int o = n - 2 - i;
+            batchVertex(RING[o], RING[o+1], color);
+            batchVertex(RING[o-2], RING[o-1], color);
+            batchVertex(RING[i+2], RING[i+3], color);
             batchVertex(RING[i], RING[i+1], color);
         }
         if (feather > 0) {

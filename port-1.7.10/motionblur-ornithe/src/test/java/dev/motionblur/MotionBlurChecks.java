@@ -105,29 +105,33 @@ public final class MotionBlurChecks {
         System.out.println("state: off/on/history/menu/world-change/resize/frame-skip passed");
     }
 
-    /** The item glides from one place to the other, keeps its size and right angles, and never lags after a jump. */
+    /** A block-hit asks for the hand layer on its own, for the swing and its trail, and only where the blur does not cover the hand. */
     private static void checkBlockHits() {
-        float[] rest = {0.4F, 0, 0, 0, 0, 0.4F, 0, 0, 0, 0, 0.4F, 0, 0.5F, -0.5F, -0.7F, 1};
-        float c = (float) Math.cos(1.2) * 0.4F, s = (float) Math.sin(1.2) * 0.4F;
-        float[] block = {c, s, 0, 0, -s, c, 0, 0, 0, 0, 0.4F, 0, 0.1F, -0.3F, -0.7F, 1};
-        PoseEase ease = new PoseEase();
-        require(java.util.Arrays.equals(ease.shownFor(rest, false, 10.0), rest), "at rest the item is where the game puts it");
-        float[] first = ease.shownFor(block, true, 10.1);
-        require(Math.abs(first[12] - 0.5F) < 1e-4 && Math.abs(first[0] - 0.4F) < 1e-4, "the first blocking frame starts at the old place: " + first[12]);
-        float last = first[12];
-        for (double t = 10.2; t < 11.05; t += 0.1) {
-            float[] m = ease.shownFor(block, true, t);
-            require(m[12] < last && m[12] > 0.1F, "it moves on every frame");
-            require(Math.abs(Math.sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2]) - 0.4) < 1e-3 && Math.abs(m[0] * m[4] + m[1] * m[5] + m[2] * m[6]) < 1e-4, "no shear on the way");
-            last = m[12];
-        }
-        require(Math.abs(last - 0.1F) < 0.03F, "a tick later it is nearly there: " + last);
-        require(java.util.Arrays.equals(ease.shownFor(block, true, 13.6), block), "then it is exactly there");
-        require(java.util.Arrays.equals(ease.shownFor(rest, false, 40.0), rest), "after a jump in time nothing glides");
-        ease.shownFor(rest, false, 40.1);
-        ease.forget();
-        require(java.util.Arrays.equals(ease.shownFor(block, true, 40.2), block), "a new item starts at its own place");
-        System.out.println("block-hits: glide, size, right angles, jumps passed");
+        MotionBlurSettings.enabled = false;
+        require(!HandBlur.wanted(), "nothing is blurred before a block-hit");
+        HandBlur.look(true, false);
+        require(!HandBlur.wanted(), "blocking alone is not a block-hit");
+        HandBlur.look(false, true);
+        require(!HandBlur.wanted(), "a swing alone is not a block-hit");
+        HandBlur.look(true, true);
+        require(HandBlur.wanted() && HandBlur.hit(), "a block-hit is blurred with the blur off");
+        HandBlur.passed(0.05);
+        require(HandBlur.wanted(), "its trail stays after the swing");
+        for (int i = 0; i < 70; i++) HandBlur.passed(0.05);
+        require(!HandBlur.wanted(), "then nothing is blurred again");
+        HandBlur.look(true, true);
+        MotionBlurSettings.enabled = true;
+        require(!HandBlur.hit() && !HandBlur.wanted(), "the full blur takes the hand along itself");
+        MotionBlurSettings.inspectOnly = true;
+        require(HandBlur.hit(), "Inspect only does not take block-hits away");
+        MotionBlurSettings.inspectOnly = false;
+        MotionBlurSettings.enabled = false;
+        HandBlur.passed(10);
+        MotionBlurSettings.blockHits = false;
+        HandBlur.look(true, true);
+        require(!HandBlur.wanted(), "switched off it stays sharp");
+        MotionBlurSettings.blockHits = true;
+        System.out.println("block-hits: swing while blocking, trail, full blur, switch passed");
     }
 
     private static void checkConfigRoundTrip() throws Exception {
@@ -146,13 +150,17 @@ public final class MotionBlurChecks {
             written.referenceFps = 144;
             written.handSeparate = true;
             written.handLevel = 0;
+            written.inspectOnly = true;
+            written.blockHits = false;
+            written.blockHitLevel = 3;
             MotionBlurConfig.save(file, written);
             MotionBlurConfig.Data read = MotionBlurConfig.load(file);
             require(read.enabled == written.enabled, "config enabled");
             require(read.level == written.level, "config level");
+            require(fresh.blockHits && fresh.blockHitLevel == 8 && !read.blockHits && read.blockHitLevel == 3, "config block-hits");
             require(read.blurMenus == written.blurMenus, "config menus");
             require(read.toggleKey == written.toggleKey, "config key");
-            require(read.frameSkip == 4 && read.referenceFps == 144 && read.handSeparate && read.handLevel == 0, "config trail, frame skip and hand");
+            require(read.frameSkip == 4 && read.referenceFps == 144 && read.handSeparate && read.inspectOnly && read.handLevel == 0, "config trail, frame skip and hand");
             // files of 4.x and of 5.0.0 (without the trail rows)
             Files.write(file.toPath(), "{ \"enabled\": true, \"level\": 3, \"frameSkip\": 4, \"mode\": 1, \"referenceFps\": 90 }".getBytes("UTF-8"));
             MotionBlurConfig.Data old = MotionBlurConfig.load(file);
@@ -163,6 +171,10 @@ public final class MotionBlurChecks {
             Files.write(file.toPath(), "{ \"referenceFps\": 20, \"handLevel\": 40 }".getBytes("UTF-8"));
             old = MotionBlurConfig.load(file);
             require(old.referenceFps == 60 && old.handLevel == 10, "values out of range are clamped");
+            require(!old.inspectOnly, "a config without the row keeps Inspect only off");
+            double fade = AlphaMath.fadeSeconds(0.99, 240);
+            require(Math.abs(Math.pow(0.99, fade * 240) - 0.01) < 1e-3, "the longest trail is gone when an inspect's layer goes");
+            require(AlphaMath.fadeSeconds(0.3, 240) == 0.1 && AlphaMath.fadeSeconds(0, 240) == 0.1, "short trails still get a moment");
             System.out.println("config: JSON round trip passed");
         } finally {
             if (file.exists() && !file.delete()) file.deleteOnExit();

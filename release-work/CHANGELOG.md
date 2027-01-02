@@ -3,6 +3,43 @@
 The launcher shows the notes below on its News page, and https://client.luka.wtf/changelog/ shows all of them. Add a new `## version`
 heading at the top for each release. A picture line right above a note belongs to that note.
 
+## 6.1.0
+**New**
+![Inspecting a sword, a bow and a golden apple](https://client.luka.wtf/changelog/6.1.0/inspect.jpg)
+- Inspect: press Y to look at the item in your hand, with your own arms. Every kind of item has its own moves, and pressing the key again starts over smoothly.
+![The new texture pack screen with a preview of the pack](https://client.luka.wtf/changelog/6.1.0/packs.jpg)
+- New texture pack screen: each pack shows a scene with its blocks, sword, armour and its own font, before you pick it. Point at the icons and roll the mouse wheel to see more.
+- Texture packs are applied two to three times as fast.
+- Sort packs by newest first.
+- Pack Maker has its own place on the left of the mods menu. The parts people change most are at the top, skies have a preview that goes through day and night, and every part has a button that puts it back.
+- The mods menu opens where you left it when you close it with its key. You can switch that off in the settings.
+- Wave, clap, cheer and five more emotes work while you walk.
+- Ping right above a player's name tag.
+- Freelook can be a toggle instead of a key you hold.
+- Particles: a slider for each kind.
+- Block Overlay: "No outline at all" hides Minecraft's own outline too.
+- Motion Blur: blur on the 1.7 block hit, on from the start, and "Inspect only", which blurs just the inspect moves.
+- Old Animations: packs that move the sword in your hand work now ("Pack's item position", 1.8.9).
+- Launcher: "Old overlay support" for overlays made for OpenGL, on 1.8.9 with Vulkan. Off unless you switch it on.
+**Replays**
+- Replays and raw frame exports no longer freeze for a moment when a block is placed.
+- Replays keep every movement your mouse reports, whatever your FPS.
+**FPS**
+- The game starts faster, about a fifth on 1.8.9 and 1.7.10. Part of it comes from a file the launcher makes in the background after you close the game once.
+- The launcher signs you in while it checks the files, so pressing Play gets you into the game sooner.
+- The mods menu opens faster.
+- Many animated capes at once no longer make the game stutter.
+**Fixed**
+- The main menu sometimes took no clicks in fullscreen until you went to a window and back.
+- Smooth button edges in every luka menu, and no more shadow around them.
+- The crosshair keeps whole pixels at every size and GUI scale.
+- Mouse Movement and the cm/360 setting use the same DPI.
+- When WebView2 is broken, the launcher says so and can repair it. Before, it closed without a word.
+**Linux**
+- On Wayland desktops with scaling (125%, 150% and so on) the picture is sharp now. Before, it was drawn smaller and blown up.
+- Fullscreen on Wayland always uses your screen's full resolution.
+- Copy and paste between the game and other programs works on Wayland.
+
 ## 6.0.2
 **Fixed**
 - Scroll bars can be clicked and dragged everywhere now: cosmetics, sounds, video settings, schematics, the Pack Maker, drop-down lists and more. Clicking above or below the handle jumps there, also in Minecraft's own lists like Controls and Language.

@@ -17,6 +17,12 @@ final class Finish {
     static final int LARGE = 0, SMALL = 1;
     private static Boolean there;
 
+    static void segment(final FastPacksLayout.Rect r, final boolean active, final boolean over, final boolean pressed) {
+        final int fill=pressed?0xff583197:active?0xff8551d6:over?0xff393544:0xe617161d;
+        if(!draw((th,u)->box(th,u,r.left,r.top,r.right,r.bottom,th.rs,active?(pressed?Onyx.mix(th.primary,0xff000000,.25f):over?Onyx.mix(th.primary,0xffffffff,.14f):th.primary):fill,Onyx.alpha(ink(th),over?0x88:0x30))))
+            Gui.drawRect(r.left,r.top,r.right,r.bottom,fill);
+    }
+
     private Finish() { }
 
     static boolean there() {

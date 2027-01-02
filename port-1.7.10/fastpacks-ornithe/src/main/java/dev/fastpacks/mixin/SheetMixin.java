@@ -2,17 +2,23 @@ package dev.fastpacks.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.fastpacks.Prepared;
 import dev.fastpacks.ReadySheet;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.renderer.texture.Stitcher;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.renderer.texture.TextureMap;
+import net.minecraft.client.resources.IResourceManager;
+import net.minecraft.util.ResourceLocation;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** The game's sheet takes the places of pictures that were made ready in the background (see ReadySheet). */
 @Mixin(TextureMap.class)
@@ -20,6 +26,27 @@ public abstract class SheetMixin {
     @Shadow @Final private TextureAtlasSprite missingImage;
     @Shadow private int mipmapLevels;
     @Unique private List<TextureAtlasSprite> fastpacks$wanted;
+    @Unique private boolean fastpacks$whole;
+
+    /** At the start and whenever else the game makes its sheet all by itself (see {@link Prepared#whole}). */
+    @ModifyVariable(method = "loadTextureAtlas", at = @At(value = "INVOKE", target = "Ljava/util/Map;entrySet()Ljava/util/Set;", ordinal = 0, remap = false), argsOnly = true, require = 0)
+    private IResourceManager fastpacks$ahead(IResourceManager from) {
+        if (ReadySheet.active != null) return from;
+        TextureMapAccessor map = (TextureMapAccessor) this;
+        List<ResourceLocation> files = new ArrayList<ResourceLocation>();
+        for (String name : map.fastpacks$registered().keySet()) files.add(map.fastpacks$file(new ResourceLocation(name), 0));
+        // pictures get a border for that filter before they are made smaller
+        IResourceManager ready = Prepared.whole(from, files, map.fastpacks$anisotropy() > 1 ? 0 : mipmapLevels);
+        fastpacks$whole = ready != from;
+        return ready;
+    }
+
+    @Inject(method = "loadTextureAtlas", at = @At("RETURN"), require = 0)
+    private void fastpacks$made(IResourceManager from, CallbackInfo ci) {
+        if (!fastpacks$whole) return;
+        fastpacks$whole = false;
+        Prepared.over();
+    }
 
     @WrapOperation(method = "loadTextureAtlas", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/texture/Stitcher;addSprite(Lnet/minecraft/client/renderer/texture/TextureAtlasSprite;)V"), require = 0)
     private void fastpacks$add(Stitcher stitcher, TextureAtlasSprite sprite, Operation<Void> add) {

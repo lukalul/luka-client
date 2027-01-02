@@ -1,6 +1,7 @@
 package dev.cbui.mixin.skins;
 
 import dev.cbui.Cbui;
+import dev.cbui.skins.PlayerModels;
 import dev.cbui.skins.PlayerSkinModel;
 import dev.cbui.skins.PlayerSkins;
 import net.minecraft.client.entity.AbstractClientPlayer;
@@ -22,7 +23,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * Armour keeps its own models.
  */
 @Mixin(RenderPlayer.class)
-public abstract class SkinsRenderPlayerMixin extends RendererLivingEntity {
+public abstract class SkinsRenderPlayerMixin extends RendererLivingEntity implements PlayerModels {
   @Shadow private ModelBiped modelBipedMain;
 
   @Unique private ModelBiped cbui$vanillaModel;
@@ -66,6 +67,11 @@ public abstract class SkinsRenderPlayerMixin extends RendererLivingEntity {
 
   @Unique
   private void cbui$use(EntityPlayer player) {
+    cbui$set(cbui$modelOf(player));
+  }
+
+  @Override
+  public ModelBiped cbui$modelOf(EntityPlayer player) {
     if (cbui$vanillaModel == null) cbui$vanillaModel = modelBipedMain;
     ModelBiped chosen = cbui$vanillaModel;
     if (!cbui$failed && player instanceof AbstractClientPlayer) {
@@ -85,7 +91,7 @@ public abstract class SkinsRenderPlayerMixin extends RendererLivingEntity {
         Cbui.reportOnce("player skin models", error);
       }
     }
-    cbui$set(chosen);
+    return chosen;
   }
 
   @Unique

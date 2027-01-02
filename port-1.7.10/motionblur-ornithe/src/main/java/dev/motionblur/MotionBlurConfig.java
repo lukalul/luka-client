@@ -22,8 +22,10 @@ public final class MotionBlurConfig {
         public boolean smoothSwings = true;
         public boolean smoothFov = true;
         public boolean smoothHandSway = true;
-        public boolean smoothBlocks;
+        public boolean blockHits = true;
+        public int blockHitLevel = 8;
         public boolean handOnly;
+        public boolean inspectOnly;
         public boolean handSeparate;
         public int handLevel = 5;
         /** See {@link AlphaMath#DEFAULT_REFERENCE_FPS}. */
@@ -32,6 +34,7 @@ public final class MotionBlurConfig {
         public void sanitize() {
             level = AlphaMath.clamp(level, 0, 10);
             handLevel = AlphaMath.clamp(handLevel, 0, 10);
+            blockHitLevel = AlphaMath.clamp(blockHitLevel, 1, 10);
             frameSkip = AlphaMath.clamp(frameSkip, 1, 10);
             referenceFps = AlphaMath.referenceFps(referenceFps);
             if (toggleKey < 0) toggleKey = 0;
@@ -57,8 +60,10 @@ public final class MotionBlurConfig {
         data.smoothSwings = readBoolean(json, "smoothSwings", data.smoothSwings);
         data.smoothFov = readBoolean(json, "smoothFov", data.smoothFov);
         data.smoothHandSway = readBoolean(json, "smoothHandSway", data.smoothHandSway);
-        data.smoothBlocks = readBoolean(json, "blockGlide", data.smoothBlocks); // the old "smoothBlocks" key was on for everybody: not read
+        data.blockHits = readBoolean(json, "blockHits", data.blockHits);
+        data.blockHitLevel = readInt(json, "blockHitLevel", data.blockHitLevel);
         data.handOnly = readBoolean(json, "handOnly", data.handOnly);
+        data.inspectOnly = readBoolean(json, "inspectOnly", data.inspectOnly);
         data.handSeparate = readBoolean(json, "handSeparate", data.handSeparate);
         data.handLevel = readInt(json, "handLevel", data.handLevel);
         data.referenceFps = readInt(json, "referenceFps", data.referenceFps);
@@ -82,8 +87,10 @@ public final class MotionBlurConfig {
             + "  \"smoothSwings\": " + data.smoothSwings + ",\n"
             + "  \"smoothFov\": " + data.smoothFov + ",\n"
             + "  \"smoothHandSway\": " + data.smoothHandSway + ",\n"
-            + "  \"blockGlide\": " + data.smoothBlocks + ",\n"
+            + "  \"blockHits\": " + data.blockHits + ",\n"
+            + "  \"blockHitLevel\": " + data.blockHitLevel + ",\n"
             + "  \"handOnly\": " + data.handOnly + ",\n"
+            + "  \"inspectOnly\": " + data.inspectOnly + ",\n"
             + "  \"handSeparate\": " + data.handSeparate + ",\n"
             + "  \"handLevel\": " + data.handLevel + ",\n"
             + "  \"referenceFps\": " + data.referenceFps + "\n"

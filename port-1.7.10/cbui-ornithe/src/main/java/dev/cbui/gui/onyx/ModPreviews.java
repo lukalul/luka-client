@@ -148,9 +148,9 @@ final class ModPreviews {
     GL11.glShadeModel(GL11.GL_SMOOTH);
     GL11.glBegin(GL11.GL_QUADS);
     for (int f = 0; f < 3; f++) for (int c : faces[f]) corner(stone[f], cx + p[c][0], cy + p[c][1]);
-    if (m.fill.get()) for (int[] face : faces) for (int c : face) corner(m.resolve(m.fillColor.get(), along[c], down[c]), cx + p[c][0], cy + p[c][1]);
+    if (m.fill.get() && !m.none.get()) for (int[] face : faces) for (int c : face) corner(m.resolve(m.fillColor.get(), along[c], down[c]), cx + p[c][0], cy + p[c][1]);
     GL11.glEnd();
-    if (m.outline.get()) {
+    if (m.outline.get() && !m.none.get()) {
       int[][] edges = {{3, 0}, {0, 1}, {1, 2}, {2, 3}, {3, 4}, {2, 5}, {1, 6}, {4, 5}, {5, 6}};
       float t = Math.max(0.5f, m.width.get() * 0.4f);
       GL11.glBegin(GL11.GL_QUADS);

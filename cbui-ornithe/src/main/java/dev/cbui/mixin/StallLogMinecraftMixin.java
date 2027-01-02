@@ -1,5 +1,6 @@
 package dev.cbui.mixin;
 
+import dev.cbui.ClickWatch;
 import dev.cbui.StallLog;
 import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
@@ -18,5 +19,6 @@ public abstract class StallLogMinecraftMixin {
   @Inject(method = "runTick", at = @At("HEAD"), require = 0)
   private void cbui$stallTick(CallbackInfo ci) {
     StallLog.tick();
+    ClickWatch.tick();
   }
 }

@@ -53,13 +53,28 @@ public final class Recipe {
 
     static Recipe parse(String text) throws IOException {
         try {
-            return new Recipe(new JsonParser().parse(text).getAsJsonObject());
+            Recipe r = new Recipe(new JsonParser().parse(text).getAsJsonObject());
+            r.particles();
+            return r;
         } catch (RuntimeException e) {
             throw new IOException("damaged recipe", e);
         } catch (StackOverflowError e) {
             throw new IOException("damaged recipe");
         }
     }
+
+    /** Sharpness was part of the crits once, and what has names of its own now was "Other particles". */
+    private void particles() {
+        JsonElement e = json.get("parts");
+        if (json.has(SINGLE) || e == null || !e.isJsonObject()) return;
+        JsonObject parts = e.getAsJsonObject();
+        JsonElement crit = parts.get("particles.crit"), rest = parts.remove("particles.rest");
+        if (crit != null) parts.add("particles.sharpness", crit);
+        if (rest != null) for (String name : Drawn.REST) parts.add("particles." + name, rest);
+        if (crit != null || rest != null) json.addProperty(SINGLE, true);
+    }
+
+    private static final String SINGLE = "singleParticles";
 
     public void save(File file) throws IOException {
         File to = file.getAbsoluteFile();
@@ -97,6 +112,7 @@ public final class Recipe {
         o.addProperty("pack", look.pack == null ? "" : look.pack.path());
         o.addProperty("packName", look.pack == null ? "" : look.pack.name);
         parts().add(look.part.id, o);
+        if (look.part.id.startsWith("particles.")) json.addProperty(SINGLE, true);
     }
 
     /** Takes the choice for exactly this part back. */

@@ -22,7 +22,7 @@ public final class BlockOverlayRenderer {
     BlockOverlayModule m = Features.get(BlockOverlayModule.class);
     if (m == null || !m.enabled()) return false;
     Minecraft mc = Minecraft.getMinecraft();
-    if (m.hideHud.get() && mc.gameSettings.hideGUI) return true;
+    if (m.none.get() || m.hideHud.get() && mc.gameSettings.hideGUI) return true;
     try {
       Block block = mc.theWorld.getBlock(hit.blockX, hit.blockY, hit.blockZ);
       if (block.getMaterial() == net.minecraft.block.material.Material.air) return true;

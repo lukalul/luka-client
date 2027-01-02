@@ -158,15 +158,12 @@ public final class GameSkin {
     }
   }
 
-  private static String done, back;
+  private static String done;
 
   /** The one button that leads on: filled instead of outlined. */
   private static boolean main(String label) {
-    if (done == null) {
-      done = I18n.format("gui.done");
-      back = I18n.format("menu.returnToGame");
-    }
-    return label != null && (label.equals(done) || label.equals(back));
+    if (done == null) done = I18n.format("gui.done");
+    return label != null && label.equals(done);
   }
 
   // ---- text ----

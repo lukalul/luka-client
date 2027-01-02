@@ -19,6 +19,7 @@ public final class MotionBlur implements ClientModInitializer {
     private static File configFile;
     private static boolean keyRegistered;
     private static boolean reported;
+    private static boolean lastInspectOnly = MotionBlurSettings.inspectOnly;
     private static boolean lastHandOnly = MotionBlurSettings.handOnly, lastHandSeparate = MotionBlurSettings.handSeparate;
 
     @Override
@@ -37,6 +38,7 @@ public final class MotionBlur implements ClientModInitializer {
         try {
             if (mc.gameSettings == null) return;
             if (!keyRegistered) registerKey(mc);
+            if (mc.theWorld == null && !MotionBlurSettings.enabled) HandBlur.idle();
             int code = TOGGLE.getKeyCode();
             if (code != lastKey) {
                 // rebound in Options > Controls: that choice is the new setting (it used to be overwritten with the old one every tick)
@@ -76,10 +78,12 @@ public final class MotionBlur implements ClientModInitializer {
         try {
             MotionBlurSettings.level = AlphaMath.clamp(MotionBlurSettings.level, 0, 10);
             MotionBlurSettings.frameSkip = AlphaMath.clamp(MotionBlurSettings.frameSkip, 1, 10);
+            MotionBlurSettings.blockHitLevel = AlphaMath.clamp(MotionBlurSettings.blockHitLevel, 1, 10);
             MotionBlurSettings.handLevel = AlphaMath.clamp(MotionBlurSettings.handLevel, 0, 10);
             MotionBlurSettings.referenceFps = AlphaMath.referenceFps(MotionBlurSettings.referenceFps);
-            if (MotionBlurSettings.handOnly != lastHandOnly || MotionBlurSettings.handSeparate != lastHandSeparate) {
+            if (MotionBlurSettings.inspectOnly != lastInspectOnly || MotionBlurSettings.handOnly != lastHandOnly || MotionBlurSettings.handSeparate != lastHandSeparate) {
                 // the other mode's history would show for a frame: start both afresh
+                lastInspectOnly = MotionBlurSettings.inspectOnly;
                 lastHandOnly = MotionBlurSettings.handOnly;
                 lastHandSeparate = MotionBlurSettings.handSeparate;
                 BlurRenderer.reset();

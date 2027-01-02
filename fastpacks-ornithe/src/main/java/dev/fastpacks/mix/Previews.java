@@ -136,11 +136,11 @@ final class Previews {
         board("buttons.buttons", "Buttons", 100, 64, 0, 66, 50, 20, 0, 0, 150, 66, 50, 20, 50, 0, 0, 86, 50, 20, 0, 22, 150, 86, 50, 20, 50, 22,
                 0, 46, 50, 20, 0, 44, 150, 46, 50, 20, 50, 44);
         board("buttons.small", "Language and lock buttons", 62, 60, 0, 106, 20, 40, 0, 0, 0, 146, 40, 60, 22, 0);
-        board("particles.crit", "Critical hits", 32, 16, 16, 64, 32, 16, 0, 0);
-        board("particles.potion", "Potion swirls", 128, 32, 0, 128, 128, 32, 0, 0);
-        board("particles.rest", "Other particles", 128, 176, 0, 0, 128, 32, 0, 0, 0, 80, 64, 16, 0, 32, 0, 48, 32, 16, 64, 32, 0, 32, 32, 16, 96, 32,
-                0, 112, 48, 16, 0, 48, 0, 96, 32, 16, 48, 48, 0, 64, 16, 16, 80, 48, 0, 160, 128, 16, 0, 144, 64, 32, 64, 64, 0, 64,
-                16, 224, 128, 16, 0, 128, 144, 224, 112, 16, 0, 160);
+        board("particles.potion", "Potion particles", 128, 32, 0, 128, 128, 32, 0, 0);
+        board("particles.smoke", "Smoke, clouds and dust", 64, 32, 0, 0, 64, 16, 0, 0, 64, 0, 64, 16, 0, 16);
+        board("particles.water", "Water, bubbles and rain", 64, 64, 0, 16, 64, 16, 0, 48, 64, 16, 64, 16, 0, 32, 0, 32, 16, 16, 0, 0, 0, 96, 32, 16, 16, 0, 0, 112, 48, 16, 0, 16);
+        board("particles.fireworks", "Firework sparks", 128, 64, 0, 160, 64, 16, 0, 8, 64, 160, 64, 16, 0, 40, 64, 32, 64, 64, 64, 0);
+        board("particles.enchant", "Enchanting letters", 128, 64, 16, 224, 112, 16, 16, 0, 128, 224, 128, 16, 0, 16, 0, 240, 128, 16, 0, 32, 128, 240, 48, 16, 0, 48);
     }
 
     private static void icons(String part, String label, int columns, int bgRow, int iconRow, int... x) {

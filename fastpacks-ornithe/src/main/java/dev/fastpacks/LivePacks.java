@@ -172,6 +172,13 @@ public final class LivePacks extends LiveSwap {
         if (!taken && wanted != mine) throw new Newer();
     }
 
+    private long began;
+
+    /** For the log: how long after the start this was reached. */
+    private void mark(String what) {
+        times.append(" | ").append((System.nanoTime() - began) / 1000000).append(" ms ").append(what).append(": ");
+    }
+
     private void at(float done) throws Exception {
         progress = done;
         check();
@@ -179,7 +186,7 @@ public final class LivePacks extends LiveSwap {
 
     @Override void work() throws Exception {
         if (unfit != null) throw new Unfit(unfit);
-        long from = System.nanoTime();
+        long from = began = System.nanoTime();
         for (IResourcePack p : packs) if (!(p instanceof MixSlot)) reading.reloadResourcePack(p);
         else if (mix != null) reading.reloadResourcePack(mix);
         Map<String, Long> now = new PackStack(after).looks();
@@ -190,9 +197,11 @@ public final class LivePacks extends LiveSwap {
         ownSky = changes.sky && hasSky();
         final boolean whole = changes.sheet || !changes.sprites.isEmpty();
         at(0.05F);
+        if (!whole) early(free() / 3);
         if (whole) sheet(now.keySet());
         skies(now.keySet());
         at(0.8F);
+        mark("ready");
         game("packs", new Step() {
             @Override public void run() throws Exception {
                 // the list is changed a moment before apply() is called
@@ -218,12 +227,16 @@ public final class LivePacks extends LiveSwap {
         });
         textures.removeAll(handed);
         sort(textures, later, gone, reading);
+        mark("shown, " + textures.size() + " pictures");
         int count = textures.size() + later.size();
         load(textures, files);
         progress = count == 0 ? 0.95F : 0.8F + 0.15F * (count - later.size()) / count;
         if (!changes.sounds.isEmpty() || changes.soundList) game("sounds", new Step() { @Override public void run() { sounds(changes); } });
         while (!rest.isEmpty()) game("", new Step() { @Override public void run() { tell(rest, System.nanoTime() + SLICE); } });
-        final Runnable sky = ownSky ? sky(reading) : null;
+        files.earlyDone();
+        mark("sky read");
+        final Runnable sky = ownSky ? sky(files) : null;
+        mark("sky");
         load(later, files);
         if (sky != null) game("sky", new Step() { @Override public void run() { sky.run(); } });
         remove(gone);
@@ -252,6 +265,8 @@ public final class LivePacks extends LiveSwap {
         long need = pixels * 6 + (64L << 20), free = free();
         FastPacks.LOG.info("Packs: {} pictures for the sheet, about {} MB, {} MB free", more.size(), need >> 20, free >> 20);
         if (need > free) throw new Unfit("too little memory");
+        early((free - need) / 2);
+        mark("looked");
         ItemShapes.prepare(files);
         game("", new Step() {
             @Override public void run() {
@@ -263,7 +278,7 @@ public final class LivePacks extends LiveSwap {
         long from = System.nanoTime();
         BlockModelShapes shapes = mc.getRenderItem().getItemModelMesher().getModelManager().getBlockModelShapes();
         sheet.make(shapes);
-        times.append(", sheet and models in the background ").append((System.nanoTime() - from) / 1000000);
+        times.append(", sheet and models in the background ").append((System.nanoTime() - from) / 1000000).append(" (").append(sheet.took).append(')');
         from = System.nanoTime();
         connected = Connected.prepare(sheet, reading, sheet.models(shapes));
         times.append(", connected textures ").append((System.nanoTime() - from) / 1000000);
@@ -273,6 +288,13 @@ public final class LivePacks extends LiveSwap {
         ResourceLocation file = Prepared.file(sprite);
         for (IResourcePack p : packs) if (p.resourceExists(file)) return true;
         return MixSlot.has(file);
+    }
+
+    /** A new sky is read while the sheet is made. */
+    private void early(long room) {
+        List<ResourceLocation> skies = new ArrayList<ResourceLocation>();
+        for (String path : changes.textures) if (path.contains("/sky/world")) skies.add(new ResourceLocation(path));
+        files.early(skies, room);
     }
 
     /** What the heap can still take, not counting what the next collection throws away. */
@@ -387,10 +409,11 @@ public final class LivePacks extends LiveSwap {
             }
         });
         times.append(", skies ").append(all.size());
+        files.earlyDone();
         while (!all.isEmpty() && free() > 256L << 20) {
             final Queue<ResourceLocation> some = new ArrayDeque<ResourceLocation>();
             while (!all.isEmpty() && some.size() < 4) some.add(all.poll());
-            files.textures(some);
+            files.textures(some).await();
             while (!some.isEmpty()) game("", new Step() {
                 @Override public void run() {
                     ResourceLocation key = some.poll();

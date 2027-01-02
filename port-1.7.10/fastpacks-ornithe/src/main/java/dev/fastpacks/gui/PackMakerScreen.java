@@ -1,6 +1,7 @@
 package dev.fastpacks.gui;
 
 import dev.cbui.gui.onyx.Onyx;
+import dev.cbui.gui.onyx.OnyxModMenu;
 import dev.fastpacks.FastPacks;
 import dev.fastpacks.LiveMix;
 import dev.fastpacks.mix.BuildListener;
@@ -71,6 +72,10 @@ public final class PackMakerScreen extends GuiScreen {
     private final Set<String> visible = new HashSet<String>();
     private List<Hit> hits = new ArrayList<Hit>();
     private PackMaker maker;
+    /** The moving skies, from the first time the sky is looked at. */
+    private SkyTiles skies;
+    /** Reset everything was pressed once. */
+    private boolean resetAsked;
     private Recipe recipe;
     private Part part;
     /** The part whose looks are shown for {@link #part}, or null for its own. */
@@ -128,6 +133,8 @@ public final class PackMakerScreen extends GuiScreen {
         reading = null;
         for (Shown s : shown.values()) free(s);
         shown.clear();
+        if (skies != null) skies.close();
+        skies = null;
         maker = null; // the screen may be shown again: it then starts reading anew (the core keeps what it knows)
     }
 
@@ -155,6 +162,7 @@ public final class PackMakerScreen extends GuiScreen {
         lenders = null;
         copies++;
         asked = null;
+        resetAsked = false;
         search = "";
         status = "";
         final Part p = from == null ? part : from;
@@ -191,6 +199,38 @@ public final class PackMakerScreen extends GuiScreen {
             say("Your choice could not be saved: " + error.getMessage(), true);
             return;
         }
+        apply();
+    }
+
+    private boolean picked(Part p) {
+        if (recipe.choice(p) != null || drawnOn(p)) return true;
+        for (Part child : p.children()) if (picked(child)) return true;
+        return false;
+    }
+
+    /** These parts, and the smaller ones in them, are again what the player's packs have. Own drawings are only switched off. */
+    private void reset(List<Part> parts) {
+        boolean any = false;
+        for (Part p : parts) any |= picked(p);
+        if (!any) {
+            say("Nothing is changed here: it is what your packs have.", false);
+            return;
+        }
+        try {
+            boolean drawn = false;
+            for (Part p : parts) {
+                recipe.clear(p);
+                for (Part child : p.children()) recipe.clear(child);
+                drawn |= LiveMix.drawn().use(p, false);
+            }
+            if (drawn) LiveMix.drawnChanged();
+            LiveMix.saveRecipe(recipe);
+        } catch (IOException error) {
+            say("Your choice could not be saved: " + error.getMessage(), true);
+            return;
+        }
+        if (lender != null || lenders != null) read(null);
+        say(parts.size() == 1 ? parts.get(0).label + ": back to what your packs have." : "Everything is back to what your packs have.", false);
         apply();
     }
 
@@ -386,7 +426,7 @@ public final class PackMakerScreen extends GuiScreen {
         Onyx.backArrow(x + 24, y + 30, back ? th.text : th.muted);
         Onyx.text("Pack Maker", x + 38, y + 18, 18, true, th.text);
         hit(x + 12, y + 14, 200, 30, new Runnable() { @Override public void run() { mc.displayGuiScreen(parent); } });
-        float top = y + 58, bottom = y + h - 78, nx = x + 12, w = SIDE - 24;
+        float top = y + 58, bottom = y + h - 106, nx = x + 12, w = SIDE - 24;
         sideRoom = bottom - top;
         sideX = x;
         sideY = top;
@@ -401,6 +441,15 @@ public final class PackMakerScreen extends GuiScreen {
         Onyx.unclip();
         float held = bar(th, sideBar, x + SIDE - 12, 12, x + SIDE - 7, top, sideRoom, sideH, sideScroll);
         if (sideBar.held()) sideScroll = sideScrollTo = held;
+
+        boolean overReset = over(nx, y + h - 98, w, 26);
+        Onyx.text(resetAsked ? "Press again to reset everything" : "Reset everything", nx + 8, y + h - 94, 12.5f, resetAsked, resetAsked ? 0xFFFF8A8A : overReset ? th.text : th.muted);
+        hit(nx, y + h - 98, w, 26, new Runnable() {
+            @Override public void run() {
+                if (resetAsked) reset(maker.catalogue().groups());
+                resetAsked = !resetAsked;
+            }
+        });
 
         // the switch: the mix on or off, whatever packs are chosen
         float fy = y + h - 66;
@@ -483,7 +532,7 @@ public final class PackMakerScreen extends GuiScreen {
 
     private void grid(Onyx.Theme th, float x, float y, float w, float h, boolean blink) {
         String label = part.parent == null ? part.label : part.parent.label + "  ·  " + part.label;
-        float saveW = Math.max(176, Onyx.width("Save as texture pack", 14, true) + 30), sx = x + w - saveW;
+        float saveW = Math.max(176, Onyx.width("Save as texture pack", 14, true) + 30), sx = x + w - saveW, resetW = Math.max(130, Onyx.width("Reset to default", 14, true) + 26), rx = sx - resetW - 8;
         Onyx.button(th, sx, y, saveW, 38, "Save as texture pack", false, over(sx, y, saveW, 38));
         hit(sx, y, saveW, 38, new Runnable() {
             @Override public void run() {
@@ -491,10 +540,12 @@ public final class PackMakerScreen extends GuiScreen {
                 else name = recipe.name() == null || recipe.name().isEmpty() ? "My mix" : recipe.name();
             }
         });
+        Onyx.button(th, rx, y, resetW, 38, "Reset to default", false, over(rx, y, resetW, 38));
+        hit(rx, y, resetW, 38, new Runnable() { @Override public void run() { reset(Collections.singletonList(part)); } });
         final boolean other = lender != null || lenders != null;
         if (lender != null) label = part.label + "  ·  look of " + lender.label;
         else if (lenders != null) label = part.label + "  ·  look of...";
-        Onyx.text(Onyx.fit(label, 22, true, sx - x - 16), x, y - 2, 22, true, th.text);
+        Onyx.text(Onyx.fit(label, 22, true, rx - x - 16), x, y - 2, 22, true, th.text);
         List<Look> list = matching();
         int different = 0;
         for (Look l : looks) if (!l.isDefault) different++;
@@ -502,7 +553,7 @@ public final class PackMakerScreen extends GuiScreen {
             : ownCrosshair() ? "The Crosshair mod is on and draws its own. Turn it off to see this one."
             : packsTotal == 0 && !finished ? "Looking at your packs..."
             : (different == 1 ? "1 different look" : different + " different looks") + (finished ? " in your packs" : "  ·  pack " + packsDone + " of " + packsTotal);
-        Onyx.text(Onyx.fit(about, 13, false, sx - x - 16), x, y + 27, 13, false, statusBad && !status.isEmpty() ? 0xFFFF8A8A : th.muted);
+        Onyx.text(Onyx.fit(about, 13, false, rx - x - 16), x, y + 27, 13, false, statusBad && !status.isEmpty() ? 0xFFFF8A8A : th.muted);
         float fy = y + 50;
         boolean draws = other || !editable().isEmpty();
         float fw = draws ? w - 130 : w;
@@ -544,6 +595,7 @@ public final class PackMakerScreen extends GuiScreen {
             if (items.isEmpty()) Onyx.centred("No item matches the search.", x + w / 2, top + 30, 14, false, th.muted);
         } else if (finished && list.isEmpty()) Onyx.centred(search.trim().isEmpty() ? "None of your packs changes this." : "No pack matches the search.", x + w / 2, top + CARD_H + 30, 14, false, th.muted);
         Onyx.unclip();
+        if (skies != null) skies.next();
         float held = bar(th, listBar, x + w + 5, 15, x + w + 10, top, room, listH, scroll);
         if (listBar.held()) scroll = scrollTo = held;
         trim();
@@ -574,7 +626,7 @@ public final class PackMakerScreen extends GuiScreen {
             Recipe.Choice from = part.parent == null ? null : recipe.choice(part.parent);
             title = from == null ? "Leave as it is" : "Same as " + part.parent.label;
             sub = from == null ? "From your resource packs" : from.isDefault ? "Minecraft" : LegacyText.clean(from.packName);
-            Onyx.centred("—", x + w / 2, y + PIC_H / 2 - 6, 20, true, th.muted);
+            if (!sky(below(), x, y, w, top, bottom)) Onyx.centred("—", x + w / 2, y + PIC_H / 2 - 6, 20, true, th.muted);
         } else {
             title = title(look);
             sub = (look.resolution > 0 ? look.resolution + "x" : "") + (look.isDefault ? (look.resolution > 0 ? "  ·  " : "") + "The game's own" : "");
@@ -582,7 +634,7 @@ public final class PackMakerScreen extends GuiScreen {
             if (sub.isEmpty()) sub = look.files + (look.files == 1 ? " file" : " files");
             // a lighter plate: many swords and tools are nearly black
             Onyx.round(x + 8, y + 8, w - 16, PIC_H - 6, th.rs, Onyx.mix(th.panel | 0xFF000000, th.text, th.light ? 0.10f : 0.16f));
-            pictures(th, look, x + 14, y + 12, w - 28, PIC_H - 14);
+            if (!sky(look.isDefault ? Collections.<File>emptyList() : Collections.singletonList(look.pack.file), x, y, w, top, bottom)) pictures(th, look, x + 14, y + 12, w - 28, PIC_H - 14);
         }
         Onyx.text(Onyx.fit(title, 13.5f, true, w - 24), x + 12, y + PIC_H + 8, 13.5f, true, th.text);
         Onyx.text(Onyx.fit(sub, 12, false, w - 24), x + 12, y + PIC_H + 28, 12, false, th.muted);
@@ -591,6 +643,36 @@ public final class PackMakerScreen extends GuiScreen {
             else choose(look);
         } });
         if (hover && lender == null && look != null && !editable().isEmpty()) editButton(th, x + w - 58, y + 12, top, bottom, look);
+    }
+
+    private List<File> under;
+    private long underAt;
+
+    /** The chosen packs without the mix, strongest first. */
+    private List<File> below() {
+        long now = System.currentTimeMillis();
+        if (under == null || now - underAt > 1000) {
+            underAt = now;
+            under = new ArrayList<File>(LiveMix.below());
+        }
+        return under;
+    }
+
+    /** A day in the sky of these packs, in the picture's place of a card; false for other parts and while it is being read. */
+    private boolean sky(List<File> packs, float x, float y, float w, float top, float bottom) {
+        if (!"sky".equals(part.id)) return false;
+        if (skies == null) skies = new SkyTiles();
+        float gui = 1 / Onyx.unitsPerGui();
+        // the sky is drawn with a camera of its own, outside the menu's units
+        Onyx.end();
+        boolean there = false;
+        try {
+            there = skies.draw(packs, (x + 8) * gui, (y + 8) * gui, (x + w - 8) * gui, (y + PIC_H + 2) * gui, top * gui, bottom * gui);
+        } finally {
+            Onyx.begin();
+            Onyx.clip(x - 4, top, w + 8, bottom - top);
+        }
+        return there;
     }
 
     private void editButton(Onyx.Theme th, float x, float y, float top, float bottom, final Look look) {
@@ -883,6 +965,7 @@ public final class PackMakerScreen extends GuiScreen {
             else if (c >= 32 && c != 127 && name.length() < 60) name += c;
             return;
         }
+        if (search.isEmpty() && OnyxModMenu.closedWith(key, parent)) return;
         if (key == Keyboard.KEY_ESCAPE) {
             if (!search.isEmpty()) search = "";
             else if (!back()) mc.displayGuiScreen(parent);

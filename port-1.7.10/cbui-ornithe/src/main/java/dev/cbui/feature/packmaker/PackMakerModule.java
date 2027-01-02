@@ -7,8 +7,8 @@ import java.lang.reflect.Method;
 import net.minecraft.client.gui.GuiScreen;
 
 /**
- * The Pack Maker's card. FastPacks holds the feature itself (the screen and the mix that stays on above the chosen packs);
- * the card's switch is that mix's switch, and a press on the card opens the screen. Without FastPacks there is no card.
+ * The Pack Maker's place in the menu. FastPacks holds the feature itself (the screen and the mix that stays on above the
+ * chosen packs). It has no card: the menu lists it at the left, beside its own pages; without FastPacks it is not there.
  */
 public final class PackMakerModule extends FeatureModule implements ScreenCard {
   private static final String SCREEN = "dev.fastpacks.gui.PackMakerScreen";
@@ -34,7 +34,11 @@ public final class PackMakerModule extends FeatureModule implements ScreenCard {
 
   @Override public String searchWords() { return "texture resource pack mixer creator swords hearts blocks sky skies water lava crosshair hotbar"; }
 
-  @Override public boolean visible() { return screen != null && super.visible(); }
+  /** Never among the cards. */
+  @Override public boolean visible() { return false; }
+
+  /** Whether there is a Pack Maker to open. */
+  public static boolean there() { return screen != null; }
 
   @Override public boolean userEnabled() {
     if (screen == null) return false;

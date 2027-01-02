@@ -77,7 +77,7 @@ public final class Resolution {
     try { return net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("pylon"); } catch (Throwable t) { return false; }
   }
 
-  private static Object pylon() {
+  static Object pylon() {
     if (pylon != null || !PYLON) return pylon;
     try {
       Class<?> c = Class.forName("pl.tomgirl.pylon.window.DisplaySdl");

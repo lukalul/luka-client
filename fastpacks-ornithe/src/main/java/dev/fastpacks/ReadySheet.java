@@ -84,6 +84,9 @@ public final class ReadySheet extends TextureMap {
     private int levels, width, height;
     private IRegistry<ModelResourceLocation, IBakedModel> models;
     public ItemShapes.Made shapes;
+    private final long[] times = new long[3];
+    /** How long the parts of {@link #make} took, for the log. */
+    String took = "";
 
     /** Client thread only. @param more names of pictures that may be wanted besides those of the models, @param most the largest side a sheet may have */
     ReadySheet(Prepared files, Collection<String> more, int levels, int most, Watch watch) {
@@ -115,7 +118,9 @@ public final class ReadySheet extends TextureMap {
     void make(BlockModelShapes shapes) {
         baking = Thread.currentThread();
         try {
+            long from = System.nanoTime();
             models = new ModelBakery(files, this, shapes).setupModelRegistry();
+            took = "model files " + (times[0] - from) / 1000000 + ", pictures " + (times[1] - times[0]) / 1000000 + ", places " + (times[2] - times[1]) / 1000000 + ", models " + (System.nanoTime() - times[2]) / 1000000;
         } finally {
             baking = null;
         }
@@ -148,16 +153,20 @@ public final class ReadySheet extends TextureMap {
 
     @Override public void loadSprites(IResourceManager from, IIconCreator creator) {
         creator.registerSprites(this);
+        times[0] = System.nanoTime();
         ofModels = new LinkedHashSet<String>(sprites.keySet());
         for (String name : more) registerSprite(new ResourceLocation(name));
         List<String> names = new ArrayList<String>(sprites.keySet());
         List<TextureAtlasSprite> loaded = new ArrayList<TextureAtlasSprite>();
         int smallest = 1 << levels;
         try {
+            java.util.concurrent.CountDownLatch read = files.ahead(names.subList(0, Math.min(names.size(), BATCH)), levels);
             for (int at = 0; at < names.size(); at += BATCH) {
                 watch.at((float) at / names.size());
                 List<String> some = names.subList(at, Math.min(names.size(), at + BATCH));
-                files.sprites(some, levels);
+                read.await();
+                // the next ones are read while these are taken over
+                if (at + BATCH < names.size()) read = files.ahead(names.subList(at + BATCH, Math.min(names.size(), at + 2 * BATCH)), levels);
                 for (String name : some) {
                     TextureAtlasSprite sprite = sprites.get(name);
                     if (!load(name, sprite)) continue;
@@ -170,6 +179,7 @@ public final class ReadySheet extends TextureMap {
                 files.pixelsTaken(done);
             }
             watch.at(1);
+            times[1] = System.nanoTime();
         } catch (RuntimeException error) {
             throw error;
         } catch (Exception error) {
@@ -195,6 +205,7 @@ public final class ReadySheet extends TextureMap {
         width = stitcher.getCurrentWidth();
         height = stitcher.getCurrentHeight();
         for (TextureAtlasSprite sprite : sprites.values()) if (!placed.containsKey(sprite)) sprite.copyFrom(getMissingSprite());
+        times[2] = System.nanoTime();
         // others look here for what lies on a sheet
         Map<String, TextureAtlasSprite> all = ((TextureMapAccessor) (TextureMap) this).fastpacks$uploaded();
         all.clear();

@@ -16,6 +16,20 @@ public final class Sensitivity {
     return TURN / degrees(sensitivity) / dpi * CM_PER_INCH;
   }
 
+  /** What a mouse is set to before anyone says so. */
+  public static final float DPI = 800;
+
+  /**
+   * The mouse's DPI from the two cards that ask for it: {@code last} is what both had (NaN at the start). The one that changed
+   * counts; when both did (a profile, or values from before they were one), {@code first} does unless it was never set.
+   */
+  public static float shared(float last, float first, float second) {
+    if (first == second) return first;
+    boolean a = first != last, b = second != last;
+    if (a && b) return first == DPI ? second : first;
+    return a ? first : second;
+  }
+
   public static float of(double cm, double dpi) {
     double degrees = TURN * CM_PER_INCH / (cm * dpi);
     double value = (Math.cbrt(degrees / (8 * 0.15)) - 0.2) / 0.6;

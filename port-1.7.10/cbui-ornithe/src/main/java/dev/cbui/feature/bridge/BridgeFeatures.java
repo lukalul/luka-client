@@ -166,6 +166,7 @@ public final class BridgeFeatures {
         .slider("Level", "level", 5, 1, 10, 1, "How long the trail lasts. 1 is faint, 10 is a long smear")
         .slider("Trail tuned for (fps)", "referenceFps", 240, 60, 360, 15, "The frame rate the strength is measured at. Higher makes the trail shorter, lower makes it longer")
         .toggle("Hand only", "handOnly", false, "Only your hand and held item get the blur (swings, sway when turning); the world stays sharp")
+        .toggle("Inspect only", "inspectOnly", false, "Only the inspect animation gets the blur; the world and normal swings stay sharp")
         .toggle("Separate hand blur", "handSeparate", false, "Your hand and held item get a strength of their own. With a shader pack or Render Scale on, hand and world share one blur")
         .slider("Hand strength", "handLevel", 5, 0, 10, 1, "How strongly your hand and held item are blurred. 0 keeps them sharp").under("Separate hand blur")
         .toggle("Blur while in menus", "blurMenus", true, "Keeps the world-background blur running while a menu is open")
@@ -174,7 +175,8 @@ public final class BridgeFeatures {
         .toggle("Smooth swings", "smoothSwings", true, "Eases the start and restarts of the arm swing")
         .toggle("Smooth FOV", "smoothFov", true, "Eases sprint, speed and bow FOV changes between ticks")
         .toggle("Smooth hand sway", "smoothHandSway", true, "Eases the held item sway when turning")
-        // saved under a new name: "Smooth block-hits" was on for everybody
-        .toggle("Glide into blocking", "smoothBlocks", false, "The sword glides into and out of blocking instead of jumping there. Works with the blur off too");
+        .group("Block-hits")
+        .toggle("Blur block-hits", "blockHits", true, "Your sword leaves a trail when you swing while blocking. Works with Motion Blur off too; blocking alone stays sharp")
+        .slider("Block-hit strength", "blockHitLevel", 8, 1, 10, 1, "How long that trail is. 1 is faint, 10 is a long smear").under("Blur block-hits");
   }
 }

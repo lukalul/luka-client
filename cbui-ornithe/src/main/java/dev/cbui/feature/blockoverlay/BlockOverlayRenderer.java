@@ -23,7 +23,7 @@ public final class BlockOverlayRenderer {
     BlockOverlayModule m = Features.get(BlockOverlayModule.class);
     if (m == null || !m.enabled()) return false;
     Minecraft mc = Minecraft.getMinecraft();
-    if (m.hideHud.get() && mc.gameSettings.hideGUI) return true;
+    if (m.none.get() || m.hideHud.get() && mc.gameSettings.hideGUI) return true;
     try {
       BlockPos pos = hit.getBlockPos();
       Block block = mc.theWorld.getBlockState(pos).getBlock();

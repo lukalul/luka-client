@@ -10,6 +10,7 @@
     "CastTabMixin",
     "MinecraftMixin",
     "MouseHelperMixin",
+    "MouseReportsMixin",
     "LoadingScreenMixin",
     "MinecraftAccessor",
     "NetHandlerLoginClientMixin",

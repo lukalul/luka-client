@@ -393,11 +393,124 @@ final class Encoders {
                     "-c:v h264_qsv -preset slow -global_quality " + q + " -pix_fmt nv12"};
         }
         for (String c : choices) {
-            if (probe(c)) {
+            if (probe(c) && (!"vaapi".equals(kind) || readable(c))) {
                 return c;
             }
         }
         return null;
+    }
+
+    /**
+     * The bare stream format ("hevc", "h264") a VAAPI encoder has to write first, null for every other encoder. Written
+     * straight into an mp4, ffmpeg puts a header of its own there, and that one names other settings than AMD's driver
+     * encodes with (start QP, transform depth): no player can read the video. The bare stream carries the driver's header,
+     * and {@link #wrap} makes the mp4's from that one.
+     */
+    static String bareFormat(String args) {
+        return args.contains("hevc_vaapi") ? "hevc" : args.contains("h264_vaapi") ? "h264" : null;
+    }
+
+    /** Output options for the bare stream. It holds no times, so its frames have to lie in the order they are shown. */
+    static java.util.List<String> bareOutput(String format, java.io.File file) {
+        return java.util.Arrays.asList("-bf", "0", "-f", format, file.getAbsolutePath());
+    }
+
+    /**
+     * The command that puts a bare stream into an mp4 at this frame rate without encoding again. Every frame gets its time
+     * from its number: the rate written in the stream is the one the encoder was told, which can be lower.
+     */
+    static java.util.List<String> wrap(String exe, String format, java.io.File bare, int fps, boolean hvc1, java.io.File out) {
+        java.util.List<String> cmd = new java.util.ArrayList<String>(java.util.Arrays.asList(exe, "-hide_banner", "-y", "-loglevel", "error",
+                "-framerate", String.valueOf(fps), "-f", format, "-i", bare.getAbsolutePath(), "-c", "copy",
+                "-bsf:v", "setts=ts=N/(" + fps + "*TB)", "-video_track_timescale", String.valueOf(fps)));
+        if (hvc1) {
+            cmd.addAll(java.util.Arrays.asList("-tag:v", "hvc1"));
+        }
+        cmd.add(out.getAbsolutePath());
+        return cmd;
+    }
+
+    private static final java.util.Map<String, Boolean> readables = new java.util.concurrent.ConcurrentHashMap<String, Boolean>();
+
+    /**
+     * True if a short test video made with these arguments shows what went in. Some drivers report success and write a file
+     * no player can read. The video is decoded again and compared with its source: above 40 dB when right, below 10 when
+     * broken. A file that cannot be compared counts as broken: the next encoder makes the video. Each distinct set is tried once.
+     */
+    private static boolean readable(String outputArgs) {
+        Boolean cached = readables.get(outputArgs);
+        if (cached != null) {
+            return cached;
+        }
+        boolean ok = false;
+        java.io.File file = null, bare = null;
+        try {
+            file = java.io.File.createTempFile("subframe-encoder", ".mp4");
+            String format = bareFormat(outputArgs);
+            String source = "testsrc2=s=1920x1080:r=60:d=0.2";
+            java.util.List<String> cmd = new java.util.ArrayList<String>(java.util.Arrays.asList(SubFrameMod.ffmpegPath, "-hide_banner",
+                    "-y", "-loglevel", "error"));
+            cmd.addAll(hwInput(outputArgs));
+            cmd.addAll(java.util.Arrays.asList("-f", "lavfi", "-i", source, "-frames:v", "8"));
+            if (!hwFilter(outputArgs).isEmpty()) {
+                cmd.addAll(java.util.Arrays.asList("-vf", hwFilter(outputArgs).substring(1)));
+            }
+            cmd.addAll(java.util.Arrays.asList(outputArgs.trim().split("\\s+")));
+            if (format == null) {
+                cmd.add(file.getAbsolutePath());
+            } else {
+                bare = new java.io.File(file.getPath() + "." + format);
+                cmd.addAll(bareOutput(format, bare));
+            }
+            if (said(cmd) != null && (format == null || said(wrap(SubFrameMod.ffmpegPath, format, bare, 60, outputArgs.contains("hvc1"), file)) != null)) {
+                String said = said(java.util.Arrays.asList(SubFrameMod.ffmpegPath, "-hide_banner", "-nostats", "-i", file.getAbsolutePath(),
+                        "-f", "lavfi", "-i", source, "-frames:v", "8", "-lavfi",
+                        "[0:v]format=yuv420p[a];[1:v]format=yuv420p[b];[a][b]psnr", "-f", "null", "-"));
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("PSNR .*average:(inf|[0-9.]+)").matcher(said == null ? "" : said);
+                boolean found = m.find();
+                ok = found && ("inf".equals(m.group(1)) || Double.parseDouble(m.group(1)) >= 20);
+                if (!ok) {
+                    SubFrameMod.LOG.warn("[render] the graphics card's test video came out broken (" + (found ? m.group(1) + " dB" : "not readable")
+                            + "), not used: " + outputArgs);
+                }
+            }
+        } catch (Exception e) {
+            SubFrameMod.LOG.warn("[render] the graphics card's test video could not be checked: " + e);
+        } finally {
+            if (file != null) {
+                file.delete();
+            }
+            if (bare != null) {
+                bare.delete();
+            }
+        }
+        readables.put(outputArgs, ok);
+        return ok;
+    }
+
+    /** Runs ffmpeg for at most 20 seconds: all it wrote, or null when it failed. */
+    private static String said(java.util.List<String> cmd) throws java.io.IOException, InterruptedException {
+        final Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+        p.getOutputStream().close();
+        final java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        Thread reader = new Thread(() -> {
+            try {
+                byte[] b = new byte[4096];
+                int n;
+                while ((n = p.getInputStream().read(b)) > 0) {
+                    out.write(b, 0, n);
+                }
+            } catch (java.io.IOException ignored) {
+            }
+        }, "SubFrame encoder check output");
+        reader.setDaemon(true);
+        reader.start();
+        if (!p.waitFor(20, TimeUnit.SECONDS)) {
+            p.destroyForcibly();
+            return null;
+        }
+        reader.join(2000);
+        return p.exitValue() == 0 ? out.toString("UTF-8") : null;
     }
 
     /** The GPU arguments for this render: the tuned set if this ffmpeg and driver accept it, else plain constant QP, else null. */

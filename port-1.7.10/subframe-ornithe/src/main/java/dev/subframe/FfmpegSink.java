@@ -46,7 +46,9 @@ final class FfmpegSink implements FrameSink {
     private int current;
     private int pboFailures;
 
-    /** Set when the encoder runs at a lower frame rate than the video's (see the constructor): the file it writes first. */
+    /** The format of {@link #slowFile} when it is a bare stream (see {@link Encoders#bareFormat}), else null. */
+    private final String bare;
+    /** Set when the encoder runs at a lower frame rate than the video's (see the constructor) or writes a bare stream: the file it writes first. */
     private File slowFile;
     private final String exe;
     private final File outFile;
@@ -80,6 +82,7 @@ final class FfmpegSink implements FrameSink {
         this.fps = fps;
         this.encodeFps = Math.min(encodeFps, fps);
         this.hvc1 = encoderArgs.contains("hvc1");
+        this.bare = Encoders.bareFormat(encoderArgs);
         String colors = Encoders.colorFilter(encoderArgs);
         if (blurFilter == null && !colors.isEmpty() && plainColours(encoderArgs) && GpuYuv.fits(w, h)) {
             try {
@@ -103,7 +106,10 @@ final class FfmpegSink implements FrameSink {
                         + Encoders.hwFilter(encoderArgs)));
         cmd.addAll(Arrays.asList(encoderArgs.trim().split("\\s+")));
         cmd.addAll(Encoders.colorTags(encoderArgs));
-        if (this.encodeFps < fps) {
+        if (bare != null) {
+            slowFile = new File(outFile.getPath() + ".part." + bare);
+            cmd.addAll(Encoders.bareOutput(bare, slowFile));
+        } else if (this.encodeFps < fps) {
             slowFile = new File(outFile.getPath() + ".part.mp4");
             cmd.add(slowFile.getAbsolutePath());
         } else {
@@ -309,7 +315,7 @@ final class FfmpegSink implements FrameSink {
         }
     }
 
-    /** Copies the slow file into the real one with its timestamps scaled to the real frame rate, without encoding again. */
+    /** Copies the first file into the real one at the real frame rate, without encoding again. */
     private void retime() throws IOException, InterruptedException {
         List<String> cmd = new ArrayList<String>(Arrays.asList(exe, "-y", "-loglevel", "error",
                 "-itsscale", String.format(java.util.Locale.ROOT, "%.12f", encodeFps / (double) fps),
@@ -318,6 +324,9 @@ final class FfmpegSink implements FrameSink {
             cmd.addAll(Arrays.asList("-tag:v", "hvc1"));
         }
         cmd.add(outFile.getAbsolutePath());
+        if (bare != null) {
+            cmd = Encoders.wrap(exe, bare, slowFile, fps, hvc1, outFile);
+        }
         Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
         p.getOutputStream().close();
         java.io.ByteArrayOutputStream log = new java.io.ByteArrayOutputStream();

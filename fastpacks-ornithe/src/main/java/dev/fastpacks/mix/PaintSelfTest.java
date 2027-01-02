@@ -389,6 +389,19 @@ final class PaintSelfTest {
         check(!new Drawn(m.catalogue(), folder).on(sword), "and still left out next time");
         check(again.use(sword.part, true) && again.stamp().equals(stamp) && !again.use(sword.part, true), "used again");
         again.remove(fire);
+        Texture crit = in(m, "particles.crit"), sharp = in(m, "particles.sharpness"), water = in(m, "particles.water");
+        File sheets = new File(root, "drawn-split" + modern), dir = new File(sheets, "textures/particle");
+        check(dir.mkdirs() || dir.isDirectory(), "a folder");
+        Png both = noise(64, 32, 9), rest = noise(256, 256, 10);
+        Files.write(new File(dir, "particles@particles.crit.png").toPath(), Png.write(64, 32, both.argb));
+        Files.write(new File(dir, "particles@particles.rest.png").toPath(), Png.write(256, 256, rest.argb));
+        for (int turn = 0; turn < 2; turn++) {
+            Drawn parted = new Drawn(m.catalogue(), sheets);
+            check(parted.on().size() == 10, "drawings of several particles are parted, " + parted.on().size());
+            Drawing left = open(m, crit, new Recipe(), Collections.<File>emptyList(), parted).drawing, right = open(m, sharp, new Recipe(), Collections.<File>emptyList(), parted).drawing;
+            check(left.width() == 32 && left.pixel(0, 3, 5) == both.argb[5 * 64 + 3] && right.pixel(0, 3, 5) == both.argb[5 * 64 + 35], "each with its own pixels");
+            check(open(m, water, new Recipe(), Collections.<File>emptyList(), parted).drawing.pixel(0, 2, 20) == rest.argb[36 * 256 + 2], "and the others");
+        }
         check(again.of(m.catalogue().part("blocks")).isEmpty() && new Drawn(m.catalogue(), folder).on().size() == 2, "forgotten");
         final List<String> thumbs = Collections.synchronizedList(new ArrayList<String>());
         Request r = m.thumbs(m.textures(m.catalogue().part("swords")), null, new Recipe(), Collections.<File>emptyList(), again.on(), new ThumbListener() {

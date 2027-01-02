@@ -183,6 +183,42 @@ final class ChunkWait {
         }
     }
 
+    /**
+     * Hands the draws over and waits until the Vulkan renderer's thread has worked through them. Its numbers (see
+     * vulkanPending) are written by that thread, so without this they could be the ones from before a block changed:
+     * "nothing to build" ended the wait too early, and one picture showed the shadow of a new block but not the block.
+     */
+    static void vulkanSync() {
+        vulkanFlush();
+        if (!syncLooked) {
+            syncLooked = true;
+            try {
+                Class<?> names = Class.forName("yt.ren.astatine.compat.TextureNames");
+                hasTexture = names.getMethod("has", int.class);
+                textureHandle = names.getMethod("handle", int.class);
+                textureWidth = Class.forName("yt.ren.astatine.Native").getMethod("textureWidth", long.class);
+            } catch (Throwable none) {
+                textureWidth = null; // another renderer
+            }
+        }
+        if (textureWidth == null) {
+            return;
+        }
+        try {
+            // the renderer answers this only when everything before it is done (glGetTexLevelParameteri remembers sizes)
+            int texture = Minecraft.getMinecraft().getFramebuffer().framebufferTexture;
+            if ((Boolean) hasTexture.invoke(null, texture)) {
+                textureWidth.invoke(null, textureHandle.invoke(null, texture));
+            }
+        } catch (Throwable t) {
+            textureWidth = null;
+            SubFrameMod.LOG.warn("Waiting for the Vulkan renderer failed", t);
+        }
+    }
+
+    private static boolean syncLooked;
+    private static java.lang.reflect.Method hasTexture, textureHandle, textureWidth;
+
     /** Sections finished so far, as of the last vulkanPending() call. */
     int vulkanCompiled() {
         return vulkanCompiled;

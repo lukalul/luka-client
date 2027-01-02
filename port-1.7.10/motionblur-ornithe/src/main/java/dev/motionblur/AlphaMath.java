@@ -67,4 +67,11 @@ public final class AlphaMath {
         if (Double.isNaN(value)) return min;
         return Math.max(min, Math.min(max, value));
     }
+
+    /** How long a trail needs to fade to a hundredth, between 0.1 and 3 seconds. */
+    static double fadeSeconds(double weight, int referenceFps) {
+        if (weight <= 0) return 0.1;
+        if (weight >= 1) return 3.0;
+        return Math.max(0.1, Math.min(3.0, Math.log(0.01) / Math.log(weight) / referenceFps));
+    }
 }

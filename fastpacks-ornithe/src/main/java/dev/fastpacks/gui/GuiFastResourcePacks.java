@@ -1,6 +1,9 @@
 package dev.fastpacks.gui;
 
 import dev.fastpacks.FastPacks;
+import dev.fastpacks.mix.SceneFiles;
+import dev.fastpacks.mix.VanillaFiles;
+import dev.fastpacks.scene.SceneSource;
 import dev.fastpacks.index.*;
 import dev.fastpacks.mixin.ResourcePackEntryInvoker;
 import dev.fastpacks.preview.*;
@@ -24,21 +27,27 @@ public final class GuiFastResourcePacks extends GuiScreen {
     private final List<PackRecord> selected = new ArrayList<>();
     private final Map<String,ResourceLocation> icons = new HashMap<>();
     private final Map<String,CompletableFuture<Integer>> folderCounts = new HashMap<>();
-    private final LinkedHashMap<String,PreviewEntry> previewCache = new LinkedHashMap<>(16,.75f,true);
+    private SceneSource source;
+    private SceneView view;
+    private SceneSource.Scene lastScene;
+    private final List<File> pile=new ArrayList<>();
+    private long waiting,frame;
+    private float clock=9000;
+    private boolean night;
     private PackIndex index; private GuiTextField search; private FastPacksLayout layout; private FastPacksConfig config;
-    private String folder="", hoveredKey; private long hoverSince; 
+    private String folder="";
     private int availableScroll,selectedScroll,availableChoice=-1,selectedChoice=-1,lastChoice=-999; private long lastClick;
     private volatile boolean applying; private boolean leaving;
 
     public GuiFastResourcePacks(GuiScreen parent){this.parent=parent;}
     @Override public void initGui(){try{
-        Keyboard.enableRepeatEvents(true);buttonList.clear();layout=FastPacksLayout.calculate(width,height);
+        Keyboard.enableRepeatEvents(true);buttonList.clear();layout=FastPacksLayout.calculate(width,height);CTRL=layout.selectedList.width()<160?12:18;CTRL_WIDTH=3*CTRL+10;
         if(config==null){config=FastPacksConfig.load(mc.mcDataDir);folder=config.lastFolder==null?"":config.lastFolder;}
         boolean round=Finish.there();FastPacksLayout.Rect f=layout.search;String typed=search==null?"":search.getText();search=new GuiTextField(0,fontRendererObj,round?f.left+7:f.left,round?f.top+(f.height()-8)/2:f.top,round?f.width()-14:f.width(),round?10:f.height());search.setEnableBackgroundDrawing(!round);search.setText(typed);search.setMaxStringLength(80);search.setFocused(true);
         // two text buttons at the bottom; the path row has the back arrow (up one folder) and the extra pack folders icon.
         // Packs are dragged between the lists, within Selected to reorder, and onto a folder to move them. Clicking a part of the folder path goes back up too.
         addButton(9,layout.openFolder,fits("Open pack folder",layout.openFolder)?"Open pack folder":"Open folder");addButton(11,layout.random,"Random pack");if(PACK_MAKER)addButton(12,layout.maker,"Pack Maker");addButton(0,layout.done,"Done");
-        buttonList.add(new IconButton(3,layout.back,ICON_BACK));buttonList.add(new IconButton(10,layout.folders,ICON_FOLDERS));
+        buttonList.add(new SortButton());buttonList.add(new IconButton(3,layout.back,ICON_BACK));buttonList.add(new IconButton(10,layout.folders,ICON_FOLDERS));
         File root=mc.getResourcePackRepository().getDirResourcepacks();if(index==null){index=new PackIndex(root);index.refresh(false).thenRun(this::restoreSelection);}else index.refresh(false);
     }catch(Throwable t){fail("screen initialization",t);}}
     private boolean fits(String text,FastPacksLayout.Rect r){return fontRendererObj.getStringWidth(text)<=r.width()-6;}
@@ -56,7 +65,7 @@ public final class GuiFastResourcePacks extends GuiScreen {
     private static boolean hasMenuLook(){try{Class.forName("dev.cbui.gui.onyx.Onyx",false,GuiFastResourcePacks.class.getClassLoader());return true;}catch(Throwable t){return false;}}
     private static final int ICON_BACK=0,ICON_FOLDERS=1,ACCENT=0xff9655f5,REMOVE_ACCENT=0xffe04848;
     /** Up, down and remove at the right of a Selected row: 18 x 18 plates, 2 apart, 6 from the row's right edge, centred in the row. */
-    private static final int CTRL=18,CTRL_GAP=2,CTRL_EDGE=6,CTRL_WIDTH=3*CTRL+2*CTRL_GAP+CTRL_EDGE;
+    private int CTRL=18,CTRL_WIDTH=64; private static final int CTRL_GAP=2,CTRL_EDGE=6;
     /** Mouse position of the frame being drawn, for hover states drawn inside the lists. */
     private int hoverX=-1,hoverY=-1;
     /** A plate button with a drawn glyph (back arrow or folder). Clicking and the press sound are GuiButton's own. */
@@ -72,6 +81,16 @@ public final class GuiFastResourcePacks extends GuiScreen {
             int c=drawPlate(x0,y0,x1,y1,over,this.enabled,ACCENT);
             if(icon==ICON_BACK)drawBackArrow(x0+this.width/2,y0+this.height/2,c);else drawFolderGlyph(x0+this.width/2,y0+this.height/2,c);
             GlStateManager.color(1,1,1,1);
+        }
+    }
+    private static final String BY_NAME="Sort: A to Z",NEWEST="Sort: Newest first";
+    /** The order of the available packs, at the right of their heading; a click changes it. */
+    private final class SortButton extends GuiButton{
+        SortButton(){super(13,0,layout.availableHeading.top-1,0,layout.availableHeading.height()+1,"");place();}
+        private void place(){displayString=config.newestFirst?NEWEST:BY_NAME;this.width=fontRendererObj.getStringWidth(displayString)+4;this.xPosition=layout.availableHeading.right-this.width;}
+        @Override public void drawButton(Minecraft m,int mx,int my){
+            place();boolean over=mx>=xPosition&&my>=yPosition&&mx<xPosition+this.width&&my<yPosition+this.height;
+            drawString(fontRendererObj,displayString,xPosition+2,layout.availableHeading.top,over?0xffffff:0xaaaaaa);GlStateManager.color(1,1,1,1);
         }
     }
     /** Dark plate with a 1 px edge that turns to the accent colour under the mouse; returns the glyph colour. */
@@ -94,9 +113,9 @@ public final class GuiFastResourcePacks extends GuiScreen {
     /** Cross 9 x 8 around (cx, cy) made of 2 px wide diagonal steps. */
     private static void drawCross(int cx,int cy,int c){for(int k=0;k<8;k++){drawRect(cx-4+k,cy-4+k,cx-2+k,cy-3+k,c);drawRect(cx+3-k,cy-4+k,cx+5-k,cy-3+k,c);}}
     /** Left edge of row control n (0 up, 1 down, 2 remove) for a list whose right edge is right. */
-    private static int controlLeft(int right,int n){return right-CTRL_EDGE-(3-n)*CTRL-(2-n)*CTRL_GAP;}
+    private int controlLeft(int right,int n){return right-CTRL_EDGE-(3-n)*CTRL-(2-n)*CTRL_GAP;}
     /** Which row control a click at x hits; the gaps are split between neighbours, and the whole row height counts. */
-    private static int controlAt(int x,int right){return x<controlLeft(right,1)-1?0:x<controlLeft(right,2)-1?1:2;}
+    private int controlAt(int x,int right){return x<controlLeft(right,1)-1?0:x<controlLeft(right,2)-1?1:2;}
     private void drawRowControls(int i,int y,int right){
         int top=y+(FastPacksLayout.ROW_HEIGHT-CTRL)/2,count=selected.size();
         boolean rowHover=!dragging&&hoverX>=right-CTRL_WIDTH-1&&hoverX<right&&hoverY>=y&&hoverY<y+FastPacksLayout.ROW_HEIGHT&&hoverY<layout.selectedList.bottom;
@@ -150,9 +169,9 @@ public final class GuiFastResourcePacks extends GuiScreen {
         rowsSelVersion=selVersion;rowsFolder=folder;rowsQuery=q;rowsSnapshot=index.snapshot();rowsFolders=index.folders();rowsBuilt=now;
         return rowsCache=buildAvailableRows();
     }
-    private List<Object> buildAvailableRows(){ArrayList<Object> rows=new ArrayList<>();String q=search==null?"":search.getText().trim();if(!q.isEmpty())rows.addAll(index.search(q));else{for(String f:index.folders())if(parentOf(f).equals(folder))rows.add(new FolderRow(f));for(PackRecord p:index.snapshot())if(p.folderPath.equals(folder))rows.add(p);}synchronized(selected){rows.removeAll(selected);}rows.sort((a,b)->{if(a instanceof FolderRow&&!(b instanceof FolderRow))return-1;if(b instanceof FolderRow&&!(a instanceof FolderRow))return 1;return label(a).compareToIgnoreCase(label(b));});return rows;}
+    private List<Object> buildAvailableRows(){ArrayList<Object> rows=new ArrayList<>();String q=search==null?"":search.getText().trim();if(!q.isEmpty())rows.addAll(index.search(q));else{for(String f:index.folders())if(parentOf(f).equals(folder))rows.add(new FolderRow(f));for(PackRecord p:index.snapshot())if(p.folderPath.equals(folder))rows.add(p);}synchronized(selected){rows.removeAll(selected);}rows.sort((a,b)->{if(a instanceof FolderRow&&!(b instanceof FolderRow))return-1;if(b instanceof FolderRow&&!(a instanceof FolderRow))return 1;return a instanceof PackRecord&&b instanceof PackRecord?PackRecord.compare((PackRecord)a,(PackRecord)b,config!=null&&config.newestFirst):label(a).compareToIgnoreCase(label(b));});return rows;}
     @Override protected void actionPerformed(GuiButton b){try{
-        if(b.id==0&&!applying)applyAndClose();else if(b.id==12)mc.displayGuiScreen(new PackMakerScreen(this));else if(b.id==1){folderCounts.clear();index.refresh(true);}else if(b.id==2){leaving=true;mc.displayGuiScreen(parent);}else if(b.id==3&&!folder.isEmpty())setFolder(parentOf(folder));else if(b.id==4)mc.displayGuiScreen(new GuiFolderName(this,index,folder));else if(b.id==5&&availableChoice>=0){List<Object>a=availableRows();if(availableChoice<a.size()&&a.get(availableChoice)instanceof PackRecord)mc.displayGuiScreen(new GuiMovePack(this,index,(PackRecord)a.get(availableChoice)));}else if(b.id==6){config.transparentBackground=!config.transparentBackground;updateButton(6,backgroundLabel());saveConfig();}else if(b.id==7){config.previews=!config.previews;updateButton(7,previewLabel());clearHover();saveConfig();}else if(b.id==8){cycleClearGlass();updateButton(8,clearGlassLabel());}else if(b.id==9)openPackFolder();else if(b.id==10)mc.displayGuiScreen(new GuiPackFolders(this,index));else if(b.id==11)randomPack();
+        if(b.id==0&&!applying)applyAndClose();else if(b.id==12)mc.displayGuiScreen(new PackMakerScreen(this));else if(b.id==13){config.newestFirst=!config.newestFirst;rowsCache=null;availableScroll=0;availableChoice=-1;saveConfig();}else if(b.id==1){folderCounts.clear();index.refresh(true);}else if(b.id==2){leaving=true;mc.displayGuiScreen(parent);}else if(b.id==3&&!folder.isEmpty())setFolder(parentOf(folder));else if(b.id==4)mc.displayGuiScreen(new GuiFolderName(this,index,folder));else if(b.id==5&&availableChoice>=0){List<Object>a=availableRows();if(availableChoice<a.size()&&a.get(availableChoice)instanceof PackRecord)mc.displayGuiScreen(new GuiMovePack(this,index,(PackRecord)a.get(availableChoice)));}else if(b.id==6){config.transparentBackground=!config.transparentBackground;updateButton(6,backgroundLabel());saveConfig();}else if(b.id==7){config.previews=!config.previews;updateButton(7,previewLabel());saveConfig();}else if(b.id==8){cycleClearGlass();updateButton(8,clearGlassLabel());}else if(b.id==9)openPackFolder();else if(b.id==10)mc.displayGuiScreen(new GuiPackFolders(this,index));else if(b.id==11)randomPack();
     }catch(Throwable t){fail("button",t);}}
     /** The pack the last "Random pack" press put on top of Selected; the next press swaps it for another. */
     private PackRecord rolled;
@@ -169,7 +188,10 @@ public final class GuiFastResourcePacks extends GuiScreen {
             if(rolled!=null)selected.remove(0);
             rolled=choices.get(new java.util.Random().nextInt(choices.size()));selected.add(0,rolled);selVersion++;selectedChoice=0;selectedScroll=0;}}
     private long randomNote;
-    @Override protected void mouseClicked(int x,int y,int button){try{if(layout.search.contains(x,y))search.setFocused(true);else super.mouseClicked(x,y,button);search.mouseClicked(x,y,button);if(button==1){nextPreviewGroup();return;}if(button!=0)return;List<Object> rows=availableRows();
+    @Override protected void mouseClicked(int x,int y,int button){try{if(layout.search.contains(x,y))search.setFocused(true);else super.mouseClicked(x,y,button);search.mouseClicked(x,y,button);if(button==1&&slides.on())slides.next();if(layout.scene.width()>0){
+            if(button==0&&(layout.day.contains(x,y)||layout.night.contains(x,y))){night=layout.night.contains(x,y);return;}
+            if(button==1&&(layout.availableList.contains(x,y)||layout.selectedList.contains(x,y))){if(!slides.on())night=!night;}
+        }if(button!=0)return;List<Object> rows=availableRows();
         dragRow=null;dragging=false;barHeld=null;pressX=x;pressY=y;if(pressBar(x,y))return;
         int rowsEnd=rowsRight(layout.availableList,rows.size());
         if(layout.availableList.contains(x,y)){int choice=availableScroll+(y-layout.availableList.top)/FastPacksLayout.ROW_HEIGHT;if(choice<rows.size()){availableChoice=choice;selectedChoice=-1;Object row=rows.get(choice);if(row instanceof PackRecord&&x<rowsEnd-20){dragRow=(PackRecord)row;dragFrom=-1;}if(x>=rowsEnd-20)activateAvailable(row);else doubleActivate(choice,row);}}
@@ -198,7 +220,7 @@ public final class GuiFastResourcePacks extends GuiScreen {
         for(FastPacksLayout.Rect list:new FastPacksLayout.Rect[]{layout.availableList,layout.selectedList}){
             int count=rowsIn(list);if(!list.contains(x,y)||x<rowsRight(list,count))continue;
             if(scrollRoom(list,count)==0)continue;
-            int top=handleTop(list,count),h=handleHeight(list,count);barHeld=list;barGrip=y>=top&&y<top+h?y-top:h/2;clearHover();moveBar(y);return true;
+            int top=handleTop(list,count),h=handleHeight(list,count);barHeld=list;barGrip=y>=top&&y<top+h?y-top:h/2;moveBar(y);return true;
         }
         return false;
     }
@@ -209,7 +231,7 @@ public final class GuiFastResourcePacks extends GuiScreen {
     }
     // ---- dragging packs (2026-12-04) ----
     private PackRecord dragRow;private int dragFrom=-1,pressX,pressY;private boolean dragging;
-    @Override protected void mouseClickMove(int x,int y,int button,long held){try{super.mouseClickMove(x,y,button,held);if(barHeld!=null){moveBar(y);return;}if(button==0&&dragRow!=null&&!dragging&&Math.abs(x-pressX)+Math.abs(y-pressY)>4){dragging=true;clearHover();}}catch(Throwable t){fail("dragging",t);}}
+    @Override protected void mouseClickMove(int x,int y,int button,long held){try{super.mouseClickMove(x,y,button,held);if(barHeld!=null){moveBar(y);return;}if(button==0&&dragRow!=null&&!dragging&&Math.abs(x-pressX)+Math.abs(y-pressY)>4){dragging=true;}}catch(Throwable t){fail("dragging",t);}}
     @Override protected void mouseReleased(int x,int y,int state){try{super.mouseReleased(x,y,state);if(dragging&&dragRow!=null)drop(dragRow,dragFrom,x,y);}catch(Throwable t){fail("dropping",t);}finally{dragging=false;dragRow=null;barHeld=null;}}
     /** Where a pack let go over Selected would go: the row under the mouse, or the end. */
     private int dropSlot(int y){synchronized(selected){int at=selectedScroll+(y-layout.selectedList.top+FastPacksLayout.ROW_HEIGHT/2)/FastPacksLayout.ROW_HEIGHT;return Math.max(0,Math.min(selected.size(),at));}}
@@ -240,18 +262,18 @@ public final class GuiFastResourcePacks extends GuiScreen {
     private void removeSelected(int i){synchronized(selected){if(i>=0&&i<selected.size()){selected.remove(i);selVersion++;}selectedChoice=-1;}}
     private void moveSelected(int d){synchronized(selected){int n=selectedChoice+d;if(selectedChoice>=0&&n>=0&&n<selected.size()){Collections.swap(selected,selectedChoice,n);selectedChoice=n;}}}
     @Override protected void keyTyped(char c,int key){try{if(key==Keyboard.KEY_ESCAPE){leaving=true;mc.displayGuiScreen(parent);return;}if(key==Keyboard.KEY_RETURN||key==Keyboard.KEY_NUMPADENTER){if(availableChoice>=0){List<Object>a=availableRows();if(availableChoice<a.size())activateAvailable(a.get(availableChoice));}else if(selectedChoice>=0)removeSelected(selectedChoice);return;}search.textboxKeyTyped(c,key);availableScroll=0;availableChoice=-1;}catch(Throwable t){fail("keyboard input",t);}}
-    @Override public void handleMouseInput(){try{super.handleMouseInput();int wheel=Mouse.getEventDWheel();if(wheel!=0){int d=wheel>0?-3:3;int x=Mouse.getEventX()*width/Math.max(1,mc.displayWidth);if(x<width/2)availableScroll=Math.max(0,availableScroll+d);else selectedScroll=Math.max(0,selectedScroll+d);}}catch(Throwable t){fail("mouse wheel",t);}}
+    @Override public void handleMouseInput(){try{super.handleMouseInput();int wheel=Mouse.getEventDWheel();if(wheel!=0){int d=wheel>0?-3:3;int x=Mouse.getEventX()*width/Math.max(1,mc.displayWidth);if(x<layout.selectedList.left)availableScroll=Math.max(0,availableScroll+d);else selectedScroll=Math.max(0,selectedScroll+d);}}catch(Throwable t){fail("mouse wheel",t);}}
     @Override public void drawScreen(int mx,int my,float partial){iconMade=false;try{
-        hoverX=mx;hoverY=my;drawFastBackground();drawCenteredString(fontRendererObj,"Resource Packs",width/2,layout.title.top,0xffffff);if(Finish.there())Finish.field(layout.search,search.isFocused());search.drawTextBox();drawBreadcrumb();drawClipped("Available",layout.availableHeading,0xffffff);drawClipped("Selected (top has highest priority)",layout.selectedHeading,0xffffff);
+        hoverX=mx;hoverY=my;drawFastBackground();drawCenteredString(fontRendererObj,"Resource Packs",(layout.title.right+6)/2,layout.title.top,0xffffff);if(Finish.there())Finish.field(layout.search,search.isFocused());search.drawTextBox();drawBreadcrumb();drawClippedAt("Available",6,49,layout.availableHeading.width()-fontRendererObj.getStringWidth(config.newestFirst?NEWEST:BY_NAME)-6,0xffffff);drawClipped("Selected (top has highest priority)",layout.selectedHeading,0xffffff);
         int panel=0xE60D0D10;Finish.list(layout.availableList,panel);Finish.list(layout.selectedList,panel);
-        List<Object> rows=availableRows();clampScroll(rows.size());PackRecord hovered=null;int hx=0,hy=0;enableClip(layout.availableList);int visible=layout.availableList.height()/FastPacksLayout.ROW_HEIGHT+2;
+        List<Object> rows=availableRows();clampScroll(rows.size());PackRecord hovered=null;enableClip(layout.availableList);int visible=layout.availableList.height()/FastPacksLayout.ROW_HEIGHT+2;
         int right=rowsRight(layout.availableList,rows.size());
-        for(int i=availableScroll;i<Math.min(rows.size(),availableScroll+visible);i++){int y=layout.availableList.top+(i-availableScroll)*FastPacksLayout.ROW_HEIGHT;drawAvailable(rows.get(i),i,layout.availableList.left,y,right);if(rows.get(i)instanceof PackRecord&&mx<right&&insideRow(mx,my,layout.availableList,y)){hovered=(PackRecord)rows.get(i);hx=layout.availableList.left;hy=y;}}drawBar(layout.availableList,rows.size(),mx,my);disableClip();
-        enableClip(layout.selectedList);synchronized(selected){right=rowsRight(layout.selectedList,selected.size());for(int i=selectedScroll;i<Math.min(selected.size(),selectedScroll+visible);i++){int y=layout.selectedList.top+(i-selectedScroll)*FastPacksLayout.ROW_HEIGHT;PackRecord p=selected.get(i);drawPack(p,i,layout.selectedList.left,y,right,i==selectedChoice,true);if(mx<right&&insideRow(mx,my,layout.selectedList,y)){hovered=p;hx=layout.selectedList.left;hy=y;}}drawBar(layout.selectedList,selected.size(),mx,my);}disableClip();
-        drawStatus(status());super.drawScreen(mx,my,partial);if(dragging)drawDrag(mx,my);else if(barHeld==null){drawIconTips(mx,my);updateAndDrawPreview(hovered,hx,hy);}
+        for(int i=availableScroll;i<Math.min(rows.size(),availableScroll+visible);i++){int y=layout.availableList.top+(i-availableScroll)*FastPacksLayout.ROW_HEIGHT;drawAvailable(rows.get(i),i,layout.availableList.left,y,right);if(rows.get(i)instanceof PackRecord&&mx<right&&insideRow(mx,my,layout.availableList,y)){hovered=(PackRecord)rows.get(i);}}drawBar(layout.availableList,rows.size(),mx,my);disableClip();
+        enableClip(layout.selectedList);synchronized(selected){right=rowsRight(layout.selectedList,selected.size());for(int i=selectedScroll;i<Math.min(selected.size(),selectedScroll+visible);i++){int y=layout.selectedList.top+(i-selectedScroll)*FastPacksLayout.ROW_HEIGHT;PackRecord p=selected.get(i);drawPack(p,i,layout.selectedList.left,y,right,i==selectedChoice,true);if(mx<right&&insideRow(mx,my,layout.selectedList,y)){hovered=p;}}drawBar(layout.selectedList,selected.size(),mx,my);}disableClip();
+        preview(dragging?dragRow:barHeld==null&&config.previews?hovered:null,mx,my);drawStatus(status());super.drawScreen(mx,my,partial);if(dragging)drawDrag(mx,my);else if(barHeld==null){drawIconTips(mx,my);}
     }catch(Throwable t){fail("drawing",t);}}
     /** What the screen is busy with: right end of the title line, where nothing else is. */
-    private void drawStatus(String text){if(text==null)return;int from=(width+fontRendererObj.getStringWidth("Resource Packs"))/2+8,room=layout.title.right-from;drawClippedAt(text,Math.max(from,layout.title.right-fontRendererObj.getStringWidth(text)),layout.title.top,room,0xffff55);}
+    private void drawStatus(String text){if(text==null)return;int from=(layout.title.right+6+fontRendererObj.getStringWidth("Resource Packs"))/2+8,room=layout.title.right-from;drawClippedAt(text,Math.max(from,layout.title.right-fontRendererObj.getStringWidth(text)),layout.title.top,room,0xffff55);}
     /** Whether a line of text at this height still shows in the lists; the rest of a row that runs over the edge is not drawn. */
     private boolean lineShows(int y){return y+fontRendererObj.FONT_HEIGHT<=layout.availableList.bottom;}
     private void drawRowText(String value,int x,int y,int pixels,int color){if(lineShows(y))drawClippedAt(value,x,y,pixels,color);}
@@ -261,100 +283,68 @@ public final class GuiFastResourcePacks extends GuiScreen {
     /** Whether the pointer is on the row drawn at this place. */
     private boolean rowUnder(int x,int y,int right){return !dragging&&barHeld==null&&hoverX>=x&&hoverX<right&&hoverY>=y&&hoverY<y+FastPacksLayout.ROW_HEIGHT&&hoverY>=layout.availableList.top&&hoverY<layout.availableList.bottom;}
     private void drawFolderIcon(int x,int y){drawRect(x,y+4,x+28,y+27,0xffc79b45);drawRect(x+3,y,x+15,y+7,0xffdfb65d);drawRect(x+2,y+7,x+26,y+24,0xffffcf6a);}
-    private void drawPack(PackRecord p,int i,int x,int y,int right,boolean chosen,boolean active){Finish.row(x+3,y+2,right-3,y+39,chosen,rowUnder(x,y,right));drawIcon(p,x+6,y+5);int controls=active?CTRL_WIDTH+3:22,textRight=right-controls;String title=LegacyText.cleanName(p.name)+(p.exists()?"":" [missing]");drawRowText(title,x+44,y+7,textRight-x-46,p.exists()?0xffffff:0xff5555);PackMetadata m=index.metadata(p).getNow(null);String desc=m==null?"Loading metadata...":LegacyText.clean(m.description)+(m.format!=1&&m.format>=0?" [format "+m.format+"]":"");if(!search.getText().trim().isEmpty())desc=p.folderPath+(p.folderPath.isEmpty()?"":" - ")+desc;if(!previewShows(p))drawRowText(desc,x+44,y+21,textRight-x-46,0xaaaaaa);if(active)drawRowControls(i,y,right);else if(lineShows(y+15))drawString(fontRendererObj,"+",right-16,y+15,0x77ff77);drawInlinePreview(p,x+44,y,textRight,chosen?0x88557799:0x33222222);}
+    private void drawPack(PackRecord p,int i,int x,int y,int right,boolean chosen,boolean active){Finish.row(x+3,y+2,right-3,y+39,chosen,rowUnder(x,y,right));drawIcon(p,x+6,y+5);int controls=active?CTRL_WIDTH+3:22,textRight=right-controls;String title=LegacyText.cleanName(p.name)+(p.exists()?"":" [missing]");drawRowText(title,x+44,y+7,textRight-x-46,p.exists()?0xffffff:0xff5555);PackMetadata m=index.metadata(p).getNow(null);String desc=m==null?"Loading metadata...":LegacyText.clean(m.description)+(m.format!=1&&m.format>=0?" [format "+m.format+"]":"");if(!search.getText().trim().isEmpty())desc=p.folderPath+(p.folderPath.isEmpty()?"":" - ")+desc;boolean icons=slides.on(p.relativePath);if(!icons)drawRowText(desc,x+44,y+21,textRight-x-46,0xaaaaaa);if(active)drawRowControls(i,y,right);else if(lineShows(y+15))drawString(fontRendererObj,"+",right-16,y+15,0x77ff77);if(icons)slides.draw(x+44,y+19,textRight);}
     private void drawIcon(PackRecord p,int x,int y){ResourceLocation loc=iconOf(p);if(loc==null){if(!Finish.plate(x,y,x+32,y+32,false,0))drawRect(x,y,x+32,y+32,0xff555555);if(lineShows(y+12))drawCenteredString(fontRendererObj,"?",x+16,y+12,0xffffff);return;}if(Finish.picture(loc,x,y,32))return;mc.getTextureManager().bindTexture(loc);GlStateManager.color(1,1,1,1);drawModalRectWithCustomSizedTexture(x,y,0,0,32,32,32,32);}
-    private static final int PREVIEW_DELAY = 0, GROUP_MS = 1100, FADE_MS = 220, PREVIEW_ICON = 18;
-
-    /** Tracks which pack the mouse rests on and starts reading its textures; the slideshow itself is drawn inside the row. */
-    private void updateAndDrawPreview(PackRecord p, int rowX, int rowY) {
-        if (!config.previews || p == null) { clearHover(); return; }
-        String key = p.relativePath;
-        if (!key.equals(hoveredKey)) { hoveredKey = key; hoverSince = System.currentTimeMillis(); previewBase = 0; previewClock = hoverSince - FADE_MS; }
-        if (System.currentTimeMillis() - hoverSince < PREVIEW_DELAY) return;
-        if (previewCache.get(key) == null) {
-            previewCache.put(key, new PreviewEntry(index.submit(() -> PackPreviewReader.read(p.file))));
-            evictPreviews();
+    private void preview(PackRecord p,int mx,int my){
+        final PackIndex files=index;
+        slides.over(p==null||dragging?null:p.relativePath,p==null?null:p.file,pack->files.submit(()->PackPreviewReader.read(pack)));
+        if(layout.scene.width()==0)return;
+        if(source==null){source=new SceneFiles(VanillaFiles.of(Minecraft.class),new File(mc.mcDataDir,"fastpacks/scene-cache"),Math.max(1,Math.min(3,Runtime.getRuntime().availableProcessors()/3)));view=new SceneView();nextKey=-1;}
+        long now=System.nanoTime();
+        float step=Math.min(12000,(now-frame)/50000f);
+        frame=now;
+        clock=night?Math.min(21000,clock+step):Math.max(9000,clock-step);
+        pile.clear();
+        if(p!=null)pile.add(p.file);
+        synchronized(selected){
+            for(int i=0;i<selected.size();i++){
+                PackRecord item=selected.get(i);
+                if(p==null)p=item;
+                if(!pile.contains(item.file))pile.add(item.file);
+            }
         }
-    }
-
-    /** Whether the row of this pack shows its pictures in place of its description. */
-    private boolean previewShows(PackRecord p){return config.previews&&p.relativePath.equals(hoveredKey)&&previewCache.get(p.relativePath)!=null;}
-
-    /** Replaces the description line of the hovered pack's row with a row of icons that cycles swords, armor, tools, blocks and so on. */
-    private void drawInlinePreview(PackRecord p, int x, int y, int textRight, int rowColour) {
-        if (!config.previews || !p.relativePath.equals(hoveredKey)) return;
-        long now = System.currentTimeMillis();
-        if (now - hoverSince < PREVIEW_DELAY) return;
-        PreviewEntry e = previewCache.get(p.relativePath);
-        if (e == null) return;
-        int lineY = y + 19;
-        PackPreview data = e.future.getNow(null);
-        if (data == null) { drawString(fontRendererObj, "Loading preview...", x, lineY + 5, 0x999999); return; }
-        if (data.items.isEmpty()) { drawString(fontRendererObj, "No item or block textures in this pack", x, lineY + 5, 0x999999); return; }
-        upload(e, data, p.relativePath);
-        long elapsed = Math.max(0, now - previewClock);
-        int slot = previewBase + (int) (elapsed / GROUP_MS);
-        int group = data.groups.get(slot % data.groups.size());
-        long t = elapsed % GROUP_MS;
-        float alpha = Math.min(1f, Math.min(t, GROUP_MS - t) / (float) FADE_MS);
-        if (data.groups.size() == 1) alpha = 1f;
-        int shown = 0;
-        for (int i = 0; i < data.items.size(); i++) {
-            if (data.items.get(i).group != group) continue;
-            int dx = x + shown * (PREVIEW_ICON + 4);
-            if (dx + PREVIEW_ICON > textRight) break;
-            drawPreviewItem(e, data, i, dx, lineY, alpha);
-            shown++;
+        SceneSource.Scene next=source.scene(pile);readAhead();
+        if(next!=null&&next.art!=null){lastScene=next;waiting=0;}
+        else{
+            if(waiting==0)waiting=now;
+            if(lastScene==null)lastScene=source.scene(Collections.<File>emptyList());
         }
-        int labelX = x + shown * (PREVIEW_ICON + 4) + 2;
-        if (labelX + 30 < textRight) {
-            int a = Math.max(4, (int) (alpha * 255)) << 24;
-            drawString(fontRendererObj, PackPreviewReader.GROUP_LABELS[group], labelX, lineY + 5, 0x00888888 | a);
-        }
-        GlStateManager.color(1, 1, 1, 1);
+        if(lastScene!=null&&lastScene.art!=null)view.draw(lastScene,clock,now/1e9,layout.scene);
+        FastPacksLayout.Rect r=layout.packLabel;
+        String name=p==null?"Minecraft":LegacyText.cleanName(p.name);
+        String suffix=pile.size()>1?" +"+(pile.size()-1)+" more":"";
+        int sw=fontRendererObj.getStringWidth(suffix),w=Math.min(r.width(),fontRendererObj.getStringWidth(name)+sw+10);
+        if(!Finish.label(r.left,r.top,r.left+w,r.bottom))drawRect(r.left,r.top,r.left+w,r.bottom,0xdc121219);
+        drawClippedAt(name,r.left+5,r.top+4,w-10-sw,0xffffff);
+        drawString(fontRendererObj,suffix,r.left+w-5-sw,r.top+4,0xc0bacc);
+        if(waiting!=0&&now-waiting>150000000)drawString(fontRendererObj,"Loading...",r.left+4,r.bottom+4,0xeeeeee);
+        toggle(layout.day,"Day",!night,mx,my);toggle(layout.night,"Night",night,mx,my);
     }
-
-    private void upload(PreviewEntry e, PackPreview data, String key) {
-        if (!e.locations.isEmpty()) return;
-        for (int i = 0; i < data.items.size(); i++) {
-            DynamicTexture texture = new DynamicTexture(data.items.get(i).image);
-            texture.setBlurMipmapDirect(false, false);
-            e.locations.add(mc.getTextureManager().getDynamicTextureLocation("fastpacks/preview/" + Integer.toHexString((key + "/" + i).hashCode()), texture));
-        }
+    private void toggle(FastPacksLayout.Rect r,String text,boolean active,int mx,int my){
+        boolean over=r.contains(mx,my);
+        Finish.segment(r,active,over,over&&Mouse.isButtonDown(0));
+        drawCenteredString(fontRendererObj,text,(r.left+r.right)/2,r.top+4,over||active?0xfefefe:0xcccccc); // pure white is drawn as a title
     }
-
-    private void drawPreviewItem(PreviewEntry e, PackPreview data, int i, int x, int y, float alpha) {
-        if (alpha <= 0 || i >= e.locations.size()) return;
-        drawRect(x, y, x + PREVIEW_ICON, y + PREVIEW_ICON, (int) (alpha * 40) << 24 | 0xffffff);
-        GlStateManager.enableBlend();
-        GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
-        GlStateManager.color(1, 1, 1, alpha);
-        mc.getTextureManager().bindTexture(e.locations.get(i));
-        // the textures are 16..64 px squares drawn into an 18 px slot, so scale the whole texture rather than tile it
-        net.minecraft.client.renderer.Tessellator tessellator = net.minecraft.client.renderer.Tessellator.getInstance();
-        net.minecraft.client.renderer.WorldRenderer wr = tessellator.getWorldRenderer();
-        wr.begin(7, net.minecraft.client.renderer.vertex.DefaultVertexFormats.POSITION_TEX);
-        wr.pos(x, y + PREVIEW_ICON, 0).tex(0, 1).endVertex();
-        wr.pos(x + PREVIEW_ICON, y + PREVIEW_ICON, 0).tex(1, 1).endVertex();
-        wr.pos(x + PREVIEW_ICON, y, 0).tex(1, 0).endVertex();
-        wr.pos(x, y, 0).tex(0, 0).endVertex();
-        tessellator.draw();
-        GlStateManager.color(1, 1, 1, 1);
+    private int nextKey=-1;
+    /** The packs of the rows on screen are read before the mouse reaches them, the nearest to it first. */
+    private void readAhead(){
+        List<Object> rows=availableRows();int from=availableScroll,to=Math.min(rows.size(),from+layout.availableList.height()/FastPacksLayout.ROW_HEIGHT+2);
+        final int at=Math.max(from,Math.min(to-1,from+(hoverY-layout.availableList.top)/FastPacksLayout.ROW_HEIGHT));
+        int key=31*(31*(31*rows.hashCode()+from)+to)+at;if(key==nextKey)return;nextKey=key;
+        List<Integer> order=new ArrayList<>();for(int i=from;i<to;i++)if(rows.get(i) instanceof PackRecord)order.add(i);
+        order.sort(Comparator.comparingInt(i->Math.abs(i-at)));
+        List<File> files=new ArrayList<>();for(int i:order)files.add(((PackRecord)rows.get(i)).file);
+        source.soon(files);
     }
-    private void evictPreviews(){while(previewCache.size()>16){Iterator<Map.Entry<String,PreviewEntry>>it=previewCache.entrySet().iterator();PreviewEntry e=it.next().getValue();it.remove();release(e);}}
-    private int previewBase;
-    private long previewClock;
-
-    /** Right click: jump straight to the next group of the hovered pack's preview (swords, armor, tools...), shown at full strength at once. */
-    private void nextPreviewGroup() {
-        if (hoveredKey == null || !config.previews) return;
-        previewBase++;
-        previewClock = System.currentTimeMillis() - FADE_MS;
+    private final HoverIcons slides=new HoverIcons();
+    private void releaseTextures(){
+        for(ResourceLocation r:icons.values())mc.getTextureManager().deleteTexture(r);
+        icons.clear();
+        slides.close();
+        if(view!=null)view.close();
+        if(source!=null)source.close();
+        view=null;source=null;lastScene=null;
     }
-
-    private void clearHover(){hoveredKey=null;hoverSince=0;}
-    private void release(PreviewEntry e){for(ResourceLocation r:e.locations)try{mc.getTextureManager().deleteTexture(r);}catch(Throwable ignored){}e.locations.clear();}
-    private void releaseTextures(){for(ResourceLocation r:icons.values())try{mc.getTextureManager().deleteTexture(r);}catch(Throwable ignored){}icons.clear();for(PreviewEntry e:previewCache.values())release(e);previewCache.clear();}
     /**
      * The game keeps only packs it knows from its last scan of the pack folders: a pack added while the game runs is not
      * known yet, and the game drops it from the list it is given (2026-11-29: packs dragged in mid-game, applied, did
@@ -381,7 +371,6 @@ public final class GuiFastResourcePacks extends GuiScreen {
     private void drawClippedAt(String value,int x,int y,int pixels,int color){String s=LegacyText.clean(value);if(pixels<=0)return;if(fontRendererObj.getStringWidth(s)>pixels){String dots="...";int dotWidth=fontRendererObj.getStringWidth(dots);s=dotWidth>pixels?fontRendererObj.trimStringToWidth(dots,pixels):fontRendererObj.trimStringToWidth(s,pixels-dotWidth)+dots;}drawString(fontRendererObj,s,x,y,color);}
     private static String parentOf(String p){int i=p.lastIndexOf('/');return i<0?"":p.substring(0,i);}private static String nameOf(String p){int i=p.lastIndexOf('/');return i<0?p:p.substring(i+1);}private static String label(Object o){return o instanceof FolderRow?((FolderRow)o).path:((PackRecord)o).relativePath;}
     private static final class FolderRow{final String path;FolderRow(String p){path=p;}}
-    private static final class PreviewEntry{final CompletableFuture<PackPreview>future;final List<ResourceLocation>locations=new ArrayList<>();PreviewEntry(CompletableFuture<PackPreview>f){future=f;}}
     private static void enableClip(FastPacksLayout.Rect r){Minecraft m=Minecraft.getMinecraft();double sx=(double)m.displayWidth/Math.max(1,m.currentScreen.width),sy=(double)m.displayHeight/Math.max(1,m.currentScreen.height);GL11.glEnable(GL11.GL_SCISSOR_TEST);int x0=(int)Math.floor(r.left*sx),x1=(int)Math.ceil(r.right*sx),y0=(int)Math.floor(r.top*sy),y1=(int)Math.ceil(r.bottom*sy);GL11.glScissor(x0,m.displayHeight-y1,Math.max(0,x1-x0),Math.max(0,y1-y0));}private static void disableClip(){GL11.glDisable(GL11.GL_SCISSOR_TEST);}
     private void saveConfig(){config.lastFolder=folder;config.save(mc.mcDataDir);}
     private void fail(String where,Throwable t){try{leaving=true;FastPacks.openVanilla(mc,parent,where,t);}catch(Throwable ignored){FastPacks.reportOnce(where,t);}}

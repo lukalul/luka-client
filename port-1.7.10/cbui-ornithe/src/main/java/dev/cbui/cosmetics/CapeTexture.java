@@ -26,7 +26,7 @@ public final class CapeTexture extends AbstractTexture {
   }
 
   /** How many halvings keep whole pixels and stay at least the 22 x 17 cape grid (at most 4). */
-  static int levelsFor(int w, int h) {
+  public static int levelsFor(int w, int h) {
     int l = 0;
     while (l < 4 && w % 2 == 0 && h % 2 == 0 && w / 2 >= 22 && h / 2 >= 17) {
       w /= 2;
@@ -43,9 +43,9 @@ public final class CapeTexture extends AbstractTexture {
   /** Uploads one frame (ARGB rows of width x height, starting at offset) with its smaller copies. Render thread. */
   public void upload(int[] pixels, int offset) {
     int size = width * height;
-    int[][] data = new int[levels + 1][];
-    data[0] = offset == 0 && pixels.length == size ? pixels : Arrays.copyOfRange(pixels, offset, offset + size);
-    if (levels > 0) data = TextureUtil.generateMipmapData(levels, width, data);
+    // a single frame is owned by the caller's texture holder, so it can be used as it is; a frame of a sheet is copied
+    int[] frame = offset == 0 && pixels.length == size ? pixels : Arrays.copyOfRange(pixels, offset, offset + size);
+    int[][] data = levels > 0 ? CapePixels.levels(frame, width, height, levels) : new int[][] {frame};
     GlStateManager.bindTexture(getGlTextureId());
     TextureUtil.uploadTextureMipmap(data, width, height, 0, 0, smooth, false);
     if (smooth && levels > 0) {

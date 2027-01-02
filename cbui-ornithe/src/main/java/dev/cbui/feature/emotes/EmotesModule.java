@@ -20,7 +20,7 @@ public final class EmotesModule extends FeatureModule implements Features.Synced
 
   private final GameKey key = new GameKey("Emotes", Keyboard.KEY_B);
   private final Setting.Key keyRow = grouped("Key", add(new Setting.Key("Emote wheel key", Keyboard.KEY_B,
-      "Hold it, point at an emote and let go. Moving, jumping, sneaking or hitting ends it")));
+      "Hold it, point at an emote and let go. Sneaking or hitting ends it. Some go on while you walk, the others end")));
   private final Setting.Choice camera = grouped("View", add(Setting.tip(new Setting.Choice("Camera", FRONT, FRONT, BEHIND, SAME),
       "Where the camera goes while your emote plays")));
   private final Setting.Toggle share = grouped("Luka players", add(new Setting.Toggle("Show mine to others", true,
@@ -135,8 +135,11 @@ public final class EmotesModule extends FeatureModule implements Features.Synced
         }
         return;
       }
-      if (watching && Emotes.playing(me.getUniqueID()).isEmpty()) camBack();
-      else if (!Emotes.playing(me.getUniqueID()).isEmpty() && moved(me)) end();
+      Emote now = Emotes.byId(Emotes.playing(me.getUniqueID()));
+      if (watching && now == null) camBack();
+      else if (now != null && (busy(me) || !now.walk && walks(me))) end();
+      else if (watching && viewSet == 2 && walks(me) && mc.gameSettings.thirdPersonView == viewSet)
+        mc.gameSettings.thirdPersonView = viewSet = 1; // from the front nobody sees where they walk
       dev.cbui.social.LukaNet.ownEmote(share.get() && allowed() ? Emotes.playing(me.getUniqueID()) : "", Emotes.age(me.getUniqueID()));
       if (key.pressed() && enabled() && allowed() && mc.currentScreen == null && !Emotes.all().isEmpty()) mc.displayGuiScreen(new EmoteWheel(this));
     } catch (Throwable error) {
@@ -144,8 +147,12 @@ public final class EmotesModule extends FeatureModule implements Features.Synced
     }
   }
 
-  private boolean moved(EntityPlayerSP me) {
-    return me.movementInput != null && (me.movementInput.moveForward != 0 || me.movementInput.moveStrafe != 0 || me.movementInput.jump || me.movementInput.sneak)
-        || me.hurtTime > 0 || me.isSwingInProgress || me.isUsingItem() || me.isRiding() || !me.isEntityAlive();
+  private static boolean walks(EntityPlayerSP me) {
+    return me.movementInput != null && (me.movementInput.moveForward != 0 || me.movementInput.moveStrafe != 0 || me.movementInput.jump);
+  }
+
+  /** Doing something that ends every emote. */
+  private static boolean busy(EntityPlayerSP me) {
+    return me.movementInput != null && me.movementInput.sneak || me.hurtTime > 0 || me.isSwingInProgress || me.isUsingItem() || me.isRiding() || !me.isEntityAlive();
   }
 }

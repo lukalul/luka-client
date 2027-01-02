@@ -2348,15 +2348,14 @@ public class ModuleMenu extends GuiScreen {
   private void drawHome(Onyx.Theme th, float mx, float my) {
     float[] at = homeAt();
     float cx = at[0] + HOME_W / 2f, mark = 44, size = 40, name = Onyx.width("luka", size, true), left = cx - (mark + 12 + name) / 2;
-    Onyx.image(new net.minecraft.util.ResourceLocation("cbui", "logo_mark.png"), left, at[1], mark, mark, 0, 0, 1, 1);
+    Onyx.mark(left, at[1], mark);
     Onyx.text("luka", left + mark + 12, at[1] + (mark - size * 1.15f) / 2 - size * 0.09f, size, true, 0xFFFFFFFF);
     int over = homeButtonAt(mx, my);
     for (int i = HOME_MODS; i <= HOME_SETTINGS; i++) {
       float[] b = homeButton(i);
       if (b == null) continue;
-      boolean main = i == HOME_MODS;
-      Onyx.plate(th, b[0], b[1], b[2], b[3], th.rs, main, i == over ? 1 : 0);
-      Onyx.iconLabel(HOME_GLYPHS[i], HOME_NAMES[i], b[0], b[1], b[2], b[3], 15, main ? th.primaryText : th.text);
+      Onyx.plate(th, b[0], b[1], b[2], b[3], th.rs, false, i == over ? 1 : 0);
+      Onyx.iconLabel(HOME_GLYPHS[i], HOME_NAMES[i], b[0], b[1], b[2], b[3], 15, th.text);
     }
   }
 

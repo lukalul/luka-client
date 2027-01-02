@@ -69,12 +69,53 @@ public final class Drawn {
             Texture t = Texture.of(s, catalogue);
             if (t != null) all.put(t.id, t);
         }
+        boolean crits = split("crit", 16, 64, 32, 16, "crit", "sharpness"), others = split("rest", 0, 0, 256, 256, REST);
         find(this.folder, "", 0);
         File f = new File(this.folder, "off.txt");
         if (f.isFile()) try {
             off.addAll(Arrays.asList(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8).split("\n")));
         } catch (IOException unreadable) {
             // then all are on
+        }
+        String id = "textures/particle/particles@particles.";
+        if (crits && off.contains(id + "crit")) off.add(id + "sharpness");
+        if (others && off.remove(id + "rest")) for (String name : REST) off.add(id + name);
+        if (crits || others) try {
+            saveOff();
+        } catch (IOException unwritable) {
+            // then they are on next time
+        }
+    }
+
+    /** What "Other particles" was made of. */
+    static final String[] REST = {"bobber", "smoke", "fire", "hearts", "water", "fireworks", "enchant", "note"};
+
+    /** Drawings from when several particles were one part become one for each; x to h: the old part's place on the sheet. */
+    private boolean split(String old, int x, int y, int w, int h, String... names) {
+        File dir = new File(folder, "textures/particle"), file = new File(dir, "particles@particles." + old + ".png");
+        if (!file.isFile()) return false;
+        try {
+            Png p = Png.read(Files.readAllBytes(file.toPath()));
+            if ((long) p.width * h != (long) p.height * w || p.width < w) return false; // a new one
+            int k = p.width / w;
+            Map<File, byte[]> made = new java.util.LinkedHashMap<File, byte[]>();
+            for (String name : names) {
+                Texture t = all.get("textures/particle/particles@particles." + name);
+                if (t == null) continue;
+                int[] px = new int[t.unitsWide * k * t.unitsHigh * k];
+                int seen = 0;
+                for (int[] a : t.areas) for (int row = a[1] * k; row < (a[1] + a[3]) * k; row++) for (int col = a[0] * k; col < (a[0] + a[2]) * k; col++) {
+                    int c = p.argb[((t.top - y) * k + row) * p.width + (t.left - x) * k + col];
+                    px[row * t.unitsWide * k + col] = c;
+                    seen |= c;
+                }
+                if (seen >>> 24 != 0) made.put(new File(dir, "particles@particles." + name + ".png"), Png.write(t.unitsWide * k, t.unitsHigh * k, px));
+            }
+            Files.move(file.toPath(), new File(file.getPath() + ".old").toPath(), StandardCopyOption.REPLACE_EXISTING);
+            for (Map.Entry<File, byte[]> e : made.entrySet()) write(e.getKey(), e.getValue());
+            return true;
+        } catch (IOException | RuntimeException broken) {
+            return false; // it stays as it is and is not used
         }
     }
 

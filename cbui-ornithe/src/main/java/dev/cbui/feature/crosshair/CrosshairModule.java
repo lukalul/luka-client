@@ -38,7 +38,7 @@ public final class CrosshairModule extends FeatureModule implements Features.Syn
       "Colour used when inversion is off"));
   public final Setting.Toggle plainOwnSize = plainRow(new Setting.Toggle("Plain - own size", false,
       "Ignore the GUI scale and use the size below"));
-  public final Setting.Slider plainSize = plainRowIf(() -> plainOwnSize.get(), new Setting.Slider("Plain - size", 2F, .5F, 6F, .5F,
+  public final Setting.Slider plainSize = plainRowIf(() -> plainOwnSize.get(), new Setting.Slider("Plain - size", 2F, 1F, 6F, 1F,
       "GUI scale to draw at; 2 is the Normal GUI scale"));
   public final Setting.Toggle plainThird = plainRow(new Setting.Toggle("Plain - third person", true,
       ""));

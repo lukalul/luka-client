@@ -39,6 +39,11 @@ public final class HeldItemModule extends FeatureModule {
   public float offsetY() { return upDown.get(); }
   public float offsetZ() { return depth.get(); }
 
+  /** How far the chosen place brings the hand up in the picture, as height at the normal distance. */
+  public float lift() {
+    return Math.max(0F, upDown.get() + 0.72F * depth.get());
+  }
+
   /** Size multiplier for the item (1 = the game's size). */
   public float size() { return size.get(); }
 }

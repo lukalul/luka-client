@@ -168,7 +168,18 @@ public abstract class Setting<T> {
         public void choices(String... list){if(list.length>0)choices=Collections.unmodifiableList(Arrays.asList(list.clone()));}
         public void next(){int i=choices.indexOf(get());set(choices.get((i+1)%choices.size()));}
         public void previous(){int n=choices.size();set(choices.get((choices.indexOf(get())+n-1)%n));}
-        @Override public void set(String value){if(choices.contains(value))super.set(value);}    }
+        private java.util.Map<String, String> before;
+        /** A choice that had another name: saved settings and profile codes with the old one still mean it. */
+        public Choice was(String old, String now) {
+            if (before == null) before = new java.util.HashMap<>();
+            before.put(old, now);
+            return this;
+        }
+        @Override public void set(String value) {
+            if (before != null && before.containsKey(value)) value = before.get(value);
+            if (choices.contains(value)) super.set(value);
+        }
+    }
 
     /** Adds a hover hint to a choice (its constructor has no tooltip parameter). */
     public static Choice tip(Choice choice, String tooltip) { choice.tooltipText = tooltip; return choice; }

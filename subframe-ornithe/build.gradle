@@ -60,3 +60,11 @@ java {
 }
 
 
+
+tasks.register('plainJavaChecks', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.subframe.AimPointsChecks'
+}
+test { failOnNoDiscoveredTests = false }
+check.dependsOn plainJavaChecks

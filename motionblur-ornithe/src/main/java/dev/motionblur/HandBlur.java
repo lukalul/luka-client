@@ -13,6 +13,12 @@ import org.lwjgl.opengl.GL30;
  * into a float history ({@code history = history * keep + hand * (1 - keep)}, colours premultiplied by their coverage)
  * and the history is laid over the finished world.
  * <p>
+ * "Inspect only" is the same for the time an inspect of the held item runs (the client says so each frame, {@link #inspecting})
+ * and until its trail has faded; at any other time nothing is drawn into the layer and nothing is blurred.
+ * <p>
+ * Block-hits (swinging while blocking) get the same with a strength of their own, whether the blur is switched on or not,
+ * unless the blur covers the hand already.
+ * <p>
  * "Separate hand blur" uses the same layer: the world gets its own blur first, then the hand's is laid over it. It stays one
  * blur for both where the hand cannot be taken out of the picture (a shader pack, Render Scale) or memory is short.
  */
@@ -37,14 +43,75 @@ public final class HandBlur {
 
     private HandBlur() { }
 
+    private static volatile long inspectSeen;
+    private static volatile boolean inspectEver;
+
+    /** The client calls this in every frame that draws an inspect. */
+    public static void inspecting() {
+        inspectSeen = System.nanoTime();
+        inspectEver = true;
+    }
+
+    /** An inspect runs, or its trail has not faded yet. */
+    static boolean inspected() {
+        return inspectEver && System.nanoTime() - inspectSeen < AlphaMath.fadeSeconds(
+            AlphaMath.frameWeight(MotionBlurSettings.levelOfHand(), MotionBlurSettings.mode), MotionBlurSettings.referenceFps) * 1e9;
+    }
+
+    /** Seconds until the trail of the last block-hit has faded; 0 while there is none. */
+    private static double hitLeft;
+    private static long hitTime;
+
+    /** Before the hand is drawn: whether the player swings while blocking. */
+    public static void look(boolean blocking, boolean swinging) {
+        if (!blocking || !swinging || !MotionBlurSettings.blockHits || failed) return;
+        hitLeft = AlphaMath.fadeSeconds(hitWeight(), AlphaMath.DEFAULT_REFERENCE_FPS);
+        hitTime = System.nanoTime();
+    }
+
+    /** The end of a frame: {@code fixed} is the time it stands for in a render, 0 in play. */
+    static void passed(double fixed) {
+        if (hitLeft <= 0) return;
+        long now = System.nanoTime();
+        hitLeft -= fixed > 0 ? fixed : (now - hitTime) / 1e9;
+        hitTime = now;
+        if (hitLeft <= 0) kept = false;
+    }
+
+    /** A block-hit, or its trail, is the reason for the layer: the blur is off or leaves the hand alone. */
+    static boolean hit() {
+        return hitLeft > 0 && !failed && (!MotionBlurSettings.enabled || MotionBlurSettings.inspectOnly && !inspected());
+    }
+
+    /** A scale of its own: a swing is over in a third of a second, and a longer trail than the top one leaves only a ghost of the sword. */
+    private static double hitWeight() {
+        return 0.45 + 0.05 * AlphaMath.clamp(MotionBlurSettings.blockHitLevel, 1, 10);
+    }
+
+    /** What the hand's history keeps per frame at the reference rate. */
+    static double weight() {
+        return hit() ? hitWeight() : AlphaMath.frameWeight(MotionBlurSettings.levelOfHand(), MotionBlurSettings.mode);
+    }
+
+    static int referenceFps() {
+        return hit() ? AlphaMath.DEFAULT_REFERENCE_FPS : MotionBlurSettings.referenceFps;
+    }
+
+    /** No world and no blur: the layer's memory is given back. */
+    static void idle() {
+        hitLeft = 0;
+        if (handFbo != 0) release();
+    }
+
     /** True when this frame's hand should go into the hand layer. */
     public static boolean wanted() {
-        return MotionBlurSettings.enabled && MotionBlurSettings.handOnly && MotionBlurSettings.levelOfHand() > 0 && !failed;
+        return hit() || MotionBlurSettings.enabled && (MotionBlurSettings.inspectOnly ? inspected() : MotionBlurSettings.handOnly)
+            && MotionBlurSettings.levelOfHand() > 0 && !failed;
     }
 
     /** True when the hand has a strength of its own next to a blurred world. */
     public static boolean wantedApart() {
-        return MotionBlurSettings.enabled && !MotionBlurSettings.handOnly && MotionBlurSettings.handSeparate
+        return MotionBlurSettings.enabled && !MotionBlurSettings.worldSharp() && MotionBlurSettings.handSeparate
             && MotionBlurSettings.handLevel != MotionBlurSettings.level && !failed && !shared;
     }
 
@@ -81,6 +148,10 @@ public final class HandBlur {
         boolean alone = wanted();
         if (!alone && !wantedApart()) return;
         try {
+            if (hit() && !separable(screenWidth, screenHeight)) {
+                hitLeft = 0; // a shader pack or Render Scale: the hand stays in the picture, without a trail
+                return;
+            }
             apart = !alone && separable(screenWidth, screenHeight);
             if (!alone && !apart) return;
             if (!ensure(screenWidth, screenHeight)) {
@@ -275,7 +346,7 @@ public final class HandBlur {
         apart = false;
     }
 
-    private static void fail(String where, Throwable t) {
+    static void fail(String where, Throwable t) {
         // the hand is then drawn on the screen as usual (no blur on it) instead of disappearing
         failed = true;
         inHand = false;

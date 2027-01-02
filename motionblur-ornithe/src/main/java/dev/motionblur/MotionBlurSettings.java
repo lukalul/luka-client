@@ -16,12 +16,16 @@ public final class MotionBlurSettings {
     public static volatile boolean smoothSwings = true;
     public static volatile boolean smoothFov = true;
     public static volatile boolean smoothHandSway = true;
-    /** The sword glides into and out of blocking: off unless switched on, in replays too. */
-    public static volatile boolean smoothBlocks;
+    /** Swinging while blocking is blurred, also with the blur itself off (see HandBlur). */
+    public static volatile boolean blockHits = true;
+    /** How long the trail of a block-hit is, 1 to 10. */
+    public static volatile int blockHitLevel = 8;
     /** A replay is playing: swings and sway of the hand are smoothed whatever the switches say (set by the replay mod). */
     public static volatile boolean replay;
     /** Only the first-person hand and held item are blurred; the world stays sharp (see HandBlur). */
     public static volatile boolean handOnly;
+    /** Only an inspect of the held item is blurred, the world and every other hand movement stay sharp. Goes before handOnly. */
+    public static volatile boolean inspectOnly;
     /** The hand gets a level of its own: 0 leaves it sharp, 1 to 10 as {@link #level}. */
     public static volatile boolean handSeparate;
     public static volatile int handLevel = 5;
@@ -29,6 +33,11 @@ public final class MotionBlurSettings {
     public static volatile int referenceFps = AlphaMath.DEFAULT_REFERENCE_FPS;
 
     private MotionBlurSettings() { }
+
+    /** The world is never blurred: Hand only or Inspect only. */
+    static boolean worldSharp() {
+        return handOnly || inspectOnly;
+    }
 
     /** The level the hand is blurred with. */
     static int levelOfHand() {
@@ -46,8 +55,10 @@ public final class MotionBlurSettings {
         data.smoothSwings = smoothSwings;
         data.smoothFov = smoothFov;
         data.smoothHandSway = smoothHandSway;
-        data.smoothBlocks = smoothBlocks;
+        data.blockHits = blockHits;
+        data.blockHitLevel = blockHitLevel;
         data.handOnly = handOnly;
+        data.inspectOnly = inspectOnly;
         data.handSeparate = handSeparate;
         data.handLevel = handLevel;
         data.referenceFps = referenceFps;
@@ -65,8 +76,10 @@ public final class MotionBlurSettings {
         smoothSwings = data.smoothSwings;
         smoothFov = data.smoothFov;
         smoothHandSway = data.smoothHandSway;
-        smoothBlocks = data.smoothBlocks;
+        blockHits = data.blockHits;
+        blockHitLevel = data.blockHitLevel;
         handOnly = data.handOnly;
+        inspectOnly = data.inspectOnly;
         handSeparate = data.handSeparate;
         handLevel = data.handLevel;
         referenceFps = data.referenceFps;

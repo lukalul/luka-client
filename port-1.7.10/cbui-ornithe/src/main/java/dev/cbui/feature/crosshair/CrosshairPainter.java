@@ -63,7 +63,7 @@ final class CrosshairPainter {
     CrosshairArt.Picture picture = custom ? p.drawn() : null;
     int cells = picture != null ? picture.side : p.canvasCells();
     float cell = p.ownSize.get() ? p.size.get() : scale;
-    if (!p.exact.get()) cell = Math.max(1F, Math.round(cell));
+    if (!p.exact.get()) cell = CrosshairShapes.wholePixels(cell);
 
     // Put the canvas so its cells fall on whole screen pixels, as close to the exact centre as that allows.
     float canvasPx = cells * cell;
@@ -191,20 +191,15 @@ final class CrosshairPainter {
   void drawPlain(boolean snap, boolean invert, int tint, int solid, boolean ownSize, float size) {
     ScaledResolution resolution = Compat.scaled(mc);
     int scale = resolution.getScaleFactor();
-    double pixel = ownSize ? size : scale;
-    double centreX, centreY;
+    int pixel = ownSize ? CrosshairShapes.wholePixels(size) : scale;
+    int left, top;
     if (snap) {
-      centreX = mc.displayWidth / 2 + 0.5;
-      centreY = mc.displayHeight / 2 + 0.5;
+      left = CrosshairShapes.iconStart(mc.displayWidth, pixel);
+      top = CrosshairShapes.iconStart(mc.displayHeight, pixel);
     } else {
-      centreX = (resolution.getScaledWidth() / 2 + 0.5) * scale;
-      centreY = (resolution.getScaledHeight() / 2 + 0.5) * scale;
-    }
-    // The icon's middle pixel is its eighth one (index 7), as the game draws it.
-    double left = centreX - 7.5 * pixel, top = centreY - 7.5 * pixel;
-    if (snap) {
-      left = Math.round(left);
-      top = Math.round(top);
+      // The icon's middle pixel is its eighth one (index 7), as the game draws it.
+      left = (int) Math.floor((resolution.getScaledWidth() / 2 + 0.5) * scale - 7.5 * pixel);
+      top = (int) Math.floor((resolution.getScaledHeight() / 2 + 0.5) * scale - 7.5 * pixel);
     }
     mc.getTextureManager().bindTexture(Gui.icons);
     GlStateManager.enableBlend();
@@ -221,7 +216,7 @@ final class CrosshairPainter {
     VertexBuffer buffer = VertexBuffer.INSTANCE;
     buffer.begin(QUADS, DefaultVertexFormats.POSITION_TEX);
     float end = ICON / 256F;
-    quad(buffer, (float) left, (float) top, (float) (left + ICON * pixel), (float) (top + ICON * pixel), 0F, 0F, end, end, scale);
+    quad(buffer, left, top, left + ICON * pixel, top + ICON * pixel, 0F, 0F, end, end, scale);
     tessellator.draw();
     restore();
   }

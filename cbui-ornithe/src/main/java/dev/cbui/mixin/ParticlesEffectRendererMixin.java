@@ -1,5 +1,8 @@
 package dev.cbui.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import dev.cbui.feature.particles.ParticleKind;
 import dev.cbui.feature.particles.ParticlesModule;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.particle.EffectRenderer;
@@ -42,36 +45,48 @@ public abstract class ParticlesEffectRendererMixin {
 
   @Inject(method = "addEffect", at = @At("HEAD"), cancellable = true, require = 0)
   private void cbui$particleMultiplierDrop(EntityFX particle, CallbackInfo ci) {
-    if (ParticlesModule.dropByMultiplier()) ci.cancel();
+    if (ParticlesModule.dropParticle(particle)) ci.cancel();
   }
 
-  @Inject(method = "addBlockDestroyEffects", at = @At("RETURN"), require = 0)
-  private void cbui$particleMultiplierDestroy(BlockPos pos, IBlockState state, CallbackInfo ci) {
-    int n = ParticlesModule.beginRepeat();
+  @WrapMethod(method = "addBlockDestroyEffects", require = 0)
+  private void cbui$particleMultiplierDestroy(BlockPos pos, IBlockState state, Operation<Void> original) {
+    if (ParticlesModule.hideBlockBreak()) return;
+    if (ParticlesModule.allOne()) {
+      original.call(pos, state);
+      return;
+    }
+    ParticleKind previous = ParticlesModule.pushKind(ParticleKind.BLOCKS);
     try {
-      for (int i = 0; i < n; i++) ((EffectRenderer) (Object) this).addBlockDestroyEffects(pos, state);
+      original.call(pos, state);
+      int n = ParticlesModule.beginRepeat();
+      try {
+        for (int i = 0; i < n; i++) original.call(pos, state);
+      } finally {
+        if (n > 0) ParticlesModule.endRepeat();
+      }
     } finally {
-      if (n > 0) ParticlesModule.endRepeat();
+      ParticlesModule.popKind(previous);
     }
   }
 
-  @Inject(method = "addBlockHitEffects(Lnet/minecraft/util/BlockPos;Lnet/minecraft/util/EnumFacing;)V", at = @At("RETURN"), require = 0)
-  private void cbui$particleMultiplierHit(BlockPos pos, EnumFacing side, CallbackInfo ci) {
-    int n = ParticlesModule.beginRepeat();
-    try {
-      for (int i = 0; i < n; i++) ((EffectRenderer) (Object) this).addBlockHitEffects(pos, side);
-    } finally {
-      if (n > 0) ParticlesModule.endRepeat();
+  @WrapMethod(method = "addBlockHitEffects(Lnet/minecraft/util/BlockPos;Lnet/minecraft/util/EnumFacing;)V", require = 0)
+  private void cbui$particleMultiplierHit(BlockPos pos, EnumFacing side, Operation<Void> original) {
+    if (ParticlesModule.hideBlockBreak()) return;
+    if (ParticlesModule.allOne()) {
+      original.call(pos, side);
+      return;
     }
-  }
-
-  @Inject(method = "addBlockDestroyEffects", at = @At("HEAD"), cancellable = true, require = 0)
-  private void cbui$particlesBlockDestroy(BlockPos pos, IBlockState state, CallbackInfo ci) {
-    if (ParticlesModule.hideBlockBreak()) ci.cancel();
-  }
-
-  @Inject(method = "addBlockHitEffects(Lnet/minecraft/util/BlockPos;Lnet/minecraft/util/EnumFacing;)V", at = @At("HEAD"), cancellable = true, require = 0)
-  private void cbui$particlesBlockHit(BlockPos pos, EnumFacing side, CallbackInfo ci) {
-    if (ParticlesModule.hideBlockBreak()) ci.cancel();
+    ParticleKind previous = ParticlesModule.pushKind(ParticleKind.BLOCKS);
+    try {
+      original.call(pos, side);
+      int n = ParticlesModule.beginRepeat();
+      try {
+        for (int i = 0; i < n; i++) original.call(pos, side);
+      } finally {
+        if (n > 0) ParticlesModule.endRepeat();
+      }
+    } finally {
+      ParticlesModule.popKind(previous);
+    }
   }
 }

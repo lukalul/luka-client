@@ -26,7 +26,7 @@ import net.minecraft.util.EnumChatFormatting;
  */
 public final class LookAroundModule extends FeatureModule implements Features.Synced {
   private static final String[] VIEWS = {"Own eyes", "Behind you", "Facing you"};
-  private static final String HELD = "While held", TAP_OR_HOLD = "Tap or hold", TOGGLE = "Press on / press off";
+  private static final String HELD = "Hold", TAP_OR_HOLD = "Tap or hold", TOGGLE = "Toggle";
   private static final String F5_KEEP_LOOKING = "Switch view, keep looking", F5_END_KEEP = "End and keep new view",
       F5_IGNORE = "Ignore the view key", F5_END_RESTORE = "End and restore old view";
   private static final String QUIT_CHANNEL = "freelook:disable";
@@ -34,10 +34,11 @@ public final class LookAroundModule extends FeatureModule implements Features.Sy
   /** Seconds the camera takes to glide out to its normal distance at the start. */
   private static final double GLIDE_SECONDS = 0.66;
 
+  private final Setting.Choice keyStyle = grouped("Starting", add(Setting.tip(
+      new Setting.Choice("Key behaviour", HELD, HELD, TOGGLE, TAP_OR_HOLD).was("While held", HELD).was("Press on / press off", TOGGLE),
+      "Hold: looks around while the key is down. Toggle: press once to start, again to stop. Tap or hold: both")));
   private final Setting.Choice view = grouped("Starting", add(Setting.tip(
       new Setting.Choice("Camera view while looking", VIEWS[1], VIEWS), "")));
-  private final Setting.Choice keyStyle = grouped("Starting", add(Setting.tip(
-      new Setting.Choice("Key behaviour", HELD, HELD, TAP_OR_HOLD, TOGGLE), "")));
   private final Setting.Slider longPress = grouped("Starting", add(new Setting.Slider("Long-press time (ms)", 300, 50, 1000, 50,
       "Tap or hold: a press longer than this ends on release")));
   private final Setting.Choice viewKey = grouped("Starting", add(Setting.tip(
@@ -96,6 +97,11 @@ public final class LookAroundModule extends FeatureModule implements Features.Sy
   @Override
   public String category() {
     return "UTILITY";
+  }
+
+  @Override
+  public String searchWords() {
+    return "free look perspective 360 toggle hold key camera";
   }
 
   /** The module whether or not it is switched on, or null when not registered. */

@@ -94,6 +94,39 @@ final class ClipCut {
                     keep = started && n >= inTick && n <= outTick;
                 } else if (type == Recorder.REC_FRAME) {
                     keep = started && len >= 17 && longAt(rec, 1) <= tOut && Math.floor(doubleAt(rec, 9)) >= inTick;
+                } else if (type == Recorder.REC_AIM) {
+                    keep = false;
+                    if (started && len >= 4 && (rec[1] & 0xFF) == 1) {
+                        int n = (short) (((rec[2] & 0xFF) << 8) | (rec[3] & 0xFF));
+                        if (n >= 0 && len >= 4 + n * 16) {
+                            int kept = 0;
+                            for (int i = 0; i < n; i++) {
+                                long t = longAt(rec, 4 + i * 16);
+                                if (t >= tIn && t <= tOut) {
+                                    kept++;
+                                }
+                            }
+                            if (kept > 0) {
+                                // one record can straddle the edge: keep only the points in range
+                                byte[] cut = new byte[4 + kept * 16];
+                                cut[0] = rec[0];
+                                cut[1] = rec[1];
+                                cut[2] = (byte) (kept >> 8);
+                                cut[3] = (byte) kept;
+                                int k = 0;
+                                for (int i = 0; i < n; i++) {
+                                    long t = longAt(rec, 4 + i * 16);
+                                    if (t >= tIn && t <= tOut) {
+                                        System.arraycopy(rec, 4 + i * 16, cut, 4 + k * 16, 16);
+                                        k++;
+                                    }
+                                }
+                                o.writeInt(cut.length);
+                                o.write(cut);
+                            }
+                        }
+                    }
+                    continue;
                 } else if (type == Recorder.REC_PICTURE) {
                     keep = started && len >= 9 && longAt(rec, 1) >= tIn && longAt(rec, 1) <= tOut;
                 } else if (type == Recorder.REC_INPUT) {

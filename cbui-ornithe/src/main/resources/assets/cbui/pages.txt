@@ -170,10 +170,23 @@ Flame strength = Fire opacity
 [Particles]
 More, fewer or coloured particles.
 front: Particle multiplier; Always sharpness particles; Show sprinting particles; Show block breaking particles; Hide own particles in first person
-Hits: Show when damaged; Show when attacking; Sharpness particles; Sharpness multiplier; Crit particles; Crit multiplier
+Amount of each kind: Sharpness multiplier; Crit multiplier; Block breaking amount; Running and landing amount; Potion swirl amount; Splash potion amount; Fire and smoke amount; Explosion amount; Redstone amount; Portal amount; Water and rain amount; Other particles amount
+Hits: Show when damaged; Show when attacking; Sharpness particles; Crit particles
 Potions: Show splash particles; Instant splash opacity; Normal splash opacity
 Colours and glow: True pack colours; Also untint colour-coded particles; Glow; Glow size (%); Glow strength (%); Glow in the dark
 Particle multiplier = Amount
+Sharpness multiplier = Sharpness stars
+Crit multiplier = Crit stars
+Block breaking amount = Block breaking
+Running and landing amount = Running and landing
+Potion swirl amount = Potion swirls
+Splash potion amount = Splash potions
+Fire and smoke amount = Fire and smoke
+Explosion amount = Explosions
+Redstone amount = Redstone
+Portal amount = Portals
+Water and rain amount = Water and rain
+Other particles amount = Other particles
 
 [Dropped Item Tweaks]
 The size of items lying on the ground.
@@ -189,7 +202,7 @@ The size and place of the item in your hand.
 
 [Block Overlay]
 The outline and colour on the block you look at.
-front: Outline; Fill; Chroma; Show through blocks; Hide with the HUD
+front: No outline at all; Outline; Fill; Chroma; Show through blocks; Hide with the HUD
 
 [Block Borders]
 Lines around blocks, so you see each one.
@@ -288,12 +301,11 @@ Create a waypoint on death = Waypoint where you died
 [Motion Blur]
 A trail behind moving things.
 key: Toggle Motion Blur = On/off key
-front: Level; Mode; On/off key; Separate hand blur; Hand strength; Hand only; Blur while in menus
+front: Level; Mode; On/off key; Blur block-hits; Block-hit strength; Separate hand blur; Hand strength; Hand only; Inspect only; Blur while in menus
 Fine tuning: Trail tuned for (fps); Blend every Nth frame
-Smoother hand: Smooth swings; Glide into blocking; Smooth hand sway; Smooth FOV
+Smoother hand: Smooth swings; Smooth hand sway; Smooth FOV
 Level = Strength
 Mode = Kind of blur
-Glide into blocking = Smooth block-hits
 
 [Containers]
 Small helpers for chests and shops.

@@ -10,6 +10,19 @@ final class CrosshairShapes {
 
   private CrosshairShapes() {}
 
+  /** A size in whole screen pixels a cell, at least one: with anything between, some cells come out wider than others. */
+  static int wholePixels(float size) {
+    return Math.max(1, Math.round(size));
+  }
+
+  /**
+   * Where the game's crosshair icon starts (left or top, in screen pixels) so that its middle pixel, the eighth, is in
+   * the middle of the screen: exactly when both are even or both odd, else half a pixel before it.
+   */
+  static int iconStart(int screen, int pixel) {
+    return Math.floorDiv(screen - pixel, 2) - 7 * pixel;
+  }
+
   /** The built-in shape of a profile as ARGB cells; 0 is an empty cell. Imported art falls back to a cross. */
   static int[] grid(CrosshairSet p, int cells) {
     return grid(p.shapeIndex(), cells, Math.round(p.reach.get()), Math.round(p.lineWidth.get()),

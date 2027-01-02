@@ -14,6 +14,8 @@ import net.minecraft.block.material.Material;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.block.model.ItemCameraTransforms;
+import net.minecraft.client.renderer.block.model.ItemTransformVec3f;
 import net.minecraft.client.resources.model.IBakedModel;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
@@ -28,6 +30,7 @@ import net.minecraft.item.ItemSkull;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.MathHelper;
 import net.minecraft.util.MovingObjectPosition;
+import org.lwjgl.util.vector.Vector3f;
 
 /** The behaviour behind the Old Animations mixins. Callers wrap these in try/catch; a problem means vanilla behaviour. */
 public final class OldAnimationsHooks {
@@ -218,6 +221,22 @@ public final class OldAnimationsHooks {
     return item instanceof ItemBlock ? ((ItemBlock) item).getBlock() : null;
   }
 
+  /**
+   * True when a pack's model moves the item in first person. The game's own flat items all have the same place and
+   * size; only the turn of the rods differs. A model that says nothing about it (no move, no turn, size 1) does not count.
+   */
+  private static boolean packPlaced(IBakedModel model) {
+    ItemCameraTransforms all = model.getItemCameraTransforms();
+    ItemTransformVec3f t = all == null ? null : all.firstPerson;
+    if (t == null || is(t.rotation, 0f, 0f, 0f) && is(t.translation, 0f, 0f, 0f) && is(t.scale, 1f, 1f, 1f)) return false;
+    return !(is(t.translation, 0f, .25f, .125f) && is(t.scale, 1.7f, 1.7f, 1.7f)
+        && (is(t.rotation, 0f, -135f, 25f) || is(t.rotation, 0f, 45f, 25f)));
+  }
+
+  private static boolean is(Vector3f v, float x, float y, float z) {
+    return Math.abs(v.x - x) < .001f && Math.abs(v.y - y) < .001f && Math.abs(v.z - z) < .001f;
+  }
+
   /** True when the 1.7 transform replaced the vanilla first person one (so vanilla must skip its own). */
   public static boolean applyFirstPerson(ItemStack stack, IBakedModel model) {
     OldAnimationsModule m = OldAnimationsModule.active();
@@ -237,6 +256,7 @@ public final class OldAnimationsHooks {
       if (block instanceof BlockTrapDoor) GlStateManager.translate(0.0f, 0.203125f, 0.0f);
       return block instanceof BlockCarpet || block instanceof BlockSnow || block instanceof BlockDaylightDetector || block instanceof BlockTrapDoor;
     }
+    if (m.packPlacement.get() && packPlaced(model)) return false;
     if (item.shouldRotateAroundWhenRendering()) {
       if (!fpt) return false;
       GlStateManager.rotate(180.0f, 0.0f, 1.0f, 0.0f);

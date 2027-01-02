@@ -16,6 +16,8 @@ public final class Emote {
   /** Seconds. */
   public final float length;
   public final boolean loop;
+  /** Goes on while the player walks, runs or jumps: only the upper body plays it then. */
+  public final boolean walk;
   /** Per part: the key times, and [key][value]; null for a part that does not move. */
   private final float[][] times = new float[PARTS][];
   private final float[][][] values = new float[PARTS][][];
@@ -26,6 +28,7 @@ public final class Emote {
     name = o.get("name").getAsString();
     length = Math.max(0.1f, o.get("length").getAsFloat());
     loop = o.has("loop") && o.get("loop").getAsBoolean();
+    walk = o.has("walk") && o.get("walk").getAsBoolean();
     JsonObject keys = o.getAsJsonObject("keys");
     for (int p = 0; p < PARTS; p++) {
       JsonElement e = keys.get(NAMES[p]);

@@ -91,7 +91,7 @@ public final class BlurRenderer {
     private static boolean oneStep(String function, java.util.function.IntConsumer values) {
         source = function;
         uniforms = values;
-        return MotionBlurSettings.enabled && !MotionBlurSettings.handOnly && MotionBlurSettings.level > 0 && selfTest == null
+        return MotionBlurSettings.enabled && !MotionBlurSettings.worldSharp() && MotionBlurSettings.level > 0 && selfTest == null
             && !HandBlur.isApart() && !(fboTried && !fboOk) && BlurProgram.canGrade(function);
     }
 
@@ -237,7 +237,7 @@ public final class BlurRenderer {
      * there is nothing lighter left (already 8-bit, or Hand only, which has no 8-bit form).
      */
     private static boolean lighten(Minecraft mc) {
-        if (MotionBlurSettings.handOnly) return false;
+        if (MotionBlurSettings.worldSharp()) return false;
         if (HandBlur.isApart()) {
             // the hand's own pictures go first: one blur for hand and world
             HandBlur.shared = true;
@@ -281,13 +281,14 @@ public final class BlurRenderer {
 
     /** Called after all world/post processing and before vanilla starts its GUI profiler section. */
     public static void render(Minecraft mc) {
-        if (!MotionBlurSettings.enabled) return; // required zero-cost disabled fast path
+        if (!MotionBlurSettings.enabled && !HandBlur.hit()) return; // required zero-cost disabled fast path
         hooked = true;
         try {
             if (!gradePending && takeAlone && fixedDt <= 0 && canTake()) gradePending = oneStep(UNCHANGED, program -> { });
             blur(mc);
             gradeNow();
             HandBlur.finish(PASS);
+            HandBlur.passed(fixedDt);
         } catch (Throwable t) {
             gpu(false);
             MotionBlur.report("render", t);
@@ -300,18 +301,21 @@ public final class BlurRenderer {
         // The settings flag can be switched on without enabledChanged() ever running (a config that loads as
         // enabled): then BlurState stayed off and no frame was ever blended. Keep the two in step here.
         STATE.setEnabled(true);
+        boolean on = MotionBlurSettings.enabled;
         if (outOfMemory()) {
-            if (!lighten(mc)) giveUp(mc);
+            if (!on) HandBlur.fail("out of memory", null);
+            else if (!lighten(mc)) giveUp(mc);
             return;
         }
         if (selfTest != null) {
             runSelfTest(mc);
             return;
         }
-        boolean handOnly = MotionBlurSettings.handOnly, hand = handOnly || HandBlur.isApart();
-        boolean world = !handOnly && MotionBlurSettings.level > 0;
+        boolean worldSharp = !on || MotionBlurSettings.worldSharp();
+        boolean hand = HandBlur.hit() || on && (MotionBlurSettings.inspectOnly ? HandBlur.inspected() : worldSharp || HandBlur.isApart());
+        boolean world = !worldSharp && MotionBlurSettings.level > 0;
         if (!hand) HandBlur.forget();
-        if (!world && (!hand || MotionBlurSettings.levelOfHand() <= 0)) {
+        if (!world && (!hand || HandBlur.weight() <= 0)) {
             STATE.clearHistory();
             return;
         }
@@ -342,7 +346,7 @@ public final class BlurRenderer {
             double dt = fixedDt > 0 ? fixedDt * skip
                 : lastBlendNanos == 0L ? AlphaMath.referenceDt(ref, skip) : (now - lastBlendNanos) / 1_000_000_000.0;
             float keep = (float) AlphaMath.retention(AlphaMath.frameWeight(MotionBlurSettings.level, mode), dt, ref);
-            float handKeep = hand ? (float) AlphaMath.retention(AlphaMath.frameWeight(MotionBlurSettings.levelOfHand(), mode), dt, ref) : 0f;
+            float handKeep = hand ? (float) AlphaMath.retention(HandBlur.weight(), dt, HandBlur.referenceFps()) : 0f;
             int updates = updatesPerSecond;
             if (updates > 0 && fixedDt <= 0 && skip == 1 && lastBlendNanos != 0L && dt * updates < 1.0
                 && (!hand || HandBlur.ready(mc.displayWidth, mc.displayHeight))

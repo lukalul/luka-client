@@ -13,7 +13,7 @@ import java.util.zip.Inflater;
  * keeps global state; packs also contain files with wrong sizes and cut-off data, which here end in an IOException before
  * anything large is allocated. Colours come out as the game sees them, including its brighter reading of 8-bit grey files.
  */
-final class Png {
+public final class Png {
     /** The most pixels a picture may have (a sky of 6144x4096 fits). */
     static final int MAX_PIXELS = 26 << 20;
     private static final int MAX_SIDE = 16384;
@@ -28,8 +28,8 @@ final class Png {
         }
     }
 
-    final int width, height;
-    final int[] argb;
+    public final int width, height;
+    public final int[] argb;
 
     Png(int width, int height, int[] argb) {
         this.width = width;
@@ -48,7 +48,7 @@ final class Png {
         return w < 1 || h < 1 || w > MAX_SIDE || h > MAX_SIDE || (long) w * h > MAX_PIXELS ? null : new int[] {w, h};
     }
 
-    static Png read(byte[] d) throws IOException {
+    public static Png read(byte[] d) throws IOException {
         return read(d, null);
     }
 

@@ -188,15 +188,20 @@ public final class LukaFontRenderer {
     private void place(float x,float y){
         placedX=x;placedY=y;int f=Math.max(1,cacheFactor);pixel=1f/f;placedScale=f;
         try{
-            MATRIX.clear();GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX,MATRIX);
-            float sx=MATRIX.get(0),sy=MATRIX.get(5),tx=MATRIX.get(12),ty=MATRIX.get(13);
-            if(Math.abs(sx)<1e-4f||Math.abs(sy)<1e-4f||MATRIX.get(1)!=0f||MATRIX.get(4)!=0f)return; // rotated or flat: leave it
+            float sx=knownScale,sy=knownScale,tx=knownX,ty=knownY;
+            if(sx<=0f){
+                MATRIX.clear();GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX,MATRIX);
+                sx=MATRIX.get(0);sy=MATRIX.get(5);tx=MATRIX.get(12);ty=MATRIX.get(13);
+                if(Math.abs(sx)<1e-4f||Math.abs(sy)<1e-4f||MATRIX.get(1)!=0f||MATRIX.get(4)!=0f)return; // rotated or flat: leave it
+            }
             pixel=1f/(f*Math.abs(sx));placedScale=f*Math.min(Math.abs(sx),Math.abs(sy));
             if(!snap)return;
             placedX=(Math.round((sx*x+tx)*f)/(float)f-tx)/sx;placedY=(Math.round((sy*y+ty)*f)/(float)f-ty)/sy;
         }catch(Throwable ignored){/* no matrix to read: draw where asked */}
     }
     private static final java.nio.FloatBuffer MATRIX=org.lwjgl.BufferUtils.createFloatBuffer(16);
+    /** The matrix's scale and place when the caller knows them (scale 0 = read it): reading it back for every text makes the graphics driver wait. */
+    public static float knownScale,knownX,knownY;
     private float pixel=0.5f,placedX,placedY,placedScale;
     /** Rig switches: snap to whole pixels, shadow opacity (0-255 of the text's own). */
     public static volatile boolean snap=true;

@@ -54,6 +54,11 @@ final class SkyRule {
         }
     }
 
+    /** The four fade numbers, or null when the layer is always shown. */
+    int[] fade() {
+        return fade == null ? null : fade.clone();
+    }
+
     /** 0 to 1 at a clock hour. */
     float strength(int hour) {
         if (fade == null) return 1;

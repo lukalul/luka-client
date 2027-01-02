@@ -426,6 +426,9 @@ public final class CustomSky implements IResourceManagerReloadListener {
 
     private static java.awt.image.BufferedImage picture(java.io.InputStream in) {
         try {
+            // a change of packs hands over pictures that are unpacked already
+            Object ready = in instanceof java.util.function.Supplier ? ((java.util.function.Supplier<?>) in).get() : null;
+            if (ready instanceof java.awt.image.BufferedImage) return (java.awt.image.BufferedImage) ready;
             return javax.imageio.ImageIO.read(in);
         } catch (Throwable unreadable) {
             return null;

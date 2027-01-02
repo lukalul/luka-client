@@ -147,7 +147,7 @@ public final class Emotes {
     if (preview != null) return entity instanceof EntityPlayer ? preview : null;
     if (plays.isEmpty() || !(entity instanceof EntityPlayer) || !EmotesModule.shows(entity)) return null;
     Play p = plays.get(entity.getUniqueID());
-    if (p != null && p.stop == 0 && ((EntityPlayer) entity).limbSwingAmount > 0.35f && ReplayClock.hudMillis() - p.start > 600) {
+    if (p != null && p.stop == 0 && !p.emote.walk && ((EntityPlayer) entity).limbSwingAmount > 0.35f && ReplayClock.hudMillis() - p.start > 600) {
       if (walked.size() > 200) walked.clear();
       walked.put(entity.getUniqueID(), p.start);
       stop(entity.getUniqueID());
@@ -156,6 +156,13 @@ public final class Emotes {
   }
 
   // ---- the model ----
+
+  /** How much of the emote's legs and whole-body moves shows at this walking speed (0 to 1): the rest is the game's walk. */
+  static float standing(Emote e, float speed) {
+    if (!e.walk) return 1;
+    float w = 1 - Math.min(1, Math.max(0, speed) / 0.35f);
+    return w * w * (3 - 2 * w);
+  }
 
   /** Whether {@link #pose} would move this model now. */
   public static boolean active(Entity entity) {
@@ -203,14 +210,15 @@ public final class Emotes {
     to.rotationPointZ = from.rotationPointZ;
   }
 
-  /** Puts the emote's pose over the one the game has just set. */
-  public static void pose(ModelBiped m, Entity entity) {
+  /** Puts the emote's pose over the one the game has just set; {@code speed} is how fast the legs swing, 0 to 1. */
+  public static void pose(ModelBiped m, Entity entity, float speed) {
     Play p = of(entity);
     if (p == null) return;
     long now = ReplayClock.hudMillis();
     float w = p.weight(now), time = shown(p, now) / 1000f;
     if (w <= 0) return;
     Emote e = p.emote;
+    float legs = w * (preview != null ? 1 : standing(e, speed));
     float bx = 0, by = 0, bz = 0;
     if (e.moves(Emote.BODY)) {
       e.sample(Emote.BODY, time, A);
@@ -221,8 +229,8 @@ public final class Emotes {
     turn(m.bipedHead, e, Emote.HEAD, time, w, bx * 0.6f, by, bz);
     turn(m.bipedRightArm, e, Emote.RIGHT_ARM, time, w, bx, by, bz);
     turn(m.bipedLeftArm, e, Emote.LEFT_ARM, time, w, bx, by, bz);
-    turn(m.bipedRightLeg, e, Emote.RIGHT_LEG, time, w, 0, 0, 0);
-    turn(m.bipedLeftLeg, e, Emote.LEFT_LEG, time, w, 0, 0, 0);
+    turn(m.bipedRightLeg, e, Emote.RIGHT_LEG, time, legs, 0, 0, 0);
+    turn(m.bipedLeftLeg, e, Emote.LEFT_LEG, time, legs, 0, 0, 0);
     if (e.moves(Emote.BODY)) {
       // the torso turns at the hips; head and arms ride on it
       m.bipedBody.rotateAngleX = m.bipedBody.rotateAngleX * (1 - w) + bx;
@@ -269,11 +277,12 @@ public final class Emotes {
   }
 
   /** The whole character's move and turn, on the matrix the model is drawn with (origin at the feet, y down, blocks). */
-  public static void root(Entity entity) {
+  public static void root(Entity entity, float speed) {
     Play p = of(entity);
     if (p == null || !p.emote.moves(Emote.ROOT)) return;
     long now = ReplayClock.hudMillis();
-    float w = p.weight(now);
+    float w = p.weight(now) * (preview != null ? 1 : standing(p.emote, speed));
+    if (w <= 0) return;
     p.emote.sample(Emote.ROOT, shown(p, now) / 1000f, A);
     GlStateManager.translate(A[0] / 16 * w, -A[1] / 16 * w - HIP / 16, A[2] / 16 * w);
     if (A[5] != 0) GlStateManager.rotate(A[5] * w, 0, 0, 1);

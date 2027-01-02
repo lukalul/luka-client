@@ -3004,7 +3004,7 @@ final class Replay {
         long started = System.nanoTime(), deadline = started + 2_000_000_000L, hardDeadline = started + 20_000_000_000L;
         // Between two ticks nothing in the world changes: when the last picture was complete and the draw just made asked
         // for no section, this one is complete too and needs no second draw (most subframes)
-        ChunkWait.vulkanFlush();
+        ChunkWait.vulkanSync();
         boolean same = vulkanSettled && ticksRun == vulkanTicks && packetIdx == vulkanPackets && !VULKAN_TWICE;
         vulkanTicks = ticksRun;
         vulkanPackets = packetIdx;
@@ -3034,7 +3034,7 @@ final class Replay {
                 break;
             }
             mc.entityRenderer.updateCameraAndRender(partial);
-            ChunkWait.vulkanFlush();
+            ChunkWait.vulkanSync();
             draws++;
             fSettle++;
             if (draws > 2) {
@@ -3097,7 +3097,7 @@ final class Replay {
             finish("error");
             return;
         }
-        renderSubframe(rec.frameT[k]);
+        renderSubframe(rec.frameApplied[k]);
         logProbeMismatch(k);
         diff.add(k, diffLive[0], LiveCapture.readFramebuffer(diffW, diffH), diffW, diffH);
     }

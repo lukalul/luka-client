@@ -11,7 +11,6 @@ import net.minecraft.util.ResourceLocation;
 
 /** What the pause menu shows around its buttons: the logo, and where the player is (server, ping, players, time). */
 public final class PausePanel {
-  private static final ResourceLocation MARK = new ResourceLocation("cbui", "logo_mark.png");
 
   private static Object connection;
   private static long since;
@@ -84,7 +83,7 @@ public final class PausePanel {
       float x = guiX * u, w = guiW * u, top = guiTop * u, bottom = top + guiRows * u;
       if (top >= ABOVE - 8) {
         float size = 40, mark = 44, left = x + (w - mark - 12 - Onyx.width("luka", size, true)) / 2, y = top - ABOVE + 4;
-        Onyx.image(MARK, left, y, mark, mark, 0, 0, 1, 1);
+        Onyx.mark(left, y, mark);
         Onyx.text("luka", left + mark + 12, y + (mark - size * 1.15f) / 2 - size * 0.09f, size, true, 0xFFFFFFFF);
       }
       if (bottom + BELOW - 12 > sh) return;
