@@ -3,6 +3,10 @@
 The launcher shows the notes below on its News page, and https://client.luka.wtf/changelog/ shows all of them. Add a new `## version`
 heading at the top for each release. A picture line right above a note belongs to that note.
 
+## 6.1.1
+**Fixed**
+- 1.7.10 on Vulkan: blocks further away no longer look see-through or full of holes. New in 6.1.0. Start the game again to get the fix.
+
 ## 6.1.0
 **New**
 ![Inspecting a sword, a bow and a golden apple](https://client.luka.wtf/changelog/6.1.0/inspect.jpg)
